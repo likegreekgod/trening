@@ -1256,3 +1256,22 @@ test('tempo: zapis, fazy, TUT i zdanie dla trybu prostego', () => {
   assert.equal(L.tempoSay('2020'), 'W dół w 2 s. W górę spokojnie, licząc do 2.');
   assert.equal(L.tutTxt(56), '56 s'); assert.equal(L.tutTxt(168), '2:48');
 });
+
+test('jednostka pominięta przez trenera: pasek tygodnia, domyślna jednostka, Tydzień, kalendarz miesiąca, raport bloku', () => {
+  const list = [{ week: 12, day: 'T2', date: '2026-11-28', done: false, skip: 'regeneracja · przeniesiono do tyg. 12 T1 (29.11)' }, { week: 12, day: 'T1', date: '2026-11-29', done: false }];
+  const d = L.weekDays(list, '2026-11-23', '2026-11-30');
+  assert.deepEqual(d[5].items.map(i => [i.day, i.st, i.skip]), [['T2', 'skip', 'regeneracja · przeniesiono do tyg. 12 T1 (29.11)']]);   // nie „zaległa”
+  assert.equal(d[6].items[0].st, 'late');
+  assert.equal(L.pickUnit(list, '2026-11-28').day, 'T1');                          // dziś pominięta → następna
+  assert.equal(L.pickUnit(list.slice(0, 1), '2026-11-28').day, 'T2');               // nic innego: i tak ją pokaż
+  const w = L.weekSummary('2026-11-23', { units: list, plan: [{ week: 12, day: 'T2', sets: 3 }, { week: 12, day: 'T1', sets: 4 }], sets: [], sessions: [], ready: [], logs: [], notes: [], dates: {} });
+  assert.deepEqual([w.units.plan, w.units.done, w.sets.plan], [1, 0, 4]);          // wypada z mianownika
+  assert.deepEqual(w.units.skip, [{ day: 'T2', date: '2026-11-28', why: 'regeneracja · przeniesiono do tyg. 12 T1 (29.11)' }]);
+  const m = L.monthSummary('2026-11', { units: list, sessions: [], sets: [], today: '2026-11-30' });
+  const x = m.days.find(q => q.date === '2026-11-28');
+  assert.equal(x.st, 'skip'); assert.equal(x.units[0].skip, list[0].skip); assert.equal(m.miss, 1);   // 29.11 niezrobiona, 28.11 nie
+  const plan = [{ week: 12, day: 'T2', order: 1, name: 'Wyciskanie', prio: 'A', sets: 3, block: 'B3', date: '2026-11-28', uskip: 'regeneracja' },
+    { week: 12, day: 'T1', order: 1, name: 'Przysiad', prio: 'A', sets: 4, block: 'B3', date: '2026-11-29' }];
+  const b = L.blockReport({ plan, logs: [], sessions: [], ready: [], dates: {}, today: '2026-11-30' });
+  assert.deepEqual([b[0].units, b[0].sets.plan, b[0].from], [{ plan: 1, done: 0 }, 4, '2026-11-29']);   // pominięta: poza jednostkami i seriami bloku
+});

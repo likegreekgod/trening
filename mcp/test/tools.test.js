@@ -503,3 +503,66 @@ test('tempo: w planie jednostki z czasem pod napięciem, wyjątki klienta, zmien
   assert.equal(calls[1][2].ex[0].tempo, '3110');
   for (const n of ['zmien_plan', 'prowadzony_start', 'prowadzony_cwiczenie']) assert.match(JSON.stringify(TOOLS.find(t => t.name === n).inputSchema), /tempo/, n);
 });
+
+test('superserie (28.11): zmien_plan z obwodem, narzędzie „polacz”, obwód w „jednostka”', async () => {
+  const calls = [], api = async (fn, ...args) => { calls.push([fn, ...args]);
+    if (fn === 'trPlan') return { n: 2, weeks: [2] };
+    if (fn === 'trObwod') return args[1].off ? { ch: [], unit: [{ nr: 1, cwiczenie: 'Przysiad', obwod: '' }] }
+      : { ch: [{ nr: 3, cwiczenie: 'Lat Pulldown', obwod: 'A', bylo: '' }, { nr: 4, cwiczenie: 'Hanging Leg Raise', obwod: 'A', bylo: '' }],
+        unit: [{ nr: 1, cwiczenie: 'Przysiad', obwod: '' }, { nr: 3, cwiczenie: 'Lat Pulldown', obwod: 'A' }, { nr: 4, cwiczenie: 'Hanging Leg Raise', obwod: 'A' }] };
+    return {}; };
+  await run('zmien_plan', { id: 'marcin', tydzien: 2, jednostka: 'W1', zmiany: [{ nr: 3, obwod: 'a' }, { nr: 4, obwod: 'A', uwagi: 'bez bujania' }, { nr: 5, obwod: '' }] }, api);
+  assert.deepEqual(calls[0], ['trPlan', 'marcin', { week: 2, day: 'W1', ex: [{ order: 3, circuit: 'A' }, { order: 4, note: 'bez bujania', circuit: 'A' }, { order: 5, circuit: '' }] }]);
+  const r = await run('polacz', { id: 'Marcin', tydzien: 2, jednostka: 'W1', nr: [3, 4] }, api);
+  assert.deepEqual(calls[1], ['trObwod', 'marcin', { week: 2, day: 'W1', nrs: [3, 4], off: false }]);
+  assert.equal(r.zapisano, true);
+  assert.deepEqual(r.obwody, [{ obwod: 'A', rodzaj: 'superseria', cwiczenia: ['3. Lat Pulldown', '4. Hanging Leg Raise'] }]);
+  assert.deepEqual(r.zmiany[0], { nr: 3, cwiczenie: 'Lat Pulldown', obwod: 'A', bylo: '(osobno)' });
+  const off = await run('polacz', { id: 'marcin', tydzien: 2, jednostka: 'W1', nr: [1], rozlacz: true }, api);
+  assert.equal(off.zapisano, false); assert.match(off.info, /nie były w obwodzie/);
+  calls.forEach(c => assert.ok(ZAPIS.includes(c[0]), c[0]));
+  const t = TOOLS.find(x => x.name === 'polacz');
+  assert.match(t.description, /wyraźną prośbę trenera/);
+  assert.deepEqual(t.inputSchema.required, ['id', 'tydzien', 'jednostka', 'nr']);
+  assert.ok(TOOLS.find(x => x.name === 'zmien_plan').inputSchema.properties.zmiany.items.properties.obwod);
+  // jednostka: obwód przy każdym ćwiczeniu (pusty = osobno)
+  const d = { cfg: { name: 'Marcin' }, logs: [], sessions: [], plan: [
+    { week: 2, day: 'W1', order: 1, name: 'Muscle Snatch', sets: 2, reps: '5', circuit: '' },
+    { week: 2, day: 'W1', order: 3, name: 'Lat Pulldown', sets: 3, reps: '12', circuit: 'A' }] };
+  assert.deepEqual(jednostka(d, 2, 'W1').plan.map(x => x.obwod), ['', 'A']);
+});
+
+test('pomin_jednostke (i cofnij), usun_cwiczenie, dodaj_cwiczenie (z_jednostki, po_nr), polacz_jednostki; pominięta w kalendarzu, jednostce i siatce', async () => {
+  const calls = [], api = async (fn, ...args) => { calls.push([fn, ...args]); const m = args[1];
+    if (fn === 'trPomin') return m.undo ? { week: 12, day: 'T2', title: 'Góra', date: '2026-11-28', skip: '', prev: 'regeneracja', n: 8 } : { week: 12, day: 'T2', title: 'Góra', date: '2026-11-28', skip: m.why + (m.to ? ' · przeniesiono do ' + m.to : ''), prev: '', n: 8 };
+    if (fn === 'trPolacz') return { n: 2, weeks: [12], unit: [{ nr: 1, name: 'Przysiad' }, { nr: 2, name: 'Wiosłowanie hantlą' }], removed: ['Face Pull'], added: [{ nr: 2, name: 'Wiosłowanie hantlą' }], skip: 'regeneracja · przeniesiono do tyg. 12 T1 (29.11)', from: { week: 12, day: 'T2', title: 'Góra' } };
+    return { n: 1, weeks: [12], unit: [{ nr: 1, name: 'Przysiad' }, { nr: 2, name: 'Hip Thrust' }], removed: m.del ? ['Face Pull'] : [], added: m.add ? [{ nr: 2, name: 'Hip Thrust' }] : [], warn: [], unknown: [] }; };
+  let r = await run('pomin_jednostke', { id: 'Damian', tydzien: 12, jednostka: 'T2', powod: 'regeneracja', przeniesiono_do: 'tyg. 12 T1 (29.11)' }, api);
+  assert.deepEqual(calls[0], ['trPomin', 'damian', { week: 12, day: 'T2', why: 'regeneracja', to: 'tyg. 12 T1 (29.11)' }]);
+  assert.equal(r.zmiana, 'pominięta'); assert.equal(r.pominieta, 'regeneracja · przeniesiono do tyg. 12 T1 (29.11)');
+  await assert.rejects(run('pomin_jednostke', { id: 'damian', tydzien: 12, jednostka: 'T2' }, api), /Podaj powód/);
+  r = await run('pomin_jednostke', { id: 'damian', tydzien: 12, jednostka: 'T2', cofnij: true }, api);
+  assert.deepEqual(calls[1], ['trPomin', 'damian', { week: 12, day: 'T2', undo: true }]); assert.match(r.zmiana, /przywrócona.*regeneracja/); assert.equal(r.pominieta, undefined);
+  r = await run('usun_cwiczenie', { id: 'damian', tydzien: 12, jednostka: 'T1', nr: [12], kolejne_tygodnie: true }, api);
+  assert.deepEqual(calls[2], ['trJednCw', 'damian', { week: 12, day: 'T1', del: [12], next: true }]);
+  assert.deepEqual([r.usunieto, r.jednostka_teraz], [['Face Pull'], ['1. Przysiad', '2. Hip Thrust']]);
+  await assert.rejects(run('usun_cwiczenie', { id: 'damian', tydzien: 12, jednostka: 'T1', nr: [] }, api), /numery/);
+  r = await run('dodaj_cwiczenie', { id: 'damian', tydzien: 12, jednostka: 'T1', cwiczenia: [{ cwiczenie: ' Hip Thrust ', serie: 4, powt: '8', kg: '60', po_nr: 1, sekcja: 'Główne', tempo: '2011' },
+    { z_jednostki: { tydzien: 12, jednostka: 'T2', nr: 8 }, uwagi: 'lżej' }] }, api);
+  assert.deepEqual(calls[3], ['trJednCw', 'damian', { week: 12, day: 'T1', add: [{ after: 1, name: 'Hip Thrust', sets: 4, reps: '8', kg: '60', section: 'Główne', tempo: '2011' }, { from: { week: 12, day: 'T2', order: 8 }, note: 'lżej' }] }]);
+  assert.deepEqual(r.dodano, ['2. Hip Thrust']);
+  await assert.rejects(run('dodaj_cwiczenie', { id: 'damian', tydzien: 12, jednostka: 'T1', cwiczenia: [{ cwiczenie: 'X' }] }, api), /serie.*powt/);
+  r = await run('polacz_jednostki', { id: 'damian', zrodlo: { tydzien: 12, jednostka: 'T2' }, cel: { tydzien: 12, jednostka: 'T1' }, przenies: [8], usun_w_celu: [12], powod: 'regeneracja' }, api);
+  assert.deepEqual(calls[4], ['trPolacz', 'damian', { from: { week: 12, day: 'T2' }, to: { week: 12, day: 'T1' }, move: [8], del: [12], why: 'regeneracja' }]);
+  assert.deepEqual(r.zrodlo, { tydzien: 12, jednostka: 'T2', tytul: 'Góra', pominieta: 'regeneracja · przeniesiono do tyg. 12 T1 (29.11)' }); assert.deepEqual(r.usunieto, ['Face Pull']);
+  await assert.rejects(run('polacz_jednostki', { id: 'damian', zrodlo: { tydzien: 12, jednostka: 'T2' }, cel: { tydzien: 12, jednostka: 'T1' }, przenies: [8] }, api), /powód/);
+  calls.forEach(c => assert.ok(ZAPIS.includes(c[0]), c[0]));
+  ['pomin_jednostke', 'usun_cwiczenie', 'dodaj_cwiczenie', 'polacz_jednostki'].forEach(n => assert.ok(TOOLS.find(t => t.name === n), n));
+  // widok: kalendarz, jednostka, siatka bloku
+  const k = kalendarz({ from: '2026-11-23', to: '2026-11-29', today: '2026-11-30', units: [{ date: '2026-11-28', name: 'Damian', id: 'damian', week: 12, day: 'T2', title: 'Góra', st: 'skip', skip: 'regeneracja', ex: 8, done: 0, sets: 24 }], undated: [] });
+  assert.equal(k.jednostki[0].stan, 'pominięta'); assert.equal(k.jednostki[0].pominieta, 'regeneracja'); assert.equal(k.jednostki[0].przesun, undefined);
+  const D = { cfg: { id: 'damian', name: 'Damian' }, plan: [{ week: 12, day: 'T2', order: 1, name: 'Wyciskanie', sets: 3, reps: '5', date: '2026-11-28', block: 'B3', uskip: 'regeneracja' }, { week: 12, day: 'T1', order: 1, name: 'Przysiad', sets: 3, reps: '5', date: '2026-11-29', block: 'B3' }], logs: [], sessions: [] };
+  assert.equal(jednostka(D, 12, 'T2').pominieta, 'regeneracja');
+  const pb = planBloku(D, 'B3', '2026-11-30');
+  assert.match(JSON.stringify(pb), /"stan":"pominięta"/);
+});

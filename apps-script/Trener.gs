@@ -35,6 +35,7 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trFilmSeria,
   trFilmWgraj,
   trImport,
+  trJednCw,
   trJednostka,
   trKalendarz,
   trKlienci,
@@ -52,10 +53,13 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trMailProba,
   trMailUstaw,
   trNastepna,
+  trObwod,
   trPakiet,
   trPakiety,
   trPlan,
   trPlanPodglad,
+  trPolacz,
+  trPomin,
   trPropozycja,
   trProwadzone,
   trProwadzonyCw,
@@ -86,7 +90,7 @@ const TR_ODP_DNI = 14;                // odpowiedzi klientów na komentarze na p
  * Pośrednik woła te same TR_FNS z biletem trenera i dopisuje src: 'mcp'. Zapisy z tej listy trafiają do zakładki API
  * (jak akcje botów klientów), żeby było widać, co zmienił Claude. Odczyty nie są zapisywane.
  */
-const TR_MCP_ZAPIS = ['trCwAlias', 'trCwDodaj', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trPakiet', 'trPlan', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
+const TR_MCP_ZAPIS = ['trCwAlias', 'trCwDodaj', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
 /** Czysta: zapytanie → wiersz dziennika API [klient, akcja, ok, opis] albo null (nie z Claude albo odczyt). */
 function mcpLogRow_(req, ok, why) {
   if (!req || req.src !== 'mcp' || TR_MCP_ZAPIS.indexOf(req.fn) < 0) return null;
@@ -183,7 +187,7 @@ function trPulpit() {
   const log = pgTable_('Log', ['klient', 'zapisano', 'tydzien', 'jednostka', 'nr_cw', 'cwiczenie', 'seria', 'kg', 'powt', 'rpe', 'film_link',
     'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana']);
   const ses = pgTable_('Sesje', ['klient', 'tydzien', 'jednostka', 'start', 'czas_min', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at']);
-  const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'cwiczenie', 'serie', 'zrodlo']);
+  const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'cwiczenie', 'serie', 'zrodlo', 'pominieta']);
   const pk = pkgAll_(tableOf_('Pakiety'));
   const out = trPulpit_({ prz: tableOf_('Przegląd'), sum: tableOf_('Podsumowanie'), bloki: tableOf_('Bloki'), klienci: tableOf_('Klienci'), log: log, ses: ses, plan: plan },
     { today: today_(), localDay: localDay, at: PropertiesService.getScriptProperties().getProperty('PODSUM_AT') || '' });
@@ -321,7 +325,7 @@ function trDzis_(klienci, plan, log, ses, today, d10) {
   const unit = r => { const k = key(r); return U[k] = U[k] || { id: lc(r.klient), week: Number(r.tydzien), day: String(r.jednostka).trim(), title: '', own: false, names: {}, sets: 0, done: 0, today: false, ses: null }; };
   const P = {};
   (plan || []).forEach(r => { if (names[lc(r.klient)] === undefined || blank_(r.jednostka) || removed_(r) || added_(r)) return; (P[key(r)] = P[key(r)] || []).push(r); });
-  Object.keys(P).forEach(k => { if (P[k].some(r => !own_(r) && !blank_(r.data) && d10(r.data) === today)) unit(P[k][0]).today = true; });
+  Object.keys(P).forEach(k => { if (P[k].some(r => !own_(r) && !skip_(r) && !blank_(r.data) && d10(r.data) === today)) unit(P[k][0]).today = true; });   // pominięta: nie trenuje
   (log || []).forEach(l => { if (names[lc(l.klient)] !== undefined && !blank_(l.zapisano) && d10(l.zapisano) === today) unit(l).today = true; });
   (ses || []).forEach(x => { if (names[lc(x.klient)] === undefined) return; const k = key(x);
     if (!blank_(x.start) && d10(x.start) === today) unit(x).today = true;
@@ -345,17 +349,18 @@ function trDzis_(klienci, plan, log, ses, today, d10) {
  * z najniższego takiego tygodnia klienta (dalsze tygodnie bez dat pokażą się po kolei). Tylko odczyt.
  */
 const TR_KAL_DNI = 62;          // najdłuższy zakres jednego zapytania (miesiąc z marginesem tygodni)
-/** Czysta funkcja: → {from, to, today, units: [{id, name, week, day, title, block, date, plan, own, prow (trening prowadzony P…), led (Sesje prowadzil), ex, sets, done, st, rpe, min}], undated: […]} */
+/** Czysta funkcja: → {from, to, today, units: [{id, name, week, day, title, block, date, plan, own, prow (trening prowadzony P…), led (Sesje prowadzil), ex, sets, done, st (done / live / skip = pominięta / late / wait), skip (powód), rpe, min}], undated: […]} */
 function trKalendarz_(klienci, plan, log, ses, from, to, today, d10) {
   const lc = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase(), names = {};
   (klienci || []).forEach(k => { if (!blank_(k.klient_id) && String(k.aktywny || '').trim().toUpperCase() !== 'NIE') names[lc(k.klient_id)] = String(k.imie || k.klient_id).trim(); });
   const key = r => lc(r.klient) + '|' + Number(r.tydzien) + '|' + String(r.jednostka === undefined || r.jednostka === null ? '' : r.jednostka).trim();
   const U = {}, unit = r => { const k = key(r); return U[k] = U[k] || { id: lc(r.klient), week: Number(r.tydzien), day: String(r.jednostka).trim(), title: '', block: '', own: false, prow: false,
-    names: {}, sets: 0, done: 0, first: '', plan: '', rows: 0, ses: null }; };
+    names: {}, sets: 0, done: 0, first: '', plan: '', rows: 0, ses: null, skip: '' }; };
   (plan || []).forEach(r => {
     if (names[lc(r.klient)] === undefined || blank_(r.jednostka) || removed_(r) || added_(r)) return;
     const u = unit(r); u.rows++;
     u.title = u.title || String(r.tytul || '').trim(); u.block = u.block || String(r.blok || '').trim(); u.own = u.own || own_(r); u.prow = u.prow || led_(r);
+    if (skip_(r)) u.skip = u.skip || String(r.pominieta).trim();
     if (!blank_(r.cwiczenie)) u.names[String(r.cwiczenie).trim()] = 1;
     u.sets += Number(r.serie) || 0;
     if (!blank_(r.data) && (!u.plan || d10(r.data) < u.plan)) u.plan = d10(r.data);
@@ -369,15 +374,15 @@ function trKalendarz_(klienci, plan, log, ses, from, to, today, d10) {
   const num = v => { const x = blank_(v) ? NaN : n_(v); return isFinite(x) ? x : null; };
   const all = Object.keys(U).map(k => {
     const u = U[k], s = u.ses, date = s && !blank_(s.start) ? d10(s.start) : u.first || u.plan;
-    const st = s || (u.done && date && date < today) ? 'done' : u.done ? 'live' : u.plan && u.plan < today ? 'late' : 'wait';
+    const st = s || (u.done && date && date < today) ? 'done' : u.done ? 'live' : u.skip ? 'skip' : u.plan && u.plan < today ? 'late' : 'wait';
     return { id: u.id, name: names[u.id], week: u.week, day: u.day, title: u.title || (u.own ? 'Własny trening' : 'Trening ' + u.day), block: u.block, date: date || '', plan: u.plan,
-      own: u.own, prow: u.prow, led: !!(s && lc(s.prowadzil) === 'trener'), ex: Object.keys(u.names).length, sets: u.sets, done: u.done, st,
+      own: u.own, prow: u.prow, led: !!(s && lc(s.prowadzil) === 'trener'), ex: Object.keys(u.names).length, sets: u.sets, done: u.done, st, skip: u.skip,
       rpe: s ? num(s.rpe_sesji) : null, min: s ? num(s.czas_min) : null };
   });
   const order = (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'pl') || a.week - b.week || a.day.localeCompare(b.day);
   const units = all.filter(u => u.date && u.date >= from && u.date <= to && !(u.own && u.st === 'wait')).sort(order);
-  const low = {}; all.forEach(u => { if (!u.date && !u.own && !u.prow && u.week > 0 && (low[u.id] === undefined || u.week < low[u.id])) low[u.id] = u.week; });
-  const undated = all.filter(u => !u.date && !u.own && u.week === low[u.id]).sort(order);
+  const low = {}; all.forEach(u => { if (!u.date && !u.own && !u.prow && u.st !== 'skip' && u.week > 0 && (low[u.id] === undefined || u.week < low[u.id])) low[u.id] = u.week; });
+  const undated = all.filter(u => !u.date && !u.own && u.st !== 'skip' && u.week === low[u.id]).sort(order);
   return { from, to, today, units, undated };
 }
 function trKalendarz(from, to) {
@@ -386,7 +391,7 @@ function trKalendarz(from, to) {
   if ((day_(to) - day_(from)) / 864e5 > TR_KAL_DNI) throw new Error('Za długi zakres kalendarza (najwyżej ' + TR_KAL_DNI + ' dni).');
   const tz = Session.getScriptTimeZone(), localDay = t => Utilities.formatDate(new Date(t), tz, 'yyyy-MM-dd');
   const d10 = v => blank_(v) ? '' : v instanceof Date ? localDay(v.toISOString()) : /T/.test(String(v)) ? localDay(String(v)) : String(v).slice(0, 10);
-  return trKalendarz_(tableOf_('Klienci'), pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'cwiczenie', 'serie', 'zrodlo', 'blok']),
+  return trKalendarz_(tableOf_('Klienci'), pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'cwiczenie', 'serie', 'zrodlo', 'blok', 'pominieta']),
     pgTable_('Log', ['klient', 'tydzien', 'jednostka', 'seria', 'zapisano', 'wykonane', 'kg', 'powt', 'film_link', 'typ']),
     pgTable_('Sesje', ['klient', 'tydzien', 'jednostka', 'start', 'czas_min', 'rpe_sesji', 'prowadzil']), from, to, today_(), d10);
 }
@@ -1265,7 +1270,7 @@ function trBlokWczytaj(id, rows) {
  * i mergePlan_ bez zapisu), potem trWczytajPlan: plik w „_plany” i importPlanFile_ (jak plik z Dysku: zakładka Import, plik w „wczytane”).
  */
 const TR_IMPORT_MAX = 3000;
-const trImportKeys_ = () => PLAN_HEADERS.filter(h => h !== 'z_pliku').concat(['zastepuje', 'nadpisz']);   // funkcja: PLAN_HEADERS jest w innym pliku
+const trImportKeys_ = () => PLAN_HEADERS.filter(h => h !== 'z_pliku' && h !== 'pominieta').concat(['zastepuje', 'nadpisz']);   // funkcja: PLAN_HEADERS jest w innym pliku
 /** Czysta funkcja: wiersze od Claude → {rows, errors} (tylko znane klucze, klient małymi literami). */
 function trImportRows_(rows) {
   if (!Array.isArray(rows) || !rows.length) return { rows: [], errors: ['Brak wierszy planu.'] };
@@ -1564,13 +1569,15 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
   const unitOf = w => mine.filter(x => Number(x.r.tydzien) === w && String(x.r.jednostka).trim() === day && !removed_(x.r));
   const cur = unitOf(week);
   if (!(week >= 1) || !day || !cur.length) return { error: 'Nie ma takiej jednostki w planie.' };
-  if (cur.some(x => own_(x.r))) return { error: 'To własny trening klienta – nie zmienia się go w panelu.' };
+  // soft = same obwody i uwagi ćwiczeń (28.11.2026, Claude: superserie po fakcie): także we własnym treningu klienta i w jednostce zrobionej / w trakcie
+  const soft = [].concat(e.ex || []).length > 0 && e.unote === undefined && [].concat(e.ex || []).every(ch => Object.keys(ch || {}).every(k => k === 'order' || k === 'circuit' || k === 'note'));
+  if (cur.some(x => own_(x.r)) && !soft) return { error: 'To własny trening klienta – trener zmienia w nim tylko obwód i uwagi.' };
   const done = {}, dk = unitsDone_(plan, ses, log);                                   // zrobiona: Sesje albo seria A/B (unitsDone_)
   Object.keys(dk).forEach(k => { const p = k.split('|'); if (p[0] === clientId) done[Number(p[1]) + '|' + p.slice(2).join('|')] = 1; });
   // live = zmiana z prowadzonego treningu (aplikacja w trybie trenera): bieżąca jednostka może być zaczęta
-  if (done[week + '|' + day] && !e.live) return { error: 'Ta jednostka jest już zrobiona (albo klient zaczął ją zapisywać) – zmiany tylko w niezrobionych.' };
+  if (done[week + '|' + day] && !e.live && !soft) return { error: 'Ta jednostka jest już zrobiona (albo klient zaczął ją zapisywać) – zmienić można tylko obwód i uwagi; serie, powt., kg, % i ćwiczenie tylko w niezrobionych.' };
   const blok = lc(cur[0].r.blok);
-  const later = !e.next ? [] : [...new Set(mine.filter(x => Number(x.r.tydzien) > week && String(x.r.jednostka).trim() === day && lc(x.r.blok) === blok && !own_(x.r) && !done[Number(x.r.tydzien) + '|' + day])
+  const later = !e.next ? [] : [...new Set(mine.filter(x => Number(x.r.tydzien) > week && String(x.r.jednostka).trim() === day && lc(x.r.blok) === blok && !own_(x.r) && !skip_(x.r) && !done[Number(x.r.tydzien) + '|' + day])
     .map(x => Number(x.r.tydzien)))].sort((a, b) => a - b);
   const set = {}, rows = {}, weeks = {};
   const put = (x, col, v, f, c) => {
@@ -1608,6 +1615,11 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
       }));
     }
   }
+  if ([].concat(e.ex || []).some(ch => ch && 'circuit' in ch)) {                // obwód: litera bez sąsiada z tą samą literą = zwykłe ćwiczenie (rozłączenie czyści ostatnie)
+    const now = x => { const o = set[x.i] && set[x.i].obwod !== undefined ? set[x.i].obwod : x.r.obwod; return String(o === undefined || o === null ? '' : o).trim().toUpperCase(); };
+    const srt = cur.slice().sort((a, b) => Number(a.r.nr) - Number(b.r.nr)), cs = srt.map(now);
+    srt.forEach((x, k) => { if (cs[k] && cs[k] !== cs[k - 1] && cs[k] !== cs[k + 1] && put(x, 'obwod', '', 'circuit', '')) n++; });
+  }
   if (e.unote !== undefined && e.unote !== null) {
     const t = String(e.unote).replace(/\r\n?/g, '\n').trim();
     if (t.length > TR_UNOTE_MAX) return { error: 'Notatka do jednostki: najwyżej ' + TR_UNOTE_MAX + ' znaków.' };
@@ -1640,6 +1652,19 @@ function trPlanNames_(e, cwRows) {
   names.forEach(n => { if (exInfo_(ix, n).found) return; const p = cwPropozycje_(cw, n, 3);
     warn.push(n + ': nie ma w bazie ćwiczeń, więc brak filmu i partii' + (p.length ? '; najbliższe w bazie: ' + cwPropTxt_(p) : '')); unknown.push({ cwiczenie: n, propozycje: p }); });
   return { warn: warn, unknown: unknown };
+}
+/** Claude („polacz”): połącz sąsiednie ćwiczenia w obwód / superserię albo rozłącz. o = {week, day, nrs: [..], off}; każda jednostka (też zrobiona, własna, P). */
+function trObwod(id, o) {
+  id = String(id || '').trim().toLowerCase();
+  trRow_(id);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const res = obwodEdit_(tableOf_('Plan'), [], id, Object.assign({}, o, { nrs: [].concat((o && o.nrs) || []) }), 'trener');
+    if (res.error) throw new Error(res.error);
+    trPlanSet_(res.set);
+    return { ch: res.ch, unit: res.unit };
+  } finally { lock.releaseLock(); }
 }
 /** zmiany komórek Planu z trPlanEdit_ ([[indeks wiersza od 0, {kolumna: wartość}]]) do arkusza */
 function trPlanSet_(set) {
@@ -1689,7 +1714,7 @@ function trNextUnit_(plan, clientId, u) {
   const rows = [];
   for (const s of src) {
     const r = {}; PLAN_HEADERS.forEach(k => { const v = s[k]; r[k] = v === undefined || v === null || v instanceof Date ? '' : v; });
-    Object.assign(r, { tydzien: next, data: date, zrodlo: 'trener' }, led ? { jednostka: day2, blok: blok2, tytul: String(s.tytul || '').trim() === LED_TITLE ? 'Trening' : s.tytul } : {});
+    Object.assign(r, { tydzien: next, data: date, zrodlo: 'trener', pominieta: '' }, led ? { jednostka: day2, blok: blok2, tytul: String(s.tytul || '').trim() === LED_TITLE ? 'Trening' : s.tytul } : {});
     const ch = ex.find(x => Number(x.order) === Number(s.nr));
     if (ch) for (const f of Object.keys(TR_NEXT_F)) {
       if (!(f in ch)) continue;
@@ -1815,6 +1840,11 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
   if (dateOk !== null && dateOk !== norm(b.data instanceof Date ? fmtDate_(b.data) : b.data)) {
     cur.forEach(x => put(x, 'data', dateOk)); add.forEach(r => { r.data = dateOk; }); n++;
   }
+  if ([].concat(e.ex || []).some(ch => ch && 'circuit' in ch)) {                // obwód: litera bez sąsiada z tą samą literą = zwykłe ćwiczenie (rozłączenie czyści ostatnie)
+    const now = x => { const o = set[x.i] && set[x.i].obwod !== undefined ? set[x.i].obwod : x.r.obwod; return String(o === undefined || o === null ? '' : o).trim().toUpperCase(); };
+    const srt = cur.slice().sort((a, b) => Number(a.r.nr) - Number(b.r.nr)), cs = srt.map(now);
+    srt.forEach((x, k) => { if (cs[k] && cs[k] !== cs[k - 1] && cs[k] !== cs[k + 1] && put(x, 'obwod', '', 'circuit', '')) n++; });
+  }
   if (e.unote !== undefined && e.unote !== null) {
     const t = String(e.unote).replace(/\r\n?/g, '\n').trim();
     if (t.length > TR_UNOTE_MAX) return { error: 'Notatka do jednostki: najwyżej ' + TR_UNOTE_MAX + ' znaków.' };
@@ -1827,7 +1857,7 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
   // kolejne tygodnie: ten sam blok, niezrobione, po nazwie ćwiczenia
   if (e.next) {
     const blok = lc(b.blok);
-    const later = [...new Set(mine.filter(x => Number(x.r.tydzien) > week && String(x.r.jednostka).trim() === day && lc(x.r.blok) === blok && !own_(x.r) && !removed_(x.r) && !done[doneKey_(clientId, x.r.tydzien, day)])
+    const later = [...new Set(mine.filter(x => Number(x.r.tydzien) > week && String(x.r.jednostka).trim() === day && lc(x.r.blok) === blok && !own_(x.r) && !removed_(x.r) && !skip_(x.r) && !done[doneKey_(clientId, x.r.tydzien, day)])
       .map(x => Number(x.r.tydzien)))].sort((a, c) => a - c);
     later.forEach(w => {
       const u = unitOf(w), gone = {}, keepNames = [];
@@ -1998,6 +2028,180 @@ function trUsunJednostke(id, m) {
   } finally { lock.releaseLock(); }
 }
 
+/* ---------- pominięcie jednostki i ćwiczenia w jednostce (28.11.2026; Claude: pomin_jednostke, dodaj_cwiczenie, usun_cwiczenie, polacz_jednostki; panel: „Pomiń…” / „Przywróć”) ----------
+ * Pominięcie: niezrobiona jednostka trenera bez żadnego wpisu w Logu dostaje w kolumnie Planu `pominieta` powód (i „przeniesiono do …”),
+ * ten sam we wszystkich wierszach jednostki (skip_ w Code.gs: poza wykonaniem planu, zaległymi, mailem). Cofnięcie czyści kolumnę.
+ * Ćwiczenia: usunięcie i dodanie w niezaczętej jednostce przez trUnitEdit_ (to samo co „✎ Edytuj” w panelu): numery 1…n od nowa,
+ * nowe ćwiczenie ma zrodlo = trener (import pliku zostawia taką jednostkę), kolejne tygodnie po nazwie. Ćwiczenie może być kopią
+ * ćwiczenia z innej jednostki (wszystkie parametry, uwagi, sekcja, tempo; bez obwodu). Łączenie = dodanie i usunięcie w celu + pominięcie źródła.
+ */
+const SKIP_MAX = 200;
+const trS_ = v => String(v === undefined || v === null ? '' : v).trim().replace(/\s+/g, ' ');
+/** Czysta funkcja: m = {week, day, why, to, undo}; logged = {doneKey_: 1} → {error} albo {rows: [indeksy wierszy Planu], val (nowa wartość), prev, title, date, block}. */
+function trSkip_(plan, done, logged, clientId, m) {
+  m = m || {};
+  const week = Number(m.week), day = trS_(m.day);
+  const rows = (plan || []).map((r, i) => [r, i]).filter(([r]) => trS_(r.klient).toLowerCase() === clientId && Number(r.tydzien) === week && trS_(r.jednostka) === day);
+  if (!rows.length) return { error: 'Nie ma takiej jednostki w planie.' };
+  if (rows.some(([r]) => own_(r))) return { error: 'To własny trening klienta – nie pomija się go w panelu.' };
+  if (rows.some(([r]) => led_(r))) return { error: 'To trening prowadzony – zostaje w historii.' };
+  const r0 = (rows.find(([r]) => !added_(r) && !removed_(r)) || rows[0])[0], was = rows.find(([r]) => skip_(r));
+  const prev = was ? trS_(was[0].pominieta) : '';
+  const out = val => ({ rows: rows.map(([, i]) => i), val, prev, title: trS_(r0.tytul), date: isoDay_(r0.data), block: trS_(r0.blok) });
+  if (m.undo) return prev ? out('') : { error: 'Ta jednostka nie jest pominięta.' };
+  if (done[doneKey_(clientId, week, day)]) return { error: 'Ta jednostka jest zrobiona (albo klient ją zaczął) – nie da się jej pominąć.' };
+  if ((logged || {})[doneKey_(clientId, week, day)]) return { error: 'Jednostka ma zapisane serie albo pominięcia ćwiczeń – nie da się jej pominąć (najpierw „⋯ → Wyczyść trening” w aplikacji).' };
+  const why = trS_(m.why), to = trS_(m.to);
+  if (!why) return { error: 'Podaj powód pominięcia (klient go zobaczy).' };
+  const val = why + (to ? ' · przeniesiono do ' + to : '');
+  if (val.length > SKIP_MAX) return { error: 'Powód pominięcia: najwyżej ' + SKIP_MAX + ' znaków.' };
+  return out(val);
+}
+/** Zapis wartości `pominieta` w wierszach jednostki (pod blokadą). */
+function trSkipSet_(rows, val) {
+  const sh = SpreadsheetApp.getActive().getSheetByName('Plan'), h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(x => String(x).trim());
+  let col = h.indexOf('pominieta') + 1;
+  if (!col) { col = h.length + 1; sh.getRange(1, col).setValue(plain_('pominieta')); }
+  rows.forEach(i => sh.getRange(i + 2, col).setValue(plain_(val)));
+}
+const trLoggedUnits_ = log => { const o = {}; (log || []).forEach(l => { if (!blank_(l.klient)) o[doneKey_(l.klient, l.tydzien, l.jednostka)] = 1; }); return o; };
+const trDoneOf_ = (plan, log) => unitsDone_(plan, pgTable_('Sesje', ['klient', 'tydzien', 'jednostka']), log);
+/** Pominięcie niezrobionej jednostki (m.undo = przywrócenie). → {week, day, title, date, skip (powód), prev, n} */
+function trPomin(id, m) {
+  id = String(id || '').trim().toLowerCase();
+  trRow_(id);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const plan = tableOf_('Plan'), log = pgTable_('Log', DONE_LOG_COLS);
+    const res = trSkip_(plan, trDoneOf_(plan, log), trLoggedUnits_(log), id, m);
+    if (res.error) throw new Error(res.error);
+    trSkipSet_(res.rows, res.val);
+    return { week: Number(m.week), day: trS_(m.day), title: res.title, date: res.date, block: res.block, skip: res.val, prev: res.prev, n: res.rows.length };
+  } finally { lock.releaseLock(); }
+}
+
+const TR_COPY_COLS = ['dod_serie', 'drop', 'grupa', 'zamienniki', 'tryb', 'ciecie', 'serie_min', 'sekcja', 'tempo'];   // kopiowane z ćwiczenia źródłowego poza polami trUnitEdit_
+/**
+ * Czysta funkcja: e = {week, day, del: [nr], add: [{after (nr, za którym wstawić; 0 = na początek; brak = na koniec), name, prio, sets, reps, kg, pct (% jak w panelu, np. 75),
+ * rpe, note, section, tempo, from: {week, day, order} (kopia ćwiczenia z innej jednostki)}], next};
+ * logged = {'tydzień|nr': 1} wpisów w Logu dla tego kodu jednostki (jak trJednostka) → {error} albo wynik trUnitEdit_ z uzupełnionymi nowymi wierszami
+ * i {unit: [{nr, name}] po zmianie, removed: [nazwy], added: [{nr, name}]}.
+ */
+function trExOps_(plan, done, logged, clientId, e) {
+  e = e || {}; logged = logged || {};
+  const week = Number(e.week), day = trS_(e.day), lc = v => trS_(v).toLowerCase();
+  const mine = []; (plan || []).forEach((r, i) => { if (lc(r.klient) === clientId) mine.push({ r, i }); });
+  const cur = mine.filter(x => Number(x.r.tydzien) === week && trS_(x.r.jednostka) === day && !removed_(x.r)).sort((a, b) => Number(a.r.nr) - Number(b.r.nr));
+  if (!(week >= 1) || !day || !cur.length) return { error: 'Nie ma takiej jednostki w planie.' };
+  if (cur.some(x => own_(x.r))) return { error: 'To własny trening klienta – nie zmienia się go w panelu.' };
+  if (cur.some(x => led_(x.r))) return { error: 'To trening prowadzony – ćwiczenia zmieniasz przez prowadzony_cwiczenie.' };
+  if (cur.some(x => skip_(x.r))) return { error: 'Ta jednostka jest pominięta – najpierw ją przywróć.' };
+  if (done[doneKey_(clientId, week, day)]) return { error: 'Ta jednostka jest już zrobiona (albo klient zaczął ją zapisywać) – zmiany tylko w niezrobionych.' };
+  if (Object.keys(logged).some(k => Number(k.split('|')[0]) === week)) return { error: 'Jednostka ma już zapisane serie – ćwiczenia dodajesz i usuwasz tylko w niezaczętej (w trakcie treningu: „▶ Prowadź”).' };
+  const del = [].concat(e.del || []).map(Number), add = [].concat(e.add || []);
+  if (!del.length && !add.length) return { error: 'Nie ma czego zmienić: podaj ćwiczenia do usunięcia albo do dodania.' };
+  for (const nr of del) if (!cur.some(x => Number(x.r.nr) === nr)) return { error: 'Nie ma ćwiczenia nr ' + nr + ' w tej jednostce.' };
+  const list = cur.filter(x => del.indexOf(Number(x.r.nr)) < 0).map(x => ({ order: Number(x.r.nr), name: trS_(x.r.cwiczenie), circuit: circuit_(x.r.obwod) }));
+  const fresh = [];
+  for (const a of add) {
+    let src = null;
+    if (a.from) {
+      const fw = Number(a.from.week), fd = trS_(a.from.day), fo = Number(a.from.order);
+      const hit = mine.find(x => Number(x.r.tydzien) === fw && trS_(x.r.jednostka) === fd && Number(x.r.nr) === fo && !removed_(x.r));
+      if (!hit) return { error: 'Nie ma ćwiczenia nr ' + fo + ' w tyg. ' + fw + ' ' + fd + '.' };
+      src = hit.r;
+    }
+    const name = trS_(a.name) || (src ? trS_(src.cwiczenie) : '');
+    if (!name) return { error: 'Podaj nazwę ćwiczenia (albo ćwiczenie z innej jednostki).' };
+    const it = { name, circuit: '', isNew: true, after: a.after === undefined || a.after === null || a.after === '' ? null : Number(a.after), ext: {} };
+    if (src) {
+      const pc = n_(src.procent);
+      Object.assign(it, { prio: trS_(src.prio).toUpperCase() || 'B', sets: src.serie, reps: src.powt instanceof Date ? '' : src.powt, kg: src.kg, pct: isFinite(pc) && !blank_(src.procent) ? Math.round(pc * 1000) / 10 : '', rpe: src.rpe_max, note: src.uwagi });
+      TR_COPY_COLS.forEach(k => { it.ext[k] = src[k] === undefined || src[k] === null || src[k] instanceof Date ? '' : src[k]; });
+    }
+    ['prio', 'sets', 'reps', 'kg', 'pct', 'rpe', 'note'].forEach(f => { if (a[f] !== undefined && a[f] !== null) it[f] = a[f]; });
+    if (a.section !== undefined && a.section !== null) { const sk = sekcja_(a.section); if (sk === null) return { error: name + ': sekcja Rozgrzewka, Główne, Korekcyjne albo pusta.' }; it.ext.sekcja = sk; }
+    if (a.tempo !== undefined && a.tempo !== null) { const t = tempoNorm_(a.tempo); if (t.err) return { error: name + ': ' + t.err + '.' }; it.ext.tempo = t.t; }
+    if (it.after !== null && it.after !== 0 && !list.some(x => !x.isNew && x.order === it.after)) return { error: 'po_nr ' + it.after + ': nie ma takiego ćwiczenia w jednostce (albo je usuwasz).' };
+    let j;
+    if (it.after === null) j = list.length;
+    else { j = it.after === 0 ? 0 : list.findIndex(x => !x.isNew && x.order === it.after) + 1; while (list[j] && list[j].isNew && list[j].after === it.after) j++; }
+    const p = list[j - 1], q = list[j];
+    if (p && q && p.circuit && p.circuit === q.circuit) return { error: name + ': wstawiasz w środek obwodu (superserii) ' + p.circuit + ' – wybierz po_nr przed nim albo za nim.' };
+    list.splice(j, 0, it); fresh.push(it);
+  }
+  const items = list.map(x => { const o = { name: x.name, circuit: x.circuit }; if (!x.isNew) o.order = x.order; else ['prio', 'sets', 'reps', 'kg', 'pct', 'rpe', 'note'].forEach(f => { if (x[f] !== undefined) o[f] = x[f]; }); return o; });
+  const res = trUnitEdit_(plan, done, logged, clientId, { week, day, items, next: !!e.next });
+  if (res.error) return res;
+  // nowe wiersze: kolumny spoza trUnitEdit_ (sekcja, tempo, z kopii: grupa, zamienniki, dod. serie…)
+  const mineW = res.add.filter(r => Number(r.tydzien) === week);
+  mineW.forEach((r, k) => Object.assign(r, fresh[k] ? fresh[k].ext : {}));
+  res.add.filter(r => Number(r.tydzien) !== week).forEach(r => { const f = fresh.find(x => lc(x.name) === lc(r.cwiczenie)); if (f) Object.assign(r, f.ext); });
+  const sets = {}; res.set.forEach(([i, o]) => { sets[i] = o; });
+  const gone = {}; res.del.forEach(i => { gone[i] = 1; });
+  const unit = cur.filter(x => !gone[x.i]).map(x => ({ nr: Number(sets[x.i] && sets[x.i].nr !== undefined ? sets[x.i].nr : x.r.nr), name: trS_(x.r.cwiczenie) }))
+    .concat(mineW.map(r => ({ nr: Number(r.nr), name: r.cwiczenie }))).sort((a, b) => a.nr - b.nr);
+  return Object.assign(res, { unit, removed: cur.filter(x => gone[x.i]).map(x => trS_(x.r.cwiczenie)), added: mineW.map(r => ({ nr: Number(r.nr), name: r.cwiczenie })) });
+}
+/** Zapis wyniku trUnitEdit_ / trExOps_: komórki, nowe wiersze na końcu Planu, usunięte od dołu (pod blokadą). */
+function trUnitWrite_(res) {
+  trPlanSet_(res.set);
+  const sh = SpreadsheetApp.getActive().getSheetByName('Plan');
+  if (res.add.length) { const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(x => String(x).trim()); PLAN_HEADERS.forEach(k => { if (h.indexOf(k) < 0) { sh.getRange(1, h.length + 1).setValue(plain_(k)); h.push(k); } }); planTextCols_(); planAppend_(sh, h, res.add); }
+  res.del.forEach(i => sh.deleteRow(i + 2));                        // od dołu, więc wcześniejsze indeksy się nie przesuwają
+}
+const trLoggedEx_ = (log, id, day) => { const o = {}; (log || []).forEach(l => { if (trS_(l.klient).toLowerCase() === id && trS_(l.jednostka) === trS_(day)) o[Number(l.tydzien) + '|' + Number(l.nr_cw)] = 1; }); return o; };
+const trOpsOut_ = (res, e) => Object.assign({ n: res.n, weeks: res.weeks, unit: res.unit, removed: res.removed, added: res.added },
+  trPlanNames_({ ex: [].concat((e && e.add) || []).filter(a => !a.from || trS_(a.name)).map(a => ({ name: a.name })) }, cwRowsCached_));
+/** Dodanie i usunięcie ćwiczeń w niezaczętej jednostce (Claude: dodaj_cwiczenie, usun_cwiczenie). */
+function trJednCw(id, e) {
+  id = String(id || '').trim().toLowerCase();
+  trRow_(id);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const plan = tableOf_('Plan'), log = pgTable_('Log', DONE_LOG_COLS);
+    const res = trExOps_(plan, trDoneOf_(plan, log), trLoggedEx_(log, id, e && e.day), id, e);
+    if (res.error) throw new Error(res.error);
+    trUnitWrite_(res);
+    return trOpsOut_(res, e);
+  } finally { lock.releaseLock(); }
+}
+/**
+ * Czysta funkcja: e = {from: {week, day}, to: {week, day}, move: [nr ze źródła], del: [nr w celu], why}; logEx = {'tydzień|nr'} dla kodu celu,
+ * logU = {doneKey_} → {error} albo {ops (wynik trExOps_ dla celu: kopie na koniec, usunięcia), skip (trSkip_ źródła z „przeniesiono do tyg. … …”)}.
+ */
+function trMerge_(plan, done, logEx, logU, clientId, e) {
+  e = e || {};
+  const f = e.from || {}, t = e.to || {}, fw = Number(f.week), fd = trS_(f.day), tw = Number(t.week), td = trS_(t.day);
+  if (fw === tw && fd === td) return { error: 'Źródło i cel to ta sama jednostka.' };
+  const move = [].concat(e.move || []).map(Number);
+  if (!move.length) return { error: 'Podaj numery ćwiczeń do przeniesienia ze źródła.' };
+  const skip = trSkip_(plan, done, logU, clientId, { week: fw, day: fd, why: e.why, to: '' });   // najpierw źródło: błąd zanim cokolwiek się zmieni
+  if (skip.error) return { error: 'Źródło (tyg. ' + fw + ' ' + fd + '): ' + skip.error };
+  const ops = trExOps_(plan, done, logEx, clientId, { week: tw, day: td, del: e.del, add: move.map(nr => ({ from: { week: fw, day: fd, order: nr } })) });
+  if (ops.error) return { error: 'Cel (tyg. ' + tw + ' ' + td + '): ' + ops.error };
+  const r0 = (plan || []).find(r => trS_(r.klient).toLowerCase() === clientId && Number(r.tydzien) === tw && trS_(r.jednostka) === td && !removed_(r)) || {};
+  const dd = isoDay_(r0.data), to = 'tyg. ' + tw + ' ' + td + (/^\d{4}-\d{2}-\d{2}$/.test(dd) ? ' (' + Number(dd.slice(8)) + '.' + dd.slice(5, 7) + ')' : '');
+  return { ops, skip: trSkip_(plan, done, logU, clientId, { week: fw, day: fd, why: e.why, to }) };
+}
+/** Łączenie jednostek: ćwiczenia źródła na koniec celu, usunięcia w celu, źródło pominięte („przeniesiono do …”). Jedna blokada, jeden zapis. */
+function trPolacz(id, e) {
+  id = String(id || '').trim().toLowerCase();
+  trRow_(id);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const plan = tableOf_('Plan'), log = pgTable_('Log', DONE_LOG_COLS);
+    const res = trMerge_(plan, trDoneOf_(plan, log), trLoggedEx_(log, id, e && e.to && e.to.day), trLoggedUnits_(log), id, e);
+    if (res.error) throw new Error(res.error);
+    trSkipSet_(res.skip.rows, res.skip.val);                        // przed usuwaniem wierszy celu (indeksy źródła się nie przesuną)
+    trUnitWrite_(res.ops);
+    return Object.assign(trOpsOut_(res.ops, {}), { skip: res.skip.val, from: { week: Number(e.from.week), day: trS_(e.from.day), title: res.skip.title } });
+  } finally { lock.releaseLock(); }
+}
+
 /** Nazwy ćwiczeń z bazy do wyszukiwarki w oknie jednostki: [[nazwa, film, „partie”, „aliasy”]] (jak getExNames). */
 function trCwNazwy() {
   return exNames_(cwRowsCached_());
@@ -2044,7 +2248,7 @@ function trCopy_(plan, clientId, e) {
     const date = date1 || (/^\d{4}-\d{2}-\d{2}$/.test(d0) ? new Date(Date.parse(d0 + 'T12:00:00Z') + (shift !== null ? shift : 7 * (toWeek - week)) * 864e5).toISOString().slice(0, 10) : '');
     const sig = planSig_(src);                                     // odcisk źródła: kopia ma inny klucz, więc import jej nie ruszy (unitChanged_)
     src.forEach(s => { const r = {}; PLAN_HEADERS.forEach(k => { r[k] = s[k] === undefined || s[k] === null || s[k] instanceof Date ? (k === 'data' ? d0 : '') : s[k]; }); r.z_pliku = sig;
-      Object.assign(r, { klient: clientId, tydzien: toWeek, jednostka: to, data: date }, led ? { zrodlo: 'trener', blok: String((mine.filter(x => Number(x.tydzien) === toWeek && !offPlan_(x))[0] || mine.filter(x => !offPlan_(x)).pop() || {}).blok || '') } : {}); rows.push(r); });
+      Object.assign(r, { klient: clientId, tydzien: toWeek, jednostka: to, data: date, pominieta: '' }, led ? { zrodlo: 'trener', blok: String((mine.filter(x => Number(x.tydzien) === toWeek && !offPlan_(x))[0] || mine.filter(x => !offPlan_(x)).pop() || {}).blok || '') } : {}); rows.push(r); });
     made.push({ week: toWeek, day: to, from: week + '|' + day, date });
   }
   return { rows, made };

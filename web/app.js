@@ -57,7 +57,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   isOly, RATE, rateOf, olyCap, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
-  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
+  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
   isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta } = window.TL;
 
 /* ---------- kolejka offline ---------- */
@@ -530,6 +530,7 @@ function useData(d){
     if (it.fn === 'przesunJednostke') applyMoves(p, false);
     if (it.fn === 'editPlan') applyEdit(p, false);                            // zmiana w jednostce trenera czekająca w kolejce
     if (it.fn === 'addOwnUnit') applyOwn(p, false);                           // własny trening czekający w kolejce
+    if (it.fn === 'setObwod') applyCirc(p, false);                             // połączenie / rozłączenie czekające w kolejce
     if (it.fn === 'saveDyspozycja') applyReady(p, false);
     if (it.fn === 'saveStan') applyStan(p, false);                             // ból / napięcie czekające w kolejce
     if (it.fn === 'deleteStan') applyStanDel(p, false);
@@ -1186,6 +1187,7 @@ function weekCards(sets, dates, today){
     ${w.units.plan ? kv('Jednostki z planu', w.units.done + ' z ' + w.units.plan, ulist) : ''}
     ${w.units.own ? kv('Własne treningi', w.units.own) : ''}
     ${w.units.led ? kv('Treningi z trenerem', w.units.led) : ''}
+    ${w.units.skip && w.units.skip.length ? kv('Pominięte przez trenera', w.units.skip.map(u => esc(u.day)).join(' · '), 'nie liczą się do wykonania') : ''}
     ${kv('Serie', w.sets.plan ? w.sets.done + ' z ' + w.sets.plan : w.sets.done, w.sets.plan ? 'w planie' : '')}
     ${kv('Tonaż', kgTxt(w.ton) + ' kg', diff === null ? '' : (diff >= 0 ? '▲ ' : '▼ ') + Math.abs(diff) + '% wobec śr. 4 tyg.' + (mon === now ? ' (tydzień trwa)' : ''))}
     ${w.min ? kv('Czas', (h ? h + ' h ' : '') + m + ' min') : ''}</section>`;
@@ -1229,16 +1231,16 @@ function monthCards(sets, dates, today){
   const kinds = ['plan', 'own', 'led', 'imp'].filter(k => M.kinds[k]).map(k => `<span class="mo-k ${k}">${MO_KINDS[k]}: <b>${M.kinds[k]}</b></span>`).join('');
   const cell = x => {
     const dn = +x.date.slice(8), n = x.units.filter(u => u.done).length, led = x.units.some(u => u.done && u.kind === 'led'), imp = x.units.length && x.units.every(u => u.kind === 'imp');
-    const lab = weekday(x.date) + ' ' + dn + ' ' + MON_D[mi] + ': ' + (x.st === 'done' ? n + ' ' + plural(n, 'trening', 'treningi', 'treningów') : x.st === 'plan' ? 'zaplanowany' : x.st === 'miss' ? 'niezrobiony' : 'bez treningu');
+    const lab = weekday(x.date) + ' ' + dn + ' ' + MON_D[mi] + ': ' + (x.st === 'done' ? n + ' ' + plural(n, 'trening', 'treningi', 'treningów') : x.st === 'plan' ? 'zaplanowany' : x.st === 'miss' ? 'niezrobiony' : x.st === 'skip' ? 'pominięty przez trenera' : 'bez treningu');
     return `<button type="button" class="mo-d ${x.st} ${led ? 'led' : ''} ${imp ? 'imp' : ''} ${x.date === today ? 'now' : ''} ${x.date === PMD ? 'sel' : ''}" data-md="${x.date}" aria-label="${lab}" ${x.units.length ? '' : 'tabindex="-1"'}><span>${dn}</span>${n > 1 ? `<i>${n}</i>` : ''}</button>`;
   };
   const sel = PMD && PMD.slice(0, 7) === mo ? M.days.find(x => x.date === PMD) : null;
   const detail = !sel ? `<p class="tip">Dotknij dnia, żeby zobaczyć trening.</p>` : `<div class="mo-sel"><div class="mo-st">${weekday(sel.date)} ${+sel.date.slice(8)} ${MON_D[mi]}</div>
     ${sel.units.length ? sel.units.map((u, i) => `<button type="button" class="mo-u" data-mu="${i}"><span><b>${esc(window.TL.dayLabel(u.day, u.title))}</b> ${esc(window.TL.importDay(u.day) ? '' : u.title || '')}</span>
-      <small>${u.done ? '✓ ' + (u.min ? minTxt(u.min) + ' · ' : '') + MO_KIND[u.kind] : sel.st === 'plan' ? 'zaplanowany' : 'niezrobiony'} ›</small></button>`).join('') : '<div class="sub">Dzień bez treningu.</div>'}</div>`;
+      <small>${u.done ? '✓ ' + (u.min ? minTxt(u.min) + ' · ' : '') + MO_KIND[u.kind] : u.skip ? '⊘ pominięty przez trenera: ' + esc(u.skip) : sel.st === 'plan' ? 'zaplanowany' : 'niezrobiony'} ›</small></button>`).join('') : '<div class="sub">Dzień bez treningu.</div>'}</div>`;
   const cal = `<section class="card first"><div class="cn">Kalendarz</div>${tiles}
     <div class="mo-g" role="group" aria-label="Kalendarz: ${name} ${mo.slice(0, 4)}">${WD.map(d => `<span class="mo-h">${d}</span>`).join('')}${'<span></span>'.repeat(M.lead)}${M.days.map(cell).join('')}</div>
-    <div class="mo-lg"><span><i class="done"></i>trening</span><span><i class="done led"></i>z trenerem</span><span><i class="plan"></i>zaplanowany</span>${M.miss ? '<span><i class="miss"></i>niezrobiony</span>' : ''}</div>
+    <div class="mo-lg"><span><i class="done"></i>trening</span><span><i class="done led"></i>z trenerem</span><span><i class="plan"></i>zaplanowany</span>${M.miss ? '<span><i class="miss"></i>niezrobiony</span>' : ''}${M.days.some(x => x.st === 'skip') ? '<span><i class="skip"></i>pominięty przez trenera</span>' : ''}</div>
     ${kinds ? `<div class="mo-ks">${kinds}</div>` : ''}${detail}</section>`;
   // passa: tygodnie z rzędu z treningiem
   const wk = [], w0 = mondayOf(today), has = {};
@@ -1454,15 +1456,16 @@ function renderPostep(){
  * Dotknięcie dnia otwiera jednostkę (dwie tego dnia → wybór), przytrzymanie → zmiana dnia; ◀ ▶ i przesunięcie palcem zmieniają tydzień.
  */
 let WK = null;          // poniedziałek oglądanego tygodnia; null = tydzień bieżącej jednostki
-const WK_MARK = { done: '✓', late: '!', today: '●', plan: '' };
-const WK_TXT = { done: 'zrobiona', late: 'zaległa', today: 'dziś', plan: 'zaplanowana' };
+const WK_MARK = { done: '✓', late: '!', today: '●', plan: '', skip: '⊘' };
+const WK_TXT = { done: 'zrobiona', late: 'zaległa', today: 'dziś', plan: 'zaplanowana', skip: 'pominięta przez trenera' };
 const WD = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'];
 /** jednostki z datą do paska: zrobiona = dzień z Sesje.start, inaczej data z planu (także przesunięta) */
 function unitList(){
   const act = {};
   Object.values(SESS).forEach(x => { const id = String(x.id).split('|'); if (/T/.test(String(x.start || ''))) act[id.slice(-2).join('|')] = localDate(new Date(x.start)); });
   return units(PLAN).map(u => { const done = sessDone(u.week, u.day);
-    return { week: u.week, day: u.day, title: u.title, done, own: !!(u.rows[0] && u.rows[0].own), led: !!(u.rows[0] && u.rows[0].led), date: (done && act[u.week + '|' + u.day]) || u.date }; });
+    return { week: u.week, day: u.day, title: u.title, done, own: !!(u.rows[0] && u.rows[0].own), led: !!(u.rows[0] && u.rows[0].led), skip: (u.rows.find(r => r.uskip) || {}).uskip || '',
+      date: (done && act[u.week + '|' + u.day]) || u.date }; });
 }
 const curDate = () => { const u = unitList().find(x => x.week === cur.week && x.day === cur.day); return u ? u.date : localDate(); };
 const wkMon = () => WK || mondayOf(curDate() || localDate());
@@ -1548,18 +1551,18 @@ function renderPlan(){
   head(NAME ? 'Plan · ' + NAME : 'Plan', t.t, t.week !== null && light.has(t.week) ? '<span class="tag">tydzień lżejszy</span>' : '');
   const us = list.filter(u => u.date >= mon && u.date <= addDays(mon, 6)), byKey = {};
   units(PLAN).forEach(u => { byKey[u.week + '|' + u.day] = u; });
-  const state = u => u.done ? 'done' : u.date === today ? 'today' : '';
+  const state = u => u.done ? 'done' : u.skip ? 'skip' : u.date === today ? 'today' : '';
   let h = weekBar('p');
   if (!us.length) h += `<p class="empty">W tym tygodniu nie ma treningów. ${list.some(u => u.date > addDays(mon, 6)) ? 'Następne: ▶' : ''}</p>`;
   us.forEach(u => {
     const k = u.week + '|' + u.day, exs = byKey[k].rows.slice().sort((a, b) => a.order - b.order);
     h += `<section class="unit ${state(u)}" id="u-${u.week}-${esc(u.day)}">
       <div class="uh"><div class="dd"><b>${u.date.slice(8, 10)}</b><small>${weekday(u.date)} · ${monthShort(u.date)}</small></div>
-        <div class="ut"><strong>${esc(window.TL.dayLabel(u.day, u.title))}</strong> ${esc(u.title)}${u.own ? ' <span class="tag">własny</span>' : u.led ? ' <span class="tag">' + TL.LED_TAG + '</span>' : ''}<small>${exs.length} ${plural(exs.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} · ${u.done ? 'zrobiona ✓' : u.date === today ? 'dziś' : u.date < today ? 'zaległa' : 'zaplanowana'}</small></div>
-        ${calOk(u) ? `<button type="button" class="btn cal" data-cal="${k}" title="Dodaj do kalendarza" aria-label="Dodaj do kalendarza: ${esc(u.day)}">${CAL_ADD_SVG}</button>` : ''}</div>
+        <div class="ut"><strong>${esc(window.TL.dayLabel(u.day, u.title))}</strong> ${esc(u.title)}${u.own ? ' <span class="tag">własny</span>' : u.led ? ' <span class="tag">' + TL.LED_TAG + '</span>' : u.skip && !u.done ? ' <span class="tag">pominięta</span>' : ''}<small>${exs.length} ${plural(exs.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} · ${u.done ? 'zrobiona ✓' : u.skip ? 'trener ją pominął: ' + esc(u.skip) : u.date === today ? 'dziś' : u.date < today ? 'zaległa' : 'zaplanowana'}</small></div>
+        ${calOk(u) && !u.skip ? `<button type="button" class="btn cal" data-cal="${k}" title="Dodaj do kalendarza" aria-label="Dodaj do kalendarza: ${esc(u.day)}">${CAL_ADD_SVG}</button>` : ''}</div>
       <details><summary>Ćwiczenia</summary><ol>${exs.map(ex => `<li><b>${esc(ex.name)}</b><span>${SIMPLE ? rxSimple(ex) : rxPro(ex)}</span></li>`).join('')}</ol></details>
       <div class="uact"><button class="btn go" data-go="${k}">Przejdź do treningu</button>
-        ${u.done ? '<span class="sub">Zrobiona — dnia nie zmienisz.</span>' : u.led && !LIVE ? '<span class="sub">Trening z trenerem.</span>' : `<button type="button" class="btn" data-mv="${k}">Zmień dzień</button>`}
+        ${u.done ? '<span class="sub">Zrobiona — dnia nie zmienisz.</span>' : u.led && !LIVE ? '<span class="sub">Trening z trenerem.</span>' : u.skip ? '<span class="sub">Pominięta przez trenera.</span>' : `<button type="button" class="btn" data-mv="${k}">Zmień dzień</button>`}
 </div></section>`;
   });
   if (ownOn()) h += `<button type="button" class="ghost own-new" id="own-new">${LIVE ? '+ nowa jednostka' : '+ własny trening'}</button>`;
@@ -1736,7 +1739,7 @@ function openSwap(ex){
 
 /* ---------- zmiany w jednostce trenera dla osób z flagą „edycja”: dodaj / usuń / zamień, tylko ten trening albo na stałe ---------- */
 /** czy ćwiczenie można zmieniać: flaga klienta, jednostka trenera, jeszcze niezakończona */
-const edOn = ex => EDIT && !ex.own && !(ex.led && !LIVE) && !sessDone(cur.week, cur.day);
+const edOn = ex => EDIT && !ex.own && !((ex.led || ex.uskip) && !LIVE) && !sessDone(cur.week, cur.day);
 const edDone = () => { const d = {}; Object.keys(SESS).forEach(k => { d[String(k).split('|').slice(-2).join('|')] = 1; }); return d; };
 /** nanosi zmianę na dane w telefonie (lib planEdit); save = zapis w pamięci telefonu. Zwraca wynik planEdit. */
 function applyEdit(p, save){
@@ -1790,20 +1793,8 @@ function bindPrio(pr, on){
   const lb = document.querySelector('#sheet [data-klink]'); if (lb) lb.onclick = () => { l = !l; lb.setAttribute('aria-pressed', String(l)); };
   return { prio: () => p, link: () => l };
 }
-/** obwody jednostki po połączeniu (on) albo rozłączeniu ćwiczenia z poprzednim → [{order, circuit}] tylko zmienione */
-function linkChanges(exs, order, on){
-  const a = exs.map(x => ({ order: x.order, c: isEmom(x) ? '' : x.circuit || '', old: true })), i = a.findIndex(x => x.order === order);
-  if (i < 1) return [];
-  const was = a.map(x => x.c), fresh = () => circuitLetter(a);
-  if (on) {
-    const L = a[i - 1].c || a[i].c || fresh(), M = a[i].c;
-    a[i - 1].c = L; for (let j = i; j < a.length && (j === i || (M && was[j] === M)); j++) a[j].c = L;
-  } else if (a[i].c && a[i].c === a[i - 1].c) {
-    const M = a[i].c, N = fresh();
-    for (let j = i; j < a.length && was[j] === M; j++) a[j].c = N;
-  }
-  return circuitTidy(a).map((x, j) => ({ order: x.order, circuit: x.c, was: was[j] })).filter(x => x.circuit !== x.was).map(x => ({ order: x.order, circuit: x.circuit }));
-}
+/** obwody jednostki po połączeniu (on) albo rozłączeniu ćwiczenia z poprzednim → [{order, circuit}] tylko zmienione (lib circuitLink) */
+const linkChanges = (exs, order, on) => circuitLink(exs, order, on);
 /** przełączniki z kindSeg w otwartym oknie; kg / reps = pola, rl = podpis pola powt.; zwraca {set(bw, tm), kg(), reps()} do zapisu */
 function bindKind(kg, reps, rl){
   let bw = false, tm = false, kgMem = '';
@@ -2260,8 +2251,9 @@ function ownList(){
   const box = $('#ow-list'), L = OWN.list;
   // kompleks z poprzednim: oba nowe (niezapisane), żadne na czas ani w obwodzie, nazwa mieści się w 80 znakach (limit Planu)
   const canJoin = i => { const a = L[i - 1], b = L[i]; return !!a && !a.old && !b.old && !a.t && !b.t && !a.c && !b.c && (a.name + ' + ' + b.name).length <= 80; };
-  // obwód z poprzednim: oba nowe, to ćwiczenie jeszcze bez obwodu
-  const canCirc = i => { const a = L[i - 1], b = L[i]; return !!a && !a.old && !b.old && !b.c; };
+  // obwód z poprzednim: to ćwiczenie nowe i jeszcze bez obwodu; poprzednie może być już zapisane (dopisanie do niezakończonego treningu), bez EMOM
+  const canCirc = i => { const a = L[i - 1], b = L[i]; return !!a && !b.old && !b.c && !isEmom(a) && !isEmom(b); };
+  const oldHead = i => { let j = i; while (L[j - 1] && L[j - 1].c === L[i].c) j--; return !!L[j].old; };   // obwód zaczyna zapisane ćwiczenie: „Rozłącz” przy nowym
   const first = i => L[i].c && !(L[i - 1] && L[i - 1].c === L[i].c), last = i => L[i].c && !(L[i + 1] && L[i + 1].c === L[i].c);
   const tagOf = i => { let j = i; while (L[j - 1] && L[j - 1].c === L[i].c) j--; return L[i].c + (i - j + 1); };
   const size = c => L.filter(e => e.c === c).length;
@@ -2273,6 +2265,7 @@ function ownList(){
     return `<div class="ow-it ${e.c ? 'in' : ''}">${OWN.ren === i ? ordNameIn(i, e.name) : `<div class="ow-nm"><b>${esc(nm)}</b>${ordRenBtn(i, e.name)}${ordMvBtns(mvL, i, false, e.name)}</div>`}
         <div class="ow-row">${cx ? `<span class="ow-tag">kompleks</span><button type="button" class="ow-tm" data-split="${i}" aria-label="Rozłącz kompleks ${esc(e.name)}">Rozłącz</button>`
           : `<button type="button" class="ow-tm" data-tm="${i}" aria-pressed="${!!e.t}" aria-label="${esc(e.name)}: ćwiczenie na czas">⏱ na czas</button>`}
+          ${e.c && oldHead(i) ? `<button type="button" class="ow-tm" data-unlink="${i}" aria-label="Rozłącz ${esc(e.name)} z obwodu ${esc(e.c)}">Rozłącz</button>` : ''}
           ${link ? `<button type="button" class="ow-tm" data-link="${i}" aria-expanded="${OWN.pick === i}" aria-label="Połącz ${esc(e.name)} z poprzednim: ${esc(L[i - 1].name)}">⛓ Połącz z poprzednim</button>` : ''}</div>
         ${link && OWN.pick === i ? `<div class="ow-ch">${canJoin(i) ? `<button type="button" class="opt" data-join="${i}"><b>Kompleks</b><small>Jedno po drugim bez odkładania ciężaru. Jedno ćwiczenie „A + B”, powt. „1+1”.</small></button>` : ''}
           ${canCirc(i) ? `<button type="button" class="opt" data-circ="${i}"><b>Obwód / superseria</b><small>Na zmianę: po serii jednego od razu następne, przerwa po całej rundzie.</small></button>` : ''}</div>` : ''}<span></span>
@@ -2294,19 +2287,24 @@ function ownList(){
     ownList();
   });
   const redo = () => { OWN.pick = -1; OWN.list = circuitTidy(OWN.list); ownList(); };
-  box.querySelectorAll('[data-link]').forEach(b => b.onclick = () => { OWN.pick = OWN.pick === +b.dataset.link ? -1 : +b.dataset.link; ownList(); });
+  const circ = i => { const a = L[i - 1]; if (!a.c) a.c = circuitLetter(L); L[i].c = a.c; redo(); };   // dołącz do obwodu poprzedniego albo załóż nowy (litera od razu, przed zapisem)
+  box.querySelectorAll('[data-link]').forEach(b => b.onclick = () => {          // jedna możliwość (tylko obwód) = od razu; dwie = wybór Kompleks / Obwód
+    const i = +b.dataset.link;
+    if (!canJoin(i) && canCirc(i)) return circ(i);
+    OWN.pick = OWN.pick === i ? -1 : i; $('#ow-err').hidden = true; ownList();
+  });
   box.querySelectorAll('[data-join]').forEach(b => b.onclick = () => { const i = +b.dataset.join; L.splice(i - 1, 2, ownJoin(L[i - 1], L[i])); redo(); });
   box.querySelectorAll('[data-split]').forEach(b => b.onclick = () => { const i = +b.dataset.split, c = L[i].c || ''; L.splice(i, 1, ...ownSplit(L[i]).map(e => Object.assign(e, { c }))); redo(); });
-  box.querySelectorAll('[data-circ]').forEach(b => b.onclick = () => {           // dołącz do obwodu poprzedniego albo załóż nowy
-    const i = +b.dataset.circ, a = L[i - 1]; if (!a.c) a.c = circuitLetter(L);
-    L[i].c = a.c; redo();
-  });
+  box.querySelectorAll('[data-circ]').forEach(b => b.onclick = () => circ(+b.dataset.circ));
+  box.querySelectorAll('[data-unlink]').forEach(b => b.onclick = () => { L[+b.dataset.unlink].c = ''; redo(); });
   box.querySelectorAll('[data-uncirc]').forEach(b => b.onclick = () => { L.forEach(e => { if (e.c === b.dataset.uncirc && !e.old) e.c = ''; }); redo(); });
   box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { L.splice(+b.dataset.rm, 1); OWN.ren = -1; redo(); });
   ordBind(box, OWN, ownList);
 }
 function ownSave(){
   const err = t => { const e = $('#ow-err'); e.textContent = t; e.hidden = false; };
+  // otwarty wybór „Kompleks / Obwód” = klient chciał połączyć, a nie wybrał jak (28.11: superseria Marcina zapisała się bez litery)
+  if (OWN.pick >= 0) return err('Wybierz, jak połączyć ' + OWN.list[OWN.pick].name + ' z poprzednim: Kompleks albo Obwód / superseria.');
   OWN.list = circuitTidy(OWN.list);
   if (!OWN.list.length) return err('Dodaj co najmniej jedno ćwiczenie.');
   OWN.list.forEach(e => { if (!e.old) e.name = String(e.name).trim().replace(/\s+/g, ' ').slice(0, 80); });
@@ -2380,21 +2378,22 @@ function renderTrening(){
     const a = $('#es-again'); if (a) a.onclick = () => { a.disabled = true; refreshData().then(() => { if (!PLAN.length) toast('Planu jeszcze nie ma.'); }).catch(() => { a.disabled = false; toast('Brak sieci. Spróbuj za chwilę.'); }); };
     return;
   }
-  const s0 = exs[0];
+  const s0 = exs[0], skipU = !sessDone(cur.week, cur.day) && exs.some(x => x.uskip) ? (exs.find(x => x.uskip) || {}).uskip : '';
+  const ro = (!!s0.led || !!skipU) && !LIVE;                          // trening z trenerem (P…) albo pominięty przez trenera: klient tylko ogląda
   head(weekLabel(cur.week) + ' · ' + window.TL.dayLabel(cur.day, s0.title) + ' · ' + weekday(s0.date) + ' ' + ddmm(s0.date) + (sessDone(cur.week, cur.day) ? ' · zrobiona ✓' : ''),
     s0.title || cur.day,
     `<span>Czas <b class="clock">${clockText()}</b></span><span>Serie <b id="st-sets"></b></span><span>Tonaż <b id="st-ton"></b> kg</span>`,
     (SIMPLE ? '' : `<span class="sc" role="group" aria-label="Skala">${['RPE', 'RIR'].map(s => `<button type="button" data-sc="${s}" aria-pressed="${SCALE === s}">${s}</button>`).join('')}</span>`) +
-    (!(s0.led && !LIVE) && (exs.length > 1 || LIVE || ordOk(s0) || (!sessDone(cur.week, cur.day) && unitEntries().length)) ? `<button type="button" class="hmore" id="umore" aria-label="Więcej akcji: ${esc(s0.title || cur.day)}">${MORE_SVG}</button>` : ''));
+    (!ro && (exs.length > 1 || LIVE || ordOk(s0) || (!sessDone(cur.week, cur.day) && unitEntries().length)) ? `<button type="button" class="hmore" id="umore" aria-label="Więcej akcji: ${esc(s0.title || cur.day)}">${MORE_SVG}</button>` : ''));
   document.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => {
     SCALE = b.dataset.sc; try { localStorage.setItem('sc_' + KEY, SCALE); } catch (e) {}
     renderTrening();
   });
-  const ro = !!s0.led && !LIVE;                                      // trening z trenerem (P…): klient tylko ogląda, serie zapisał trener
   const open = !sessDone(cur.week, cur.day) && !ro;
   const fx = FX && exs.length > 1;
   let h = sbNote() + (fx ? '<section class="fx" id="fx" aria-label="Tryb skupienia"></section>' : '') + unoteCard(exs) + (open ? '<section class="today" id="today" aria-label="Ten trening" hidden></section><div class="wkm" id="wkm"></div>' : '') + weekBar('t') + notesCard() + readyBanner()
-    + (ro ? '<section class="card ledro"><b>Trening z trenerem</b><p class="sub">Ten trening prowadził i zapisał trener. Liczy się do Twojego Postępu, ale nie do planu. Komentarze trenera znajdziesz w zakładce Trener.</p></section>' : '');
+    + (skipU ? '<section class="card ledro skipro"><b>Trener pominął ten trening</b><p class="sub">' + esc(skipU) + '</p><p class="sub">Nie zapisujesz w nim serii i nie liczy się jako zaległy.' + (LIVE ? ' Przywrócisz go w panelu (okno jednostki) albo w Claude.' : ' Jeśli chcesz go jednak zrobić, napisz do trenera.') + '</p></section>'
+      : ro ? '<section class="card ledro"><b>Trening z trenerem</b><p class="sub">Ten trening prowadził i zapisał trener. Liczy się do Twojego Postępu, ale nie do planu. Komentarze trenera znajdziesz w zakładce Trener.</p></section>' : '');
   const grps = circuitGroups(exs), gOf = o => grps.find(g => g.orders.includes(o));
   SKALL = sectionRuns(exs);
   const sks = fx ? [] : SKALL;                                      // sekcje (Rozgrzewka / Główne / Korekcyjne): nagłówki tylko w całej liście
@@ -2963,6 +2962,7 @@ function openMore(ex){
       ${SWAP && !gone && !ex.swap ? `<button type="button" class="opt" data-swap="${ex.order}"><i aria-hidden="true">⇄</i>Zamień ćwiczenie</button>` : ''}
       ${exTempo(ex) && tempoSaved(ex) ? `<button type="button" class="opt" data-tmpm="${ex.order}"><i aria-hidden="true">⏱</i>${tempoMiss(ex) ? 'Tempo jednak wyszło<small>cofa znacznik dla trenera</small>' : 'Tempo nie wyszło<small>trener zobaczy to przy seriach</small>'}</button>` : ''}
       ${sk ? '' : `<button type="button" class="opt" data-skip="${ex.order}"><i aria-hidden="true">✕</i>${ex.prio === 'B' ? 'Pomiń' : 'Pomiń…<small>z powodem dla trenera</small>'}</button>`}
+      ${circOpt(ex) ? `<button type="button" class="opt" data-mcirc="${circOpt(ex)}"><i aria-hidden="true">⛓</i>${circOpt(ex) === 'on' ? 'Połącz z poprzednim<small>superseria z: ' + esc(circPrev(ex).name) + '</small>' : 'Rozłącz z poprzednim<small>osobno od: ' + esc(circPrev(ex).name) + '</small>'}</button>` : ''}
       ${edOn(ex) ? `<button type="button" class="opt" data-del="${ex.order}"><i aria-hidden="true">−</i>Usuń z treningu…<small>np. brak sprzętu</small></button>` : ''}
     </div>
     <button type="button" class="btn" data-close>Zamknij</button>`);
@@ -2972,6 +2972,31 @@ function openMore(ex){
   on('[data-del]', () => openDel(ex));
   on('[data-mnote]', () => openNote(ex));
   on('[data-tmpm]', () => setTempoMiss(ex, !tempoMiss(ex)));
+  on('[data-mcirc]', () => circSet(ex, circOpt(ex) === 'on'));
+}
+/* ---------- łączenie po fakcie we własnym treningu (28.11.2026): „⋯ → Połącz z poprzednim / Rozłącz z poprzednim” ----------
+ * Tylko własny trening klienta (row.own), niezakończony (bez Sesji), także w trakcie; zmienia tylko obwód (lib circuitLink) → setObwod. */
+const circPrev = ex => { const a = curExs(), i = a.findIndex(x => x.order === ex.order); return i > 0 ? a[i - 1] : null; };
+/** 'on' = można połączyć, 'off' = można rozłączyć, '' = nic */
+function circOpt(ex){
+  const pv = circPrev(ex);
+  if (!pv || !ex.own || !pv.own || sessDone(cur.week, cur.day) || isEmom(ex) || isEmom(pv)) return '';
+  return ex.circuit && ex.circuit === pv.circuit ? 'off' : 'on';
+}
+/** obwody jednostki po połączeniu / rozłączeniu (lokalnie, też z kolejki); zwraca liczbę zmienionych ćwiczeń */
+function applyCirc(p, save){
+  const rows = PLAN.filter(r => r.week === p.week && r.day === p.day).sort((a, b) => a.order - b.order);
+  const ch = circuitLink(rows, p.order, !!p.on);
+  ch.forEach(c => rows.forEach(r => { if (r.order === c.order) r.circuit = c.circuit; }));
+  if (save && ch.length) try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {}
+  return ch.length;
+}
+function circSet(ex, on){
+  const p = { week: cur.week, day: cur.day, order: ex.order, on };
+  if (!applyCirc(p, true)) return;
+  send('setObwod', p).catch(() => {});
+  render();
+  toast(on ? 'Połączone: ' + ex.name + ' na zmianę z poprzednim.' : 'Rozłączone: ' + ex.name + '.');
 }
 /** okno „Komentarz”: jeden komentarz na ćwiczenie; gdy już jest, okno go poprawia (albo usuwa), a nie dodaje kolejnego */
 function openNote(ex){

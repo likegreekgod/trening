@@ -8,8 +8,8 @@ import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, UI_KAL, UI_PLAN, PANEL } from './u
 
 const ST_DZIS = { wait: 'czeka', live: 'w trakcie', done: 'zrobione' };
 const SEKCJA = { R: 'Rozgrzewka', G: 'Główne', K: 'Korekcyjne' };   // kolumna Planu `sekcja` (litera), jak SEKCJE w Code.gs
-const ST_KAL = { wait: 'zaplanowana', live: 'w trakcie', done: 'zrobiona', late: 'zaległa' };
-export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trPakiet', 'trPlan', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];
+const ST_KAL = { wait: 'zaplanowana', live: 'w trakcie', done: 'zrobiona', late: 'zaległa', skip: 'pominięta' };
+export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];
 
 const s = v => (v === undefined || v === null ? '' : String(v)).trim();
 const num = v => { const x = typeof v === 'number' ? v : parseFloat(s(v).replace(',', '.')); return isFinite(x) ? x : null; };
@@ -73,7 +73,7 @@ export function kalendarz(k, o) {
   const cw = o.cw || {};
   const u = x => nz({ data: x.date, klient: x.name, id: x.id, tydzien: x.week, jednostka: x.day, tytul: x.title, blok: x.block, stan: ST_KAL[x.st] || x.st,
     wlasny: x.own || '', rodzaj: x.prow ? 'prowadzony (poza planem)' : '', prowadzona: x.led || '', cwiczenia: x.ex, serie: x.done + '/' + x.sets, rpe_sesji: x.rpe, min: x.min,
-    przesun: (x.st === 'wait' || x.st === 'late') && !x.own && !x.prow || '', plan: cw[s(x.id) + '|' + key(x.week, x.day)] || '' });
+    pominieta: x.skip || '', przesun: (x.st === 'wait' || x.st === 'late') && !x.own && !x.prow || '', plan: cw[s(x.id) + '|' + key(x.week, x.day)] || '' });
   return nz({ widok: o.widok || '', data: o.data || '', od: k.from, do: k.to, dzis: k.today, jednostki: (k.units || []).map(u), bez_daty: (k.undated || []).map(u) });
 }
 
@@ -126,7 +126,7 @@ export function klient(d, o) {
     .filter(rs => !rs[0].date || rs[0].date >= from)
     .sort((a, b) => (a[0].date || '9999').localeCompare(b[0].date || '9999') || a[0].week - b[0].week || s(a[0].day).localeCompare(s(b[0].day)))
     .slice(0, o.units)
-    .map(rs => nz({ tydzien: rs[0].week, jednostka: rs[0].day, tytul: rs[0].title, data: rs[0].date, blok: rs[0].block, notatka_do_jednostki: (rs.find(r => r.unote) || {}).unote,
+    .map(rs => nz({ tydzien: rs[0].week, jednostka: rs[0].day, tytul: rs[0].title, data: rs[0].date, blok: rs[0].block, pominieta: (rs.find(r => r.uskip) || {}).uskip, notatka_do_jednostki: (rs.find(r => r.unote) || {}).unote,
       cwiczenia: rs.map(exRow) }));
   const title = (w, dd) => ((U[key(w, dd)] || [])[0] || {}).title || '';
   const ses = (d.sessions || []).slice().sort((a, b) => (s(b.start) || s(b.data)).localeCompare(s(a.start) || s(a.data))).slice(0, o.sessions)
@@ -210,8 +210,8 @@ export function jednostka(d, week, day) {
   if (!rows.length && !logs.length) return { blad: 'Nie ma jednostki tydz. ' + week + ' „' + day + '” u tego klienta.' };
   const r0 = rows[0] || {};
   return nz({ klient: (d.cfg || {}).name, tydzien: Number(week), jednostka: s(day), ...ledOf(rows), tytul: r0.title, data: r0.date, blok: r0.block,
-    zrobiona: doneSet(d)[k] ? 'tak' : 'nie', notatka_do_jednostki: (rows.find(r => r.unote) || {}).unote,
-    plan: rows.map(exRow), wykonanie: doneEx(logs), sesja: x ? sesTxt(x) : '' });
+    zrobiona: doneSet(d)[k] ? 'tak' : 'nie', pominieta: (rows.find(r => r.uskip) || {}).uskip, notatka_do_jednostki: (rows.find(r => r.unote) || {}).unote,
+    plan: rows.map(r => Object.assign(exRow(r), { obwod: s(r.circuit) })), wykonanie: doneEx(logs), sesja: x ? sesTxt(x) : '' });
 }
 
 /* ---------- filmy (D3 część 2): lista, karta z odtwarzaczem, klatki dla Claude, komentarz ---------- */
@@ -269,14 +269,23 @@ export const TOOLS = [
       kod: { type: 'string', description: 'kod jednostki w tygodniu docelowym, jeśli wolny (przy cofaniu przeniesienia: dawny kod, np. A zamiast A2)' } }, required: ['id', 'tydzien', 'jednostka', 'data'], additionalProperties: false },
     annotations: RW },
   { name: 'zmien_plan', title: 'Zmień plan jednostki',
-    description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): ćwiczenie (inna nazwa), serie, powt., kg, % maksa, RPE max, tempo, uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
+    description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): ćwiczenie (inna nazwa), serie, powt., kg, % maksa, RPE max, tempo, uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu), obwod (superseria); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. '
+      + 'W jednostce zrobionej albo w trakcie i we własnym treningu klienta (W…) można zmienić tylko obwod i uwagi. Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
       zmiany: { type: 'array', items: { type: 'object', properties: { nr: { type: 'integer' },
         cwiczenie: { type: 'string', description: 'inne ćwiczenie pod tym numerem (nazwa jak w bazie; sprawdź „cwiczenia”); grupa i zamienniki z planu się czyszczą' }, serie: { type: 'integer' }, powt: { type: 'string' }, kg: { type: 'string', description: 'liczba albo BW / guma' },
         procent: { type: 'number', description: '% maksa, np. 75' }, rpe_max: { type: 'number' }, uwagi: { type: 'string' },
         tempo: { type: 'string', description: TEMPO_D + '; pusty = bez tempa' },
-        sekcja: { type: 'string', enum: ['Rozgrzewka', 'Główne', 'Korekcyjne', ''], description: 'sekcja w jednostce (nagłówek grupy w aplikacji); pusta = bez sekcji' } }, required: ['nr'], additionalProperties: false } },
+        sekcja: { type: 'string', enum: ['Rozgrzewka', 'Główne', 'Korekcyjne', ''], description: 'sekcja w jednostce (nagłówek grupy w aplikacji); pusta = bez sekcji' },
+        obwod: { type: 'string', description: 'litera A–Z = superseria / obwód z sąsiednimi ćwiczeniami o tej samej literze (podaj wszystkie w jednym wywołaniu), "" = rozłącz; litera bez sąsiada z tą samą literą sama się czyści. Prościej: narzędzie „polacz”' } }, required: ['nr'], additionalProperties: false } },
       notatka_do_jednostki: { type: 'string' }, kolejne_tygodnie: { type: 'boolean' } }, required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
+    annotations: RW },
+  { name: 'polacz', title: 'Połącz ćwiczenia w superserię',
+    description: 'Łączy sąsiednie ćwiczenia jednostki w superserię / obwód (na zmianę, przerwa po rundzie) albo je rozłącza. Literę dobiera samo: jeśli któreś już jest w obwodzie, reszta dołącza do niego, inaczej pierwsza wolna litera w jednostce. '
+      + 'Działa w każdej jednostce: niezrobionej, w trakcie, zrobionej, we własnym treningu klienta (W…) i prowadzonej (P…); zmienia tylko obwód. nr = numery z „jednostka”, kolejne w jednostce (inaczej najpierw zmień kolejność). rozlacz = wyjmij te ćwiczenia z obwodu (zostaje jedno = bez litery). EMOM nie łączy się. Zapis tylko na wyraźną prośbę trenera; po zapisie powiedz, co zapisałeś.',
+    inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
+      nr: { type: 'array', minItems: 1, maxItems: 26, items: { type: 'integer' }, description: 'numery ćwiczeń (co najmniej 2 do połączenia)' },
+      rozlacz: { type: 'boolean', description: 'true = rozłącz zamiast łączyć' } }, required: ['id', 'tydzien', 'jednostka', 'nr'], additionalProperties: false },
     annotations: RW },
   { name: 'decyzja_asystent', title: 'Decyzja o propozycji asystenta',
     description: 'Decyzja trenera o wpisie od asystenta AI klienta (pid z „dzis”): „tak” = zatwierdź (plan zmienia się sam), „nie” = odrzuć z powodem (bot go dostanie), „czytane” = zgłoszenie przeczytane, „cofnij” = cofnij zmianę zrobioną samodzielnie przez bota. zasada = dopisz powód jako stałą zasadę dla tego klienta.',
@@ -447,6 +456,46 @@ TOOLS.push(
     description: 'Usuwa z planu niezrobioną jednostkę trenera bez żadnych zapisanych serii (np. zbędną kopię albo trening, który wypada). Zrobionych, zaczętych, własnych treningów klienta i prowadzonych nie usuwa. Nie da się tego cofnąć: najpierw pokaż trenerowi, którą jednostkę usuniesz, i zrób to dopiero na jego „usuń”.',
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY }, required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } },
+  { name: 'pomin_jednostke', title: 'Pomiń jednostkę',
+    description: 'Oznacza niezrobioną jednostkę trenera bez zapisanych serii jako pominiętą (trener ją odpuścił, np. regeneracja albo część przeniesiona do innej jednostki). Jednostka zostaje w planie, ale wyszarzona z powodem: nie jest zaległa, '
+      + 'wypada z wykonania planu (tydzień, blok), nie idzie do porannego maila ani „Dziś trenują”; klient widzi powód i nie zapisuje w niej serii. cofnij: true przywraca ją do planu. '
+      + 'Zapisuj tylko na wyraźną prośbę trenera i powiedz, co zmieniłeś. Część ćwiczeń przenosisz do innej jednostki? Użyj „polacz_jednostki”.',
+    inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
+      powod: { type: 'string', description: 'powód (klient go zobaczy), np. „regeneracja”; wymagany przy pominięciu' },
+      przeniesiono_do: { type: 'string', description: 'opcjonalnie, dokąd przeszły ćwiczenia, np. „tyg. 12 T1 (29.11)”' },
+      cofnij: { type: 'boolean', description: 'true = przywróć pominiętą jednostkę' } }, required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+  { name: 'usun_cwiczenie', title: 'Usuń ćwiczenia z jednostki',
+    description: 'Usuwa ćwiczenia (numery nr z „jednostka”) z niezaczętej jednostki trenera; pozostałe dostają numery od nowa 1…n (jak „✎ Edytuj” w panelu). Zrobionej jednostki, jednostki z zapisanymi seriami, pominiętej, własnego i prowadzonego treningu nie zmienia. '
+      + 'kolejne_tygodnie = to samo ćwiczenie (po nazwie) także w kolejnych niezrobionych tygodniach tej jednostki w bloku. Usuniętego wiersza nie da się przywrócić inaczej niż „dodaj_cwiczenie”, więc rób to tylko na wyraźną prośbę trenera i powiedz, co usunąłeś i jak wygląda jednostka.',
+    inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
+      nr: { type: 'array', minItems: 1, maxItems: 30, items: { type: 'integer' }, description: 'numery ćwiczeń do usunięcia' },
+      kolejne_tygodnie: { type: 'boolean' } }, required: ['id', 'tydzien', 'jednostka', 'nr'], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } },
+  { name: 'dodaj_cwiczenie', title: 'Dodaj ćwiczenia do jednostki',
+    description: 'Dopisuje ćwiczenia do niezaczętej jednostki trenera: domyślnie na koniec, po_nr = za ćwiczeniem o tym numerze (0 = na początek); dalsze ćwiczenia dostają kolejne numery. Nie w środek obwodu (superserii). '
+      + 'Każde ćwiczenie: albo cwiczenie + serie + powt (+ prio, kg / procent, rpe_max, uwagi, sekcja, tempo), albo z_jednostki = kopia ćwiczenia nr N z innej jednostki tego klienta ze wszystkimi parametrami, uwagami, sekcją i tempem (pola podane obok nadpisują kopię). '
+      + 'Nazwę sprawdź najpierw w „cwiczenia”; spoza bazy zapisze się bez filmu, a odpowiedź poda propozycje z bazy. kolejne_tygodnie = też w kolejnych niezrobionych tygodniach tej jednostki w bloku (na końcu). Zapis tylko na wyraźną prośbę trenera; powiedz, co dodałeś.',
+    inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
+      cwiczenia: { type: 'array', minItems: 1, maxItems: 15, items: { type: 'object', properties: {
+        cwiczenie: { type: 'string', description: 'nazwa jak w bazie' }, po_nr: { type: 'integer', minimum: 0, description: 'wstaw za ćwiczeniem nr (0 = na początek); brak = na koniec' },
+        prio: { type: 'string', enum: ['A', 'B', 'K'] }, serie: { type: 'integer', minimum: 1, maximum: 40 }, powt: { type: 'string', description: 'np. 8, 6-8, 8/str, 30 s' },
+        kg: { type: 'string', description: 'liczba albo BW / guma' }, procent: { type: 'number', description: '% maksa, np. 75' }, rpe_max: { type: 'number' }, uwagi: { type: 'string' },
+        sekcja: { type: 'string', enum: ['Rozgrzewka', 'Główne', 'Korekcyjne', ''] }, tempo: { type: 'string', description: '4 znaki, np. 3010 albo 31X1' },
+        z_jednostki: { type: 'object', properties: { tydzien: WEEK, jednostka: DAY, nr: { type: 'integer' } }, required: ['tydzien', 'jednostka', 'nr'], additionalProperties: false,
+          description: 'kopia ćwiczenia z innej jednostki klienta' } }, additionalProperties: false } },
+      kolejne_tygodnie: { type: 'boolean' } }, required: ['id', 'tydzien', 'jednostka', 'cwiczenia'], additionalProperties: false },
+    annotations: WR },
+  { name: 'polacz_jednostki', title: 'Połącz jednostki',
+    description: 'Łączy dwie jednostki jednym zapisem: wybrane ćwiczenia źródła (przenies, numery ze źródła) trafiają na koniec celu jako kopie ze wszystkimi parametrami, wybrane ćwiczenia celu (usun_w_celu) znikają, a źródło zostaje pominięte z powodem i dopiskiem „przeniesiono do tyg. … …”. '
+      + 'Obie jednostki muszą być niezaczęte (źródło bez serii, cel bez serii). Pokaż trenerowi, co przeniesiesz i co usuniesz, i zapisz dopiero na jego zgodę. Kolejność w celu zmienisz potem w panelu albo przez „usun_cwiczenie” + „dodaj_cwiczenie” z po_nr.',
+    inputSchema: { type: 'object', properties: { id: ID,
+      zrodlo: { type: 'object', properties: { tydzien: WEEK, jednostka: DAY }, required: ['tydzien', 'jednostka'], additionalProperties: false },
+      cel: { type: 'object', properties: { tydzien: WEEK, jednostka: DAY }, required: ['tydzien', 'jednostka'], additionalProperties: false },
+      przenies: { type: 'array', minItems: 1, maxItems: 15, items: { type: 'integer' } },
+      usun_w_celu: { type: 'array', maxItems: 30, items: { type: 'integer' } },
+      powod: { type: 'string', description: 'powód pominięcia źródła (klient go zobaczy)' } }, required: ['id', 'zrodlo', 'cel', 'przenies', 'powod'], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } },
   { name: 'wczytaj_plan', title: 'Wczytaj plan do arkusza',
     description: 'Wczytuje plan (blok albo poprawkę) prosto do zakładki Plan, tym samym importem co plik JSON w „Trening – Klienci/_plany/” (plik i tak zostaje w „_plany/wczytane”, wynik w zakładce Import). '
       + 'wiersze = ta sama lista co w pliku planu: klient, tydzien, jednostka, tytul, data (RRRR-MM-DD), nr, cwiczenie, prio (A/B/K), serie, powt (tekst), procent (ułamek), kg, rpe_max, uwagi, dod_serie, drop, grupa, zamienniki, blok, tryb, ciecie, serie_min, obwod, uwagi_jedn, sekcja; opcjonalnie zastepuje (blok do zamknięcia) i nadpisz. '
@@ -491,6 +540,14 @@ export function zakonczTxt(r) {
 
 const ENUM = (v, list, nm) => { const x = s(v).toUpperCase(); if (x && list.indexOf(x) < 0) throw new Error(nm + ': ' + list.join(' / ') + '.'); return x; };
 const BOOL = v => (v === undefined || v === null || v === '' ? undefined : !!v);
+/** Wynik trObwod → co połączono / rozłączono i obwody całej jednostki. */
+export function polaczTxt(r, off) {
+  const ch = (r && r.ch) || [], unit = (r && r.unit) || [];
+  const grp = {}; unit.forEach(x => { if (x.obwod) (grp[x.obwod] = grp[x.obwod] || []).push(x.nr + '. ' + x.cwiczenie); });
+  return { zapisano: ch.length > 0, ...(ch.length ? {} : { info: off ? 'Te ćwiczenia nie były w obwodzie – nic się nie zmieniło.' : 'Te ćwiczenia już są w jednym obwodzie – nic się nie zmieniło.' }),
+    zmiany: ch.map(c => ({ nr: c.nr, cwiczenie: c.cwiczenie, obwod: c.obwod || '(osobno)', bylo: c.bylo || '(osobno)' })),
+    obwody: Object.keys(grp).sort().map(k => ({ obwod: k, rodzaj: grp[k].length === 2 ? 'superseria' : 'obwód', cwiczenia: grp[k] })) };
+}
 /** Nowy klient z panelu (trKlientOf_) → odpowiedź: id, link i ustawione flagi. */
 export const klientNowy = k => ({ zapisano: true, klient_id: k.id, imie: k.name, link: k.link || '',
   flagi: { tryb: k.mode, dod_serie: k.extra, masters: !!k.masters, zamiana: k.swap, skala: k.scale, bol: !!k.pain, sufit_oly: k.oly, wlasne: !!k.own, edycja: !!k.edit, aktywny: k.on !== false } });
@@ -503,6 +560,20 @@ const need = (a, k) => { if (a[k] === undefined || a[k] === null || s(a[k]) === 
 const cid = a => s(need(a, 'id')).toLowerCase();
 
 /** Wykonuje narzędzie. api(fn, ...args) → wynik funkcji panelu; o = {today}. Zwraca obiekt do pokazania Claude. */
+/** dodaj_cwiczenie: pozycja od Claude → pozycja trJednCw (pola jak w panelu; z_jednostki = kopia). */
+function addOf(z) {
+  z = z || {};
+  const f = z.z_jednostki ? { from: { week: Number(need(z.z_jednostki, 'tydzien')), day: s(need(z.z_jednostki, 'jednostka')), order: Number(need(z.z_jednostki, 'nr')) } } : {};
+  if (!f.from && (!s(z.cwiczenie) || z.serie === undefined || !s(z.powt))) throw new Error('Każde ćwiczenie potrzebuje „cwiczenie”, „serie” i „powt” (albo „z_jednostki”).');
+  const o = Object.assign(f, z.po_nr === undefined || z.po_nr === null ? {} : { after: Number(z.po_nr) });
+  [['cwiczenie', 'name'], ['prio', 'prio'], ['serie', 'sets'], ['powt', 'reps'], ['kg', 'kg'], ['procent', 'pct'], ['rpe_max', 'rpe'], ['uwagi', 'note'], ['sekcja', 'section'], ['tempo', 'tempo']]
+    .forEach(([k, t]) => { if (z[k] !== undefined && z[k] !== null && !(k === 'cwiczenie' && !s(z[k]))) o[t] = typeof z[k] === 'string' ? z[k].trim() : z[k]; });
+  return o;
+}
+/** Wynik trJednCw / trPolacz → odpowiedź: co zmieniono i jak wygląda jednostka. */
+const opsTxt = r => nz({ zapisano: true, zmienionych: r.n, tygodnie: r.weeks, usunieto: r.removed, dodano: (r.added || []).map(x => x.nr + '. ' + x.name),
+  jednostka_teraz: (r.unit || []).map(x => x.nr + '. ' + x.name), ostrzezenia: r.warn || [], nie_w_bazie: r.unknown || [] });
+
 export async function run(name, a, api, o) {
   a = a || {}; o = o || {};
   switch (name) {
@@ -532,6 +603,7 @@ export async function run(name, a, api, o) {
         if (z.uwagi !== undefined) x.note = String(z.uwagi);              // pusty tekst = wyczyść uwagi
         if (z.sekcja !== undefined) x.section = String(z.sekcja);          // pusty = bez sekcji
         if (z.tempo !== undefined) x.tempo = String(z.tempo);              // pusty = bez tempa
+        if (z.obwod !== undefined) x.circuit = s(z.obwod).toUpperCase();     // pusty = rozłącz
         return x; });
       ex.forEach(x => { if (!x.order) throw new Error('Każda zmiana potrzebuje numeru ćwiczenia „nr”.'); });
       const e = { week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), ex };
@@ -540,6 +612,10 @@ export async function run(name, a, api, o) {
       if (!ex.length && e.unote === undefined) throw new Error('Nie ma czego zmienić: podaj „zmiany” albo „notatka_do_jednostki”.');
       const r = await api('trPlan', cid(a), e);
       return nz({ zapisano: true, zmienionych_komorek: r.n, tygodnie: r.weeks, ostrzezenia: r.warn || [], nie_w_bazie: r.unknown || [] });
+    }
+    case 'polacz': {
+      const r = await api('trObwod', cid(a), { week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), nrs: [].concat(a.nr || []).map(Number), off: a.rozlacz === true });
+      return polaczTxt(r, a.rozlacz === true);
     }
     case 'decyzja_asystent': {
       const mode = s(need(a, 'decyzja'));
@@ -591,6 +667,31 @@ export async function run(name, a, api, o) {
     case 'usun_jednostke': {
       const r = await api('trUsunJednostke', cid(a), { week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')) });
       return nz({ usunieto: true, tydzien: r.week, jednostka: r.day, tytul: r.title, data: r.date, wierszy: r.n });
+    }
+    case 'pomin_jednostke': {
+      const undo = a.cofnij === true;
+      if (!undo && !s(a.powod)) throw new Error('Podaj powód pominięcia (klient go zobaczy).');
+      const r = await api('trPomin', cid(a), Object.assign({ week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')) }, undo ? { undo: true } : { why: s(a.powod), to: s(a.przeniesiono_do) }));
+      return nz({ zapisano: true, tydzien: r.week, jednostka: r.day, tytul: r.title, data: r.date,
+        zmiana: undo ? 'przywrócona do planu (była pominięta: ' + r.prev + ')' : (r.prev ? 'zmieniony powód pominięcia' : 'pominięta'), pominieta: r.skip });
+    }
+    case 'usun_cwiczenie': {
+      const nr = (Array.isArray(a.nr) ? a.nr : []).map(Number);
+      if (!nr.length || nr.some(n => !Number.isInteger(n) || n < 1)) throw new Error('Podaj numery ćwiczeń „nr” (z narzędzia „jednostka”).');
+      return opsTxt(await api('trJednCw', cid(a), Object.assign({ week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), del: nr }, a.kolejne_tygodnie ? { next: true } : {})));
+    }
+    case 'dodaj_cwiczenie': {
+      const add = (Array.isArray(a.cwiczenia) ? a.cwiczenia : []).map(addOf);
+      if (!add.length) throw new Error('Podaj ćwiczenia do dodania.');
+      return opsTxt(await api('trJednCw', cid(a), Object.assign({ week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), add }, a.kolejne_tygodnie ? { next: true } : {})));
+    }
+    case 'polacz_jednostki': {
+      const u = (x, nm) => { if (!x || typeof x !== 'object') throw new Error('Brak „' + nm + '” (tydzien, jednostka).'); return { week: Number(need(x, 'tydzien')), day: s(need(x, 'jednostka')) }; };
+      const move = (Array.isArray(a.przenies) ? a.przenies : []).map(Number), del = (Array.isArray(a.usun_w_celu) ? a.usun_w_celu : []).map(Number);
+      if (!move.length) throw new Error('Podaj numery ćwiczeń do przeniesienia („przenies”).');
+      if (!s(a.powod)) throw new Error('Podaj powód pominięcia źródła (klient go zobaczy).');
+      const r = await api('trPolacz', cid(a), { from: u(a.zrodlo, 'zrodlo'), to: u(a.cel, 'cel'), move, del, why: s(a.powod) });
+      return Object.assign(opsTxt(r), { zrodlo: nz({ tydzien: r.from.week, jednostka: r.from.day, tytul: r.from.title, pominieta: r.skip }) });
     }
     case 'wczytaj_plan': {
       const w = a.wiersze;
@@ -699,10 +800,10 @@ export function planBloku(d, blok, today) {
   (d.logs || []).forEach(l => { if (/^\d+$/.test(s(l.seria)) && s(l.seria) !== '0' && (s(l.wykonane) === 'TAK' || /FAIL/.test(s(l.typ)))) { const k = key(l.tydzien, l.jednostka); cnt[k] = (cnt[k] || 0) + 1; } });
   const cw = {};
   const units = Object.keys(U).map(k => {
-    const rs = U[k].sort((a, b) => a.order - b.order), r0 = rs.find(r => !r.added) || rs[0], date = s(r0.date), n = cnt[k] || 0;
-    const st = ses[k] || (n && date && date < today) ? 'zrobiona' : n ? 'w trakcie' : date && date < today ? 'zaległa' : 'zaplanowana';
+    const rs = U[k].sort((a, b) => a.order - b.order), r0 = rs.find(r => !r.added) || rs[0], date = s(r0.date), n = cnt[k] || 0, skip = s((rs.find(r => r.uskip) || {}).uskip);
+    const st = ses[k] || (n && date && date < today) ? 'zrobiona' : n ? 'w trakcie' : skip ? 'pominięta' : date && date < today ? 'zaległa' : 'zaplanowana';
     cw[k] = rs.map(cwLine);
-    return { tydzien: Number(r0.week), jednostka: s(r0.day), tytul: s(r0.title), data: date, blok: s(r0.block), stan: st,
+    return { tydzien: Number(r0.week), jednostka: s(r0.day), tytul: s(r0.title), data: date, blok: s(r0.block), stan: st, ...(skip ? { pominieta: skip } : {}),
       serie: rs.filter(r => !r.added).reduce((a, r) => a + (num(r.sets) || 0), 0), zrobione_serie: n, przesun: st === 'zaplanowana' || st === 'zaległa' };
   }).sort((a, b) => a.tydzien - b.tydzien || (a.data || '9999').localeCompare(b.data || '9999') || a.jednostka.localeCompare(b.jednostka));
   const B = {};
