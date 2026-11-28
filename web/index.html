@@ -671,6 +671,44 @@
   /* Postęp → Blok: notatka trenera do bloku (Bloki.dla_klienta) */
   .bl-note{margin:6px 0 0;font:500 16px/1.45 var(--f-body);color:var(--ink);border-left:3px solid var(--accent);padding:2px 0 2px 10px;white-space:pre-line;overflow-wrap:anywhere}
   .card .dn-t{margin-top:10px}
+  /* Postęp → Miesiąc: kalendarz treningów (monthCards) */
+  .mo-n{text-transform:capitalize}
+  .mo-g{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:14px}
+  .mo-h{font:600 12px var(--f-body);color:var(--muted);text-align:center;padding-bottom:2px}
+  .mo-d{position:relative;aspect-ratio:1;min-height:40px;border:0;background:transparent;border-radius:50%;display:grid;place-items:center;font:600 15px var(--f-body);color:var(--ink-2);padding:0}
+  .mo-d span{line-height:1}
+  .mo-d.done{background:var(--accent);color:var(--on-accent);box-shadow:inset 0 0 0 3px color-mix(in srgb,var(--on-accent) 22%,transparent)}
+  .mo-d.done.led{background:var(--primary);color:var(--on-primary)}
+  .mo-d.done.imp{background:color-mix(in srgb,var(--accent) 55%,var(--surface))}
+  .mo-d.plan{border:2px dashed var(--accent);color:var(--ink)}
+  .mo-d.miss{color:var(--muted);border:1px solid var(--line)}
+  .mo-d.now:not(.done){border:2px solid var(--ink);font-weight:800}
+  .mo-d.now.done{outline:2px solid var(--ink);outline-offset:2px}
+  .mo-d.sel{outline:3px solid var(--olive);outline-offset:2px}
+  .mo-d i{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;border-radius:9px;background:var(--ink);color:var(--surface);font:700 11px/18px var(--f-body);font-style:normal}
+  .mo-lg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:12px;color:var(--muted)}
+  .mo-lg span{display:flex;align-items:center;gap:6px}
+  .mo-lg i{width:14px;height:14px;border-radius:50%;display:inline-block}
+  .mo-lg i.done{background:var(--accent)}.mo-lg i.done.led{background:var(--primary)}
+  .mo-lg i.plan{border:2px dashed var(--accent)}.mo-lg i.miss{border:1px solid var(--line)}
+  .mo-ks{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .mo-k{font-size:12px;color:var(--ink-2);background:var(--bg);border-radius:999px;padding:4px 10px}
+  .mo-sel{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+  .mo-st{font:600 12px var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+  .mo-u{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:44px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;padding:6px 0;color:var(--ink)}
+  .mo-u small{color:var(--muted);white-space:nowrap}
+  .mo-pa{display:flex;align-items:center;gap:14px;margin-top:6px}
+  .mo-pa b{font:800 56px/1 var(--f-display);color:var(--accent)}
+  .mo-pa span{font-size:15px;color:var(--ink)} .mo-pa small{color:var(--muted);font-size:13px}
+  .mo-wk{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin:12px 0 6px}
+  .mo-wk i{height:14px;border-radius:7px;background:var(--surface-2)}
+  .mo-wk i.on{background:var(--accent)} .mo-wk i.now{outline:2px solid var(--ink);outline-offset:1px}
+  .mo-bars{display:grid;grid-auto-columns:1fr;grid-auto-flow:column;gap:8px;height:140px;margin-top:10px;align-items:end}
+  .mo-bars div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
+  .mo-bars i{width:100%;max-width:38px;border-radius:6px 6px 2px 2px;background:var(--h2);min-height:2px}
+  .mo-bars .on i{background:var(--accent)}
+  .mo-bars b{font:700 14px var(--f-body);color:var(--ink-2)} .mo-bars span{font-size:12px;color:var(--muted)}
+  .mo-live{text-align:center}
   /* zamiana ćwiczenia */
   .cnote{background:var(--surface);border:1px solid var(--accent);border-radius:var(--rc);box-shadow:inset 5px 0 0 var(--accent),var(--shadow);padding:14px 16px 16px 20px;margin-top:var(--gap)}
   .cnote h3{margin:0 0 6px;font:800 22px/1.1 var(--f-display);text-transform:uppercase;color:var(--ink-2)}

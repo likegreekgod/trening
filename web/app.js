@@ -46,7 +46,7 @@ const DEV = (() => { try { let d = localStorage.getItem('dev');
   if (!/^[0-9a-f]{8,16}$/.test(d || '')) { d = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('dev', d); }
   return d; } catch (e) { return ''; } })();
 const dataArgs = () => LIVE || !DEV ? [] : [{ dev: DEV }];
-let PT = 'tyd', PEX = '', PWK = null, PBL = null;   // zakładka, ćwiczenie, tydzień (poniedziałek; null = bieżący) i blok (null = ostatni) na ekranie Postęp
+let PT = 'tyd', PEX = '', PWK = null, PBL = null, PMO = null, PMD = null;   // zakładka, ćwiczenie, tydzień (poniedziałek; null = bieżący), blok (null = ostatni), miesiąc 'RRRR-MM' (null = bieżący) i dotknięty dzień kalendarza miesiąca na ekranie Postęp
 let lastMove = null;   // ostatnie przesunięcie jednostki → propozycja „przesuń też kolejne”
 const $ = s => document.querySelector(s);
 // czyste funkcje z lib.js (testy: tests/lib.test.js)
@@ -56,7 +56,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   isOly, RATE, rateOf, olyCap, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
-  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, weekSummary, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel,
+  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, weekSummary, monthSummary, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel,
   isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta } = window.TL;
 
 /* ---------- kolejka offline ---------- */
@@ -1202,6 +1202,70 @@ function weekCards(sets, dates, today){
   if (w.notes) out += `<button type="button" class="btn" id="pw-cn">Komentarze trenera z tego tygodnia: ${w.notes}</button>`;
   return out;
 }
+/* ---------- Postęp → Miesiąc: kalendarz treningów miesiąca (lib monthSummary) ----------
+ * Kafle (treningi, czas, tonaż / serie) z porównaniem do poprzedniego miesiąca, siatka Pn–Nd (zrobione = talerz,
+ * zaplanowane = obrys, pominięte = przygaszone), dotknięcie dnia = lista jego treningów, passa tygodni z rzędu,
+ * ostatnie 6 miesięcy, rekordy miesiąca. Liczą się wszystkie zrobione: z planu, własne, z trenerem i historia z innej aplikacji.
+ */
+const MON_N = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
+const MON_D = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
+const MON_S = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
+const MO_KIND = { plan: 'z planu', own: 'własny', led: 'z trenerem', imp: 'z innej aplikacji' }, MO_KINDS = { plan: 'Z planu', own: 'Własne', led: 'Z trenerem', imp: 'Z innej aplikacji' };
+const minTxt = m => { const h = Math.floor(m / 60), r = Math.round(m % 60); return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; };
+function monthCards(sets, dates, today){
+  const now = today.slice(0, 7), mo = PMO || now, M = monthSummary(mo, { units: unitList(), sessions: (DATA && DATA.sessions) || [], sets, dates, today });
+  const mi = +mo.slice(5, 7) - 1, name = MON_N[mi], pn = MON_N[+M.prev.month.slice(5, 7) - 1];
+  const nav = `<section class="wk" aria-label="Miesiąc ${name} ${mo.slice(0, 4)}"><div class="wk-h"><button type="button" class="wk-a" data-pm="-1" aria-label="Poprzedni miesiąc" ${M.firstEver && M.first <= M.firstEver ? 'disabled' : ''}>◀</button>
+      <div class="wk-t"><b class="mo-n">${name} ${mo.slice(0, 4)}</b><small>${M.n ? M.n + ' ' + plural(M.n, 'trening', 'treningi', 'treningów') : 'bez treningów'}</small></div>
+      <button type="button" class="wk-a" data-pm="1" aria-label="Następny miesiąc" ${mo >= now ? 'disabled' : ''}>▶</button>
+      <button type="button" class="btn sm wk-now" data-pm="0" ${mo === now ? 'aria-pressed="true"' : ''}>Dziś</button></div></section>`;
+  const tile = (k, v, sm) => `<div><span>${k}</span><b>${v}</b>${sm ? `<small>${sm}</small>` : ''}</div>`;
+  const pms = MON_S[+M.prev.month.slice(5, 7) - 1] + '.', vs = (a, b, f) => !b ? '' : (a > b ? '▲ ' : a < b ? '▼ ' : '= ') + pms + ' ' + f(b);
+  const live = mo === now ? ' (miesiąc trwa)' : '';
+  const tiles = `<div class="dn-t">${tile('Treningi', M.n, vs(M.n, M.prev.n, String))}
+    ${tile('Czas', M.min ? (M.min >= 60 ? Math.floor(M.min / 60) + '<i> h</i> ' + Math.round(M.min % 60) + '<i> min</i>' : M.min + '<i> min</i>') : '–', M.min && M.minN < M.n ? 'bez czasu: ' + (M.n - M.minN) : vs(M.min, M.prev.min, x => minTxt(x)))}
+    ${SIMPLE ? tile('Dni', M.active, 'z treningiem') : tile('Tonaż', M.ton >= 1000 ? kgTxt(Math.round(M.ton / 100) / 10) + '<i> t</i>' : kgTxt(M.ton) + '<i> kg</i>', M.prev.ton ? (M.ton >= M.prev.ton ? '▲ ' : '▼ ') + Math.abs(Math.round(100 * (M.ton / M.prev.ton - 1))) + '% wobec ' + pms : '')}</div>`;
+  const kinds = ['plan', 'own', 'led', 'imp'].filter(k => M.kinds[k]).map(k => `<span class="mo-k ${k}">${MO_KINDS[k]}: <b>${M.kinds[k]}</b></span>`).join('');
+  const cell = x => {
+    const dn = +x.date.slice(8), n = x.units.filter(u => u.done).length, led = x.units.some(u => u.done && u.kind === 'led'), imp = x.units.length && x.units.every(u => u.kind === 'imp');
+    const lab = weekday(x.date) + ' ' + dn + ' ' + MON_D[mi] + ': ' + (x.st === 'done' ? n + ' ' + plural(n, 'trening', 'treningi', 'treningów') : x.st === 'plan' ? 'zaplanowany' : x.st === 'miss' ? 'niezrobiony' : 'bez treningu');
+    return `<button type="button" class="mo-d ${x.st} ${led ? 'led' : ''} ${imp ? 'imp' : ''} ${x.date === today ? 'now' : ''} ${x.date === PMD ? 'sel' : ''}" data-md="${x.date}" aria-label="${lab}" ${x.units.length ? '' : 'tabindex="-1"'}><span>${dn}</span>${n > 1 ? `<i>${n}</i>` : ''}</button>`;
+  };
+  const sel = PMD && PMD.slice(0, 7) === mo ? M.days.find(x => x.date === PMD) : null;
+  const detail = !sel ? `<p class="tip">Dotknij dnia, żeby zobaczyć trening.</p>` : `<div class="mo-sel"><div class="mo-st">${weekday(sel.date)} ${+sel.date.slice(8)} ${MON_D[mi]}</div>
+    ${sel.units.length ? sel.units.map((u, i) => `<button type="button" class="mo-u" data-mu="${i}"><span><b>${esc(window.TL.dayLabel(u.day, u.title))}</b> ${esc(window.TL.importDay(u.day) ? '' : u.title || '')}</span>
+      <small>${u.done ? '✓ ' + (u.min ? minTxt(u.min) + ' · ' : '') + MO_KIND[u.kind] : sel.st === 'plan' ? 'zaplanowany' : 'niezrobiony'} ›</small></button>`).join('') : '<div class="sub">Dzień bez treningu.</div>'}</div>`;
+  const cal = `<section class="card first"><div class="cn">Kalendarz</div>${tiles}
+    <div class="mo-g" role="group" aria-label="Kalendarz: ${name} ${mo.slice(0, 4)}">${WD.map(d => `<span class="mo-h">${d}</span>`).join('')}${'<span></span>'.repeat(M.lead)}${M.days.map(cell).join('')}</div>
+    <div class="mo-lg"><span><i class="done"></i>trening</span><span><i class="done led"></i>z trenerem</span><span><i class="plan"></i>zaplanowany</span>${M.miss ? '<span><i class="miss"></i>niezrobiony</span>' : ''}</div>
+    ${kinds ? `<div class="mo-ks">${kinds}</div>` : ''}${detail}</section>`;
+  // passa: tygodnie z rzędu z treningiem
+  const wk = [], w0 = mondayOf(today), has = {};
+  unitList().forEach(u => { if (u.done && u.date) has[mondayOf(u.date)] = 1; });
+  for (let i = 7; i >= 0; i--) { const w = addDays(w0, -7 * i); wk.push({ w, on: !!has[w], now: !i }); }
+  const st = M.streak;
+  const streak = `<section class="card"><div class="cn">Passa</div><div class="mo-pa"><b>${st.now}</b><span>${plural(st.now, 'tydzień', 'tygodnie', 'tygodni')} z rzędu<br><small>z co najmniej jednym treningiem${st.best > st.now ? ' · najdłuższa: ' + st.best : st.now && st.now === st.best ? ' · Twój rekord' : ''}</small></span></div>
+    <div class="mo-wk" role="img" aria-label="Ostatnie 8 tygodni: ${wk.filter(x => x.on).length} z treningiem">${wk.map(x => `<i class="${x.on ? 'on' : ''} ${x.now ? 'now' : ''}" title="od ${ddmm(x.w)}"></i>`).join('')}</div>
+    <div class="sub">Ostatnie 8 tygodni, ostatni = ten tydzień${has[w0] ? '' : ': trening w tym tygodniu przedłuży passę'}.</div></section>`;
+  const ms = M.months.filter((x, i) => i >= 3 || (M.firstEver && x.month >= M.firstEver.slice(0, 7))), hi = Math.max(1, ...ms.map(x => x.n));
+  const months = `<section class="card"><div class="cn">Ostatnie miesiące</div><div class="mo-bars" role="img" aria-label="Treningi w ostatnich miesiącach: ${ms.map(x => MON_S[+x.month.slice(5, 7) - 1] + ' ' + x.n).join(', ')}">
+    ${ms.map(x => `<div class="${x.month === mo ? 'on' : ''}"><b>${x.n || ''}</b><i style="height:${Math.round(100 * x.n / hi)}%"></i><span>${MON_S[+x.month.slice(5, 7) - 1]}</span></div>`).join('')}</div></section>`;
+  const kv = (k, v, sm) => `<div class="kv"><span>${k}${sm ? `<small> · ${sm}</small>` : ''}</span><b>${v}</b></div>`;
+  const recs = M.records.length ? `<section class="card"><div class="cn">Rekordy miesiąca · ${M.records.length}</div>
+    ${M.records.map(r => kv('<i class="key pr"></i> ' + esc(r.name), SIMPLE ? ddmm(r.date) : kgTxt(r.v) + ' kg', SIMPLE ? '' : (r.oly ? 'zaliczone' : 'e1RM') + ', +' + kgTxt(r.delta) + ' kg')).join('')}</section>` : '';
+  return nav + cal + streak + months + recs + (live && M.n ? `<p class="sub mo-live">Liczby za ${name}${live}.</p>` : '');
+}
+function monthBind(today){
+  document.querySelectorAll('#postep [data-pm]').forEach(b => b.onclick = () => {
+    const d = +b.dataset.pm, now = today.slice(0, 7), base = PMO || now, t = new Date(Date.UTC(+base.slice(0, 4), +base.slice(5, 7) - 1 + d, 1)).toISOString().slice(0, 7);
+    PMO = !d || t >= now ? null : t; PMD = null; renderPostep();
+  });
+  document.querySelectorAll('#postep [data-md]').forEach(b => b.onclick = e => { e.stopPropagation(); PMD = PMD === b.dataset.md ? null : b.dataset.md; renderPostep(); });
+  document.querySelectorAll('#postep [data-mu]').forEach(b => b.onclick = () => {
+    const mo = PMD.slice(0, 7), M = monthSummary(mo, { units: unitList(), sessions: (DATA && DATA.sessions) || [], sets: [], dates: unitDays(), today }), x = M.days.find(q => q.date === PMD), u = x && x.units[+b.dataset.mu];
+    if (!u) return; cur.week = u.week; cur.day = u.day; lastMove = null; WK = null; TAB = 'trening'; render(); window.scrollTo(0, 0);
+  });
+}
 /** Postęp → Blok: raport po bloku (lib blockReport, jak zakładka Bloki w arkuszu), ◀ ▶ między blokami */
 function blockCards(sets, dates, today){
   const all = blockReport({ plan: PLAN, logs: vLogs(), sessions: (DATA && DATA.sessions) || [], ready: readyRows(), dates,
@@ -1311,6 +1375,7 @@ function renderPostep(){
   head(NAME ? 'Cała historia · ' + NAME : 'Cała historia', 'Postęp', '');
   let body = '';
   if (PT === 'tyd') body = weekCards(sets, dates, today);
+  else if (PT === 'mies') body = monthCards(sets, dates, today);
   else if (PT === 'blok') body = blockCards(sets, dates, today);
   else if (PT === 'sila') {
     const recs = records(sets);
@@ -1353,7 +1418,7 @@ function renderPostep(){
       : one(cmj, 'Skok CMJ', 'cm', cmj.length ? { mid: mean(cmj.map(p => p.v)), pct: 0.05 } : null, 'Średnia z 3 skoków w dniu. Szary pas: Twoja średnia ±5%.', 1) +
         one(vb, 'Prędkość na rozgrzewce', 'm/s', null, 'To samo ćwiczenie i ciężar, najlepsza próba.', 2);
   }
-  $('#postep').innerHTML = `<div class="row tabs" role="tablist">${[['tyd', 'Tydzień'], ['blok', 'Blok'], ['sila', 'Siła'], ['obj', 'Objętość'], ['dys', 'Dyspozycja']].concat(bodyOn() ? [['cialo', 'Ciało']] : []).map(([k, n]) =>
+  $('#postep').innerHTML = `<div class="row tabs" role="tablist">${[['tyd', 'Tydzień'], ['mies', 'Miesiąc'], ['blok', 'Blok'], ['sila', 'Siła'], ['obj', 'Objętość'], ['dys', 'Dyspozycja']].concat(bodyOn() ? [['cialo', 'Ciało']] : []).map(([k, n]) =>
     `<button class="chip ${PT === k ? 'on' : ''}" data-pt="${k}" role="tab" aria-selected="${PT === k}">${n}</button>`).join('')}</div>` + body;
   document.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { PT = b.dataset.pt; renderPostep(); });
   document.querySelectorAll('#postep [data-go]').forEach(b => b.onclick = () => { TAB = b.dataset.go; WK = null; render(); window.scrollTo(0, 0); });
@@ -1366,6 +1431,7 @@ function renderPostep(){
     const d = +b.dataset.pw, now = mondayOf(localDate()), m = d ? addDays(PWK || now, 7 * d) : now;
     PWK = m >= now ? null : m; renderPostep();
   });
+  if (PT === 'mies') monthBind(today);
   const gt = $('#pw-cn'); if (gt) gt.onclick = () => { CNEW = new Set(); TAB = 'trener'; render(); window.scrollTo(0, 0); };
   // wartość pod wykresem po dotknięciu albo najechaniu
   const tip = e => { const t = e.target.closest('[data-tip]'); if (!t) return; const p = t.closest('section, #postep').querySelector('.tip'); if (p) p.textContent = t.dataset.tip; };
