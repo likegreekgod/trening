@@ -1,5 +1,6 @@
 /* Aplikacja klienta (Siła z Ruchu). Wydzielona z index.html, żeby index.html mógł blokować obce skrypty (CSP bez 'unsafe-inline' dla skryptów). */
 /* ---------- konfiguracja: klucz z linku (?k=…) zapamiętany w telefonie; ustawienia klienta przychodzą z getData ---------- */
+const TMO = new Set();                             // tempo: rozwinięte fazy przy ćwiczeniach (tylko w pamięci strony)
 const API_URL = window.API_URL;                    // z config.js
 // Klucz działa jak hasło: po zapamiętaniu znika z paska adresu (historia przeglądarki, zrzuty ekranu, udostępniony adres).
 // Gdy pamięć telefonu nie działa (np. tryb prywatny), klucz zostaje w adresie, bo inaczej przeładowanie zgubiłoby plan.
@@ -56,7 +57,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   isOly, RATE, rateOf, olyCap, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
-  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, weekSummary, monthSummary, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel,
+  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, weekSummary, monthSummary, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
   isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta } = window.TL;
 
 /* ---------- kolejka offline ---------- */
@@ -523,7 +524,7 @@ function useData(d){
   // lokalne, jeszcze niewysłane zapisy z kolejki nadpisują dane z serwera
   qGet().forEach(it => {
     const p = it.payload;
-    if (it.fn === 'logSet') { const id = ['local', p.week, p.day, p.order, p.set].join('|'); LOGS[id] = { id, kg: p.kg, powt: p.reps, rpe: p.rpe, vbt_ms: p.vbt, wykonane: p.done ? 'TAK' : '', film_link: p.video, typ: p.typ, ocena: p.ocena || '', zamiana: p.swap || '', vbt_peak: p.vbtPeak, wysokosc_cm: p.height, sciezka: p.path, uwagi: p.note || '' }; }
+    if (it.fn === 'logSet') { const id = ['local', p.week, p.day, p.order, p.set].join('|'); LOGS[id] = { id, kg: p.kg, powt: p.reps, rpe: p.rpe, vbt_ms: p.vbt, wykonane: p.done ? 'TAK' : '', film_link: p.video, typ: p.typ, ocena: p.ocena || '', zamiana: p.swap || '', vbt_peak: p.vbtPeak, wysokosc_cm: p.height, sciezka: p.path, uwagi: p.note || '', tempo: p.tempo === undefined ? undefined : p.tempo }; }
     if (it.fn === 'deleteSet') { const id = ['local', p.week, p.day, p.order, p.set].join('|'); LOGS[id] = { id, deleted: true }; }   // usunięte bez sieci (np. cofnięte pominięcie)
     if (it.fn === 'logNote') Object.keys(LOGS).forEach(k => { const q = k.split('|'); if (q[1] === String(p.week) && q[2] === String(p.day) && q[3] === String(p.order) && !/SKIP/.test(LOGS[k].typ || '')) LOGS[k].uwagi = p.note; });
     if (it.fn === 'przesunJednostke') applyMoves(p, false);
@@ -2946,6 +2947,7 @@ function openMore(ex){
     <div class="opts act">
       <button type="button" class="opt" data-mnote="${ex.order}"><i aria-hidden="true">✎</i>Komentarz do ćwiczenia</button>
       ${SWAP && !gone && !ex.swap ? `<button type="button" class="opt" data-swap="${ex.order}"><i aria-hidden="true">⇄</i>Zamień ćwiczenie</button>` : ''}
+      ${exTempo(ex) && tempoSaved(ex) ? `<button type="button" class="opt" data-tmpm="${ex.order}"><i aria-hidden="true">⏱</i>${tempoMiss(ex) ? 'Tempo jednak wyszło<small>cofa znacznik dla trenera</small>' : 'Tempo nie wyszło<small>trener zobaczy to przy seriach</small>'}</button>` : ''}
       ${sk ? '' : `<button type="button" class="opt" data-skip="${ex.order}"><i aria-hidden="true">✕</i>${ex.prio === 'B' ? 'Pomiń' : 'Pomiń…<small>z powodem dla trenera</small>'}</button>`}
       ${edOn(ex) ? `<button type="button" class="opt" data-del="${ex.order}"><i aria-hidden="true">−</i>Usuń z treningu…<small>np. brak sprzętu</small></button>` : ''}
     </div>
@@ -2955,6 +2957,7 @@ function openMore(ex){
   on('[data-skip]', () => openSkip(ex));
   on('[data-del]', () => openDel(ex));
   on('[data-mnote]', () => openNote(ex));
+  on('[data-tmpm]', () => setTempoMiss(ex, !tempoMiss(ex)));
 }
 /** okno „Komentarz”: jeden komentarz na ćwiczenie; gdy już jest, okno go poprawia (albo usuwa), a nie dodaje kolejnego */
 function openNote(ex){
@@ -3051,7 +3054,8 @@ function card(ex, tag){
     ${skipLine}`;
   if (gone) return top + noteBox + '</div></div>';
   return top + `
-    <div class="rx">${prioHide ? '' : `<span class="badge ${ex.prio} bp">${prioTxt}</span>`}${SIMPLE ? rxSimple(ex) : rxPro(ex)}${LIVE && !ex.own ? `<button type="button" class="tplan" data-tplan="${ex.order}" aria-label="Zmień plan: ${esc(ex.name)}">✎ zmień plan</button>` : ''}</div>
+    <div class="rx">${prioHide ? '' : `<span class="badge ${ex.prio} bp">${prioTxt}</span>`}${SIMPLE ? rxSimple(ex) : rxPro(ex)}${tempoBadge(ex)}${LIVE && !ex.own ? `<button type="button" class="tplan" data-tplan="${ex.order}" aria-label="Zmień plan: ${esc(ex.name)}">✎ zmień plan</button>` : ''}</div>
+    ${tempoBox(ex)}
     ${lastLine(ex)}
     ${SIMPLE ? hintSimple(ex) : ''}
     ${dropInfo}
@@ -3513,12 +3517,52 @@ function payloadOf(row, ex, s0){
     kg: num(fv(row.querySelector('.kg'))), reps: num(fv(row.querySelector('.reps'))),
     rpe: fail || !st || !isNum(num(row.dataset.rpe)) ? '' : num(row.dataset.rpe), vbt: blank(prev.vbt_ms) ? '' : prev.vbt_ms,
     vbtPeak: blank(prev.vbt_peak) ? '' : prev.vbt_peak, height: blank(prev.wysokosc_cm) ? '' : prev.wysokosc_cm, path: prev.sciezka || '',
-    done: st !== '', video: prev.film_link || '', typ: [drop ? 'DROP' : '', fail ? 'FAIL' : ''].filter(Boolean).join('+'), ocena, swap: swapText(ex.swap), note: exNote(ex) };
+    done: st !== '', video: prev.film_link || '', typ: [drop ? 'DROP' : '', fail ? 'FAIL' : ''].filter(Boolean).join('+'), ocena, swap: swapText(ex.swap), note: exNote(ex),
+    ...tempoField(ex, set, prev) };
 }
+/* ---------- tempo (28.11): plakietka „⏱ 6-0-1-0” w recepcie, fazy po dotknięciu, „⋯ → Tempo nie wyszło” = Log.tempo „-” w seriach roboczych ---------- */
+function exTempo(ex){ return tempoNorm(ex && ex.tempo).t; }
+function workSet(k){ return !/^R/i.test(String(k)) && String(k) !== '0'; }   // rozgrzewka i pominięcie bez tempa
+/** czy klient zaznaczył, że nie trzymał tempa (wpis „-” w którejś zapisanej serii roboczej) */
+function tempoMiss(ex){ return Object.entries(exLogs(ex)).some(([k, l]) => workSet(k) && String(l.tempo === undefined || l.tempo === null ? '' : l.tempo).trim() === '-'); }
+/** pole tempo do logSet: tylko przy ćwiczeniu z tempem albo gdy seria ma już wyjątek; tempo innej serii od trenera zostaje */
+function tempoField(ex, set, prev){
+  const old = String(prev.tempo === undefined || prev.tempo === null ? '' : prev.tempo).trim();
+  if (!workSet(set) || (!exTempo(ex) && !old)) return {};
+  return { tempo: tempoMiss(ex) ? '-' : old === '-' ? '' : old };
+}
+function tempoBadge(ex){
+  const t = exTempo(ex); if (!t) return '';
+  return `<button type="button" class="tmp" data-tmp="${ex.order}" aria-expanded="${TMO.has(ex.order)}" aria-label="Tempo ${esc(tempoTxt(t))}: pokaż fazy"><span><i aria-hidden="true">⏱</i>${esc(tempoTxt(t))}</span></button>`;
+}
+function tempoBox(ex){
+  const t = exTempo(ex); if (!t) return '';
+  const sec = tempoTut(t, 1), tut = tempoTut(t, ex.reps);
+  const txt = SIMPLE ? tempoSay(t) : 'Jedno powtórzenie ok. ' + sec + ' s' + (tut ? ' · seria ok. ' + tutTxt(tut) + ' pod napięciem' : '');
+  return `<div class="tmpx" data-tmpx="${ex.order}" ${TMO.has(ex.order) ? '' : 'hidden'}><div class="tg">${tempoPhases(t).map(f => `<div class="tc${f.v === 'X' ? ' x' : ''}"><b>${f.v === 'X' ? 'X' : f.v + ' s'}</b><span>${f.s}</span></div>`).join('')}</div><p>${esc(txt)}</p></div>
+    <div class="tmpq" data-tmpq="${ex.order}" ${tempoMiss(ex) ? '' : 'hidden'}><span>⏱ Tempo nie wyszło</span><button type="button" class="btn sm" data-tmpu="${ex.order}">Cofnij</button></div>`;
+}
+/** zaznacza / cofa „Tempo nie wyszło”: zapisane serie robocze idą do Logu jeszcze raz z tempo „-” albo pustym (ten sam id, upsert) */
+function setTempoMiss(ex, miss){
+  const L0 = exLogs(ex), s0 = curExs()[0] || {}, v = x => x === undefined || x === null ? '' : x;
+  Object.keys(L0).forEach(set => {
+    const l = L0[set]; if (!l || l.deleted || !workSet(set) || /SKIP/.test(l.typ || '')) return;
+    const old = String(v(l.tempo)).trim();
+    const p = { week: cur.week, day: cur.day, date: s0.date, order: ex.order, name: ex.name, set: /^\d+$/.test(set) ? +set : set,
+      kg: v(l.kg), reps: v(l.powt), rpe: v(l.rpe), vbt: v(l.vbt_ms), vbtPeak: v(l.vbt_peak), height: v(l.wysokosc_cm), path: l.sciezka || '',
+      done: l.wykonane === 'TAK', video: l.film_link || '', typ: l.typ || '', ocena: l.ocena || '', swap: swapText(ex.swap), note: l.uwagi || '',
+      tempo: miss ? '-' : old === '-' ? '' : old };
+    putLocal(ex, p);
+    send('logSet', p).catch(() => {});
+  });
+  const q = document.querySelector(`[data-tmpq="${ex.order}"]`); if (q) q.hidden = !miss;
+  toast(miss ? 'Zapisane: tempo nie wyszło. Trener to zobaczy.' : 'Cofnięte: tempo jak w planie.');
+}
+function tempoSaved(ex){ const L0 = exLogs(ex); return Object.keys(L0).some(k => workSet(k) && !/SKIP/.test(L0[k].typ || '')); }
 /** wpis od razu widoczny lokalnie (przed odpowiedzią serwera / w kolejce) */
 function putLocal(ex, p){
   LOGS['local' + lid(ex, p.set)] = { id: 'local' + lid(ex, p.set), kg: p.kg, powt: p.reps, rpe: p.rpe, vbt_ms: p.vbt, wykonane: p.done ? 'TAK' : '',
-    film_link: p.video, typ: p.typ, ocena: p.ocena, zamiana: p.swap, vbt_peak: p.vbtPeak, wysokosc_cm: p.height, sciezka: p.path, uwagi: p.note || '' };
+    film_link: p.video, typ: p.typ, ocena: p.ocena, zamiana: p.swap, vbt_peak: p.vbtPeak, wysokosc_cm: p.height, sciezka: p.path, uwagi: p.note || '', tempo: p.tempo };
 }
 function bindRow(row, ex, s0){
   const kind = row.dataset.k;
@@ -3621,6 +3665,10 @@ function bind(exs, s0){
   document.querySelectorAll('[data-unskip]').forEach(b => b.onclick = () => { unSkip(exOf(b.dataset.unskip)); toast('Przywrócono ćwiczenie.'); renderTrening(); });
   // komentarz do ćwiczenia: dotknięcie tekstu w karcie otwiera okno z tym komentarzem
   document.querySelectorAll('[data-note]').forEach(b => b.onclick = () => openNote(exOf(b.dataset.note)));
+  // tempo: plakietka rozwija fazy w miejscu (bez przerysowania), „Cofnij” zdejmuje „Tempo nie wyszło”
+  document.querySelectorAll('[data-tmp]').forEach(b => b.onclick = () => { const o = +b.dataset.tmp, box = document.querySelector(`[data-tmpx="${o}"]`), open = !TMO.has(o);
+    if (open) TMO.add(o); else TMO.delete(o); b.setAttribute('aria-expanded', String(open)); if (box) box.hidden = !open; });
+  document.querySelectorAll('[data-tmpu]').forEach(b => b.onclick = () => setTempoMiss(exOf(b.dataset.tmpu), false));
   exs.filter(ex => isEmom(ex) && !(ex.skip && !ex.sets)).forEach(ex => bindEmom(ex, s0, { rowsOf, rowOf, addRow, refreshDel }));
   // tryb prosty: zaznacz wszystkie niezapisane serie robocze ćwiczenia
   document.querySelectorAll('[data-all]').forEach(b => b.onclick = () => {

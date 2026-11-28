@@ -32,7 +32,7 @@ const CHUNK = 4 * 1024 * 1024; // musi być wielokrotnością 256 KB
 
 const LOG_HEADERS = ['id', 'zapisano', 'klient', 'tydzien', 'jednostka', 'data', 'nr_cw', 'cwiczenie',
   'seria', 'kg', 'powt', 'rpe', 'vbt_ms', 'wykonane', 'film_link', 'uwagi', 'typ',
-  'ocena', 'vbt_peak', 'wysokosc_cm', 'sciezka', 'zamiana', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera'];
+  'ocena', 'vbt_peak', 'wysokosc_cm', 'sciezka', 'zamiana', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo'];
 const SES_HEADERS = ['id', 'zapisano', 'klient', 'tydzien', 'jednostka', 'data',
   'bol_kolano', 'bol_bark', 'samopoczucie', 'czas_min', 'uwagi', 'start', 'koniec', 'bol', 'bol_max', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at', 'prowadzil'];
 const DYS_HEADERS = ['id', 'zapisano', 'klient', 'data', 'cmj1', 'cmj2', 'cmj3', 'cmj_sr',
@@ -232,7 +232,8 @@ function clientData_(client, t0) {
       group: opt(r, 'grupa').toUpperCase() || dx.group || '', block: opt(r, 'blok'),
       swaps: own.length ? own : dx.swaps, infos: dx.infos, fx: dx.fx || [], parts: dx.parts, own: src(r) === 'klient', added: src(r) === 'dodane', coach: src(r) === 'trener', led: src(r) === 'prowadzony',
       mode: opt(r, 'tryb').toUpperCase(), cut: Number(opt(r, 'ciecie')) || null, setsMin: opt(r, 'serie_min') === '' ? null : Number(opt(r, 'serie_min')),
-      circuit: circuit_(opt(r, 'obwod')), unote: opt(r, 'uwagi_jedn'), section: sekcja_(opt(r, 'sekcja')) || ''
+      circuit: circuit_(opt(r, 'obwod')), unote: opt(r, 'uwagi_jedn'), section: sekcja_(opt(r, 'sekcja')) || '',
+      tempo: idx('tempo') < 0 ? '' : tempoOf_(r[idx('tempo')])
     }; });
   lap('wiersze');
   const sessions = readRows_('Sesje', SES_HEADERS, client.id), logs = readRows_('Log', LOG_HEADERS, client.id); lap('log');
@@ -262,7 +263,7 @@ function logSet(key, s) {
   const id = [client.id, s.week, s.day, s.order, s.set].join('|');
   upsert_('Log', LOG_HEADERS, id, [id, new Date(), client.id, s.week, s.day, s.date || today_(), s.order, s.name,
     s.set, s.kg, s.reps, s.rpe, s.vbt, s.done ? 'TAK' : '', s.video || '', s.note || '', s.typ || '']
-    .concat(logV2_(s)));
+    .concat(logV2_(s)), logTempo_(s.tempo) === undefined ? null : { tempo: logTempo_(s.tempo) });   // tempo serii (wyjątek od planu) na końcu wiersza, bez ruszania komentarzy trenera
   return { ok: true, id: id };
 }
 
@@ -884,7 +885,7 @@ function sheet_(name, headers) {
   return sh;
 }
 
-function upsert_(name, headers, id, row) {
+function upsert_(name, headers, id, row, extra) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -893,6 +894,11 @@ function upsert_(name, headers, id, row) {
       .createTextFinder(id).matchEntireCell(true).findNext();
     if (hit) sh.getRange(hit.getRow(), 1, 1, row.length).setValues(plainRows_([row]));
     else sh.appendRow(plainRow_(row));
+    // extra = {kolumna: wartość} za krótkim wierszem (np. Log.tempo za komentarzami trenera, których krótki wiersz nie rusza)
+    if (extra) {
+      const at = hit ? hit.getRow() : sh.getLastRow();
+      Object.keys(extra).forEach(k => { const c = headers.indexOf(k) + 1; if (c > row.length) sh.getRange(at, c).setNumberFormat('@').setValue(plain_(extra[k])); });
+    }
   } finally { lock.releaseLock(); }
 }
 
@@ -929,8 +935,10 @@ function txt_(v) {
 function planTextCols_() {
   const ss = SpreadsheetApp.getActive();
   const sh = ss.getSheetByName('Plan') || ss.getSheets()[0];
-  ['E:E', 'J:J', 'L:L'].forEach(a => sh.getRange(a).setNumberFormat('@'));
+  PLAN_TEXT_A1().forEach(a => sh.getRange(a).setNumberFormat('@'));
 }
+/** kolumny Planu z formatem tekstowym: data, powt, kg, tempo („0030” nie może zostać liczbą 30) */
+const PLAN_TEXT_A1 = () => ['data', 'powt', 'kg', 'tempo'].map(k => { const c = colA1_(PLAN_HEADERS.indexOf(k) + 1); return c + ':' + c; });
 
 function numOr_(v) {
   if (v === '' || v === null) return '';
@@ -2408,7 +2416,7 @@ function logRename_(clientId, week, day, list) {
 /** Dopisuje wiersze na końcu Planu (format tekstowy dat, powtórzeń i kg ustawiony przed zapisem). */
 function planAppend_(sh, h, rows) {
   const start = sh.getLastRow() + 1;
-  ['data', 'powt', 'kg'].forEach(k => sh.getRange(start, h.indexOf(k) + 1, rows.length, 1).setNumberFormat('@'));
+  ['data', 'powt', 'kg', 'tempo'].forEach(k => { if (h.indexOf(k) >= 0) sh.getRange(start, h.indexOf(k) + 1, rows.length, 1).setNumberFormat('@'); });
   sh.getRange(start, 1, rows.length, h.length).setValues(plainRows_(rows.map(r => h.map(k => r[k] === undefined || r[k] === null ? '' : r[k]))));
 }
 
@@ -2775,7 +2783,7 @@ function przeglad() {
  */
 const PLAN_HEADERS = ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', 'cwiczenie', 'prio', 'serie', 'powt',
   'procent', 'kg', 'rpe_max', 'uwagi', 'dod_serie', 'drop', 'grupa', 'zamienniki', 'blok', 'zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod',
-  'uwagi_jedn', 'sekcja', 'z_pliku'];
+  'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo'];
 /**
  * Ochrona zmian przy ponownym wczytaniu planu (28.11.2026, wariant B): każda jednostka z pliku dostaje w kolumnie `z_pliku`
  * odcisk „tydzień|jednostka|data|skrót treści” (`planSig_`, ten sam we wszystkich wierszach jednostki). Przy kolejnym imporcie
@@ -2786,6 +2794,8 @@ const PLAN_HEADERS = ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', '
  * z wyzwalacza wczytajPlany (sigFill_, co 15 min); do tego czasu import traktuje je jak dawniej.
  */
 const SIG_SKIP = ['klient', 'tydzien', 'jednostka', 'data', 'zrodlo', 'z_pliku'];
+/** kolumny dopisane po 28.11: puste nie wchodzą do skrótu, więc odciski sprzed ich dodania zostają ważne (inaczej każda jednostka byłaby „zmieniona”) */
+const SIG_OPT = ['tempo'];
 /** Wartość do odcisku: tekst bez odstępów, liczba (także „2,5”) w jednej postaci, data jako RRRR-MM-DD. */
 function sigVal_(v) {
   if (v === undefined || v === null) return '';
@@ -2796,7 +2806,7 @@ function sigVal_(v) {
 /** Czysta funkcja: wiersze jednostki (bez ćwiczeń dodanych przez klienta) → skrót treści (FNV-1a, 8 znaków hex). */
 function planSigHash_(rows) {
   const rs = (rows || []).filter(r => !added_(r) && zr_(r) !== 'usuniete_d').slice().sort((a, b) => Number(a.nr) - Number(b.nr));
-  const txt = rs.map(r => PLAN_HEADERS.filter(h => SIG_SKIP.indexOf(h) < 0).map(h => sigVal_(r[h])).join('\u0001')).join('\u0002');
+  const txt = rs.map(r => PLAN_HEADERS.filter(h => SIG_SKIP.indexOf(h) < 0 && !(SIG_OPT.indexOf(h) >= 0 && blank_(r[h]))).map(h => sigVal_(r[h])).join('\u0001')).join('\u0002');
   let h = 0x811c9dc5;
   for (let i = 0; i < txt.length; i++) { h ^= txt.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return ('0000000' + h.toString(16)).slice(-8);
@@ -2888,6 +2898,51 @@ function planWarnings_(rows, dictRows) {
 }
 /** obwód / superseria: jedna litera A–Z, inaczej brak */
 const circuit_ = v => { const t = String(v === undefined || v === null ? '' : v).trim().toUpperCase(); return /^[A-Z]$/.test(t) ? t : ''; };
+/**
+ * Tempo 4-cyfrowe (28.11.2026, kolumna Planu `tempo`): ekscentryka · pauza na dole · koncentryka · pauza na górze, w sekundach;
+ * X = w górę wybuchowo, tylko na 3. miejscu. W arkuszu 4 znaki bez myślników („6010”, „31X1”); „6-0-1-0”, „31x1” → normalizacja;
+ * 3 znaki („3-1-X”) → dopisane 0 z ostrzeżeniem. Te same reguły co lib `tempoNorm` (test porównuje obie).
+ * Log.tempo = wyjątek serii: puste = jak w planie, „-” = klient nie trzymał tempa, 4 znaki = inne tempo serii.
+ */
+const TEMPO_ERR = 'tempo jako 4 znaki 0–9 albo X, np. 3010 albo 31X1';
+function tempoNorm_(v) {
+  if (v === undefined || v === null) return { t: '' };
+  if (typeof v === 'number') {                                         // arkusz bez formatu @ oddaje „0310” jako 310
+    if (!(Number.isInteger(v) && v >= 0 && v <= 9999)) return { t: '', err: TEMPO_ERR };
+    v = ('000' + v).slice(-4);
+  }
+  let s = String(v).trim().toUpperCase().replace(/[\s.,/:–—-]+/g, ''), warn = '';
+  if (!s) return { t: '' };
+  if (/^[0-9X]{3}$/.test(s)) { s += '0'; warn = 'tempo z 3 znaków: dopisano 0 (pauza na górze)'; }
+  if (!/^[0-9X]{4}$/.test(s)) return { t: '', err: TEMPO_ERR };
+  if (/X/.test(s[0] + s[1] + s[3])) return { t: '', err: 'tempo: X tylko na 3. miejscu (w górę wybuchowo); szybkie opuszczenie wpisz jako 1' };
+  return warn ? { t: s, warn: warn } : { t: s };
+}
+const tempoOf_ = v => tempoNorm_(v).t;
+/** Log.tempo z aplikacji / panelu: undefined = bez zmiany, '' = jak w planie, „-” = nie trzymał tempa, inaczej 4 znaki (błędne = bez zmiany) */
+function logTempo_(v) {
+  if (v === undefined || v === null) return undefined;
+  const t = String(v).trim();
+  if (t === '' || t === '-') return t;
+  const n = tempoNorm_(v);
+  return n.err ? undefined : n.t;
+}
+/** Czysta: ostrzeżenia o tempie w pliku planu (nie błędy): 3 znaki, boje, ćwiczenie na czas, EMOM, „tempo” w nazwie ćwiczenia. */
+function tempoWarnings_(rows) {
+  const out = [];
+  (rows || []).forEach((r, i) => {
+    const w = 'wiersz ' + (i + 1) + ': ', n = exStr_(r.cwiczenie);
+    if (/[,(\s]tempo\s*[0-9X]/i.test(n)) out.push(w + '„' + n.trim() + '”: tempo w nazwie dzieli historię ćwiczenia; wpisz je w polu tempo');
+    if (blank_(r.tempo)) return;
+    const t = tempoNorm_(r.tempo);
+    if (t.warn) out.push(w + t.warn);
+    if (['R', 'P'].indexOf(String(r.grupa || '').toUpperCase()) >= 0) out.push(w + 'tempo przy boju (grupa ' + String(r.grupa).toUpperCase() + ') zwykle nie ma sensu');
+    if (timed_(r.powt)) out.push(w + 'tempo przy ćwiczeniu na czas (' + r.powt + ') nie liczy się do TUT');
+    if (String(r.tryb || '').trim().toUpperCase() === 'EMOM') out.push(w + 'tempo przy EMOM: sprawdź, czy runda się zmieści');
+  });
+  const seen = {};                                                     // ta sama uwaga w kolejnych tygodniach tylko raz
+  return out.filter(m => { const k = m.replace(/^wiersz \d+: /, ''); if (seen[k]) return false; seen[k] = 1; return true; });
+}
 const PLAN_REQUIRED = ['klient', 'tydzien', 'jednostka', 'nr', 'cwiczenie', 'serie', 'powt'];
 
 function wczytajPlany(e) {
@@ -2923,6 +2978,8 @@ function importPlanFile_(f, dir) {
     importLog_(f.getName(), 'BŁĄD', 0, '', errs.slice(0, 10).join(' | '));
     return { ok: false, status: 'BŁĄD', msg: errs.slice(0, 10).join(' | ') };
   }
+  const tw = tempoWarnings_(rows);
+  rows.forEach(r => { if (r && !blank_(r.tempo)) r.tempo = tempoOf_(r.tempo); });   // „6-0-1-0” → „6010” przed odciskiem i zapisem
   const log = pgTable_('Log', DONE_LOG_COLS);   // tylko kolumny do „zrobionej” jednostki: Log jest duży
   const m = mergePlan_(tableOf_('Plan'), rows, tableOf_('Sesje'), log);
   if (m.errors.length) {
@@ -2933,6 +2990,7 @@ function importPlanFile_(f, dir) {
   // taper przed startem (Klienci „start”): ostrzeżenie w Import, import idzie dalej
   try { m.warnings = taperImport_(rows, tableOf_('Klienci'), today_()).concat(m.warnings); } catch (e) { Logger.log('taper: ' + e); }
   try { m.warnings = m.warnings.concat(planWarnings_(rows, cwRowsCached_())); } catch (e) { Logger.log('pseudo-ćwiczenia: ' + e); }
+  m.warnings = m.warnings.concat(tw);
   writePlanRows_(m.rows);
   f.moveTo(ok);
   const msg = m.removed.map(g => g.text).concat(m.notes, m.warnings.slice(0, 10)).join(' | ');
@@ -2951,6 +3009,7 @@ function validatePlan_(rows) {
     (units[uk] || (units[uk] = [])).push({ nr: Number(r.nr), c: blank_(r.obwod) ? '' : String(r.obwod).trim().toUpperCase(), s: sekcja_(r.sekcja) || (String(r.prio) === 'K' ? 'K' : 'G'), x: !!sekcja_(r.sekcja), i: i + 1 });
     if (!blank_(r.obwod) && !circuit_(r.obwod)) e.push(w + 'obwod jako jedna litera A–Z (albo puste)');
     if (!blank_(r.sekcja) && !sekcja_(r.sekcja)) e.push(w + 'sekcja tylko R (rozgrzewka) / G (główne) / K (korekcyjne) albo puste');
+    if (!blank_(r.tempo) && tempoNorm_(r.tempo).err) e.push(w + tempoNorm_(r.tempo).err + ' (jest „' + r.tempo + '”)');
     if (!blank_(r.obwod) && !blank_(r.tryb)) e.push(w + 'obwod i tryb EMOM nie łączą się w jednym ćwiczeniu');
     PLAN_REQUIRED.forEach(k => { if (r[k] === undefined || r[k] === null || r[k] === '') e.push(w + 'brak „' + k + '”'); });
     if (r.data && !/^\d{4}-\d{2}-\d{2}$/.test(String(r.data))) e.push(w + 'data nie w formacie RRRR-MM-DD');
@@ -3167,7 +3226,7 @@ function writePlanRows_(all0) {
   });
   const all = [PLAN_HEADERS].concat(all0.map(toRow));
   sh.clearContents();
-  ['E:E', 'J:J', 'L:L'].forEach(a => sh.getRange(a).setNumberFormat('@'));   // przed zapisem: „6-8” nie zmieni się w datę
+  PLAN_TEXT_A1().forEach(a => sh.getRange(a).setNumberFormat('@'));   // przed zapisem: „6-8” nie zmieni się w datę
   sh.getRange(1, 1, all.length, PLAN_HEADERS.length).setValues(plainRows_(all));
   sh.setFrozenRows(1);
 }
