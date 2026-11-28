@@ -23,10 +23,13 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trBlokSzkic,
   trBlokWczytaj,
   trConfig,
+  trCwAlias,
+  trCwDodaj,
   trCwFilm,
   trCwiczenia,
   trCwNazwy,
   trCwSprawdz,
+  trCwSzukaj,
   trDysk,
   trFilm,
   trFilmSeria,
@@ -83,11 +86,15 @@ const TR_ODP_DNI = 14;                // odpowiedzi klientów na komentarze na p
  * Pośrednik woła te same TR_FNS z biletem trenera i dopisuje src: 'mcp'. Zapisy z tej listy trafiają do zakładki API
  * (jak akcje botów klientów), żeby było widać, co zmienił Claude. Odczyty nie są zapisywane.
  */
-const TR_MCP_ZAPIS = ['trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trPakiet', 'trPlan', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
+const TR_MCP_ZAPIS = ['trCwAlias', 'trCwDodaj', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trPakiet', 'trPlan', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
 /** Czysta: zapytanie → wiersz dziennika API [klient, akcja, ok, opis] albo null (nie z Claude albo odczyt). */
 function mcpLogRow_(req, ok, why) {
   if (!req || req.src !== 'mcp' || TR_MCP_ZAPIS.indexOf(req.fn) < 0) return null;
   const a = Array.isArray(req.args) ? req.args : [], f = a[0] && typeof a[0] === 'object' ? a[0] : null;   // trKlientNowy: pierwszy argument to formularz
+  if (/^trCw/.test(req.fn)) {                                     // baza ćwiczeń: bez klienta
+    let o = String(why || ''); if (!o) { try { o = JSON.stringify(a); } catch (e) { o = ''; } }
+    return ['', 'claude: ' + req.fn, !!ok, o.slice(0, 200)];
+  }
   if (Array.isArray(a[0])) {                                      // trWczytajPlan: pierwszy argument to wiersze planu
     const ks = a[0].map(r => String(r && r.klient || '').trim().toLowerCase()).filter((x, i, l) => x && l.indexOf(x) === i);
     return [ks.join(', ').slice(0, 60), 'claude: ' + req.fn, !!ok, (String(why || '') || a[0].length + ' wierszy planu').slice(0, 200)];
@@ -1521,7 +1528,7 @@ function trMailProba(id) {
  * next = także kolejne tygodnie tej jednostki w tym samym bloku, niezrobione (ćwiczenie po nazwie):
  * kg i % o tę samą różnicę (gdy obie wartości są liczbami), pozostałe pola tak samo. Notatka do jednostki tylko w tym tygodniu.
  */
-const TR_PLAN_F = { sets: 'serie', reps: 'powt', kg: 'kg', pct: 'procent', rpe: 'rpe_max', note: 'uwagi', prio: 'prio', circuit: 'obwod', section: 'sekcja' };
+const TR_PLAN_F = { name: 'cwiczenie', sets: 'serie', reps: 'powt', kg: 'kg', pct: 'procent', rpe: 'rpe_max', note: 'uwagi', prio: 'prio', circuit: 'obwod', section: 'sekcja' };
 const TR_UNOTE_MAX = 500;
 
 /** Czysta funkcja: wartość z panelu → {v: do arkusza, c: do wiersza planu w panelu} albo {error}. */
@@ -1529,6 +1536,7 @@ function trPlanVal_(f, raw) {
   const t = String(raw === undefined || raw === null ? '' : raw).trim(), x = t === '' ? NaN : Number(t.replace(',', '.'));
   if (f === 'sets') return Number.isInteger(x) && x >= 1 && x <= SETS_MAX ? { v: x, c: x } : { error: 'Serie: liczba 1–' + SETS_MAX + '.' };
   if (f === 'reps') return t && t.length <= 12 ? { v: t, c: t } : { error: 'Powtórzenia: np. 5, 6-8, 8/str, 30 s.' };
+  if (f === 'name') { const n = t.replace(/\s+/g, ' '); return n && n.length <= 80 ? { v: n, c: n } : { error: 'Nazwa ćwiczenia: od 1 do 80 znaków.' }; }
   if (f === 'kg') { if (!t) return { v: '', c: '' }; if (isFinite(x)) return x >= 0 && x <= 500 ? { v: x, c: x } : { error: 'kg: liczba 0–500.' };
     return t.length <= 10 ? { v: t, c: t } : { error: 'kg: liczba albo krótki tekst (BW, guma).' }; }
   if (f === 'pct') { if (!t) return { v: '', c: null }; if (!(x > 0 && x <= 150)) return { error: '%: liczba 1–150 albo puste.' };
@@ -1579,6 +1587,12 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
       if (!(f in ch)) continue;
       const val = trPlanVal_(f, ch[f]); if (val.error) return { error: hit.r.cwiczenie + ': ' + val.error };
       const col = TR_PLAN_F[f], oldN = n_(hit.r[col]);
+      if (f === 'name') {                                                         // inne ćwiczenie: grupa i zamienniki z planu dotyczyły starego
+        const ren = x => { if (put(x, 'cwiczenie', val.v, 'name', val.c)) { put(x, 'grupa', '', 'group', ''); put(x, 'zamienniki', '', 'swaps', []); return true; } return false; };
+        if (ren(hit)) n++;
+        later.forEach(w => unitOf(w).filter(x => lc(x.r.cwiczenie) === lc(hit.r.cwiczenie)).forEach(ren));
+        continue;
+      }
       if (put(hit, col, val.v, f, val.c)) n++;
       if (f === 'circuit') continue;                                              // obwód tylko w tej jednostce (sąsiedzi w kolejnych tygodniach bywają inni)
       const delta = (f === 'kg' || f === 'pct') && typeof val.v === 'number' && isFinite(oldN) && String(hit.r[col]).trim() !== '' ? val.v - oldN : null;
@@ -1612,10 +1626,18 @@ function trPlan(id, e) {
     const res = trPlanEdit_(tableOf_('Plan'), pgTable_('Sesje', ['klient', 'tydzien', 'jednostka']), pgTable_('Log', DONE_LOG_COLS), id, e);
     if (res.error) throw new Error(res.error);
     trPlanSet_(res.set);
-    return { n: res.n, weeks: res.weeks, rows: res.rows };
+    return Object.assign({ n: res.n, weeks: res.weeks, rows: res.rows }, trPlanNames_(e, cwRowsCached_));
   } finally { lock.releaseLock(); }
 }
-
+/** Nowe nazwy ćwiczeń z trPlan (Claude: zmien_plan z „cwiczenie”) spoza bazy → {warn, unknown: [{cwiczenie, propozycje}]}; bez nazw {}. */
+function trPlanNames_(e, cwRows) {
+  const names = [].concat((e && e.ex) || []).filter(x => x && x.name !== undefined && String(x.name).trim()).map(x => String(x.name).trim().replace(/\s+/g, ' '));
+  if (!names.length) return {};
+  const cw = cwRows(), ix = exIndex_(cw), warn = [], unknown = [];
+  names.forEach(n => { if (exInfo_(ix, n).found) return; const p = cwPropozycje_(cw, n, 3);
+    warn.push(n + ': nie ma w bazie ćwiczeń, więc brak filmu i partii' + (p.length ? '; najbliższe w bazie: ' + cwPropTxt_(p) : '')); unknown.push({ cwiczenie: n, propozycje: p }); });
+  return { warn: warn, unknown: unknown };
+}
 /** zmiany komórek Planu z trPlanEdit_ ([[indeks wiersza od 0, {kolumna: wartość}]]) do arkusza */
 function trPlanSet_(set) {
   if (!set.length) return;

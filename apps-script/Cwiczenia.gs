@@ -886,7 +886,7 @@ const CW_ALIASY = {
   'Power Snatch': 'Rwanie siłowe',
   'Power Snatch Into Overhead Squat': 'Rwanie siłowe + przysiad nad głową',
   'Preacher Curl': 'Uginanie ramion na modlitewniku',
-  'Press': 'Wyciskanie żołnierskie; Standing Military Press; Wyciskanie sztangi nad głowę stojąc',
+  'Press': 'Wyciskanie żołnierskie; Standing Military Press; Wyciskanie sztangi nad głowę stojąc; Overhead Press; OHP',
   'Press Behind The Neck': 'Wyciskanie zza karku',
   'Press In Snatch (Sots Press)': 'Sots Press; Sotts Press',
   'Press In Split': 'Wyciskanie w nożycach',

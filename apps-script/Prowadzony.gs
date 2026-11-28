@@ -90,13 +90,14 @@ function ledSets_(list, simple) {
  * Czysta: ćwiczenia do jednostki prowadzonej → {rows (cała jednostka po zmianie, wg nr), sets: [{order, name, set, kg, reps, rpe, typ}], warn, out}
  * albo {error}. u = {week, day, date, title, rows (obecne wiersze Planu tej jednostki)}; list = [{nr?, cwiczenie, uwagi?, grupa?, obwod?, sekcja?, prio?, serie: [...]}];
  * ix = exIndex_ bazy ćwiczeń (alias → nazwa z bazy; spoza bazy = zapis z ostrzeżeniem). Ten sam nr = nowe dane tego ćwiczenia.
+ * sug(nazwa) → [{nazwa, alias?}] najbliższe z bazy (cwPropozycje_) do ostrzeżenia i do `unknown` [{cwiczenie, propozycje}].
  */
-function ledExRows_(clientId, u, list, ix, simple) {
+function ledExRows_(clientId, u, list, ix, simple, sug) {
   list = [].concat(list || []).filter(Boolean);
   if (!list.length) return { error: 'Podaj co najmniej jedno ćwiczenie.' };
   const rows = (u.rows || []).map(r => Object.assign({}, r));
   let next = Math.max(0, ...rows.map(r => Number(r.nr) || 0));
-  const sets = [], warn = [], out = [], used = {};
+  const sets = [], warn = [], out = [], used = {}, unknown = [];
   for (const e of list) {
     const raw = String(e.cwiczenie === undefined || e.cwiczenie === null ? '' : e.cwiczenie).trim().replace(/\s+/g, ' ').slice(0, 80);
     if (!raw) return { error: 'Każde ćwiczenie potrzebuje nazwy.' };
@@ -106,7 +107,11 @@ function ledExRows_(clientId, u, list, ix, simple) {
     if (used[nr]) return { error: 'nr ' + nr + ' podany dwa razy.' };
     used[nr] = 1;
     const hit = ix && ix.k ? ix.k[exKey_(raw)] : null, name = hit ? hit.name : raw;
-    if (!(ix && exInfo_(ix, name).found)) warn.push(name + ': nie ma w bazie ćwiczeń, więc brak filmu i partii');
+    if (!(ix && exInfo_(ix, name).found)) {
+      const p = sug ? sug(name) : [];
+      warn.push(name + ': nie ma w bazie ćwiczeń, więc brak filmu i partii' + (p.length ? '; najbliższe w bazie: ' + cwPropTxt_(p) : ''));
+      unknown.push({ cwiczenie: name, propozycje: p });
+    }
     const S = ledSets_(e.serie, simple);
     if (S.error) return { error: name + ': ' + S.error + '.' };
     const work = S.filter(x => /^\d+$/.test(x.set)).sort((a, b) => +a.set - +b.set);
@@ -134,7 +139,7 @@ function ledExRows_(clientId, u, list, ix, simple) {
   rows.sort((a, b) => Number(a.nr) - Number(b.nr));
   const byC = {}; rows.forEach(r => { if (r.obwod) byC[r.obwod] = (byC[r.obwod] || 0) + 1; });
   Object.keys(byC).forEach(c => { if (byC[c] < 2) warn.push('obwód ' + c + ' ma jedno ćwiczenie: dopisz drugie z tą samą literą'); });
-  return { rows: rows, sets: sets, warn: warn, out: out };
+  return { rows: rows, sets: sets, warn: warn, out: out, unknown: unknown };
 }
 
 /** Czysta: tydzień dla jednostki prowadzonej z datą: jak ownWeek w aplikacji (ostatni tydzień planu, który zaczął się nie później), bez planu 1. */
@@ -277,11 +282,12 @@ function ledLogWrite_(clientId, week, day, date, sets) {
 function ledWrite_(c, plan, u, list) {
   const cur = plan.filter(r => ledLc_(r.klient) === c.id && Number(r.tydzien) === u.week && String(r.jednostka).trim() === u.day);
   if (cur.some(r => !led_(r))) throw new Error('Tydz. ' + u.week + ' ' + u.day + ' to nie jest trening prowadzony.');
-  const res = ledExRows_(c.id, Object.assign({}, u, { rows: cur }), list, exIndex_(cwRowsCached_()), c.simple);
+  const cw = cwRowsCached_();
+  const res = ledExRows_(c.id, Object.assign({}, u, { rows: cur }), list, exIndex_(cw), c.simple, n => cwPropozycje_(cw, n, 3));
   if (res.error) throw new Error(res.error);
   ownWrite_(c.id, u.week, u.day, res.rows);
   ledLogWrite_(c.id, u.week, u.day, u.date, res.sets);
-  return { cwiczenia: res.out, ostrzezenia: res.warn };
+  return { cwiczenia: res.out, ostrzezenia: res.warn, nie_w_bazie: res.unknown };
 }
 const ledCacheKey_ = (id, day) => 'led|' + id + '|' + day;
 

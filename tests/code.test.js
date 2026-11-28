@@ -3069,3 +3069,81 @@ test('trMove_ do innego tygodnia (tydzień z daty, potwierdzenie, A → A2, blok
   assert.match(del({ week: 9, day: 'A' }).error, /Nie ma/);
   assert.ok(C.TR_FNS.trUsunJednostke && C.TR_MCP_ZAPIS.includes('trUsunJednostke') && C.TR_MCP_ZAPIS.includes('trKopiuj'));
 });
+
+test('cwiczenia w Claude: szukanie w bazie (cwSzukaj_), propozycje, alias (cwAlias_), nowe ćwiczenie (cwDodaj_), zmiana nazwy w planie', () => {
+  const plain = x => JSON.parse(JSON.stringify(x));
+  // prawdziwa baza z repo, tak jak wczytuje ją „Wczytaj bazę ćwiczeń”
+  const B = C.cwBaza_(C.CW_BAZA, C.CW_ALIASY, C.CW_DODATKI, C.CW_FEDB, C.CW_SCALONE);
+  const rows = B.map(b => ({ cwiczenie: b[0], aliasy: b[3], instruktaz: b[1] ? 'https://example.test/' + b[1] : '', partia: b[2], zamienniki: '', grupa: '', glowna: '' }));
+  const top = q => C.cwSzukaj_(rows, q, { limit: 3 }).cwiczenia[0];
+  // pięć zapytań z prośby trenera: wszystkie trafiają w „Press” (wyciskanie żołnierskie)
+  assert.deepEqual(plain(top('OHP')), Object.assign(plain(top('OHP')), { nazwa: 'Press', trafienie: 'OHP', wynik: 1 }));
+  assert.equal(top('Overhead Press').nazwa, 'Press');
+  assert.equal(top('Overhead Press').wynik, 1);
+  assert.equal(top('wyciskanie sztangi stojąc').nazwa, 'Press');
+  assert.equal(top('wyciskanie sztangi stojąc').trafienie, 'Wyciskanie sztangi nad głowę stojąc');
+  assert.equal(top('wyciskanie żołnierskie').nazwa, 'Press');
+  assert.equal(top('WYCISKANIE ZOLNIERSKIE').wynik, 1, 'bez wielkości liter i polskich znaków');
+  const typo = C.cwSzukaj_(rows, 'wyciskanie stjąc', { limit: 3 });
+  assert.equal(typo.cwiczenia[0].nazwa, 'Press', 'literówka');
+  assert.ok(typo.cwiczenia[0].wynik < 0.97 && typo.cwiczenia[0].wynik >= 0.6, 'literówka = propozycja, nie pewne trafienie');
+  const p = top('OHP');
+  assert.equal(p.film, true); assert.equal(p.grupa, 'I'); assert.equal(p.grupa_z_nazwy, true);
+  // od najlepszego, kolejne wyniki nie rosną
+  const many = C.cwSzukaj_(rows, 'przysiad przedni', { limit: 10 }).cwiczenia;
+  assert.equal(many[0].nazwa, 'Front Squat');
+  many.slice(1).forEach((x, i) => assert.ok(x.wynik <= many[i].wynik));
+  // to, co rozpozna aplikacja (exFind_: te same słowa, skróty), ma co najmniej 0,97
+  assert.ok(C.cwSzukaj_(rows, 'RDL', {}).cwiczenia[0].wynik >= 0.97);
+  // bez q: cała baza stronami (nazwa + aliasy)
+  const l1 = C.cwSzukaj_(rows, '', {}), l2 = C.cwSzukaj_(rows, '', { strona: 2, limit: 50 });
+  assert.equal(l1.razem, C.cwEntries_(rows).length); assert.equal(l1.cwiczenia.length, 100); assert.equal(l2.strona, 2); assert.equal(l2.cwiczenia.length, 50);
+  assert.deepEqual(Object.keys(l1.cwiczenia.find(x => x.aliasy)), ['nazwa', 'aliasy']);
+  assert.equal(C.cwSzukaj_(rows, '', { strona: 999 }).strona, l1.stron);
+  // propozycje do ostrzeżeń
+  assert.deepEqual(plain(C.cwPropozycje_(rows, 'wyciskanie stjąc', 3)[0]), { nazwa: 'Press', alias: 'Wyciskanie sztangi nad głowę stojąc' });
+  assert.equal(C.cwPropozycje_(rows, 'zzqx', 3).length, 0);
+
+  // alias: dopisany na końcu, istniejący tego samego = bez zmian, innego ćwiczenia = błąd
+  const mini = [{ cwiczenie: 'Press', aliasy: 'Wyciskanie żołnierskie', partia: 'barki' }, { cwiczenie: 'Push Press', aliasy: 'Podrzut siłowy', partia: 'barki' },
+    { cwiczenie: 'Wyciskanie z gumą' }, { cwiczenie: 'Stary', glowna: 'Press' }];
+  const a = C.cwAlias_(mini, 'wyciskanie żołnierskie', 'Wyciskanie stojąc');
+  assert.deepEqual(plain(a), { i: 0, name: 'Press', alias: 'Wyciskanie stojąc', value: 'Wyciskanie żołnierskie; Wyciskanie stojąc' });
+  assert.equal(C.cwAlias_(mini, 'Press', 'stary').same, true, 'wiersz z „glowna” też wskazuje na Press');
+  assert.throws(() => C.cwAlias_(mini, 'Press', 'podrzut siłowy'), /wskazuje już na inne ćwiczenie: „Push Press”/);
+  assert.throws(() => C.cwAlias_(mini, 'Wyciskanie hantli', 'x y'), /Nie ma ćwiczenia/);
+  assert.throws(() => C.cwAlias_(mini, 'Press', 'a; b'), /średnika/);
+  assert.throws(() => C.cwAlias_(mini, 'Wyciskanie z gumą', 'guma'), /Nie ma ćwiczenia/, 'zaślepka nie jest ćwiczeniem z bazy');
+
+  // nowe ćwiczenie: zajęta nazwa / alias = błąd, zaślepka zostaje wypełniona, nieznana partia = ostrzeżenie
+  assert.throws(() => C.cwDodaj_(mini, { nazwa: 'wyciskanie żołnierskie' }), /jest już w bazie jako „Press”/);
+  assert.throws(() => C.cwDodaj_(mini, { nazwa: 'Landmine Press', aliasy: ['Podrzut siłowy'] }), /wskazuje już na „Push Press”/);
+  assert.throws(() => C.cwDodaj_(mini, { nazwa: 'Landmine Press', grupa: 'X' }), /Grupa/);
+  assert.throws(() => C.cwDodaj_(mini, { nazwa: 'Landmine Press', film: 'javascript:alert(1)' }), /https/);
+  const d = C.cwDodaj_(mini, { nazwa: 'Landmine Press', aliasy: ['Wyciskanie landmine', 'Landmine Press'], partie: ['Barki', 'klata'], film: 'https://example.test/lp' });
+  assert.deepEqual(plain(d.row), ['Landmine Press', 'Wyciskanie landmine', 'https://example.test/lp', 'barki; klata', '', '', '']);
+  assert.equal(d.i, undefined);
+  assert.match(d.warn.join(' '), /klata/);
+  assert.equal(C.cwDodaj_(mini, { nazwa: 'Wyciskanie z gumą', partie: ['barki'] }).i, 2, 'zaślepka');
+
+  // zmiana nazwy ćwiczenia w planie (zmien_plan z „cwiczenie”): grupa i zamienniki czyszczone, także w kolejnych tygodniach
+  const plan = [1, 2].map(w => ({ klient: 'ola', tydzien: w, jednostka: 'A', blok: 'B1', nr: 1, cwiczenie: 'Rwanie', grupa: 'R', zamienniki: 'Rwanie z zawieszenia', serie: 3, powt: '2', kg: 50 }));
+  const e = C.trPlanEdit_(plan, [], [], 'ola', { week: 1, day: 'A', next: true, ex: [{ order: 1, name: ' Przysiad   przedni ', kg: '60' }] });
+  assert.deepEqual(plain(e.set), [[0, { cwiczenie: 'Przysiad przedni', grupa: '', zamienniki: '', kg: 60 }], [1, { cwiczenie: 'Przysiad przedni', grupa: '', zamienniki: '', kg: 60 }]]);
+  assert.equal(e.n, 2);
+  assert.match(C.trPlanEdit_(plan, [], [], 'ola', { week: 1, day: 'A', ex: [{ order: 1, name: '' }] }).error, /Nazwa/);
+  // ostrzeżenie z propozycjami dla nazwy spoza bazy
+  const w = C.trPlanNames_({ ex: [{ order: 1, name: 'wyciskanie stjąc' }, { order: 2, name: 'OHP' }, { order: 3, kg: 5 }] }, () => rows);
+  assert.equal(w.unknown.length, 1);
+  assert.match(w.warn[0], /^wyciskanie stjąc: nie ma w bazie ćwiczeń.*najbliższe w bazie: Press \(alias „Wyciskanie sztangi nad głowę stojąc”\)/);
+  assert.deepEqual(plain(C.trPlanNames_({ ex: [{ order: 1, kg: 5 }] }, () => rows)), {});
+  // prowadzony: ostrzeżenie z propozycjami
+  const ix = C.exIndex_(rows);
+  const r = C.ledExRows_('maciek', { week: 3, day: 'P2', date: '2026-11-27', title: 'T', rows: [] }, [{ cwiczenie: 'wyciskanie stjąc', serie: [{ kg: 40, powt: 5 }] }], ix, false, n => C.cwPropozycje_(rows, n, 3));
+  assert.match(r.warn[0], /najbliższe w bazie: Press/);
+  assert.equal(r.unknown[0].propozycje.length, 3);
+  // dziennik API: zapisy bazy bez klienta
+  assert.deepEqual(plain(C.mcpLogRow_({ src: 'mcp', fn: 'trCwAlias', args: ['Press', 'OHP'] }, true, '')), ['', 'claude: trCwAlias', true, '["Press","OHP"]']);
+  assert.ok(C.TR_FNS.trCwSzukaj && C.TR_FNS.trCwAlias && C.TR_FNS.trCwDodaj);
+  assert.ok(C.TR_MCP_ZAPIS.indexOf('trCwSzukaj') < 0, 'szukanie to odczyt');
+});

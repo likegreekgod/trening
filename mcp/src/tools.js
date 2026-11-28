@@ -9,7 +9,7 @@ import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, UI_KAL, UI_PLAN, PANEL } from './u
 const ST_DZIS = { wait: 'czeka', live: 'w trakcie', done: 'zrobione' };
 const SEKCJA = { R: 'Rozgrzewka', G: 'Główne', K: 'Korekcyjne' };   // kolumna Planu `sekcja` (litera), jak SEKCJE w Code.gs
 const ST_KAL = { wait: 'zaplanowana', live: 'w trakcie', done: 'zrobiona', late: 'zaległa' };
-export const ZAPIS = ['trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trPakiet', 'trPlan', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // zapisy: serwer wpisuje je do zakładki API
+export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trPakiet', 'trPlan', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];
 
 const s = v => (v === undefined || v === null ? '' : String(v)).trim();
 const num = v => { const x = typeof v === 'number' ? v : parseFloat(s(v).replace(',', '.')); return isFinite(x) ? x : null; };
@@ -257,9 +257,10 @@ export const TOOLS = [
       kod: { type: 'string', description: 'kod jednostki w tygodniu docelowym, jeśli wolny (przy cofaniu przeniesienia: dawny kod, np. A zamiast A2)' } }, required: ['id', 'tydzien', 'jednostka', 'data'], additionalProperties: false },
     annotations: RW },
   { name: 'zmien_plan', title: 'Zmień plan jednostki',
-    description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): serie, powt., kg, % maksa, RPE max, uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
+    description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): ćwiczenie (inna nazwa), serie, powt., kg, % maksa, RPE max, uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
-      zmiany: { type: 'array', items: { type: 'object', properties: { nr: { type: 'integer' }, serie: { type: 'integer' }, powt: { type: 'string' }, kg: { type: 'string', description: 'liczba albo BW / guma' },
+      zmiany: { type: 'array', items: { type: 'object', properties: { nr: { type: 'integer' },
+        cwiczenie: { type: 'string', description: 'inne ćwiczenie pod tym numerem (nazwa jak w bazie; sprawdź „cwiczenia”); grupa i zamienniki z planu się czyszczą' }, serie: { type: 'integer' }, powt: { type: 'string' }, kg: { type: 'string', description: 'liczba albo BW / guma' },
         procent: { type: 'number', description: '% maksa, np. 75' }, rpe_max: { type: 'number' }, uwagi: { type: 'string' },
         sekcja: { type: 'string', enum: ['Rozgrzewka', 'Główne', 'Korekcyjne', ''], description: 'sekcja w jednostce (nagłówek grupy w aplikacji); pusta = bez sekcji' } }, required: ['nr'], additionalProperties: false } },
       notatka_do_jednostki: { type: 'string' }, kolejne_tygodnie: { type: 'boolean' } }, required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
@@ -371,7 +372,7 @@ const SERIA = { type: 'object', properties: {
   typ: { type: 'string', enum: ['DROP', 'FAIL', 'DROP+FAIL'] } }, required: ['powt'], additionalProperties: false };
 const CW = { type: 'object', properties: {
   nr: { type: 'integer', description: 'numer ćwiczenia w jednostce; domyślnie następny wolny; ten sam nr = poprawka tego ćwiczenia' },
-  cwiczenie: { type: 'string', description: 'nazwa jak w bazie (polskie nazwy i aliasy działają jak w aplikacji)' },
+  cwiczenie: { type: 'string', description: 'nazwa jak w bazie (polskie nazwy i aliasy działają jak w aplikacji); niepewną sprawdź najpierw narzędziem „cwiczenia”' },
   uwagi: { type: 'string' }, grupa: { type: 'string', description: 'R / P / CR / CP / PS / I (boje), zwykle puste' },
   obwod: { type: 'string', description: 'litera A–Z: superseria / drabinka, ta sama litera przy sąsiednich ćwiczeniach' },
   sekcja: { type: 'string', enum: ['R', 'G', 'K'], description: 'R rozgrzewka (bez tonażu), G główne, K korekcyjne' },
@@ -466,7 +467,7 @@ const sesLink = id => PANEL + '#k/' + encodeURIComponent(id) + '/sesje';
 const cwOut = c => nz({ nr: c.nr, cwiczenie: s(c.cwiczenie), uwagi: c.uwagi, grupa: c.grupa, obwod: c.obwod, sekcja: c.sekcja, prio: c.prio,
   serie: (c.serie || []).map(x => nz({ seria: x.seria, kg: x.kg === undefined ? '' : String(x.kg), powt: x.powt === undefined ? '' : String(x.powt), swiatlo: x.swiatlo, rpe: x.rpe, typ: x.typ })) });
 /** Odpowiedź serwera po zapisie ćwiczeń → krótko. */
-export const cwTxt = r => nz({ cwiczenia: r.cwiczenia || [], ostrzezenia: r.ostrzezenia || [] });
+export const cwTxt = r => nz({ cwiczenia: r.cwiczenia || [], ostrzezenia: r.ostrzezenia || [], nie_w_bazie: (r.nie_w_bazie || []).filter(x => x.propozycje && x.propozycje.length) });
 /** Wynik trZakoncz → krótko: zapisano, samopoczucie, RPE, czas, ból, pakiet było → zostało. */
 export function zakonczTxt(r) {
   const p = r.pkg;
@@ -512,7 +513,7 @@ export async function run(name, a, api, o) {
       return przesunTxt(r);
     }
     case 'zmien_plan': {
-      const ex = (a.zmiany || []).map(z => { const x = nz({ order: Number(z.nr), sets: z.serie === undefined ? '' : String(z.serie), reps: z.powt === undefined ? '' : String(z.powt),
+      const ex = (a.zmiany || []).map(z => { const x = nz({ order: Number(z.nr), name: z.cwiczenie === undefined ? '' : s(z.cwiczenie), sets: z.serie === undefined ? '' : String(z.serie), reps: z.powt === undefined ? '' : String(z.powt),
         kg: z.kg === undefined ? '' : String(z.kg), pct: z.procent === undefined ? '' : String(z.procent), rpe: z.rpe_max === undefined ? '' : String(z.rpe_max) });
         if (z.uwagi !== undefined) x.note = String(z.uwagi);              // pusty tekst = wyczyść uwagi
         if (z.sekcja !== undefined) x.section = String(z.sekcja);          // pusty = bez sekcji
@@ -523,7 +524,7 @@ export async function run(name, a, api, o) {
       if (a.kolejne_tygodnie) e.next = true;
       if (!ex.length && e.unote === undefined) throw new Error('Nie ma czego zmienić: podaj „zmiany” albo „notatka_do_jednostki”.');
       const r = await api('trPlan', cid(a), e);
-      return { zapisano: true, zmienionych_komorek: r.n, tygodnie: r.weeks };
+      return nz({ zapisano: true, zmienionych_komorek: r.n, tygodnie: r.weeks, ostrzezenia: r.warn || [], nie_w_bazie: r.unknown || [] });
     }
     case 'decyzja_asystent': {
       const mode = s(need(a, 'decyzja'));
@@ -623,6 +624,20 @@ export async function run(name, a, api, o) {
       return nz({ zapisano: true, klient: r.name, tydzien: r.week, bylo: r.from, jest: r.day, cwiczen: r.rows, zamknieta: r.closed ? 'tak' : 'nie',
         pakiet: r.pkg ? 'było ' + r.pkg.before + ' → zostało ' + r.pkg.after : '' });
     }
+    case 'cwiczenia': {
+      const q = s(a.q), o = nz({ limit: a.limit === undefined ? '' : Number(a.limit), strona: a.strona === undefined ? '' : Number(a.strona) });
+      return cwSzukajTxt(await api('trCwSzukaj', q, o));
+    }
+    case 'cwiczenie_alias': {
+      const r = await api('trCwAlias', s(need(a, 'nazwa')), s(need(a, 'alias')));
+      return nz({ zapisano: !r.same, cwiczenie: r.name, alias: r.alias, juz_byl: r.same ? 'tak, nic nie zmieniono' : '', aliasy: r.aliases, uwaga: r.note });
+    }
+    case 'cwiczenie_dodaj': {
+      const r = await api('trCwDodaj', nz({ nazwa: s(need(a, 'nazwa')), aliasy: [].concat(a.aliasy || []).map(s).filter(Boolean), grupa: s(a.grupa).toUpperCase(),
+        partie: [].concat(a.partie || []).map(s).filter(Boolean), film: s(a.film) }));
+      const w = r.row || {};
+      return nz({ zapisano: true, cwiczenie: r.name, aliasy: s(w.aliasy), grupa: s(w.grupa), partie: s(w.partia), film: s(w.instruktaz) ? 'tak' : 'nie', zaslepka_wypelniona: r.filled ? 'tak' : '', ostrzezenia: r.warn || [] });
+    }
     default: throw new Error('Nieznane narzędzie: ' + name);
   }
 }
@@ -697,3 +712,31 @@ export function planBloku(d, blok, today) {
     tygodnie: weeks.map(w => nz({ tydzien: w, od: mon[w] || '', do: mon[w] ? addDays(mon[w], 6) : '', jednostki: mine.filter(u => u.tydzien === w && u.data).map(out) })),
     bez_daty: mine.filter(u => !u.data).map(out), nastepny_tydzien: Math.max.apply(null, units.map(u => u.tydzien)) + 1, _ui: { cw: ui } });
 }
+
+TOOLS.push(
+  { name: 'cwiczenia', title: 'Szukaj w bazie ćwiczeń',
+    description: 'Szuka w bazie ćwiczeń trenera (zakładka Ćwiczenia: nazwy, aliasy, partie, filmy „Jak wykonać”). q = fraza po polsku albo angielsku, skrót (OHP, RDL, DB) albo nazwa z literówką: najpierw dopasowanie jak w aplikacji (nazwa, alias, te same słowa), potem przybliżone, od najlepszego. '
+      + 'Dla każdego: nazwa w bazie, aliasy, grupa (R rwanie, P podrzut, CR / CP ciągi, PS przysiady, I inne; grupa_z_nazwy = wyliczona z nazwy, nie wpisana), partie mięśni, czy ma film, wynik 0–1 i trafienie (alias, po którym znaleziono). '
+      + 'wynik 1 = ta sama nazwa albo alias; od 0,97 aplikacja rozpozna tę nazwę sama; niżej to tylko propozycje: zapytaj trenera, zanim użyjesz. Bez q: cała baza (nazwa + aliasy) stronami. Użyj przed zapisem ćwiczenia, którego nazwy nie jesteś pewien.',
+    inputSchema: { type: 'object', properties: { q: { type: 'string', description: 'fraza; puste = cała lista' },
+      limit: { type: 'integer', minimum: 1, maximum: 200, description: 'z q: ile trafień (domyślnie 10, najwyżej 50); bez q: ile na stronę (domyślnie 100)' },
+      strona: { type: 'integer', minimum: 1, description: 'bez q: numer strony (od 1)' } }, additionalProperties: false },
+    annotations: RO },
+  { name: 'cwiczenie_alias', title: 'Dodaj alias ćwiczenia',
+    description: 'Dopisuje alias (inną nazwę, np. polską albo skrót) do ćwiczenia z bazy, w kolumnie aliasy zakładki Ćwiczenia: od teraz plan i zapisy z tą nazwą dostają film i partie tego ćwiczenia. nazwa = nazwa w bazie albo jej istniejący alias (z „cwiczenia”). Alias, który już wskazuje na inne ćwiczenie, jest odrzucany. ' + ZAP,
+    inputSchema: { type: 'object', properties: { nazwa: { type: 'string', description: 'ćwiczenie z bazy' }, alias: { type: 'string', description: 'nowa nazwa (bez średnika)' } }, required: ['nazwa', 'alias'], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+  { name: 'cwiczenie_dodaj', title: 'Dodaj ćwiczenie do bazy',
+    description: 'Dodaje nowe ćwiczenie do bazy (wiersz w zakładce Ćwiczenia; zaślepka z tą nazwą z „Uzupełnij listę ćwiczeń” zostaje wypełniona). Najpierw sprawdź „cwiczenia”: jeśli to samo ćwiczenie już jest, dopisz alias („cwiczenie_alias”). Nazwa albo alias zajęte przez inne ćwiczenie = błąd. Partie jak w bazie (np. „barki”, „czworogłowe”, „plecy”); nieznana partia = ostrzeżenie. ' + ZAP,
+    inputSchema: { type: 'object', properties: {
+      nazwa: { type: 'string' },
+      aliasy: { type: 'array', maxItems: 10, items: { type: 'string' } },
+      grupa: { type: 'string', enum: ['R', 'P', 'CR', 'CP', 'PS', 'I', ''], description: 'boje i ciągi; zwykle puste (wyliczana z nazwy)' },
+      partie: { type: 'array', maxItems: 8, items: { type: 'string' }, description: 'partie mięśni do liczenia serii twardych' },
+      film: { type: 'string', description: 'link https do filmu „Jak wykonać”' } },
+      required: ['nazwa'], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } },
+);
+
+/** Wynik trCwSzukaj → bez pustych pól (puste partie i aliasy znikają). */
+export const cwSzukajTxt = r => Object.assign({}, r, { cwiczenia: (r.cwiczenia || []).map(x => nz(Object.assign({}, x, { film: x.film === undefined ? undefined : x.film ? 'tak' : 'nie' }))) });
