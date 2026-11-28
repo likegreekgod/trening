@@ -380,3 +380,21 @@ test('wczytaj_plan: domyślnie podgląd (trPlanPodglad), zapis tylko z zapisz: t
   await assert.rejects(run('wczytaj_plan', { wiersze: [] }, api), /Brak wierszy/);
   assert.ok(ZAPIS.includes('trWczytajPlan') && !ZAPIS.includes('trPlanPodglad'));
 });
+
+test('przesun z potwierdzeniem zmiany tygodnia, kopiuj, usun_jednostke', async () => {
+  const calls = [], api = async (fn, ...args) => { calls.push([fn, ...args]); const m = args[1];
+    if (fn === 'trPrzesun') return m.confirm ? { date: m.date, n: 2, week: 4, day: 'A2', block: 'B1', from: '3|A' } : { ask: { week: 3, day: 'A', toWeek: 4, toDay: 'A2', block: 'B1', fromBlock: 'B1', date: m.date } };
+    if (fn === 'trKopiuj') return { made: [{ week: 5, day: 'A2', from: '4|A', date: '2026-12-14' }], n: 4 };
+    return { n: 3, week: 4, day: 'B', title: 'Góra', date: '2026-12-09' }; };
+  let r = await run('przesun', { id: 'Ola', tydzien: 3, jednostka: 'A', data: '2026-12-08' }, api);
+  assert.equal(r.zapisano, false); assert.match(r.wymaga_potwierdzenia, /tyg\. 3 przejdzie do tyg\. 4 jako A2.*potwierdz: true/);
+  r = await run('przesun', { id: 'ola', tydzien: 3, jednostka: 'A', data: '2026-12-08', potwierdz: true }, api);
+  assert.deepEqual(r, { zapisano: true, nowa_data: '2026-12-08', tydzien: 4, jednostka: 'A2', blok: 'B1', z: 'tyg. 3 A', wierszy: 2 });
+  assert.deepEqual(calls[1], ['trPrzesun', 'ola', { week: 3, day: 'A', date: '2026-12-08', confirm: true }]);
+  r = await run('kopiuj', { id: 'ola', jednostki: [{ tydzien: 4, jednostka: 'A' }], do_tygodnia: 5 }, api);
+  assert.deepEqual(r.powstalo, [{ tydzien: 5, jednostka: 'A2', data: '2026-12-14', z: 'tyg. 4 A' }]);
+  assert.deepEqual(calls[2], ['trKopiuj', 'ola', { units: [{ week: 4, day: 'A' }], toWeek: 5 }]);
+  r = await run('usun_jednostke', { id: 'ola', tydzien: 4, jednostka: 'B' }, api);
+  assert.equal(r.usunieto, true); assert.deepEqual(calls[3], ['trUsunJednostke', 'ola', { week: 4, day: 'B' }]);
+  assert.ok(ZAPIS.includes('trKopiuj') && ZAPIS.includes('trUsunJednostke'));
+});

@@ -9,7 +9,7 @@ import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, PANEL } from './ui.js';
 const ST_DZIS = { wait: 'czeka', live: 'w trakcie', done: 'zrobione' };
 const SEKCJA = { R: 'Rozgrzewka', G: 'Główne', K: 'Korekcyjne' };   // kolumna Planu `sekcja` (litera), jak SEKCJE w Code.gs
 const ST_KAL = { wait: 'zaplanowana', live: 'w trakcie', done: 'zrobiona', late: 'zaległa' };
-export const ZAPIS = ['trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trPakiet', 'trPlan', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // zapisy: serwer wpisuje je do zakładki API
+export const ZAPIS = ['trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trPakiet', 'trPlan', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // zapisy: serwer wpisuje je do zakładki API
 
 const s = v => (v === undefined || v === null ? '' : String(v)).trim();
 const num = v => { const x = typeof v === 'number' ? v : parseFloat(s(v).replace(',', '.')); return isFinite(x) ? x : null; };
@@ -244,8 +244,10 @@ export const TOOLS = [
     description: 'Jedna jednostka klienta: plan ćwiczeń z numerami (nr do „zmien_plan”) i, jeśli zrobiona, wykonanie serii, sesja (RPE sesji, samopoczucie, ból, uwagi) i komentarze.',
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY }, required: ['id', 'tydzien', 'jednostka'], additionalProperties: false }, annotations: RO },
   { name: 'przesun', title: 'Przesuń trening',
-    description: 'Przenosi niezrobioną jednostkę trenera na inny dzień (to samo co przeciągnięcie w kalendarzu panelu). Zrobionej i własnego treningu klienta nie da się przesunąć.',
-    inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY, data: { type: 'string', description: 'nowy dzień RRRR-MM-DD' } }, required: ['id', 'tydzien', 'jednostka', 'data'], additionalProperties: false },
+    description: 'Przenosi niezrobioną jednostkę trenera na inny dzień (to samo co przeciągnięcie w kalendarzu panelu). Zrobionej, własnego treningu klienta i prowadzonej (P…) nie da się przesunąć. '
+      + 'Dzień w innym tygodniu kalendarza zmienia też numer tygodnia planu (tydzień wynika z daty; zajęty kod → np. A2, blok z tygodnia docelowego) i wymaga potwierdz: true: bez niego narzędzie nic nie zapisuje i zwraca „wymaga_potwierdzenia” z opisem; pokaż go trenerowi. Jednostka z zapisanymi seriami zostaje w swoim tygodniu.',
+    inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY, data: { type: 'string', description: 'nowy dzień RRRR-MM-DD' },
+      potwierdz: { type: 'boolean', description: 'true = trener zgodził się na zmianę tygodnia planu' } }, required: ['id', 'tydzien', 'jednostka', 'data'], additionalProperties: false },
     annotations: RW },
   { name: 'zmien_plan', title: 'Zmień plan jednostki',
     description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): serie, powt., kg, % maksa, RPE max, uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
@@ -406,6 +408,18 @@ TOOLS.push(
 );
 
 TOOLS.push(
+  { name: 'kopiuj', title: 'Kopiuj jednostki planu',
+    description: 'Kopiuje jednostki trenera do innego tygodnia planu (jak Shift + przeciągnięcie, „+ Tydzień” i „Kopiuj tydzień…” w siatce bloku panelu): wszystkie ćwiczenia bez zmian kg, bez zmian klienta i własnych treningów. Zajęty kod dnia w tygodniu docelowym = następny numer (A → A2). '
+      + 'Jedna jednostka może dostać konkretną datę; inaczej daty przesuwają się o tyle tygodni, o ile różnią się numery. Kopii nie da się cofnąć inaczej niż „usun_jednostke”, więc rób ją tylko na wyraźną prośbę trenera i powiedz, co powstało.',
+    inputSchema: { type: 'object', properties: { id: ID,
+      jednostki: { type: 'array', minItems: 1, maxItems: 14, items: { type: 'object', properties: { tydzien: WEEK, jednostka: DAY }, required: ['tydzien', 'jednostka'], additionalProperties: false } },
+      do_tygodnia: { type: 'integer', minimum: 1, maximum: 200 }, data: { type: 'string', description: 'RRRR-MM-DD, tylko przy jednej jednostce' } },
+      required: ['id', 'jednostki', 'do_tygodnia'], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } },
+  { name: 'usun_jednostke', title: 'Usuń jednostkę z planu',
+    description: 'Usuwa z planu niezrobioną jednostkę trenera bez żadnych zapisanych serii (np. zbędną kopię albo trening, który wypada). Zrobionych, zaczętych, własnych treningów klienta i prowadzonych nie usuwa. Nie da się tego cofnąć: najpierw pokaż trenerowi, którą jednostkę usuniesz, i zrób to dopiero na jego „usuń”.',
+    inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY }, required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } },
   { name: 'wczytaj_plan', title: 'Wczytaj plan do arkusza',
     description: 'Wczytuje plan (blok albo poprawkę) prosto do zakładki Plan, tym samym importem co plik JSON w „Trening – Klienci/_plany/” (plik i tak zostaje w „_plany/wczytane”, wynik w zakładce Import). '
       + 'wiersze = ta sama lista co w pliku planu: klient, tydzien, jednostka, tytul, data (RRRR-MM-DD), nr, cwiczenie, prio (A/B/K), serie, powt (tekst), procent (ułamek), kg, rpe_max, uwagi, dod_serie, drop, grupa, zamienniki, blok, tryb, ciecie, serie_min, obwod, uwagi_jedn, sekcja; opcjonalnie zastepuje (blok do zamknięcia) i nadpisz. '
@@ -417,6 +431,15 @@ TOOLS.push(
       required: ['wiersze'], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } },
 );
+
+/** Wynik trPrzesun → krótko; {ask} = zmiana tygodnia czeka na potwierdzenie. */
+export function przesunTxt(r) {
+  if (r.ask) { const q = r.ask;
+    return { zapisano: false, wymaga_potwierdzenia: 'Dzień ' + q.date + ' jest w innym tygodniu: jednostka ' + q.day + ' z tyg. ' + q.week + ' przejdzie do tyg. ' + q.toWeek
+      + (q.toDay !== q.day ? ' jako ' + q.toDay + ' (kod ' + q.day + ' jest tam zajęty)' : '') + (q.block !== q.fromBlock ? ', blok ' + (q.fromBlock || '–') + ' → ' + (q.block || '–') : '') + '. Wywołaj ponownie z potwierdz: true.',
+      tydzien_docelowy: q.toWeek, jednostka_docelowa: q.toDay, blok: q.block }; }
+  return nz({ zapisano: true, nowa_data: r.date, tydzien: r.week, jednostka: r.day, blok: r.block, z: r.from ? 'tyg. ' + r.from.replace('|', ' ') : '', wierszy: r.n });
+}
 
 /** Podgląd albo wynik wczytania planu → krótko. */
 export function planTxt(r, zapis) {
@@ -462,8 +485,8 @@ export async function run(name, a, api, o) {
     case 'klient': return klient(await api('trKlient', cid(a)), { today: o.today });
     case 'jednostka': return jednostka(await api('trKlient', cid(a)), Number(need(a, 'tydzien')), s(need(a, 'jednostka')));
     case 'przesun': {
-      const r = await api('trPrzesun', cid(a), { week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), date: s(need(a, 'data')) });
-      return { zapisano: true, nowa_data: r.date, wierszy: r.n };
+      const r = await api('trPrzesun', cid(a), Object.assign({ week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), date: s(need(a, 'data')) }, a.potwierdz === true ? { confirm: true } : {}));
+      return przesunTxt(r);
     }
     case 'zmien_plan': {
       const ex = (a.zmiany || []).map(z => { const x = nz({ order: Number(z.nr), sets: z.serie === undefined ? '' : String(z.serie), reps: z.powt === undefined ? '' : String(z.powt),
@@ -519,6 +542,16 @@ export async function run(name, a, api, o) {
       const r = refParse(need(a, 'ref'));
       const x = await api('trKomentarzFilm', r.id, r.week, r.day, r.order, r.set, String(a.tekst === undefined ? '' : a.tekst));
       return { zapisano: true, tekst: x && x.text };
+    }
+    case 'kopiuj': {
+      const us = (Array.isArray(a.jednostki) ? a.jednostki : []).map(u => ({ week: Number(u.tydzien), day: s(u.jednostka) }));
+      if (!us.length) throw new Error('Brak jednostek do skopiowania.');
+      const r = await api('trKopiuj', cid(a), Object.assign({ units: us, toWeek: Number(need(a, 'do_tygodnia')) }, s(a.data) ? { date: s(a.data) } : {}));
+      return { zapisano: true, powstalo: (r.made || []).map(m => nz({ tydzien: m.week, jednostka: m.day, data: m.date, z: 'tyg. ' + String(m.from).replace('|', ' ') })), wierszy: r.n };
+    }
+    case 'usun_jednostke': {
+      const r = await api('trUsunJednostke', cid(a), { week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')) });
+      return nz({ usunieto: true, tydzien: r.week, jednostka: r.day, tytul: r.title, data: r.date, wierszy: r.n });
     }
     case 'wczytaj_plan': {
       const w = a.wiersze;

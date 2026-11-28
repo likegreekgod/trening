@@ -195,7 +195,10 @@ async function page(calls, opt = {}) {
     else if (b.fn === 'trCwNazwy') out = { ok: true, result: [['Wyciskanie hantli nad głowę', 'https://example.com/v', 'barki; triceps', 'wycisk nad głowę'], ['Wyciskanie żołnierskie', '', 'barki', 'OHP'], ['Face pull', '', 'barki', '']] };
     else if (b.fn === 'trJednostka') { await new Promise(res => setTimeout(res, 100)); out = /^X/.test(b.args[1].items[0].name) ? { ok: false, error: 'Lista ćwiczeń się zmieniła – odśwież i spróbuj jeszcze raz.' } : { ok: true, result: { n: 4, weeks: b.args[1].next ? [12, 13] : [12] } }; }
     else if (b.fn === 'trKopiuj') { await new Promise(res => setTimeout(res, 60)); const e = b.args[1]; out = { ok: true, result: { n: 4, made: e.units.map((u, i) => ({ week: e.toWeek, day: u.day, from: u.week + '|' + u.day, date: e.date || '' })) } }; }
-    else if (b.fn === 'trPrzesun') { await new Promise(res => setTimeout(res, 60)); out = { ok: true, result: { date: b.args[1].date, n: 2 } }; }
+    else if (b.fn === 'trPrzesun') { await new Promise(res => setTimeout(res, 60)); const m = b.args[1];   // dzień przed tym tygodniem kalendarza = inny tydzień planu: pytanie
+      out = { ok: true, result: m.date < MON && !m.confirm ? { ask: { week: m.week, day: m.day, toWeek: m.week - 1, toDay: m.day + '2', block: 'B2', fromBlock: 'B2', date: m.date } }
+        : m.date < MON ? { date: m.date, n: 2, week: m.week - 1, day: m.day + '2', block: 'B2', from: m.week + '|' + m.day } : { date: m.date, n: 2 } }; }
+    else if (b.fn === 'trUsunJednostke') { await new Promise(res => setTimeout(res, 60)); out = { ok: true, result: { n: 3, week: b.args[1].week, day: b.args[1].day } }; }
     else if (b.fn === 'trKlienci') { st.kl = st.kl || KLIENCI.map(k => Object.assign({}, k)); out = { ok: true, result: st.kl }; }
     else if (b.fn === 'trKlientUstaw') { await new Promise(res => setTimeout(res, 100)); const f = b.args[1], i = st.kl.findIndex(k => k.id === b.args[0]);
       if (f.extra > 5) out = { ok: false, error: 'Dodatkowe serie: liczba 0–5.' };
@@ -742,6 +745,13 @@ test('panel: Kalendarz → edycja jednostki w oknie (kolejność, nowe z bazy, o
     await p.waitForFunction(() => /→ sb 21\.11/.test((document.querySelector('#kmsg') || {}).textContent));
     assert.deepEqual(calls.filter(c => c.fn === 'trPrzesun').pop().args, ['ania', { week: 12, day: 'T2', date: addDays(MON, 5) }]);
     assert.ok(await p.$('#kw'));
+    // usunięcie z planu: dwa dotknięcia → trUsunJednostke, okno się zamyka
+    await p.click('#kw [data-kwdel]'); assert.match(await p.textContent('#kw [data-kwdel]'), /jeszcze raz/);
+    assert.equal(calls.filter(c => c.fn === 'trUsunJednostke').length, 0);
+    await p.click('#kw [data-kwdel]');
+    await p.waitForFunction(() => /Usunięto z planu/.test((document.querySelector('#kmsg') || {}).textContent));
+    assert.deepEqual(calls.filter(c => c.fn === 'trUsunJednostke').pop().args, ['ania', { week: 12, day: 'T2' }]);
+    assert.equal(await p.$('#kw'), null);
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }
@@ -1381,8 +1391,16 @@ test('panel: karta klienta → Plan jako siatka bloku (bloki, okno, przeciągani
     await p.dragAndDrop('.pgc[data-kday="' + addDays(MON, 3) + '"] .ku', '.pgc[data-kday="' + addDays(MON, 4) + '"]');
     await p.waitForFunction(() => /→ pt 20\.11/.test((document.querySelector('#kmsg') || {}).textContent));
     assert.deepEqual(calls.filter(c => c.fn === 'trPrzesun').pop().args, ['ania', { week: 12, day: 'T2', date: addDays(MON, 4) }]);
+    // do innego tygodnia bez Shift = przeniesienie z pytaniem (tydzień z daty), Anuluj nic nie zapisuje, Przenieś = confirm
+    const nP = calls.filter(c => c.fn === 'trPrzesun').length;
     await p.dragAndDrop('.pgc[data-kday="' + addDays(MON, 3) + '"] .ku', '.pgc[data-kday="' + addDays(MON, -3) + '"]');
-    assert.match(await p.textContent('#kmsg'), /Shift/);
+    await p.waitForSelector('#kmsg [data-kmok]');
+    assert.match(await p.textContent('#kmsg'), /z tyg\. 12 do tyg\. 11 jako T22/);
+    await p.click('#kmsg [data-kmno]'); assert.equal(await p.$('#kmsg [data-kmok]'), null);
+    await p.dragAndDrop('.pgc[data-kday="' + addDays(MON, 3) + '"] .ku', '.pgc[data-kday="' + addDays(MON, -3) + '"]');
+    await p.click('#kmsg [data-kmok]');
+    await p.waitForFunction(() => /teraz tyg\. 11 T22/.test((document.querySelector('#kmsg') || {}).textContent));
+    assert.deepEqual(calls.filter(c => c.fn === 'trPrzesun').slice(nP).map(c => c.args[1].confirm || false), [false, false, true]);
     await p.evaluate(([a, b]) => {                     // Playwright nie przekazuje Shift do zdarzeń przeciągania: zdarzenia z shiftKey ręcznie
       const dt = new DataTransfer(), src = document.querySelector('.pgc[data-kday="' + a + '"] .ku'), dst = document.querySelector('.pgc[data-kday="' + b + '"]');
       src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));

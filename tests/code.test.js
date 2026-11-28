@@ -1549,7 +1549,7 @@ test('trUnitEdit_, trMove_: cała jednostka z okna kalendarza (kolejność, nowe
   assert.match(ed({ week: 9, day: 'T2', items: [it(1, 'Wyciskanie', { sets: '0' })] }).error, /Wyciskanie: Serie/);
   assert.match(ed({ week: 9, day: 'T2', items: base, date: '13.11' }).error, /Zła data/);
   // przesunięcie dnia
-  assert.deepEqual(JSON.parse(JSON.stringify(C.trMove_(plan, done, 'ania', { week: 9, day: 'T2', date: '2026-11-12' }))), { rows: [[0, '2026-11-12'], [1, '2026-11-12'], [2, '2026-11-12']], date: '2026-11-12' });
+  assert.deepEqual(JSON.parse(JSON.stringify(C.trMove_(plan, done, 'ania', { week: 9, day: 'T2', date: '2026-11-12' }))), { rows: [[0, '2026-11-12'], [1, '2026-11-12'], [2, '2026-11-12']], date: '2026-11-12', week: 9, day: 'T2', block: 'B2', from: '' });
   assert.match(C.trMove_(plan, done, 'ania', { week: 8, day: 'T2', date: '2026-11-12' }).error, /zrobiona/);
   assert.match(C.trMove_(plan, done, 'ania', { week: 9, day: 'W1', date: '2026-11-12' }).error, /własny/);
   assert.match(C.trMove_(plan, done, 'ania', { week: 9, day: 'T2', date: '' }).error, /Zła data/);
@@ -3036,4 +3036,32 @@ test('sigFill_, trImportRows_, trImportReport_, mcpLogRow_ dla wczytania planu z
   assert.deepEqual(JSON.parse(JSON.stringify(rep.jednostki)), [{ klient: 'ola', tydzien: 2, jednostka: 'A', tytul: '', data: '', blok: 'B1', cwiczen: 1 }]);
   assert.deepEqual(JSON.parse(JSON.stringify(C.mcpLogRow_({ src: 'mcp', fn: 'trWczytajPlan', args: [[R(2, 'A', 1), R(2, 'A', 2), R(2, 'A', 1, { klient: 'ewa' })]] }, true, ''))),
     ['ola, ewa', 'claude: trWczytajPlan', true, '3 wierszy planu']);
+});
+
+test('trMove_ do innego tygodnia (tydzień z daty, potwierdzenie, A → A2, blok), trDelUnit_, freeDay_', () => {
+  const R = (w, d, date, o) => Object.assign({ klient: 'ola', tydzien: w, jednostka: d, data: date, nr: 1, cwiczenie: 'X', serie: 3, powt: '5', blok: w > 4 ? 'B2' : 'B1' }, o);
+  const plan = [R(3, 'A', '2026-11-30'), R(3, 'B', '2026-12-02'), R(4, 'A', '2026-12-07'), R(5, 'A', '2026-12-14'), R(3, 'W1', '2026-12-01', { zrodlo: 'klient' }), R(2, 'P1', '2026-11-25', { zrodlo: 'prowadzony' })];
+  const mv = (m, logged, done) => JSON.parse(JSON.stringify(C.trMove_(plan, done || {}, 'ola', m, logged || {})));
+  // ten sam tydzień: od razu
+  assert.deepEqual(mv({ week: 3, day: 'B', date: '2026-12-04' }), { rows: [[1, '2026-12-04']], date: '2026-12-04', week: 3, day: 'B', block: 'B1', from: '' });
+  // inny tydzień: najpierw pytanie, tydzień z jednostek w tym tygodniu kalendarza, zajęty kod → A2
+  assert.deepEqual(mv({ week: 3, day: 'A', date: '2026-12-08' }), { ask: { week: 3, day: 'A', toWeek: 4, toDay: 'A2', block: 'B1', fromBlock: 'B1', date: '2026-12-08' } });
+  assert.deepEqual(mv({ week: 3, day: 'B', date: '2026-12-16', confirm: true }), { rows: [[1, '2026-12-16']], date: '2026-12-16', week: 5, day: 'B', block: 'B2', from: '3|B' });
+  // pusty tydzień kalendarza: liczony od daty jednostki
+  assert.equal(mv({ week: 3, day: 'B', date: '2026-12-30' }).ask.toWeek, 7);
+  assert.match(mv({ week: 3, day: 'B', date: '2026-11-01' }).error, /przed pierwszym/);
+  // zapisana seria: tylko w swoim tygodniu
+  assert.match(mv({ week: 3, day: 'B', date: '2026-12-08', confirm: true }, { 'ola|3|B': 1 }).error, /zapisane serie/);
+  assert.equal(mv({ week: 3, day: 'B', date: '2026-12-03' }, { 'ola|3|B': 1 }).week, 3);
+  assert.match(mv({ week: 2, day: 'P1', date: '2026-12-03' }).error, /prowadzony/);
+  assert.match(mv({ week: 3, day: 'A', date: '2026-12-03' }, {}, { 'ola|3|A': 1 }).error, /zrobiona/);
+  assert.deepEqual([C.freeDay_({ A: 1 }, 'A'), C.freeDay_({ A: 1, A2: 1 }, 'A'), C.freeDay_({ T1: 1, T3: 1 }, 'T1'), C.freeDay_({}, 'B')], ['A2', 'A3', 'T4', 'B']);
+  // usuwanie
+  const del = (m, logged, done) => JSON.parse(JSON.stringify(C.trDelUnit_(plan.concat([R(3, 'B', '2026-12-02', { nr: 51, zrodlo: 'dodane' })]), done || {}, logged || {}, 'ola', m)));
+  assert.deepEqual(del({ week: 3, day: 'B' }), { rows: [1, 6], title: '', date: '2026-12-02', block: 'B1' });
+  assert.match(del({ week: 3, day: 'B' }, { 'ola|3|B': 1 }).error, /Wyczyść/);
+  assert.match(del({ week: 3, day: 'A' }, {}, { 'ola|3|A': 1 }).error, /zrobiona/);
+  assert.match(del({ week: 3, day: 'W1' }).error, /własny/);
+  assert.match(del({ week: 9, day: 'A' }).error, /Nie ma/);
+  assert.ok(C.TR_FNS.trUsunJednostke && C.TR_MCP_ZAPIS.includes('trUsunJednostke') && C.TR_MCP_ZAPIS.includes('trKopiuj'));
 });
