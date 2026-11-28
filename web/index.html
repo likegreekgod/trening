@@ -686,7 +686,7 @@
   .card .dn-t{margin-top:10px}
   /* Postęp → Miesiąc: kalendarz treningów (monthCards) */
   .mo-n{text-transform:capitalize}
-  .mo-g{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:14px}
+  .mo-g{display:grid;grid-template-columns:repeat(7,1fr);gap:4px 2px;margin-top:14px;margin-inline:-4px}
   .mo-h{font:600 12px var(--f-body);color:var(--muted);text-align:center;padding-bottom:2px}
   .mo-d{position:relative;aspect-ratio:1;min-height:40px;border:0;background:transparent;border-radius:50%;display:grid;place-items:center;font:600 15px var(--f-body);color:var(--ink-2);padding:0}
   .mo-d span{line-height:1}
@@ -722,6 +722,20 @@
   .mo-bars .on i{background:var(--accent)}
   .mo-bars b{font:700 14px var(--f-body);color:var(--ink-2)} .mo-bars span{font-size:12px;color:var(--muted)}
   .mo-live{text-align:center}
+  .bdg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  .bd{display:grid;justify-items:center;text-align:center;gap:3px;background:var(--bg);border-radius:var(--r);padding:12px 6px 10px;min-width:0}
+  .bd i{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font:800 22px/1 var(--f-display);font-style:normal;color:var(--muted);border:2px dashed var(--line);background:transparent}
+  .bd.on i{background:var(--accent);color:var(--on-accent);border:0;box-shadow:inset 0 0 0 5px color-mix(in srgb,var(--on-accent) 25%,transparent),inset 0 0 0 7px var(--accent)}
+  .bd.on.kg i{background:var(--primary);color:var(--on-primary);box-shadow:inset 0 0 0 5px color-mix(in srgb,var(--on-primary) 25%,transparent),inset 0 0 0 7px var(--primary)}
+  .bd b{font:600 13px/1.2 var(--f-body);color:var(--ink);margin-top:4px}
+  .bd small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+  .bd span{font-size:12px;color:var(--ink-2)}
+  .bd.new{outline:2px solid var(--accent);outline-offset:-2px}
+  .bd.new span{color:var(--accent);font-weight:700}
+  .bdp{width:80%;height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden;margin-top:2px}
+  .bdp u{display:block;height:100%;background:var(--accent);text-decoration:none}
+  .bdn{margin-top:14px}
+  .bdm summary{min-height:44px;display:flex;align-items:center;color:var(--ink-2);font-weight:600;cursor:pointer}
   /* zamiana ćwiczenia */
   .cnote{background:var(--surface);border:1px solid var(--accent);border-radius:var(--rc);box-shadow:inset 5px 0 0 var(--accent),var(--shadow);padding:14px 16px 16px 20px;margin-top:var(--gap)}
   .cnote h3{margin:0 0 6px;font:800 22px/1.1 var(--f-display);text-transform:uppercase;color:var(--ink-2)}

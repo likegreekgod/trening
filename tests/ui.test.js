@@ -1018,6 +1018,33 @@ const PROG = (() => {
   return Object.assign({}, PRO, { plan, logs, sessions, readiness });
 })();
 
+for (const [scheme, simple] of [['light', false], ['dark', true]]) test(`Postęp → Miesiąc ${scheme}${simple ? ' PROSTY' : ''}: kalendarz, dzień, passa, odznaki`, async () => {
+  const data = simple ? Object.assign({}, PROG, { cfg: Object.assign({}, PROG.cfg, { simple: true }) }) : PROG;
+  const { ctx, p } = await page([], false, { data, scheme });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
+  await p.click('#nav [data-tab="postep"]'); await p.click('[data-pt="mies"]'); await p.waitForSelector('#postep .mo-g');
+  const now = new Date(), mo = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  const last = PROG.sessions[PROG.sessions.length - 1].data;                    // ostatni zrobiony (wczoraj − 7 dni)
+  assert.equal(await p.$$eval('#postep .mo-d', x => x.length), new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate());
+  assert.equal(await p.$eval('[data-pm="1"]', b => b.disabled), true);           // nie dalej niż bieżący miesiąc
+  const tiles = await p.$$eval('#postep .dn-t span', x => x.map(e => e.textContent));
+  assert.deepEqual(tiles, ['Treningi', 'Czas', simple ? 'Dni' : 'Tonaż']);
+  assert.match(await p.textContent('#postep .mo-pa'), /z rzędu/);
+  assert.ok(await p.$('#postep .bd.on'));                                        // co najmniej jedna zdobyta odznaka
+  assert.match(await p.textContent('#postep'), /Następne/);
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `miesiac-${simple ? 'prosty' : 'pro'}-${scheme}.png`), fullPage: true }); }
+  // dzień z treningiem → lista → otwiera jednostkę na Treningu
+  const go = last.slice(0, 7) === mo ? last : null;
+  if (!go) await p.click('[data-pm="-1"]');
+  await p.click(`[data-md="${last}"]`); await p.waitForSelector('#postep .mo-u');
+  assert.match(await p.textContent('#postep .mo-sel'), /Siła/);
+  await p.click('#postep .mo-u');
+  assert.equal(await p.$eval('#nav [data-tab="trening"]', b => b.getAttribute('aria-current')), 'page');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 for (const scheme of ['light', 'dark']) test(`Postęp ${scheme}: siła z rekordami, objętość ze strefami i kalendarzem, dyspozycja`, async () => {
   const { ctx, p } = await page([], false, { data: PROG, scheme });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');

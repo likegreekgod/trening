@@ -57,7 +57,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   isOly, RATE, rateOf, olyCap, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
-  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, weekSummary, monthSummary, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
+  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
   isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta } = window.TL;
 
 /* ---------- kolejka offline ---------- */
@@ -1254,7 +1254,18 @@ function monthCards(sets, dates, today){
   const kv = (k, v, sm) => `<div class="kv"><span>${k}${sm ? `<small> · ${sm}</small>` : ''}</span><b>${v}</b></div>`;
   const recs = M.records.length ? `<section class="card"><div class="cn">Rekordy miesiąca · ${M.records.length}</div>
     ${M.records.map(r => kv('<i class="key pr"></i> ' + esc(r.name), SIMPLE ? ddmm(r.date) : kgTxt(r.v) + ' kg', SIMPLE ? '' : (r.oly ? 'zaliczone' : 'e1RM') + ', +' + kgTxt(r.delta) + ' kg')).join('')}</section>` : '';
-  return nav + cal + streak + months + recs + (live && M.n ? `<p class="sub mo-live">Liczby za ${name}${live}.</p>` : '');
+  const bd = badges({ units: unitList(), sessions: (DATA && DATA.sessions) || [], sets, today });
+  const got = bd.filter(b => b.got).sort((a, b) => b.got.localeCompare(a.got) || b.goal - a.goal), next = bd.filter(b => !b.got);
+  const topK = {}; got.forEach(b => { const k = b.cat === 'kg' ? b.id : b.cat; if (!topK[k] || b.goal > topK[k].goal) topK[k] = b; });
+  const top = got.filter(b => topK[b.cat === 'kg' ? b.id : b.cat] === b);   // najwyższa zdobyta w kategorii (kg: na ćwiczenie)
+  const medal = b => `<div class="bd ${b.got ? 'on' : ''} ${b.cat} ${b.got && b.got.slice(0, 7) === mo ? 'new' : ''}" role="listitem"><i aria-hidden="true">${b.goal}</i><b>${esc(b.name)}</b><small>${esc(b.sub)}</small>
+    ${b.got ? `<span>${b.got.slice(0, 7) === mo ? 'nowa · ' : ''}${ddmm(b.got)}.${b.got.slice(2, 4)}</span>` : `<span class="bdp" aria-label="${b.have} z ${b.goal}"><u style="width:${Math.round(100 * Math.min(1, b.have / b.goal))}%"></u></span><span>${b.have} / ${b.goal}</span>`}</div>`;
+  const BD_SHOW = 6;
+  const badgeCard = !bd.length ? '' : `<section class="card"><div class="cn">Odznaki · ${got.length}</div>
+    ${got.length ? `<div class="bdg" role="list">${top.slice(0, BD_SHOW).map(medal).join('')}</div>` : '<div class="sub">Pierwsza odznaka po pierwszym treningu.</div>'}
+    ${got.length > Math.min(top.length, BD_SHOW) ? `<details class="bdm"><summary>Wszystkie zdobyte (${got.length})</summary><div class="bdg" role="list">${got.map(medal).join('')}</div></details>` : ''}
+    ${next.length ? `<div class="mo-st bdn">Następne</div><div class="bdg" role="list">${next.map(medal).join('')}</div>` : ''}</section>`;
+  return nav + cal + streak + badgeCard + months + recs + (live && M.n ? `<p class="sub mo-live">Liczby za ${name}${live}.</p>` : '');
 }
 function monthBind(today){
   document.querySelectorAll('#postep [data-pm]').forEach(b => b.onclick = () => {
