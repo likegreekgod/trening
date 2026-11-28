@@ -489,6 +489,59 @@ test('weekSummary: podsumowanie tygodnia w Postępie', () => {
   assert.deepEqual([e.empty, e.units.plan, e.tonAvg, e.pain, e.feel, e.records], [true, 0, Math.round((2040 + 500 + 500) / 3), null, null, []]);
 });
 
+test('monthSummary: kalendarz miesiąca (wszystkie rodzaje jednostek, czas, passa, poprzedni miesiąc)', () => {
+  const units = [
+    { week: 0, day: 'H261007', title: 'Push · Hevy', date: '2026-10-07', done: true, own: true },
+    { week: 1, day: 'S1', title: 'A', date: '2026-10-27', done: true },
+    { week: 2, day: 'S1', title: 'A', date: '2026-11-02', done: true },
+    { week: 2, day: 'W1', title: 'Własny', date: '2026-11-02', done: true, own: true },
+    { week: 2, day: 'S2', title: 'B', date: '2026-11-04', done: false },          // pominięty (przed dziś)
+    { week: 3, day: 'P1', title: 'Z trenerem', date: '2026-11-10', done: true, led: true },
+    { week: 3, day: 'S1', title: 'A', date: '2026-11-30', done: false },          // zaplanowany
+    { week: 3, day: 'W2', title: 'Własny', date: '2026-11-29', done: false, own: true }   // niezrobiony własny: nie w kalendarzu
+  ];
+  const sessions = [
+    { tydzien: 0, jednostka: 'H261007', start: '2026-10-07T17:00:00Z', koniec: '2026-10-07T18:00:00Z' },   // czas ze start–koniec
+    { tydzien: 1, jednostka: 'S1', czas_min: 50 },
+    { tydzien: 2, jednostka: 'S1', czas_min: 60 }, { tydzien: 2, jednostka: 'W1', czas_min: 1 },           // 1 min = zegar źle zatrzymany
+    { tydzien: 3, jednostka: 'P1', czas_min: 75 }];
+  const sets = [{ name: 'Przysiad', date: '2026-10-27', prio: 'A', kg: 100, reps: 5, rpe: 8 }, { name: 'Przysiad', date: '2026-11-02', prio: 'A', kg: 105, reps: 5, rpe: 8 }];
+  const m = L.monthSummary('2026-11', { units, sessions, sets, today: '2026-11-28' });
+  assert.equal(m.lead, 6);                                                         // 1.11.2026 = niedziela
+  assert.equal(m.days.length, 30);
+  assert.deepEqual([m.n, m.active, m.min, m.minN, m.sets, m.ton], [3, 2, 135, 2, 1, 525]);
+  assert.deepEqual(m.kinds, { plan: 1, own: 1, led: 1, imp: 0 });
+  const st = d => m.days.find(x => x.date === d).st;
+  assert.deepEqual(['2026-11-02', '2026-11-04', '2026-11-10', '2026-11-30', '2026-11-29', '2026-11-05'].map(st), ['done', 'miss', 'done', 'plan', '', '']);
+  assert.equal(m.days.find(x => x.date === '2026-11-02').units.length, 2);
+  assert.deepEqual([m.prev.month, m.prev.n, m.prev.min], ['2026-10', 2, 110]);
+  assert.equal(L.monthSummary('2026-10', { units, sessions, sets, today: '2026-11-28' }).kinds.imp, 1);   // historia z Hevy liczy się jak trening
+  assert.deepEqual(m.months.map(x => x.n), [0, 0, 0, 0, 2, 3]);
+  assert.deepEqual(m.streak, { now: 0, best: 3 });                                // 26.10, 2.11, 9.11; potem przerwa
+  assert.equal(m.records.length, 1);
+  assert.equal(m.firstEver, '2026-10-07');
+  // passa trwa, gdy w bieżącym tygodniu jeszcze nie było treningu
+  assert.equal(L.monthSummary('2026-11', { units, sessions, sets, today: '2026-11-15' }).streak.now, 3);
+});
+
+test('badges: odznaki z całej historii (progi, dzień zdobycia, następna z postępem, kg na ćwiczenie)', () => {
+  const units = [], sessions = [], sets = [];
+  for (let i = 0; i < 12; i++) { const date = L.addDays('2026-09-07', 7 * i + (i % 2)); units.push({ week: i + 1, day: 'S1', date, done: true }); sessions.push({ tydzien: i + 1, jednostka: 'S1', czas_min: 60 }); }
+  sets.push({ name: 'Przysiad', date: '2026-09-07', prio: 'A', kg: 75, reps: 5, rpe: 8 }, { name: 'Przysiad', date: '2026-09-21', prio: 'A', kg: 82.5, reps: 5, rpe: 8 },
+    { name: 'Przysiad', date: '2026-10-05', prio: 'A', kg: 100, reps: 1, fail: true }, { name: 'Wyciskanie', date: '2026-09-14', prio: 'B', kg: 60, reps: 5 });
+  const b = L.badges({ units, sessions, sets, today: '2026-11-30' }), by = id => b.find(x => x.id === id);
+  assert.equal(by('tr1').got, '2026-09-07');
+  assert.equal(by('tr10').got, units[9].date);
+  assert.deepEqual([by('tr25').got, by('tr25').have], ['', 12]);                  // następna: 12 z 25
+  assert.equal(b.filter(x => x.cat === 'tr' && !x.got).length, 1);               // tylko jedna niezdobyta w kategorii
+  assert.equal(by('passa12').got, units[11].date);                                // 12 tygodni z rzędu
+  assert.equal(by('passa26').have, 12);                                           // bieżąca passa (ostatni trening w tym tygodniu)
+  assert.equal(by('godz10').got, units[9].date);                                  // 10 × 60 min
+  assert.equal(by('rek1').got, '2026-09-21');                                     // pierwszy wynik to nie rekord
+  assert.deepEqual(b.filter(x => x.cat === 'kg').map(x => [x.name, x.sub, x.got]), [['80 kg', 'Przysiad', '2026-09-21']]);   // nieudana i B się nie liczą
+  assert.deepEqual([by('mies8').got, by('mies8').have], ['', 4]);                // listopad: 4 z 8
+});
+
 test('exRegions, exBrowse, exPl: przeglądanie bazy po partii (kafle → partie → lista)', () => {
   const base = [['Bent Row', 'https://x/br', 'plecy', 'Bent Over Barbell Row; Wiosłowanie sztangą w opadzie'], ['Alternating Kettlebell Row', '', 'plecy'],
     ['Back Extension', 'https://x/be', 'prostowniki grzbietu; pośladki', 'Wyprost na ławce 45°'], ['Pendlay Row', 'https://x/pr', 'plecy', 'Wiosłowanie Pendlaya'],
