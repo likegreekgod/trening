@@ -1017,7 +1017,7 @@
   L.weekSummary = (mon, d) => {
     const end = L.addDays(mon, 6), inW = x => !!x && x >= mon && x <= end, D = d.dates || {};
     const ud = (w, j, fb) => D[w + '|' + j] || String(fb || '').slice(0, 10);
-    const us = (d.units || []).filter(u => inW(u.date)), plan = us.filter(u => !u.own && !u.led);
+    const us = (d.units || []).filter(u => inW(u.date)), plan = us.filter(u => !u.own && !u.led && !(u.skip && !u.done));   // pominięta przez trenera: poza wykonaniem
     const pk = {}; plan.forEach(u => { pk[u.week + '|' + u.day] = 1; });
     const planSets = (d.plan || []).reduce((n, r) => n + (pk[r.week + '|' + r.day] ? Number(r.sets) || 0 : 0), 0);
     const sets = (d.sets || []).filter(x => inW(x.date)), tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 ? x.kg * x.reps : 0), 0));
@@ -1046,7 +1046,7 @@
     const notes = (d.notes || []).filter(n => inW(ud(n.week, n.unit, n.date))).length;
     return {
       mon, end, week: plan.length ? plan[0].week : us.length ? us[0].week : null,
-      units: { plan: plan.length, done: plan.filter(u => u.done).length, list: plan.map(u => ({ day: u.day, date: u.date, done: !!u.done })), own: us.filter(u => u.own && u.done).length, led: us.filter(u => u.led && u.done).length },
+      units: { plan: plan.length, done: plan.filter(u => u.done).length, list: plan.map(u => ({ day: u.day, date: u.date, done: !!u.done })), own: us.filter(u => u.own && u.done).length, led: us.filter(u => u.led && u.done).length, skip: us.filter(u => u.skip && !u.done).map(u => ({ day: u.day, date: u.date, why: u.skip })) },
       sets: { done: sets.length, plan: planSets }, ton: tonOf(sets), tonAvg: prev.length ? Math.round(prev.reduce((a, b) => a + b, 0) / prev.length) : null,
       min: vals('czas_min').reduce((a, b) => a + b, 0), rpe: vals('rpe_sesji'), rpeAvg: avg(vals('rpe_sesji')), feel: avg(vals('samopoczucie').filter(v => v > 0)),
       pain, ready, records: recs.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'pl')),
@@ -1142,8 +1142,8 @@
     const D = {};
     for (let i = 1; i <= days; i++) { const dt = month + '-' + String(i).padStart(2, '0'); D[dt] = { date: dt, units: [], st: '' }; }
     done.filter(u => inM(u.date, month)).forEach(u => D[u.date].units.push({ week: u.week, day: u.day, title: u.title, kind: u.kind, done: true, min: u.min }));
-    (d.units || []).filter(u => !u.done && !u.own && inM(u.date, month)).forEach(u => D[u.date].units.push({ week: u.week, day: u.day, title: u.title, kind: kind(u), done: false, min: null }));
-    Object.values(D).forEach(x => { x.st = x.units.some(u => u.done) ? 'done' : !x.units.length ? '' : x.date >= today ? 'plan' : 'miss'; });
+    (d.units || []).filter(u => !u.done && !u.own && inM(u.date, month)).forEach(u => D[u.date].units.push({ week: u.week, day: u.day, title: u.title, kind: kind(u), done: false, min: null, skip: u.skip || '' }));
+    Object.values(D).forEach(x => { x.st = x.units.some(u => u.done) ? 'done' : !x.units.length ? '' : x.units.every(u => u.skip) ? 'skip' : x.date >= today ? 'plan' : 'miss'; });
     // passa tygodni
     const W = {}; done.forEach(u => { W[L.mondayOf(u.date)] = 1; });
     const wk = Object.keys(W).sort();
@@ -1245,8 +1245,8 @@
       const name = String(r.block || '').trim(); if (!name) return;
       const u = r.week + '|' + r.day, b = B[name] || (B[name] = { block: name, units: {}, dates: [], weeks: {}, sets: { plan: 0, done: 0 }, ton: 0, e1: {}, oly: {}, min: 0, sess: [] });
       P[u + '|' + r.order] = r; P['u|' + u] = b;
-      if (!(u in b.units) && !r.own) { const dt = D[u] || String(r.date || '').slice(0, 10); if (dt) b.dates.push(dt); }
-      if (r.own || r.added) return;
+      if (!(u in b.units) && !r.own && !r.uskip) { const dt = D[u] || String(r.date || '').slice(0, 10); if (dt) b.dates.push(dt); }
+      if (r.own || r.added || (r.uskip && !sesK[u])) return;                    // pominięta przez trenera: poza wykonaniem bloku
       if (!(u in b.units)) { b.units[u] = !!sesK[u]; b.weeks[r.week] = 1; }
       if (!(String(r.prio).toUpperCase() === 'B' && SK[u + '|' + r.order])) b.sets.plan += Number(r.sets) || 0;
     });
@@ -1383,17 +1383,17 @@
   L.mondayOf = d => L.addDays(d, -((new Date(utc(d)).getUTCDay() + 6) % 7));
   /**
    * list: [{week, day, date, done}] (date = faktyczny dzień zrobionej albo data z planu) → 7 dni od poniedziałku
-   * [{date, items: [{week, day, title, st}]}], st: done ✓ / late ! (po terminie, bez sesji) / today ● / plan
+   * [{date, items: [{week, day, title, st, skip}]}], st: done ✓ / skip ⊘ (pominięta przez trenera, skip = powód) / late ! (po terminie, bez sesji) / today ● / plan
    */
   L.weekDays = (list, monday, today) => Array.from({ length: 7 }, (_, i) => {
     const date = L.addDays(monday, i);
     return { date, items: (list || []).filter(u => u.date === date)
-      .map(u => ({ week: u.week, day: u.day, title: u.title, st: u.done ? 'done' : date < today ? 'late' : date === today ? 'today' : 'plan' })) };
+      .map(u => ({ week: u.week, day: u.day, title: u.title, st: u.done ? 'done' : u.skip ? 'skip' : date < today ? 'late' : date === today ? 'today' : 'plan', skip: u.done ? '' : u.skip || '' })) };
   });
-  /** domyślna jednostka: dzisiejsza niezrobiona, potem najbliższa następna niezrobiona, potem ostatnia */
+  /** domyślna jednostka: dzisiejsza niezrobiona, potem najbliższa następna niezrobiona, potem ostatnia (pominięte przez trenera tylko na końcu) */
   L.pickUnit = (list, today) => {
-    const s = (list || []).slice().sort((a, b) => a.date.localeCompare(b.date));
-    return s.find(u => u.date === today && !u.done) || s.find(u => u.date >= today && !u.done) || s.find(u => u.date >= today) || s[s.length - 1] || null;
+    const s = (list || []).slice().sort((a, b) => a.date.localeCompare(b.date)), a = s.filter(u => !u.skip);
+    return a.find(u => u.date === today && !u.done) || a.find(u => u.date >= today && !u.done) || a.find(u => u.date >= today) || a[a.length - 1] || s[s.length - 1] || null;
   };
   /**
    * Ostatnio otwarta jednostka po ponownym uruchomieniu aplikacji (system zamknął ją w tle).

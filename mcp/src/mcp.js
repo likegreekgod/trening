@@ -13,6 +13,7 @@ export const INSTRUCTIONS = [
   'Zacznij od „dzis” albo „klienci”, żeby poznać identyfikatory klientów (id) i pid propozycji asystentów.',
   'Wysiłek serii to światła: 🟢 lekko (RPE 7), 🟡 średnio (8), 🔴 ciężko (9), ✖ nieudana. Konwencje: % z maksa, kg w dół do 2,5 kg, RPE max to sufit, prio K = korekcyjne.',
   'Zapisy (przesun, zmien_plan, decyzja_asystent, komentarz_sesji, komentarz_filmu, cwiczenie_alias, cwiczenie_dodaj i inne narzędzia zapisu) zmieniają plan, bazę ćwiczeń albo to, co widzi klient: rób je tylko na wyraźną prośbę trenera i powiedz, co zmieniłeś.',
+  'Zmiana składu jednostki: „dodaj_cwiczenie” (też kopia z innej jednostki, z_jednostki) i „usun_cwiczenie”; trening, który trener odpuszcza, oznacz „pomin_jednostke” (z powodem; cofnij: true przywraca), a przeniesienie części ćwiczeń do innej jednostki zrób jednym „polacz_jednostki”. Nie obchodź tego nadpisywaniem ćwiczeń ani uwagami „POMIŃ” / „nie robić” w zmien_plan.',
   'Przed zapisem ćwiczenia, którego nazwy nie jesteś pewien, użyj „cwiczenia”. Nazwa spoza bazy zapisze się, ale bez filmu i partii; wtedy w odpowiedzi są najbliższe propozycje z bazy: zapytaj trenera, czy chodziło o jedną z nich, albo zaproponuj alias („cwiczenie_alias”).',
   'Dane klientów (zdrowie, ból) są poufne: nie przenoś ich poza tę rozmowę.',
 ].join('\n');
