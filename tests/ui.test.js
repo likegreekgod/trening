@@ -295,7 +295,7 @@ for (const scheme of ['light', 'dark']) for (const [mode, data] of [['PROSTY', D
     await p.click('[data-warm="1"]');                                           // wiersz z ✕ też musi mieć cel 44 px
     // stany do zrzutu: S1 ✓, S2 ✕, S3 drop
     await p.click('.set[data-o="1"][data-s="1"] .ok'); await p.click('.set[data-o="1"][data-s="2"] .ok'); await p.click('.set[data-o="1"][data-s="2"] .ok');
-    await p.click('.set[data-o="1"][data-s="3"] .nt');
+    if (mode === 'PRO') await p.click('.set[data-o="1"][data-s="3"] .nt');      // PROSTY: numer serii bez przełączania typu
     await p.evaluate(() => document.fonts.ready);
     assert.equal(await p.evaluate(() => getComputedStyle(document.body).backgroundColor), BG[scheme]);
     assert.ok(await p.evaluate(() => document.fonts.check('700 20px "Big Shoulders Display"') && document.fonts.check('16px "Instrument Sans"')
@@ -2404,7 +2404,7 @@ test('Karta v4: „+ seria (n)” wyszarza się po zużyciu limitu, pusty koment
   await p.click('.set[data-o="1"][data-s="4"] .del'); await p.click('.set[data-o="1"][data-s="4"] .del');
   assert.equal(await p.isDisabled('[data-extra="1"]'), false);
   // przyciski dodawania w jednym rzędzie, tekst w jednej linii
-  const tops = await p.$$eval('.card[data-card="1"] .adds .ghost', b => b.map(x => [Math.round(x.getBoundingClientRect().top), Math.round(x.getBoundingClientRect().height)]));
+  const tops = await p.$$eval('.card[data-card="1"] .adds .ghost:not([hidden])', b => b.map(x => [Math.round(x.getBoundingClientRect().top), Math.round(x.getBoundingClientRect().height)]));
   assert.equal(new Set(tops.map(t => t[0])).size, 1); assert.ok(tops.every(t => t[1] === 44));
   // komentarz: pusty niewidoczny, „⋯” → Komentarz otwiera okno z polem
   assert.equal(await p.isHidden('.card[data-card="1"] .exn'), true);
@@ -3962,6 +3962,41 @@ for (const [simple, scheme] of [[false, 'light'], [true, 'dark']]) test(`Tempo $
   assert.deepEqual(sets().slice(-2).map(s => [s.set, s.tempo]), [[1, ''], [2, '']]);
   assert.equal(await p.isHidden('[data-tmpq="1"]'), true);
   assert.deepEqual(await a11y(p), []);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+// PROSTY bez żargonu (28.11.2026): Siła = najcięższa seria „kg × powt.” zamiast e1RM, bez stref % 1RM, RPE sesji słowem,
+// numer serii bez przełączania drop / nieudana, „+ drop set” pod „⋯” karty (chyba że plan ma drop sety)
+for (const scheme of ['light', 'dark']) test(`PROSTY bez żargonu ${scheme}: Siła w kg × powt., bez stref, RPE sesji słowem, drop set pod „⋯”`, async () => {
+  const data = Object.assign({}, PROG, { cfg: Object.assign({}, PROG.cfg, { simple: true }) });
+  const { ctx, p } = await page([], false, { data, scheme });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
+  const shot = async (n, full = true) => { if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `prosty-${n}-${scheme}.png`), fullPage: full }); } };
+  // karta: numer serii to zwykły tekst, „+ drop set” schowany, „⋯” ma „Dodaj drop set”
+  assert.equal(await p.$('.card[data-card] .set[data-k="p"] .nt'), null);
+  assert.equal(await p.$eval('[data-drop="1"]', b => b.hidden), true);
+  await p.click('[data-more="1"]'); await p.waitForSelector('#sheet [data-mdrop="1"]'); await p.waitForTimeout(300); await shot('wiecej', false);
+  await p.click('#sheet [data-mdrop="1"]'); await p.waitForSelector('.set[data-o="1"][data-k="d"]');
+  assert.equal(await p.$eval('[data-drop="1"]', b => b.hidden), false);
+  // podsumowanie: RPE sesji słowem
+  assert.match(await p.textContent('#srpe-w'), /Dotknij liczby/);
+  await p.click('#srpe [data-v="7"]'); assert.match(await p.textContent('#srpe-w'), /7 · Bardzo ciężko/);
+  await p.$eval('#srpe', e => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); await shot('sesja', false);
+  // Postęp → Siła: kg zamiast e1RM, tabela „kg × powt.”, bez wzoru
+  await p.click('#nav [data-tab="postep"]'); await p.click('[data-pt="sila"]'); await p.waitForSelector('#postep svg.chart');
+  const t = await p.textContent('#postep');
+  assert.doesNotMatch(t, /e1RM/);
+  assert.match(await p.textContent('.stat'), /Najcięższa seria\s*117,5\s*kg × 5/);
+  assert.match(t, /117,5 kg × 5 ★/);
+  assert.match(t, /Przysiad tylny · \d\d\.\d\d\s*117,5 kg × 5/);
+  assert.deepEqual(await a11y(p), []); await shot('sila');
+  // Objętość: bez stref % 1RM, „Mocne serie”
+  await p.click('[data-pt="obj"]');
+  assert.doesNotMatch(await p.textContent('#postep'), /Strefy intensywności|61–70%/);
+  // Tydzień i Blok bez e1RM
+  await p.click('[data-pt="blok"]'); await p.waitForSelector('#postep .card');
+  assert.doesNotMatch(await p.textContent('#postep'), /e1RM/); await shot('blok');
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });

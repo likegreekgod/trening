@@ -380,7 +380,9 @@ test('doneSets, e1rm, strengthSeries, records: siła z Logu', () => {
   assert.equal(L.e1rm(150, 1, 10), 150);                                       // singiel do upadku = sam ciężar (24.11.2026)
   assert.equal(L.e1rm(150, 1, ''), 150);                                       // singiel bez RPE (= RPE 10) też
 
-  assert.deepEqual(L.strengthSeries(sets, 'Przysiad'), [{ date: '2026-09-28', v: 98.7, block: 'B1', pr: true }, { date: '2026-10-07', v: 104.8, block: 'B1', pr: true }]);
+  assert.deepEqual(L.strengthSeries(sets, 'Przysiad'), [{ date: '2026-09-28', v: 98.7, block: 'B1', kg: 80, reps: 5, pr: true }, { date: '2026-10-07', v: 104.8, block: 'B1', kg: 85, reps: 5, pr: true }]);
+  // PROSTY: najcięższy zaliczony ciężar dnia zamiast e1RM, z najlepszą serią do opisu „kg × powt.”
+  assert.deepEqual(L.strengthSeries(sets, 'Przysiad', true).map(p => [p.v, p.kg, p.reps]), [[80, 80, 5], [85, 85, 5]]);
   assert.deepEqual(L.strengthSeries(sets, 'Rwanie').map(p => p.v), [70, 95]);  // boje: zaliczone kg, spalone 72,5 się nie liczy
   assert.deepEqual(L.records(sets).map(r => [r.name, r.oly, r.best, r.date]), [['Przysiad', false, 104.8, '2026-10-07'], ['Rwanie', true, 95, '2026-10-07']]);
 });
@@ -765,7 +767,7 @@ test('unitSummary: okno „Trening zrobiony” – porównanie z poprzednią tak
   const u = L.unitSummary({ week: 2, day: 'T1', plan, logs, sessions, dates: { '1|T1': '2026-10-07' }, stats: { done: 2, all: 6, ton: 1575 }, minutes: 58, sets });
   assert.deepEqual(u.prev, { week: 1, date: '2026-10-07', ton: 1500, min: 64 });      // bez rozgrzewki i planka na czas; dzień z Sesje.start
   assert.deepEqual([u.min, u.done, u.all, u.ton, u.dMin, u.dTon], [58, 2, 6, 1575, -6, 5]);
-  assert.deepEqual(u.records, [{ name: 'Przysiad', v: 129.5, delta: 6.2, oly: false }]);   // 105 × (1 + 7/30) wobec 123,3; nieudana się nie liczy
+  assert.deepEqual(u.records, [{ name: 'Przysiad', v: 129.5, kg: 105, reps: 5, delta: 6.2, oly: false }]);   // 105 × (1 + 7/30) wobec 123,3; nieudana się nie liczy
   // pierwsza taka jednostka, inna jednostka i własny trening: bez porównania; pierwszy wynik ćwiczenia to nie rekord
   const first = L.unitSummary({ week: 1, day: 'T1', plan, logs, sessions, stats: { done: 3, all: 6, ton: 1500 }, minutes: '', sets: [S('Przysiad', 100, 5)] });
   assert.deepEqual([first.prev, first.dMin, first.dTon, first.min, first.records], [null, null, null, null, []]);
@@ -773,7 +775,7 @@ test('unitSummary: okno „Trening zrobiony” – porównanie z poprzednią tak
   assert.equal(L.unitSummary({ week: 2, day: 'W1', plan, logs: logs.concat([G(1, 1, 'Przysiad', 1, 90, 5, { jednostka: 'W1' })]), sessions, stats: { ton: 500 }, sets: [] }).prev, null);
   // boje: rekord = najcięższe zaliczone kg
   const oly = L.unitSummary({ week: 2, day: 'T1', plan, logs: [G(1, 1, 'Rwanie', 1, 70, 1)], sessions: [], stats: {}, sets: [S('Rwanie', 72, 1, { group: 'R', rpe: '' }), S('Rwanie', 75, 1, { group: 'R', fail: true })] });
-  assert.deepEqual(oly.records, [{ name: 'Rwanie', v: 72, delta: 2, oly: true }]);
+  assert.deepEqual(oly.records, [{ name: 'Rwanie', v: 72, kg: 72, reps: 1, delta: 2, oly: true }]);
   assert.equal(oly.prev.min, null);
 });
 
@@ -785,16 +787,16 @@ test('unitRecord: rekord w chwili zapisu – która seria i o ile, tylko ćwicze
   const S = (set, name, kg, reps, x) => Object.assign({ set: String(set), name, prio: 'A', group: '', kg, reps, rpe: 8, fail: false, timed: false }, x || {});
   const d = sets => ({ week: 2, day: 'T1', plan, logs, sets });
   // 100 × 5 @8 = 123,3; seria 2 (105 × 5 = 129,5) bije historię, seria 1 nie; remis = pierwsza z najlepszych
-  assert.deepEqual(L.unitRecord(d([S(1, 'Przysiad', 100, 5), S(2, 'Przysiad', 105, 5), S(3, 'Przysiad', 105, 5)]), 'Przysiad'), { set: '2', v: 129.5, was: 123.3, oly: false });
+  assert.deepEqual(L.unitRecord(d([S(1, 'Przysiad', 100, 5), S(2, 'Przysiad', 105, 5), S(3, 'Przysiad', 105, 5)]), 'Przysiad'), { set: '2', v: 129.5, kg: 105, reps: 5, was: 123.3, oly: false });
   assert.equal(L.unitRecord(d([S(1, 'Przysiad', 100, 5)]), 'Przysiad'), null);                          // wyrównanie to nie rekord
   assert.equal(L.unitRecord(d([S(1, 'Przysiad', 140, 5, { fail: true })]), 'Przysiad'), null);          // nieudana
   assert.equal(L.unitRecord(d([S(1, 'Przysiad', 140, 5, { prio: 'B' })]), 'Przysiad'), null);           // tylko główne
   assert.equal(L.unitRecord(d([S(1, 'Przysiad', 140, 5, { timed: true })]), 'Przysiad'), null);         // na czas
-  assert.deepEqual(L.unitRecord(d([S(1, 'Przysiad', 140, 5, { rpe: '' })]), 'Przysiad'), { set: '1', v: 163.3, was: 123.3, oly: false });   // bez RPE = jak RPE 10
+  assert.deepEqual(L.unitRecord(d([S(1, 'Przysiad', 140, 5, { rpe: '' })]), 'Przysiad'), { set: '1', v: 163.3, kg: 140, reps: 5, was: 123.3, oly: false });   // bez RPE = jak RPE 10
   assert.equal(L.unitRecord(d([S(1, 'Przysiad', 105, 5, { rpe: '' })]), 'Przysiad'), null);             // 105 × 5 bez RPE = 122,5 < 123,3
-  assert.deepEqual(L.unitRecord(d([S(1, 'Wiosłowanie', 60, 8)]), 'Wiosłowanie'), { set: '1', v: 80, was: 0, oly: false, first: true });   // 60 × (1 + 10/30); pierwszy raz = „★ Pierwszy wynik”
+  assert.deepEqual(L.unitRecord(d([S(1, 'Wiosłowanie', 60, 8)]), 'Wiosłowanie'), { set: '1', v: 80, kg: 60, reps: 8, was: 0, oly: false, first: true });   // 60 × (1 + 10/30); pierwszy raz = „★ Pierwszy wynik”
   // boje: najcięższe zaliczone kg, RPE niepotrzebne
-  assert.deepEqual(L.unitRecord(d([S(1, 'Rwanie', 72, 1, { group: 'R', rpe: '' }), S(2, 'Rwanie', 75, 1, { group: 'R', fail: true })]), 'Rwanie'), { set: '1', v: 72, was: 70, oly: true });
+  assert.deepEqual(L.unitRecord(d([S(1, 'Rwanie', 72, 1, { group: 'R', rpe: '' }), S(2, 'Rwanie', 75, 1, { group: 'R', fail: true })]), 'Rwanie'), { set: '1', v: 72, kg: 72, reps: 1, was: 70, oly: true });
 });
 
 test('exHistory: ostatnie jednostki z ćwiczeniem do okna „Historia”', () => {

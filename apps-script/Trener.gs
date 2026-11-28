@@ -712,7 +712,7 @@ function trSzkicCtx_(d, week, day) {
   const pain = str(ses.bol) ? str(ses.bol).split(';').map(x => x.split(':')).filter(x => str(x[0]) || str(x[1])).map(x => (str(x[0]) || 'bez miejsca') + ' ' + numTxt(x[1]) + '/10').join(', ')
     : Number(ses.bol_max) > 0 ? numTxt(ses.bol_max) + '/10' : '';
   const out = [];
-  out.push('Osoba: tryb ' + (d.cfg && d.cfg.simple ? 'PROSTY (zapisuje wysiłek słowami: lekko/średnio/ciężko/max)' : 'PRO') + ', skala ' + (d.cfg && d.cfg.scale || 'RPE') + (d.cfg && d.cfg.masters ? ', masters' : '') + '.');
+  out.push('Osoba: tryb ' + (d.cfg && d.cfg.simple ? 'PROSTY (zapisuje wysiłek słowami: lekko/średnio/ciężko/nieudana)' : 'PRO') + ', skala ' + (d.cfg && d.cfg.scale || 'RPE') + (d.cfg && d.cfg.masters ? ', masters' : '') + '.');
   out.push('Jednostka: tydzień ' + W + ', ' + D + (p0.title ? ' „' + p0.title + '”' : '') + (p0.block ? ', blok ' + p0.block : '') + (sd ? ', trening ' + sd : '') + (p0.own ? ' (własny trening klienta)' : '') + '.');
   if (p0.unote) out.push('Notatka trenera do jednostki: ' + p0.unote);
   out.push('', 'Plan i wykonanie (seria: kg×powtórzenia @RPE):');
