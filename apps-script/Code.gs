@@ -2767,14 +2767,92 @@ function przeglad() {
  * zamienniki, blok, uwagi_jedn opcjonalne; `uwagi_jedn` = notatka trenera do całej jednostki, wpisywana w jednym
  * wierszu jednostki (np. nr 1), w aplikacji karta „Od trenera” nad treningiem; opcjonalne `zastepuje` = blok, którego niezrobione jednostki od pierwszej daty
  * klienta w pliku zostają zamknięte, patrz mergePlan_). Poprawny plik → podmiana wierszy klientów z pliku w zakładce Plan, plik przeniesiony
- * do „_plany/wczytane”. Plik podmienia tylko bloki, które sam zawiera; inne bloki klienta zostają. Jednostki już
+ * do „_plany/wczytane”. Plik podmienia tylko bloki, które sam zawiera; inne bloki klienta zostają. Jednostki zmienione po wczytaniu
+ * (panel, Claude, kopie, jednostki od trenera) zostają, chyba że plik ma `nadpisz: true` (unitChanged_, od 28.11). Jednostki już
  * zrobione (wpis w Sesjach albo seria w Logu) zostają z dotychczasowego planu; plik, który nadpisałby zrobioną
  * jednostkę innego bloku (ten sam tydzień i jednostka), trafia do „_plany/bledy”. Usunięte jednostki: Import, „usunięto: …”.
  * Każdy import zapisuje wiersz w zakładce „Import”.
  */
 const PLAN_HEADERS = ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', 'cwiczenie', 'prio', 'serie', 'powt',
   'procent', 'kg', 'rpe_max', 'uwagi', 'dod_serie', 'drop', 'grupa', 'zamienniki', 'blok', 'zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod',
-  'uwagi_jedn', 'sekcja'];
+  'uwagi_jedn', 'sekcja', 'z_pliku'];
+/**
+ * Ochrona zmian przy ponownym wczytaniu planu (28.11.2026, wariant B): każda jednostka z pliku dostaje w kolumnie `z_pliku`
+ * odcisk „tydzień|jednostka|data|skrót treści” (`planSig_`, ten sam we wszystkich wierszach jednostki). Przy kolejnym imporcie
+ * `unitChanged_` porównuje jednostkę w Planie z odciskiem: inna treść (panel, Claude, asystent, klient „na stałe”), inny tydzień
+ * albo kod (przeniesiona, kopia) albo ćwiczenie dodane przez trenera (`zrodlo` = trener) = jednostka zmieniona po wczytaniu:
+ * import jej nie rusza (uwaga w Import). Sama inna data (przesunięcie w tygodniu) = treść z pliku, data zostaje.
+ * Wiersz pliku z `nadpisz: true` wyłącza ochronę dla tego klienta (jak przed 28.11). Jednostki bez odcisku (sprzed tej zmiany) dostają go
+ * z wyzwalacza wczytajPlany (sigFill_, co 15 min); do tego czasu import traktuje je jak dawniej.
+ */
+const SIG_SKIP = ['klient', 'tydzien', 'jednostka', 'data', 'zrodlo', 'z_pliku'];
+/** Wartość do odcisku: tekst bez odstępów, liczba (także „2,5”) w jednej postaci, data jako RRRR-MM-DD. */
+function sigVal_(v) {
+  if (v === undefined || v === null) return '';
+  if (v instanceof Date) return fmtDate_(v);
+  const t = String(v).trim();
+  return /^-?\d+([.,]\d+)?$/.test(t) ? String(Number(t.replace(',', '.'))) : t;
+}
+/** Czysta funkcja: wiersze jednostki (bez ćwiczeń dodanych przez klienta) → skrót treści (FNV-1a, 8 znaków hex). */
+function planSigHash_(rows) {
+  const rs = (rows || []).filter(r => !added_(r) && zr_(r) !== 'usuniete_d').slice().sort((a, b) => Number(a.nr) - Number(b.nr));
+  const txt = rs.map(r => PLAN_HEADERS.filter(h => SIG_SKIP.indexOf(h) < 0).map(h => sigVal_(r[h])).join('\u0001')).join('\u0002');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < txt.length; i++) { h ^= txt.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return ('0000000' + h.toString(16)).slice(-8);
+}
+/** Czysta funkcja: odcisk jednostki do kolumny `z_pliku`. */
+function planSig_(rows) {
+  const r0 = (rows || [])[0] || {}, d = r0.data instanceof Date ? fmtDate_(r0.data) : String(r0.data === undefined || r0.data === null ? '' : r0.data).trim().slice(0, 10);
+  return [Number(r0.tydzien), String(r0.jednostka === undefined || r0.jednostka === null ? '' : r0.jednostka).trim(), d, planSigHash_(rows)].join('|');
+}
+/**
+ * Czysta funkcja: czy niezrobiona jednostka w Planie zmieniła się od wczytania z pliku.
+ * → {changed: '' | powód, orig: 'tydzień|jednostka' z pliku albo '', date: data z pliku, moved: true gdy zmieniła się tylko data}
+ */
+function unitChanged_(rows) {
+  rows = rows || [];
+  const sig = (rows.find(r => !blank_(r.z_pliku)) || {}).z_pliku, r0 = rows.find(r => !added_(r)) || rows[0] || {};
+  const cur = Number(r0.tydzien) + '|' + String(r0.jednostka === undefined || r0.jednostka === null ? '' : r0.jednostka).trim();
+  const curD = r0.data instanceof Date ? fmtDate_(r0.data) : String(r0.data === undefined || r0.data === null ? '' : r0.data).trim().slice(0, 10);
+  if (rows.some(r => zr_(r) === 'trener')) return { changed: 'ćwiczenie albo jednostka od trenera', orig: '', date: '', moved: false };
+  if (blank_(sig)) return { changed: '', orig: '', date: '', moved: false };
+  const p = String(sig).split('|');
+  if (p.length !== 4) return { changed: '', orig: '', date: '', moved: false };
+  const orig = Number(p[0]) + '|' + p[1];
+  if (orig !== cur) return { changed: 'przeniesiona albo skopiowana z tyg. ' + p[0] + ' ' + p[1], orig: orig, date: p[2], moved: false };
+  if (planSigHash_(rows) !== p[3]) return { changed: 'zmieniona po wczytaniu', orig: orig, date: p[2], moved: false };
+  return { changed: '', orig: orig, date: p[2], moved: p[2] !== curD };
+}
+/**
+ * Czysta funkcja: odciski dla jednostek Planu bez `z_pliku` (wczytane przed 28.11 albo w ciągu ostatnich minut): [[indeks wiersza, odcisk]].
+ * Bez własnych, prowadzonych i od trenera (te i tak są chronione). Od tej chwili ich zmiany w panelu są chronione przy imporcie.
+ */
+function sigFill_(plan) {
+  const U = {};
+  (plan || []).forEach((r, i) => { if (blank_(r.klient) || blank_(r.jednostka) || own_(r) || led_(r)) return;
+    const k = [String(r.klient).trim().toLowerCase(), Number(r.tydzien), String(r.jednostka).trim()].join('|'); (U[k] = U[k] || []).push([i, r]); });
+  const out = [];
+  Object.keys(U).forEach(k => { const rs = U[k].map(x => x[1]);
+    if (rs.some(r => !blank_(r.z_pliku)) || rs.some(r => zr_(r) === 'trener')) return;
+    const own = rs.filter(r => !added_(r)), sig = planSig_(own.length ? own : rs);
+    U[k].forEach(([i, r]) => { if (!added_(r)) out.push([i, sig]); }); });
+  return out;
+}
+/** Wpisuje brakujące odciski (sigFill_) w kolumnie z_pliku; wołać pod blokadą. */
+function sigFillSheet_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName('Plan');
+  if (!sh || sh.getLastRow() < 2) return 0;
+  const fill = sigFill_(tableOf_('Plan'));
+  if (!fill.length) return 0;
+  const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(x => String(x).trim());
+  let col = h.indexOf('z_pliku') + 1;
+  if (!col) { col = h.length + 1; sh.getRange(1, col).setValue(plain_('z_pliku')); }
+  const rng = sh.getRange(2, col, sh.getLastRow() - 1, 1), v = rng.getValues();
+  fill.forEach(([i, sig]) => { v[i][0] = sig; });
+  rng.setValues(plainRows_(v));
+  return fill.length;
+}
 /**
  * Sekcja ćwiczenia w jednostce (kolumna `sekcja`): R = Rozgrzewka, G = Główne, K = Korekcyjne; w pliku i arkuszu litera albo
  * słowo („rozgrzewka”, „główne”, „korekcyjne”). Pusta = bez sekcji; aplikacja grupuje dopiero, gdy jakieś ćwiczenie jednostki ma sekcję
@@ -2818,6 +2896,7 @@ function wczytajPlany(e) {
   if (!lock.tryLock(1000)) return null;                                // wczytywanie już trwa
   const out = [];                                                      // wynik dla menu (menuPlany): [{name, ok, status}]
   try {
+    try { sigFillSheet_(); } catch (err) { Logger.log('odciski planu: ' + err); }   // ochrona zmian po wczytaniu (sigFill_)
     const dir = child_(rootFolder_(), '_plany'), it = dir.getFiles();
     while (it.hasNext()) {
       const f = it.next();
@@ -2976,6 +3055,19 @@ function mergePlan_(existing, incoming, ses, log) {
     (fileBlocks[k] = fileBlocks[k] || {})[blk(r)] = 1;
     fileUnits[unit(r)] = blk(r);
   });
+  // ochrona zmian po wczytaniu (unitChanged_): `nadpisz` w pliku wyłącza ją dla klienta
+  const force = {}; incoming.forEach(r => { if (r.nadpisz === true || /^(tak|true|1)$/i.test(String(r.nadpisz === undefined || r.nadpisz === null ? '' : r.nadpisz).trim())) force[lc(r.klient)] = 1; });
+  const exU = {}; existing.forEach(r => { if (r.klient === '' || r.klient === undefined || own_(r) || led_(r)) return; (exU[unit(r)] = exU[unit(r)] || []).push(r); });
+  const prot = {}, protOrig = {}, keepDate = {};
+  Object.keys(exU).forEach(u => {
+    const k = lc(exU[u][0].klient);
+    if (clients.indexOf(k) < 0 || force[k] || done[u]) return;
+    const st = unitChanged_(exU[u]);
+    if (st.changed) { prot[u] = st.changed; if (st.orig && !exU[k + '|' + st.orig]) protOrig[k + '|' + st.orig] = u; }   // przeniesiona (nie kopia): plik pod starym kluczem = ta jednostka
+    else if (st.moved) { const r0 = exU[u].find(r => !added_(r)) || exU[u][0]; keepDate[u] = { from: st.date, to: day(r0.data) }; }
+  });
+  const protWarn = {}, warnProt = (u, r) => { if (protWarn[u]) return; protWarn[u] = 1;
+    warnings.push(lc(r.klient) + ' tyg. ' + r.tydzien + ' ' + r.jednostka + ': ' + prot[u] + ' w panelu, w Claude albo przez klienta — zostaje bez zmian (nadpisz: true w pliku, żeby zastąpić)'); };
   const others = [], kept = [], keptBlock = {}, keptOwn = {}, closed = {}, hasBlock = {}, edAdd = {}, edDel = {};
   const gone = {}, warnings = [], doneOut = {}, moved = {};                 // usunięte jednostki: unit → {klient, tydzien, jednostka, blok}
   existing.forEach(r => {
@@ -2993,6 +3085,7 @@ function mergePlan_(existing, incoming, ses, log) {
       return;
     }
     const closes = zast[k] !== undefined && blk(r) === zast[k] && from[k] && day(r.data) >= from[k];
+    if (prot[u] && !closes) { kept.push(r); if (u in fileUnits || fileBlocks[k][blk(r)]) warnProt(u, r); return; }   // zmieniona po wczytaniu: zostaje
     // blok spoza pliku i jednostka spoza pliku: nietknięte (z dodanymi i usuniętymi przez klienta)
     if (!closes && !(u in fileUnits) && !fileBlocks[k][blk(r)]) { kept.push(r); return; }
     if (u in fileUnits && fileUnits[u] !== blk(r) && !moved[u]) {
@@ -3012,7 +3105,8 @@ function mergePlan_(existing, incoming, ses, log) {
     else notes.push(k + ': zamknięto ' + Object.keys(closed[k] || {}).length + ' jedn. bloku ' + zast[k]);
   });
   incoming.forEach(r => {
-    const u = unit(r);
+    const u = unit(r), pu = prot[u] ? u : protOrig[lc(r.klient) + '|' + Number(r.tydzien) + '|' + String(r.jednostka).trim()];
+    if (pu && !force[lc(r.klient)]) { if (!skipped[u]) warnProt(pu, exU[pu][0]); skipped[u] = 1; return; }
     if (keptOwn[u]) { if (!skipped[u]) warnings.push(lc(r.klient) + ' tyg. ' + r.tydzien + ' ' + r.jednostka + ': to ' + keptOwn[u] + ', wiersze z pliku pominięte'); skipped[u] = 1; return; }
     if (!(u in keptBlock)) { fresh.push(r); return; }
     if (blk(r) && keptBlock[u] !== blk(r)) {                              // plik z blokiem ≠ blok zrobionej jednostki
@@ -3036,10 +3130,18 @@ function mergePlan_(existing, incoming, ses, log) {
   });
   const freshU = {}, edN = {};
   const fresh2 = fresh.map(r => { const u = unit(r); freshU[u] = 1;
-    if (!edDel[u + '|' + lc(r.cwiczenie).trim()]) return r;
+    if (!edDel[u + '|' + lc(r.cwiczenie).trim()]) return Object.assign({}, r);
     edN[lc(r.klient)] = (edN[lc(r.klient)] || 0) + 1; return Object.assign({}, r, { zrodlo: 'usuniete' }); });
   Object.keys(edAdd).forEach(u => { if (!freshU[u]) return; edAdd[u].forEach(r => { fresh2.push(r); edN[lc(r.klient)] = (edN[lc(r.klient)] || 0) + 1; }); });
   Object.keys(edN).forEach(k => notes.push(k + ': zachowano ' + edN[k] + ' zmian klienta (dodane / usunięte ćwiczenia)'));
+  // data przesunięta po wczytaniu (klient, panel) zostaje, jeśli plik ma dla jednostki tę samą datę co przy wczytaniu
+  const dN = {}, dU = {};
+  fresh2.forEach(r => { const u = unit(r), kd = keepDate[u]; if (!kd || added_(r) || day(r.data) !== kd.from) return; r.data = kd.to; if (!dU[u]) { dU[u] = 1; dN[lc(r.klient)] = (dN[lc(r.klient)] || 0) + 1; } });
+  Object.keys(dN).forEach(k => notes.push(k + ': zachowano ' + dN[k] + ' przesuniętych dat'));
+  // odcisk jednostek z pliku (planSig_) do kolumny z_pliku
+  const byU = {}; fresh2.forEach(r => { if (freshU[unit(r)]) (byU[unit(r)] = byU[unit(r)] || []).push(r); });
+  Object.keys(byU).forEach(u => { const own = byU[u].filter(r => !added_(r)), sig = planSig_(own.length ? own : byU[u]); byU[u].forEach(r => { if (!added_(r)) r.z_pliku = sig; }); });
+  const nP = Object.keys(protWarn).length; if (nP) notes.push('zostawiono ' + nP + ' jedn. zmienionych po wczytaniu');
   const removed = Object.keys(gone).map(u => gone[u]).map(g =>
     Object.assign(g, { text: 'usunięto: ' + g.klient + ' tydz. ' + g.tydzien + ' jednostka ' + g.jednostka + ' (blok ' + (g.blok || NO_BLOCK) + ')' }));
   return { rows: others.concat(kept, fresh2), clients, errors, warnings, notes, removed };

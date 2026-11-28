@@ -52,6 +52,7 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trPakiet,
   trPakiety,
   trPlan,
+  trPlanPodglad,
   trPropozycja,
   trProwadzone,
   trProwadzonyCw,
@@ -65,6 +66,7 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trSzkic,
   trTytul,
   trUstawAI,
+  trWczytajPlan,
   trZakoncz,
   trZasady,
   trZasadyUstaw,
@@ -80,11 +82,15 @@ const TR_ODP_DNI = 14;                // odpowiedzi klientów na komentarze na p
  * Pośrednik woła te same TR_FNS z biletem trenera i dopisuje src: 'mcp'. Zapisy z tej listy trafiają do zakładki API
  * (jak akcje botów klientów), żeby było widać, co zmienił Claude. Odczyty nie są zapisywane.
  */
-const TR_MCP_ZAPIS = ['trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trPakiet', 'trPlan', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
+const TR_MCP_ZAPIS = ['trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trPakiet', 'trPlan', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
 /** Czysta: zapytanie → wiersz dziennika API [klient, akcja, ok, opis] albo null (nie z Claude albo odczyt). */
 function mcpLogRow_(req, ok, why) {
   if (!req || req.src !== 'mcp' || TR_MCP_ZAPIS.indexOf(req.fn) < 0) return null;
   const a = Array.isArray(req.args) ? req.args : [], f = a[0] && typeof a[0] === 'object' ? a[0] : null;   // trKlientNowy: pierwszy argument to formularz
+  if (Array.isArray(a[0])) {                                      // trWczytajPlan: pierwszy argument to wiersze planu
+    const ks = a[0].map(r => String(r && r.klient || '').trim().toLowerCase()).filter((x, i, l) => x && l.indexOf(x) === i);
+    return [ks.join(', ').slice(0, 60), 'claude: ' + req.fn, !!ok, (String(why || '') || a[0].length + ' wierszy planu').slice(0, 200)];
+  }
   const id = f ? slugId_(String(f.id || '').trim() || f.imie) : String(a[0] === undefined || a[0] === null ? '' : a[0]).split('|')[0].toLowerCase();
   let opis = String(why || '');
   if (!opis) { try { opis = JSON.stringify(f ? a : a.slice(1)); } catch (e) { opis = ''; } }
@@ -1244,6 +1250,61 @@ function trBlokWczytaj(id, rows) {
     '. Import: ' + res.status + (res.msg ? ' · ' + res.msg : '') + '. Klient widzi plan w aplikacji.' };
 }
 
+/* ---------- wczytanie planu z Claude (MCP „wczytaj_plan”, 28.11.2026) ----------
+ * Te same wiersze co plik JSON w „_plany” (klucze PLAN_HEADERS + zastepuje, nadpisz). Najpierw podgląd (trPlanPodglad: walidacja
+ * i mergePlan_ bez zapisu), potem trWczytajPlan: plik w „_plany” i importPlanFile_ (jak plik z Dysku: zakładka Import, plik w „wczytane”).
+ */
+const TR_IMPORT_MAX = 3000;
+const trImportKeys_ = () => PLAN_HEADERS.filter(h => h !== 'z_pliku').concat(['zastepuje', 'nadpisz']);   // funkcja: PLAN_HEADERS jest w innym pliku
+/** Czysta funkcja: wiersze od Claude → {rows, errors} (tylko znane klucze, klient małymi literami). */
+function trImportRows_(rows) {
+  if (!Array.isArray(rows) || !rows.length) return { rows: [], errors: ['Brak wierszy planu.'] };
+  if (rows.length > TR_IMPORT_MAX) return { rows: [], errors: ['Najwyżej ' + TR_IMPORT_MAX + ' wierszy naraz.'] };
+  const out = rows.map(r => { const o = {}; trImportKeys_().forEach(k => { if (r && r[k] !== undefined && r[k] !== null && r[k] !== '') o[k] = r[k]; });
+    if (o.klient !== undefined) o.klient = String(o.klient).trim().toLowerCase(); return o; });
+  return { rows: out, errors: validatePlan_(out) };
+}
+/** Czysta funkcja: wynik mergePlan_ → krótki raport (jednostki z pliku, co zostaje, co znika). */
+function trImportReport_(rows, m) {
+  const U = {};
+  rows.forEach(r => { const k = [r.klient, Number(r.tydzien), String(r.jednostka)].join('|');
+    const u = U[k] = U[k] || { klient: r.klient, tydzien: Number(r.tydzien), jednostka: String(r.jednostka), tytul: '', data: '', blok: '', cwiczen: 0 };
+    u.cwiczen++; u.tytul = u.tytul || String(r.tytul || ''); u.data = u.data || String(r.data || ''); u.blok = u.blok || String(r.blok || ''); });
+  const units = Object.keys(U).map(k => U[k]).sort((a, b) => a.klient.localeCompare(b.klient) || a.tydzien - b.tydzien || a.jednostka.localeCompare(b.jednostka));
+  return { klienci: m.clients, jednostki: units, bledy: m.errors, uwagi: m.warnings, notatki: m.notes, usunieto: (m.removed || []).map(g => g.text) };
+}
+function trImportClients_(rows) {
+  const ks = rows.map(r => r.klient).filter((x, i, l) => x && l.indexOf(x) === i);
+  ks.forEach(k => trRow_(k));                                       // nieznany klient = błąd przed zapisem
+  return ks;
+}
+/** Podgląd wczytania (bez zapisu): walidacja, scalanie z Planem, uwagi o taperze i pseudo-ćwiczeniach. */
+function trPlanPodglad(rows) {
+  const p = trImportRows_(rows);
+  if (p.errors.length) return { ok: false, bledy: p.errors.slice(0, 20) };
+  trImportClients_(p.rows);
+  const m = mergePlan_(tableOf_('Plan'), p.rows, tableOf_('Sesje'), pgTable_('Log', DONE_LOG_COLS));
+  try { m.warnings = taperImport_(p.rows, tableOf_('Klienci'), today_()).concat(m.warnings); } catch (e) { Logger.log('taper: ' + e); }
+  try { m.warnings = m.warnings.concat(planWarnings_(p.rows, cwRowsCached_())); } catch (e) { Logger.log('pseudo-ćwiczenia: ' + e); }
+  return Object.assign({ ok: !m.errors.length }, trImportReport_(p.rows, m));
+}
+/** Wczytanie planu: plik JSON w „_plany” i import od razu (jak plik z Dysku). */
+function trWczytajPlan(rows) {
+  const p = trImportRows_(rows);
+  if (p.errors.length) throw new Error('Plan nie przechodzi sprawdzenia: ' + p.errors.slice(0, 5).join(' | '));
+  const ks = trImportClients_(p.rows);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let res;
+  try {
+    const dir = child_(rootFolder_(), '_plany');
+    const f = dir.createFile(ks.join('-').slice(0, 60) + '_claude_' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss') + '.json', JSON.stringify(p.rows, null, 1), 'application/json');
+    res = importPlanFile_(f, dir);
+  } finally { lock.releaseLock(); }
+  if (!res.ok) throw new Error('Import się nie udał (plik w _plany/bledy): ' + res.msg);
+  return { status: res.status, klienci: ks, wierszy: p.rows.length, usunieto: res.removed, notatki: res.notes, uwagi: res.warnings };
+}
+
 /* ---------- klienci: lista, ustawienia (flagi z zakładki Klienci), nowy klient, nowy link ----------
  * Kolumny Klienci po pozycji (jak clientOf_): A klucz, B klient_id, C imie, D aktywny, E link, F bol, G tryb, H dod_serie, I masters,
  * J zamiana, K skala, L sufit_oly, M wlasne, N edycja, O email, P mail_rano (TAK = poranny mail, Mail.gs); dalej KL_EXTRA (Q–Z; X–Z = API bota klienta, Agent.gs).
@@ -1873,7 +1934,8 @@ function trCopy_(plan, clientId, e) {
     taken[to] = 1;
     const d0 = norm(src[0].data instanceof Date ? fmtDate_(src[0].data) : src[0].data);
     const date = date1 || (/^\d{4}-\d{2}-\d{2}$/.test(d0) ? new Date(Date.parse(d0 + 'T12:00:00Z') + (shift !== null ? shift : 7 * (toWeek - week)) * 864e5).toISOString().slice(0, 10) : '');
-    src.forEach(s => { const r = {}; PLAN_HEADERS.forEach(k => { r[k] = s[k] === undefined || s[k] === null || s[k] instanceof Date ? (k === 'data' ? d0 : '') : s[k]; });
+    const sig = planSig_(src);                                     // odcisk źródła: kopia ma inny klucz, więc import jej nie ruszy (unitChanged_)
+    src.forEach(s => { const r = {}; PLAN_HEADERS.forEach(k => { r[k] = s[k] === undefined || s[k] === null || s[k] instanceof Date ? (k === 'data' ? d0 : '') : s[k]; }); r.z_pliku = sig;
       Object.assign(r, { klient: clientId, tydzien: toWeek, jednostka: to, data: date }, led ? { zrodlo: 'trener', blok: String((mine.filter(x => Number(x.tydzien) === toWeek && !offPlan_(x))[0] || mine.filter(x => !offPlan_(x)).pop() || {}).blok || '') } : {}); rows.push(r); });
     made.push({ week: toWeek, day: to, from: week + '|' + day, date });
   }
