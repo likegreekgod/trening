@@ -130,3 +130,192 @@ function linkiWyzwalacz_() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'sprawdzLinki').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('sprawdzLinki').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(4).create();
 }
+
+/* ---------- szukanie w bazie ćwiczeń, aliasy i nowe ćwiczenia (Claude przez MCP, 28.11.2026) ----------
+ * trCwSzukaj(q, {limit, strona}) → czysta cwSzukaj_: najpierw dopasowanie jak w aplikacji (exFind_: nazwa, alias, nazwa podstawowa,
+ * te same słowa, skróty DB / SL / RDL), potem przybliżone: słowa bez wielkości liter i polskich znaków (jak lib exSearch),
+ * podobieństwo słów (literówki, odmiana: „sztangi” ~ „sztanga”), od najlepszego. Bez q: cała baza (nazwa + aliasy) stronami.
+ * cwPropozycje_ = 3 najbliższe do ostrzeżeń przy zapisie (prowadzony, zmiana planu).
+ * trCwAlias(nazwa, alias) → czysta cwAlias_: alias dopisany do kolumny aliasy; alias innego ćwiczenia = błąd.
+ * trCwDodaj(f) → czysta cwDodaj_: nowy wiersz (albo wypełniona zaślepka z tą nazwą), bez zmiany kolumn zakładki.
+ */
+const CW_SKROTY = { ohp: 'overhead press', mc: 'martwy ciag', bp: 'bench press' };   // skróty w zapytaniu (po złożeniu znaków); DB, SL, RDL… z EX_ABBR
+const CW_SZUKAJ_MIN = 0.5;             // niższy wynik = nie pokazujemy
+const CW_SZUKAJ_MAX = 50;              // najwięcej trafień naraz
+const CW_LISTA_STRONA = 100;           // bez q: tyle ćwiczeń na stronę
+const CW_ALIAS_MAX = 80;
+
+/** bez wielkości liter i polskich znaków, tylko litery i cyfry rozdzielone spacją */
+const cwFold_ = v => exStr_(v).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const cwWords_ = v => cwFold_(v).split(' ').filter(Boolean).map(w => CW_SKROTY[w] || EX_ABBR[w] || w).join(' ').split(' ').filter(w => w && EX_STOP.indexOf(w) < 0);
+
+/** Czysta: wiersze zakładki Ćwiczenia → [{name, aliases, info, parts, group}] (bez zaślepek; wiersz z „glowna” = alias ćwiczenia głównego). */
+function cwEntries_(rows) {
+  const ix = exIndex_(rows), by = {}, out = [];
+  (rows || []).forEach(r => {
+    const name = exStr_(r.cwiczenie).trim().replace(/\s+/g, ' '), k = exKey_(name); if (!name || cwEmpty_(r) || exStr_(r.glowna).trim() || by[k]) return;
+    const e = ix.k[k], g = exStr_(r.grupa).trim().toUpperCase();
+    by[k] = { name: name, aliases: cwList_(r.aliasy), info: e ? e.info : '', parts: e ? e.parts : [], group: GROUPS.indexOf(g) >= 0 ? g : '' };
+    out.push(by[k]);
+  });
+  (rows || []).forEach(r => {
+    const g = exStr_(r.glowna).trim(), n = exStr_(r.cwiczenie).trim(); if (!g || !n) return;
+    const e = exFind_(ix, g), x = e && by[exKey_(e.name)];
+    if (x && x.aliases.map(exKey_).indexOf(exKey_(n)) < 0) x.aliases.push(n);
+  });
+  return out;
+}
+
+/** podobieństwo dwóch słów 0–1: to samo 1, początek (≥ 4 litery i ≥ 60% dłuższego) 0,84–1, inaczej 1 − odległość Levenshteina / dłuższe */
+function cwSim_(a, b) {
+  if (a === b) return 1;
+  const lo = Math.min(a.length, b.length), hi = Math.max(a.length, b.length);
+  if (lo >= 4 && lo / hi >= 0.6 && (a.indexOf(b) === 0 || b.indexOf(a) === 0)) return 0.6 + 0.4 * lo / hi;
+  if (hi - lo > 3) return 0;
+  let p = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const c = [i];
+    for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    p = c;
+  }
+  return Math.max(0, 1 - p[b.length] / hi);
+}
+
+/** wynik etykiety (nazwa albo alias) dla słów zapytania qw i złożonego zapytania qs */
+function cwLabelScore_(qw, qs, label, memo) {
+  const ls = cwFold_(label); if (!ls) return 0;
+  if (ls === qs) return 1;
+  const lw = cwWords_(label); if (!lw.length || !qw.length) return 0;
+  memo = memo || {};
+  const sim = (w, x) => { const k = w + '|' + x; return k in memo ? memo[k] : (memo[k] = cwSim_(w, x)); };
+  const best = qw.map(w => Math.max.apply(null, lw.map(x => sim(w, x))));
+  const qAvg = best.reduce((a, b) => a + b, 0) / qw.length;
+  const lCov = lw.filter(x => qw.some(w => sim(w, x) >= 0.75)).length / lw.length;
+  let sc = 0.7 * qAvg + 0.25 * lCov;
+  if (qs.length >= 3 && (' ' + ls + ' ').indexOf(' ' + qs + ' ') >= 0) sc = Math.max(sc, 0.85 + 0.1 * qs.length / ls.length);
+  return Math.min(sc, 0.99);
+}
+
+/**
+ * Czysta: szukanie w bazie. q pusty → {razem, strona, stron, cwiczenia: [{nazwa, aliasy}]} (alfabetycznie, CW_LISTA_STRONA na stronę);
+ * q → {q, razem, cwiczenia: [{nazwa, aliasy, grupa, partie, film, wynik, trafienie}]} od najlepszego (trafienie = alias, po którym znaleziono).
+ */
+function cwSzukaj_(rows, q, o) {
+  o = o || {};
+  const all = cwEntries_(rows), qs = cwFold_(q);
+  if (!qs) {
+    const per = Math.max(1, Math.min(200, Math.floor(Number(o.limit)) || CW_LISTA_STRONA)), stron = Math.max(1, Math.ceil(all.length / per));
+    const strona = Math.max(1, Math.min(stron, Math.floor(Number(o.strona)) || 1));
+    return { razem: all.length, strona: strona, stron: stron,
+      cwiczenia: all.slice().sort((a, b) => a.name.localeCompare(b.name, 'pl')).slice((strona - 1) * per, strona * per)
+        .map(e => e.aliases.length ? { nazwa: e.name, aliasy: e.aliases.join('; ') } : { nazwa: e.name }) };
+  }
+  const limit = Math.max(1, Math.min(CW_SZUKAJ_MAX, Math.floor(Number(o.limit)) || 10)), qw = cwWords_(q);
+  const app = exFind_(exIndex_(rows), q), appK = app ? exKey_(app.name) : '', memo = {};
+  const hits = all.map(e => {
+    let best = 0, by = '';
+    [e.name].concat(e.aliases).forEach((l, i) => { const sc = cwLabelScore_(qw, qs, l, memo); if (sc > best) { best = sc; by = i ? l : ''; } });
+    if (appK && exKey_(e.name) === appK && best < 0.97) {                      // tak samo rozpozna aplikacja (exFind_)
+      best = 0.97; by = e.aliases.find(a => exKey_(a) === exKey_(q)) || (exKey_(e.name) === exKey_(q) ? '' : by);
+    }
+    return { e: e, sc: best, by: by };
+  }).filter(h => h.sc >= CW_SZUKAJ_MIN)
+    .sort((a, b) => b.sc - a.sc || !!b.e.info - !!a.e.info || a.e.name.length - b.e.name.length || a.e.name.localeCompare(b.e.name, 'pl'));
+  return { q: exStr_(q).trim(), razem: hits.length, cwiczenia: hits.slice(0, limit).map(h => {
+    const x = { nazwa: h.e.name, aliasy: h.e.aliases.slice(0, 12), grupa: h.e.group || groupOf_('', h.e.name), partie: h.e.parts, film: !!h.e.info, wynik: Math.round(h.sc * 100) / 100 };
+    if (!h.e.group) x.grupa_z_nazwy = true;
+    if (h.by) x.trafienie = h.by;
+    return x;
+  }) };
+}
+
+/** Czysta: n najbliższych ćwiczeń z bazy dla nazwy spoza bazy → [{nazwa, alias?}]. */
+function cwPropozycje_(rows, name, n) {
+  return cwSzukaj_(rows, name, { limit: n || 3 }).cwiczenia.map(x => x.trafienie ? { nazwa: x.nazwa, alias: x.trafienie } : { nazwa: x.nazwa });
+}
+/** propozycje → „Press (alias „Wyciskanie żołnierskie”), Push Press” */
+const cwPropTxt_ = p => (p || []).map(x => x.nazwa + (x.alias ? ' (alias „' + x.alias + '”)' : '')).join(', ');
+
+/** nazwa albo alias z zapisu: jedna linia, bez „;” (rozdziela aliasy), najwyżej CW_ALIAS_MAX znaków */
+function cwName_(v, what) {
+  const t = exStr_(v).replace(/\s+/g, ' ').trim();
+  if (t.length < 2 || t.length > CW_ALIAS_MAX) throw new Error(what + ': od 2 do ' + CW_ALIAS_MAX + ' znaków.');
+  if (/;/.test(t)) throw new Error(what + ': bez średnika (rozdziela aliasy w bazie).');
+  return t;
+}
+
+/** Czysta: alias do istniejącego ćwiczenia → {i: indeks wiersza danych, value: nowe aliasy, name, alias, same?, note?}. */
+function cwAlias_(rows, name, alias) {
+  const ix = exIndex_(rows), n = cwName_(name, 'Nazwa ćwiczenia'), a = cwName_(alias, 'Alias');
+  const e = ix.k[exKey_(n)];
+  if (!e) { const p = cwPropozycje_(rows, n, 3); throw new Error('Nie ma ćwiczenia „' + n + '” w bazie.' + (p.length ? ' Najbliższe: ' + cwPropTxt_(p) + '.' : '')); }
+  const i = (rows || []).findIndex(r => exKey_(r.cwiczenie) === exKey_(e.name) && !exStr_(r.glowna).trim() && !cwEmpty_(r));
+  if (i < 0) throw new Error('Nie znalazłem wiersza „' + e.name + '” w zakładce Ćwiczenia.');
+  const other = ix.k[exKey_(a)];
+  if (other && other.name !== e.name) throw new Error('„' + a + '” wskazuje już na inne ćwiczenie: „' + other.name + '”. Nie dopisuję.');
+  if (other) return { i: i, name: e.name, alias: a, same: true, value: exStr_(rows[i].aliasy) };
+  const near = exFind_(ix, a), out = { i: i, name: e.name, alias: a, value: cwList_(rows[i].aliasy).concat([a]).join('; ') };
+  if (near && near.name !== e.name) out.note = 'Wcześniej „' + a + '” trafiało w przybliżeniu w „' + near.name + '”; teraz trafi w „' + e.name + '”.';
+  return out;
+}
+
+/**
+ * Czysta: nowe ćwiczenie f = {nazwa, aliasy?: [], grupa?, partie?: [], film?} → {row (CW_HEADERS), i? (zaślepka do wypełnienia), warn: []}.
+ * Nazwa albo alias, który już wskazuje na ćwiczenie z bazy = błąd (wtedy alias przez cwAlias_).
+ */
+function cwDodaj_(rows, f) {
+  f = f || {};
+  const ix = exIndex_(rows), n = cwName_(f.nazwa, 'Nazwa ćwiczenia'), warn = [];
+  const dup = ix.k[exKey_(n)];
+  if (dup) throw new Error('„' + n + '” jest już w bazie' + (dup.name !== n ? ' jako „' + dup.name + '”' : '') + '. Dopisz alias albo wybierz inną nazwę.');
+  const near = exFind_(ix, n);
+  if (near) warn.push('Dotąd „' + n + '” trafiało w przybliżeniu w „' + near.name + '”; teraz będzie osobnym ćwiczeniem.');
+  const al = [];
+  [].concat(f.aliasy || []).forEach(v => {
+    const a = cwName_(v, 'Alias'), o = ix.k[exKey_(a)];
+    if (o) throw new Error('Alias „' + a + '” wskazuje już na „' + o.name + '”.');
+    if (exKey_(a) !== exKey_(n) && al.map(exKey_).indexOf(exKey_(a)) < 0) al.push(a);
+  });
+  const g = exStr_(f.grupa).trim().toUpperCase();
+  if (g && GROUPS.indexOf(g) < 0) throw new Error('Grupa: ' + GROUPS.join(' / ') + ' albo puste.');
+  const known = {}; cwEntries_(rows).forEach(e => e.parts.forEach(p => { known[p] = 1; }));
+  const parts = [].concat(f.partie || []).join(';').split(/[;,]/).map(p => p.trim().toLowerCase()).filter((p, i, l) => p && l.indexOf(p) === i);
+  const odd = parts.filter(p => Object.keys(known).length && !known[p]);
+  if (odd.length) warn.push('Partie spoza bazy (literówka?): ' + odd.join(', ') + '. Znane: ' + Object.keys(known).sort().join(', ') + '.');
+  const u = exStr_(f.film).trim();
+  if (u && !linkOk_(u)) throw new Error('Link do filmu musi zaczynać się od https:// (najwyżej ' + LINK_MAX + ' znaków).');
+  const val = { cwiczenie: n, aliasy: al.join('; '), instruktaz: u, partia: parts.join('; '), zamienniki: '', grupa: g, glowna: '' };
+  const out = { row: CW_HEADERS.map(h => val[h]), name: n, warn: warn };
+  const ph = (rows || []).findIndex(r => exKey_(r.cwiczenie) === exKey_(n) && cwEmpty_(r));   // zaślepka z „Uzupełnij listę ćwiczeń”
+  if (ph >= 0) out.i = ph;
+  return out;
+}
+
+/** Claude: szukanie w bazie (tylko odczyt). */
+function trCwSzukaj(q, o) {
+  return cwSzukaj_(cwRowsCached_(), q, o);
+}
+
+/** Claude: alias do istniejącego ćwiczenia (kolumna aliasy). */
+function trCwAlias(name, alias) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = sheet_('Ćwiczenia', CW_HEADERS), w = cwAlias_(tableOf_('Ćwiczenia'), name, alias);
+    if (!w.same) { sh.getRange(w.i + 2, CW_HEADERS.indexOf('aliasy') + 1).setValue(plain_(w.value)); cwCacheClear_(); }
+    return { name: w.name, alias: w.alias, same: !!w.same, aliases: cwList_(w.value), note: w.note || '' };
+  } finally { lock.releaseLock(); }
+}
+
+/** Claude: nowe ćwiczenie w bazie (nowy wiersz albo wypełniona zaślepka). */
+function trCwDodaj(f) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = sheet_('Ćwiczenia', CW_HEADERS), w = cwDodaj_(tableOf_('Ćwiczenia'), f);
+    const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(x => String(x).trim());
+    const row = h.map(k => { const j = CW_HEADERS.indexOf(k); return j < 0 ? '' : w.row[j]; });
+    if (w.i !== undefined) sh.getRange(w.i + 2, 1, 1, row.length).setValues(plainRows_([row]));
+    else sh.appendRow(plainRow_(row));
+    cwCacheClear_();
+    return { name: w.name, row: Object.fromEntries(CW_HEADERS.map((k, j) => [k, w.row[j]])), filled: w.i !== undefined, warn: w.warn };
+  } finally { lock.releaseLock(); }
+}
