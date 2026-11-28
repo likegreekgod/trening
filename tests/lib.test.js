@@ -1277,3 +1277,13 @@ test('jednostka pominięta przez trenera: pasek tygodnia, domyślna jednostka, T
   const b = L.blockReport({ plan, logs: [], sessions: [], ready: [], dates: {}, today: '2026-11-30' });
   assert.deepEqual([b[0].units, b[0].sets.plan, b[0].from], [{ plan: 1, done: 0 }, 4, '2026-11-29']);   // pominięta: poza jednostkami i seriami bloku
 });
+
+test('rpeCalc: PRO, kg na kolejną serię z RPE ostatniej serii i RPE z planu', () => {
+  assert.deepEqual(L.rpeCalc(100, 5, 7, 8, 5, 100), { kg: 102.5, up: true });     // e1RM 126,7 → przy RPE 8 × 5: 102,7 → 102,5
+  assert.deepEqual(L.rpeCalc(100, 5, 6, 8, 5, 100), { kg: 105, up: true });       // 107,7, ale najwyżej plan + 5% = 105
+  assert.deepEqual(L.rpeCalc(50, 8, 9, 8, 8, 50), { kg: 47.5, up: false });       // za ciężko → lżej
+  assert.equal(L.rpeCalc(100, 5, 8, 8, 5, 100), null);                            // trafione: bez podpowiedzi
+  assert.equal(L.rpeCalc(100, 5, '', 8, 5, 100), null);                            // bez RPE nic (puste = brak danych)
+  assert.equal(L.rpeCalc(100, 5, 7, '', 5, 100), null);                            // plan bez RPE
+  assert.deepEqual(L.rpeCalc(100, 5, 7, 8, 5, 0), { kg: 102.5, up: true });       // plan bez kg: bez sufitu
+});

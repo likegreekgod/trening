@@ -4000,3 +4000,34 @@ for (const scheme of ['light', 'dark']) test(`PROSTY bez żargonu ${scheme}: Si�
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
+
+// PRO: kalkulator ciężaru z RPE (28.11.2026); PROSTY go nie ma, a w Dyspozycji ma samą ankietę (skok i prędkość zwinięte)
+for (const scheme of ['light', 'dark']) test(`PRO kalkulator kg z RPE i PROSTY Dyspozycja z samą ankietą ${scheme}`, async () => {
+  const { ctx, p } = await page([], false, { data: PRO, scheme });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
+  await light(p, '.set[data-o="1"][data-s="1"]', 'W');                           // 50 kg × 6 przy RPE 9, plan RPE 8 → 47,5 kg
+  await p.waitForSelector('.sug[data-o="1"]');
+  assert.match(await p.textContent('.sug[data-o="1"]'), /RPE 9 przy 50 kg → na RPE 8: 47,5 kg/);
+  await p.click('.sug[data-o="1"] [data-setkg]');
+  assert.equal(await fval(p, '.set[data-o="1"][data-s="2"] .kg'), '47,5');
+  assert.equal(await p.inputValue('.set[data-o="1"][data-s="2"] .kg'), '');        // tylko propozycja, pole puste
+  assert.equal(await p.$('.sug[data-o="1"] [data-setkg]'), null);
+  assert.match(await p.textContent('.sug[data-o="1"] button[disabled]'), /Ustawione/);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.$eval('.sug[data-o="1"]', e => e.scrollIntoView({ block: 'center' })); await p.screenshot({ path: path.join(SCREENS, `pro-kalkulator-${scheme}.png`) }); }
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+  // PROSTY: bez kalkulatora; Dyspozycja = ankieta, skok i prędkość w zwiniętym „dla chętnych”
+  const s = await page([], false, { data: Object.assign({}, DATA, { readiness: [] }), scheme });
+  await s.p.goto(base + '?k=kabc'); await s.p.waitForSelector('.set');
+  await light(s.p, '.set[data-o="1"][data-s="1"]', 'W');
+  assert.equal(await s.p.$('.sug[data-o="1"]'), null);
+  await s.p.click('#nav [data-tab="dysp"]'); await s.p.waitForSelector('#dysp .scale[data-q]');
+  assert.match(await s.p.textContent('#dysp'), /Jak się dziś czujesz\?/);
+  assert.equal(await s.p.isVisible('#dysp input[data-j="0"]'), false);
+  assert.equal(await s.p.isVisible('#rd-vbt'), false);
+  assert.match(await s.p.textContent('header'), /ok\. 1 min/);
+  if (process.env.SCREENS !== '0') await s.p.screenshot({ path: path.join(SCREENS, `prosty-dyspozycja-${scheme}.png`), fullPage: true });
+  await s.p.click('details.rd-more summary'); assert.equal(await s.p.isVisible('#dysp input[data-j="0"]'), true);
+  assert.deepEqual(s.p.errors, []);
+  await s.ctx.close();
+});

@@ -58,7 +58,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
   doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
-  isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta } = window.TL;
+  isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc } = window.TL;
 
 /* ---------- kolejka offline ---------- */
 const QK = 'q_' + KEY;
@@ -915,13 +915,16 @@ function renderDysp(){
   const v = verdict(Object.assign({}, rd, { cmj: rd.cmj.map((c, i) => rd.excl[i] ? '' : c) }), base);
   const n = readyCount(), collecting = n < READY_MIN, lvl = collecting && v.lvl !== 'none' ? 'none' : v.lvl;
   const f1 = x => isFinite(x) ? fmtKg(Math.round(x * 10) / 10) : '–', f2 = x => isFinite(x) ? fmtKg(Math.round(x * 100) / 100) : '–';
-  head('Przed treningiem · ok. 3 min', 'Dyspozycja dnia', '');
+  // PROSTY: sama ankieta; skok i prędkość zwinięte (rozwinięte, gdy klient już je mierzył albo wpisał dziś)
+  const hasJump = readyRows().some(r => isNum(num(r.cmj_sr)) || isNum(num(r.vbt_test))) || rd.cmj.some(c => isNum(num(c))) || isNum(num(rd.vbt));
+  const lite = SIMPLE && !hasJump;
+  head('Przed treningiem · ok. ' + (lite ? 1 : 3) + ' min', 'Dyspozycja dnia', '');
   // brak historii ≠ dobra dyspozycja: do READY_MIN pomiarów bez oceny, same wyniki
   const title = v.lvl === 'none' ? v.title : collecting ? 'Zbieram Twoją średnią' : v.title;
   const reasons = v.out.length ? `<ul>${v.out.map(o => `<li class="${collecting ? 'lv-n' : 'lv-' + o[0]}">${collecting ? '' : `<i aria-hidden="true">${READY_MARK[o[0]]}</i> `}${esc(collecting ? o[1].replace(/ \((pierwsze[^)]*)\)$/, '') : o[1])}</li>`).join('')}</ul>` : '';
   const verdictCard = `<section class="verdict lv-${lvl}" aria-live="polite"><h2>${title}</h2>
       ${collecting && v.lvl !== 'none' ? `<p class="vcount">${Math.min(n + (rd.saved ? 1 : 0), READY_MIN)}/${READY_MIN} pomiarów · ocena ruszy po ${READY_MIN}.</p>` : ''}
-      ${reasons}<p>${collecting && v.lvl !== 'none' ? 'Na razie trenuj według planu. Mierz codziennie tak samo, żeby średnia była wiarygodna.' : v.advice}</p></section>`;
+      ${reasons}<p>${collecting && v.lvl !== 'none' ? 'Na razie trenuj według planu. Mierz codziennie tak samo, żeby średnia była wiarygodna.' : lite && v.lvl === 'none' ? 'Odpowiedz na 4 pytania o sen, stres, zmęczenie i mięśnie. Zajmie to minutę.' : v.advice}</p></section>`;
   const sumLine = [isFinite(v.hs) ? 'Ankieta ' + v.hs : '', isFinite(sp.avg) ? 'CMJ ' + f1(sp.avg) + ' cm' : '', isNum(num(rd.vbt)) ? f2(num(rd.vbt)) + ' m/s' : ''].filter(Boolean).join(' · ');
   if (rd.saved && !rd.edit) {
     $('#dysp').innerHTML = verdictCard + `<section class="card dsum"><div><div class="lbl">Zapisane dziś</div><b>${esc(sumLine || '–')}</b></div><button type="button" class="btn" id="rd-edit">Edytuj</button></section>
@@ -932,9 +935,10 @@ function renderDysp(){
   }
   const odd = sp.out.filter(i => !rd.excl[i]);
   $('#dysp').innerHTML = verdictCard + `
-    <section class="card"><div class="cn">1 · Ankieta</div><div class="sub">Skala 1–7. Sen: wyżej = lepiej. Pozostałe: wyżej = gorzej.${isFinite(v.hs) ? ' Suma dziś: <b>' + v.hs + '</b>' + (isFinite(base.hooper) && !collecting ? ', średnio ' + Math.round(base.hooper) : '') + '.' : ''}</div>
+    <section class="card"><div class="cn">${lite ? 'Jak się dziś czujesz?' : '1 · Ankieta'}</div><div class="sub">Skala 1–7. Sen: wyżej = lepiej. Pozostałe: wyżej = gorzej.${isFinite(v.hs) ? ' Suma dziś: <b>' + v.hs + '</b>' + (isFinite(base.hooper) && !collecting ? ', średnio ' + Math.round(base.hooper) : '') + '.' : ''}</div>
       ${HOOPER.map(([k, nm, hint, rev]) => `<div class="q"><div class="plbl">${nm} <small>${hint}</small></div><div class="scale s7" data-q="${k}" role="group" aria-label="${nm}">` +
         [1, 2, 3, 4, 5, 6, 7].map(n => { const i = rev ? 8 - n : n; return `<button type="button" class="pv n ${rd.hooper[k] === i ? 'on' : ''}" data-v="${i}" aria-pressed="${rd.hooper[k] === i}">${n}</button>`; }).join('') + '</div></div>').join('')}</section>
+    ${lite ? '<details class="opt rd-more"><summary>Skok i prędkość (dla chętnych)</summary>' : ''}
     <section class="card"><div class="cn">2 · Skok CMJ</div><div class="sub">3 skoki, ręce na biodrach, 30 s przerwy. Wpisz cm albo zmierz z filmu slow-mo.</div>
       <div class="jumps">${rd.cmj.map((c, i) => `<div class="jmp ${rd.excl[i] ? 'ex' : ''} ${sp.out.includes(i) ? 'odd' : ''}"><label class="fl">Skok ${i + 1}<input inputmode="decimal" data-j="${i}" value="${esc(fmtKg(c))}" placeholder="cm"></label>
         ${isNum(num(c)) ? `<button type="button" class="btn sm tg" data-ex="${i}" aria-pressed="${!!rd.excl[i]}">${rd.excl[i] ? 'Wykluczony' : 'Wyklucz'}</button>` : ''}</div>`).join('')}</div>
@@ -944,6 +948,7 @@ function renderDysp(){
     <section class="card"><div class="cn">3 · Prędkość na rozgrzewce</div><div class="sub">Zawsze to samo ćwiczenie i ten sam ciężar, 1 powtórzenie, najlepsza próba. Wynik z analizy filmu albo z urządzenia.</div>
       <label class="fl">Prędkość (m/s)<input id="rd-vbt" inputmode="decimal" value="${esc(fmtKg(rd.vbt))}" placeholder="np. 1,05"></label>
       <div class="kv"><span>Twoja średnia (5 pomiarów)</span><b>${collecting ? '–' : f2(base.vbt) + ' m/s'}</b></div></section>
+    ${lite ? '</details>' : ''}
     <button type="button" class="btn p" id="rd-save">${rd.saved ? 'Zapisz zmiany' : 'Zapisz dyspozycję'}</button>
     <p class="sub">${rd.saved ? 'Dzisiejsza dyspozycja jest zapisana.' : 'Pomiary zostają w telefonie, dopóki nie dotkniesz „Zapisz”.'} To wskazówka do rozmowy z trenerem, nie diagnoza.</p><div id="stanbox"></div>` + readyHistory();
   renderStan();
@@ -2486,8 +2491,48 @@ const rateHtml = (cur, rpe) => `<div class="rate" role="group" aria-label="Ocena
  * propozycja ciężaru pod ostatnio ocenionym podejściem (lib sugOly); fresh = właśnie zapisana ocena:
  * po zablokowaniu sufitu (🟡 / 🔴 / ✖) niezrobione serie bez wpisanego ciężaru dostają propozycję (kg z planu) jako domyślne
  */
+/** PRO, ćwiczenie A z RPE w planie: po ostatniej zapisanej serii z RPE propozycja kg na kolejne serie (lib rpeCalc) */
+function rpeSug(ex){
+  const o = ex.order, old = document.querySelector(`.sug[data-o="${o}"]`);
+  const html = rpeSugHtml(ex);
+  // ten sam tekst w tym samym miejscu: bez przebudowy (zmiana układu między naciśnięciem a puszczeniem gubi dotknięcie)
+  if (old && html && old.previousElementSibling === html[0]) {                   // w miejscu: bez skoku układu pod palcem
+    const t = document.createElement('div'); t.innerHTML = html[1];
+    old.className = t.firstChild.className; old.innerHTML = t.firstChild.innerHTML; return rpeSugBind(ex);
+  }
+  document.querySelectorAll(`.sug[data-o="${o}"]`).forEach(x => x.remove());
+  if (!html) return;
+  html[0].insertAdjacentHTML('afterend', html[1]);
+  rpeSugBind(ex);
+}
+/** [wiersz, html] albo null */
+function rpeSugHtml(ex){
+  const o = ex.order;
+  if (SIMPLE || ex.prio !== 'A' || !isNum(ex.rpe) || isEmom(ex) || timeUnit(ex.reps)) return null;
+  const rows = workRows(o), todo = rows.filter(r => !r.dataset.st);
+  let i = -1; rows.forEach((r, j) => { if (r.dataset.st === 'ok' && isNum(num(r.dataset.rpe))) i = j; });
+  if (i < 0 || !todo.length) return null;
+  const r = rows[i], kg = num(fv(r.querySelector('.kg'))), reps = num(fv(r.querySelector('.reps'))), rpe = num(r.dataset.rpe);
+  const s = rpeCalc(kg, reps, rpe, ex.rpe, repsDefault(ex.reps), isNum(ex.kg) ? ex.kg : 0);
+  if (!s) return null;
+  const sc = v => SCALE === 'RIR' ? 'RIR ' + fmtKg(rirOfRpe(v)) : 'RPE ' + fmtKg(v);
+  const txt = `${sc(rpe)} przy ${fmtKg(kg)} kg → na ${sc(ex.rpe)}: ${fmtKg(s.kg)} kg${s.up && isNum(ex.kg) && s.kg > ex.kg ? ' (ponad plan)' : ''}`;
+  const need = todo.some(x => num(fv(x.querySelector('.kg'))) !== s.kg);
+  const anchor = r.nextElementSibling && r.nextElementSibling.classList.contains('rec') ? r.nextElementSibling : r;
+  return [anchor, `<div class="sug ${s.up ? 'up' : 'down'}" data-o="${o}" role="status"><span>${esc(txt)}</span>` +
+    (need ? `<button type="button" class="btn sm" data-setkg="${s.kg}">Ustaw ${fmtKg(s.kg)} kg</button>` : `<button type="button" class="btn sm" disabled>✓ Ustawione</button>`) + '</div>'];
+}
+function rpeSugBind(ex){
+  const o = ex.order, todo = workRows(o).filter(r => !r.dataset.st), b = document.querySelector(`.sug[data-o="${o}"] [data-setkg]`);
+  const kg = b ? +b.dataset.setkg : 0;
+  if (b) b.onclick = () => {
+    todo.forEach(x => setPh(x.querySelector('.kg'), fmtKg(kg)));
+    toast('Propozycja ' + fmtKg(kg) + ' kg w ' + todo.length + ' ' + plural(todo.length, 'serii', 'seriach', 'seriach') + '.');
+    placeStep(o); rpeSug(ex);
+  };
+}
 function updateSug(ex, fresh){
-  if (!isOly(ex)) return;
+  if (!isOly(ex)) { rpeSug(ex); return; }
   const o = ex.order;
   document.querySelectorAll(`.sug[data-o="${o}"]`).forEach(x => x.remove());
   const rows = workRows(o), plan = isNum(ex.kg) && ex.kg > 0 ? ex.kg : null;
@@ -2514,7 +2559,7 @@ function updateSug(ex, fresh){
   const d = document.querySelector(`.sug[data-o="${o}"] [data-dropkg]`), add = document.querySelector(`[data-drop="${o}"]`);
   if (d) d.onclick = () => {
     if (!add) return;
-    add.click();
+    add.hidden = false; add.click();
     const ds = document.querySelectorAll(`.set[data-o="${o}"][data-k="d"]`), x = ds.length && ds[ds.length - 1].querySelector('.kg');
     if (x) { setPh(x, fmtKg(s.kg)); x.focus(); }
     updateSug(ex);

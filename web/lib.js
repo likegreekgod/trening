@@ -901,6 +901,22 @@
   const mondayOf = d => L.addDays(d, -((new Date(utc(d)).getUTCDay() + 6) % 7));
   /** e1RM = kg × (1 + (powt. + RIR) / 30), RIR = 10 − RPE; jak w podsumowaniu: tylko serie z RPE ≥ 5; powt. + RIR ≤ 1 → sam ciężar */
   // seria bez RPE (puste pole) liczy się jak RPE 10: ostrożnie, najniższe szacowane maks. (ustalenie 17.11); RPE < 5 dalej pomijane
+  /**
+   * PRO, kalkulator ciężaru z RPE (28.11.2026): po zapisanej serii z liczbą RPE e1RM tej serii → kg na kolejną serię przy RPE z planu
+   * (powt. z planu), w dół do 2,5 kg; najwyżej kg z planu + RPE_CALC_UP (5%), też w dół do 2,5. Bez RPE (puste) nic: puste = brak danych.
+   * Zwraca {kg, up} (up: true = ciężej niż dziś, false = lżej) albo null, gdy różnica < 2,5 kg albo brak danych.
+   */
+  L.RPE_CALC_UP = 0.05;
+  L.rpeCalc = (kg, reps, rpe, target, planReps, planKg) => {
+    const r = Number(rpe), t = Number(target), n = Number(planReps) || Number(reps);
+    if (rpe === '' || rpe === null || !(r >= 6 && r <= 10) || !(t >= 6 && t <= 10) || !(kg > 0 && reps > 0 && n > 0)) return null;
+    const e = L.e1rm(kg, reps, r);
+    if (!(e > 0)) return null;
+    let next = L.floor25(e / (1 + (n + 10 - t) / 30));
+    if (planKg > 0) next = Math.min(next, L.floor25(planKg * (1 + L.RPE_CALC_UP)));
+    if (!(next > 0) || Math.abs(next - kg) < 2.5) return null;
+    return { kg: next, up: next > kg };
+  };
   L.e1rm = (kg, reps, rpe) => {
     const r = rpe === '' || rpe === null || rpe === undefined || (typeof rpe === 'number' && isNaN(rpe)) ? 10 : Number(rpe);
     if (!(kg > 0 && reps > 0 && r >= 5)) return NaN;
