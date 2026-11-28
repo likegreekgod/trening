@@ -58,7 +58,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
   doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
-  isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta } = window.TL;
+  isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc } = window.TL;
 
 /* ---------- kolejka offline ---------- */
 const QK = 'q_' + KEY;
@@ -713,10 +713,10 @@ function helpCard(){
   return `<details class="help"><summary>Jak to działa?</summary><ol>
     <li>Aplikacja sama otwiera dzisiejszy albo najbliższy trening. Inny dzień wybierzesz w pasku tygodnia na górze (◀ ▶ zmienia tydzień). <b>Przytrzymaj</b> dzień, żeby przenieść trening na inny dzień.</li>
     <li>Szare liczby w polach to ciężar i powtórzenia z planu. Zrobiłeś tak samo? Po prostu dotknij <b>✓</b>. Inaczej? Wpisz swoją liczbę, nie trzeba nic kasować.</li>
-    <li>Po każdej serii wybierz, jak było ciężko, i dotknij <b>✓</b>. Zielony = zapisane.</li>
+    <li>Po każdej serii dotknij <b>„oceń”</b> i wybierz, jak było ciężko: wybór od razu zapisuje serię. Bez oceny wystarczy <b>✓</b>. Zielony = zapisane.</li>
     <li>Całe ćwiczenie poszło zgodnie z planem? Dotknij <b>„✓ Wszystko jak w planie”</b>.</li>
     <li>Rozgrzewkę dopiszesz przyciskiem <b>„+ rozgrzewka”</b> pod seriami. Po ✓ kolejne serie same przejmują ciężar i powtórzenia (szare liczby = propozycja). Pasek −5 / −2,5 / +2,5 / +5 pod bieżącą serią zmienia ją i kolejne; przytrzymanie ±2,5 daje ±1 kg. Dotknięcie podkreślonego ciężaru pokazuje talerze.</li>
-    <li>Seria się nie udała? Dotknij <b>✓</b> jeszcze raz: zmieni się w czerwony <b>✕</b> (nieudana). Trzecie dotknięcie czyści pole. Drop set (od razu lżej, do zmęczenia) dodajesz przyciskiem <b>„+ drop set”</b> pod seriami. Zrobione ćwiczenie samo się zwija; dotknij nazwy, żeby je otworzyć.</li>
+    <li>Seria się nie udała? Dotknij <b>✓</b> jeszcze raz: zmieni się w czerwony <b>✕</b> (nieudana). Trzecie dotknięcie czyści pole. Drop set (od razu lżej, do zmęczenia) dodasz pod <b>„⋯”</b> przy nazwie ćwiczenia. Zrobione ćwiczenie samo się zwija; dotknij nazwy, żeby je otworzyć.</li>
     <li>Żółte pole = seria czeka na wysłanie (brak zasięgu). Wyśle się sama.</li>
     <li>Rwanie i podrzut: dotknij świateł i oceń podejście (Łatwo, Średnio, Walka, Spalone). Pod spodem pojawi się propozycja ciężaru na kolejne serie.</li>
     <li>Dodałeś wiersz przez pomyłkę? Dotknij <b>✕</b> przy jego numerze, a potem <b>„usuń?”</b>.</li>
@@ -915,13 +915,16 @@ function renderDysp(){
   const v = verdict(Object.assign({}, rd, { cmj: rd.cmj.map((c, i) => rd.excl[i] ? '' : c) }), base);
   const n = readyCount(), collecting = n < READY_MIN, lvl = collecting && v.lvl !== 'none' ? 'none' : v.lvl;
   const f1 = x => isFinite(x) ? fmtKg(Math.round(x * 10) / 10) : '–', f2 = x => isFinite(x) ? fmtKg(Math.round(x * 100) / 100) : '–';
-  head('Przed treningiem · ok. 3 min', 'Dyspozycja dnia', '');
+  // PROSTY: sama ankieta; skok i prędkość zwinięte (rozwinięte, gdy klient już je mierzył albo wpisał dziś)
+  const hasJump = readyRows().some(r => isNum(num(r.cmj_sr)) || isNum(num(r.vbt_test))) || rd.cmj.some(c => isNum(num(c))) || isNum(num(rd.vbt));
+  const lite = SIMPLE && !hasJump;
+  head('Przed treningiem · ok. ' + (lite ? 1 : 3) + ' min', 'Dyspozycja dnia', '');
   // brak historii ≠ dobra dyspozycja: do READY_MIN pomiarów bez oceny, same wyniki
   const title = v.lvl === 'none' ? v.title : collecting ? 'Zbieram Twoją średnią' : v.title;
   const reasons = v.out.length ? `<ul>${v.out.map(o => `<li class="${collecting ? 'lv-n' : 'lv-' + o[0]}">${collecting ? '' : `<i aria-hidden="true">${READY_MARK[o[0]]}</i> `}${esc(collecting ? o[1].replace(/ \((pierwsze[^)]*)\)$/, '') : o[1])}</li>`).join('')}</ul>` : '';
   const verdictCard = `<section class="verdict lv-${lvl}" aria-live="polite"><h2>${title}</h2>
       ${collecting && v.lvl !== 'none' ? `<p class="vcount">${Math.min(n + (rd.saved ? 1 : 0), READY_MIN)}/${READY_MIN} pomiarów · ocena ruszy po ${READY_MIN}.</p>` : ''}
-      ${reasons}<p>${collecting && v.lvl !== 'none' ? 'Na razie trenuj według planu. Mierz codziennie tak samo, żeby średnia była wiarygodna.' : v.advice}</p></section>`;
+      ${reasons}<p>${collecting && v.lvl !== 'none' ? 'Na razie trenuj według planu. Mierz codziennie tak samo, żeby średnia była wiarygodna.' : lite && v.lvl === 'none' ? 'Odpowiedz na 4 pytania o sen, stres, zmęczenie i mięśnie. Zajmie to minutę.' : v.advice}</p></section>`;
   const sumLine = [isFinite(v.hs) ? 'Ankieta ' + v.hs : '', isFinite(sp.avg) ? 'CMJ ' + f1(sp.avg) + ' cm' : '', isNum(num(rd.vbt)) ? f2(num(rd.vbt)) + ' m/s' : ''].filter(Boolean).join(' · ');
   if (rd.saved && !rd.edit) {
     $('#dysp').innerHTML = verdictCard + `<section class="card dsum"><div><div class="lbl">Zapisane dziś</div><b>${esc(sumLine || '–')}</b></div><button type="button" class="btn" id="rd-edit">Edytuj</button></section>
@@ -932,9 +935,10 @@ function renderDysp(){
   }
   const odd = sp.out.filter(i => !rd.excl[i]);
   $('#dysp').innerHTML = verdictCard + `
-    <section class="card"><div class="cn">1 · Ankieta</div><div class="sub">Skala 1–7. Sen: wyżej = lepiej. Pozostałe: wyżej = gorzej.${isFinite(v.hs) ? ' Suma dziś: <b>' + v.hs + '</b>' + (isFinite(base.hooper) && !collecting ? ', średnio ' + Math.round(base.hooper) : '') + '.' : ''}</div>
+    <section class="card"><div class="cn">${lite ? 'Jak się dziś czujesz?' : '1 · Ankieta'}</div><div class="sub">Skala 1–7. Sen: wyżej = lepiej. Pozostałe: wyżej = gorzej.${isFinite(v.hs) ? ' Suma dziś: <b>' + v.hs + '</b>' + (isFinite(base.hooper) && !collecting ? ', średnio ' + Math.round(base.hooper) : '') + '.' : ''}</div>
       ${HOOPER.map(([k, nm, hint, rev]) => `<div class="q"><div class="plbl">${nm} <small>${hint}</small></div><div class="scale s7" data-q="${k}" role="group" aria-label="${nm}">` +
         [1, 2, 3, 4, 5, 6, 7].map(n => { const i = rev ? 8 - n : n; return `<button type="button" class="pv n ${rd.hooper[k] === i ? 'on' : ''}" data-v="${i}" aria-pressed="${rd.hooper[k] === i}">${n}</button>`; }).join('') + '</div></div>').join('')}</section>
+    ${lite ? '<details class="opt rd-more"><summary>Skok i prędkość (dla chętnych)</summary>' : ''}
     <section class="card"><div class="cn">2 · Skok CMJ</div><div class="sub">3 skoki, ręce na biodrach, 30 s przerwy. Wpisz cm albo zmierz z filmu slow-mo.</div>
       <div class="jumps">${rd.cmj.map((c, i) => `<div class="jmp ${rd.excl[i] ? 'ex' : ''} ${sp.out.includes(i) ? 'odd' : ''}"><label class="fl">Skok ${i + 1}<input inputmode="decimal" data-j="${i}" value="${esc(fmtKg(c))}" placeholder="cm"></label>
         ${isNum(num(c)) ? `<button type="button" class="btn sm tg" data-ex="${i}" aria-pressed="${!!rd.excl[i]}">${rd.excl[i] ? 'Wykluczony' : 'Wyklucz'}</button>` : ''}</div>`).join('')}</div>
@@ -944,6 +948,7 @@ function renderDysp(){
     <section class="card"><div class="cn">3 · Prędkość na rozgrzewce</div><div class="sub">Zawsze to samo ćwiczenie i ten sam ciężar, 1 powtórzenie, najlepsza próba. Wynik z analizy filmu albo z urządzenia.</div>
       <label class="fl">Prędkość (m/s)<input id="rd-vbt" inputmode="decimal" value="${esc(fmtKg(rd.vbt))}" placeholder="np. 1,05"></label>
       <div class="kv"><span>Twoja średnia (5 pomiarów)</span><b>${collecting ? '–' : f2(base.vbt) + ' m/s'}</b></div></section>
+    ${lite ? '</details>' : ''}
     <button type="button" class="btn p" id="rd-save">${rd.saved ? 'Zapisz zmiany' : 'Zapisz dyspozycję'}</button>
     <p class="sub">${rd.saved ? 'Dzisiejsza dyspozycja jest zapisana.' : 'Pomiary zostają w telefonie, dopóki nie dotkniesz „Zapisz”.'} To wskazówka do rozmowy z trenerem, nie diagnoza.</p><div id="stanbox"></div>` + readyHistory();
   renderStan();
@@ -1192,7 +1197,7 @@ function weekCards(sets, dates, today){
     ${kv('Tonaż', kgTxt(w.ton) + ' kg', diff === null ? '' : (diff >= 0 ? '▲ ' : '▼ ') + Math.abs(diff) + '% wobec śr. 4 tyg.' + (mon === now ? ' (tydzień trwa)' : ''))}
     ${w.min ? kv('Czas', (h ? h + ' h ' : '') + m + ' min') : ''}</section>`;
   if (w.records.length) out += `<section class="card"><div class="cn">Rekordy tygodnia</div>
-    ${w.records.map(r => kv('<i class="key pr"></i> ' + esc(r.name), kgTxt(r.v) + ' kg', (r.oly ? 'zaliczone' : 'e1RM') + ', +' + kgTxt(r.delta) + ' kg')).join('')}</section>`;
+    ${w.records.map(r => SIMPLE && !r.oly ? kv('<i class="key pr"></i> ' + esc(r.name), setTxt(r), 'najlepsza seria') : kv('<i class="key pr"></i> ' + esc(r.name), kgTxt(r.v) + ' kg', (r.oly ? 'zaliczone' : 'e1RM') + ', +' + kgTxt(r.delta) + ' kg')).join('')}</section>`;
   const rd = [['ok', 'dobra'], ['warn', 'uwaga'], ['bad', 'zmęczenie']].filter(q => w.ready[q[0]]).map(q => w.ready[q[0]] + '× ' + q[1]).join(' · ');
   if (w.rpe.length || w.feel !== null || w.pain || rd) out += `<section class="card"><div class="cn">Jak było</div>
     ${w.rpe.length ? kv('RPE sesji', 'śr. ' + kgTxt(w.rpeAvg), w.rpe.map(kgTxt).join(' · ')) : ''}
@@ -1255,7 +1260,7 @@ function monthCards(sets, dates, today){
     ${ms.map(x => `<div class="${x.month === mo ? 'on' : ''}"><b>${x.n || ''}</b><i style="height:${Math.round(100 * x.n / hi)}%"></i><span>${MON_S[+x.month.slice(5, 7) - 1]}</span></div>`).join('')}</div></section>`;
   const kv = (k, v, sm) => `<div class="kv"><span>${k}${sm ? `<small> · ${sm}</small>` : ''}</span><b>${v}</b></div>`;
   const recs = M.records.length ? `<section class="card"><div class="cn">Rekordy miesiąca · ${M.records.length}</div>
-    ${M.records.map(r => kv('<i class="key pr"></i> ' + esc(r.name), SIMPLE ? ddmm(r.date) : kgTxt(r.v) + ' kg', SIMPLE ? '' : (r.oly ? 'zaliczone' : 'e1RM') + ', +' + kgTxt(r.delta) + ' kg')).join('')}</section>` : '';
+    ${M.records.map(r => kv('<i class="key pr"></i> ' + esc(r.name), SIMPLE ? setTxt(r) : kgTxt(r.v) + ' kg', SIMPLE ? ddmm(r.date) : (r.oly ? 'zaliczone' : 'e1RM') + ', +' + kgTxt(r.delta) + ' kg')).join('')}</section>` : '';
   const bd = badges({ units: unitList(), sessions: (DATA && DATA.sessions) || [], sets, today });
   const got = bd.filter(b => b.got).sort((a, b) => b.got.localeCompare(a.got) || b.goal - a.goal), next = bd.filter(b => !b.got);
   const topK = {}; got.forEach(b => { const k = b.cat === 'kg' ? b.id : b.cat; if (!topK[k] || b.goal > topK[k].goal) topK[k] = b; });
@@ -1305,11 +1310,13 @@ function blockCards(sets, dates, today){
     ${tile('Czas', b.min ? (h ? h + '<i> h </i>' + (m || '') : m + '<i> min</i>') : '–', b.minN ? b.minN + ' × ok. ' + Math.round(b.min / b.minN) + ' min' : '')}</div>`;
   let out = nav + `<section class="card"><div class="cn">Podsumowanie bloku</div>${tiles}</section>`;
   if (b.lifts.length) {
-    const main = b.lifts.find(x => !x.oly), ser = main ? strengthSeries(sets.filter(x => x.block === b.block), main.name) : [];
-    out += `<section class="card"><div class="cn">Siła</div><div class="sub">Ćwiczenia główne: początek → koniec bloku.</div>
+    const bs = sets.filter(x => x.block === b.block), main = b.lifts.find(x => !x.oly), ser = main ? strengthSeries(bs, main.name, SIMPLE) : [];
+    const kgFT = x => { const s = strengthSeries(bs, x.name, true); return s.length > 1 ? setTxt(s[0]) + ' → ' + setTxt(s[s.length - 1]) : s.length ? setTxt(s[0]) : ''; };
+    out += `<section class="card"><div class="cn">Siła</div><div class="sub">Ćwiczenia główne: ${SIMPLE ? 'najcięższa seria na' : ''} początek → koniec bloku.</div>
       ${b.lifts.map(x => x.oly ? kv('<i class="key pr"></i> ' + esc(x.name), kgTxt(x.best) + ' kg', 'najcięższe zaliczone')
+        : SIMPLE ? kv('<i class="key pr"></i> ' + esc(x.name), kgFT(x))
         : kv('<i class="key pr"></i> ' + esc(x.name), Math.round(x.from) + ' → ' + Math.round(x.to) + ' kg', 'e1RM, ' + (x.pct >= 0 ? '+' : '') + kgTxt(x.pct) + '%')).join('')}
-      ${ser.length > 1 ? chartLine(ser, { unit: 'kg', label: 'e1RM w bloku ' + b.block + ': ' + main.name }) + `<p class="tip" aria-live="polite">${TIP0}</p>` : ''}</section>`;
+      ${ser.length > 1 ? chartLine(ser, { unit: 'kg', label: (SIMPLE ? 'Najcięższy ciężar w bloku ' : 'e1RM w bloku ') + b.block + ': ' + main.name }) + `<p class="tip" aria-live="polite">${TIP0}</p>` : ''}</section>`;
   }
   const rd = [['ok', 'dobra'], ['warn', 'uwaga'], ['bad', 'zmęczenie']].filter(q => b.ready[q[0]]).map(q => b.ready[q[0]] + '× ' + q[1]).join(' · ');
   if (b.rpe.length || b.feel !== null || b.pain || rd) out += `<section class="card"><div class="cn">Jak było</div>
@@ -1383,6 +1390,8 @@ function cialoBind(today){
     renderPostep();
   });
 }
+/** tryb PROSTY: rekord jako najlepsza seria „kg × powt.” zamiast e1RM (bez żargonu; e1RM z trzech świateł to zgrubny szacunek) */
+const setTxt = r => r && r.kg > 0 ? kgTxt(r.kg) + ' kg' + (r.reps > 0 ? ' × ' + r.reps : '') : kgTxt(r.v) + ' kg';
 function renderPostep(){
   const logs = vLogs(), dates = unitDays();
   const sets = doneSets(logs, PLAN, dates), today = localDate();
@@ -1392,17 +1401,17 @@ function renderPostep(){
   else if (PT === 'mies') body = monthCards(sets, dates, today);
   else if (PT === 'blok') body = blockCards(sets, dates, today);
   else if (PT === 'sila') {
-    const recs = records(sets);
+    const recs = records(sets, SIMPLE);
     if (!recs.some(r => r.name === PEX)) PEX = recs.length ? recs[0].name : '';
-    const r = recs.find(x => x.name === PEX), ser = r ? strengthSeries(sets, PEX) : [];
+    const r = recs.find(x => x.name === PEX), ser = r ? strengthSeries(sets, PEX, SIMPLE) : [], kgm = r && (r.oly || SIMPLE);
     body = !recs.length ? emptyCard('chart', 'Tu będzie Twoja siła', 'Wykres pojawi się po pierwszych treningach: ćwiczenia główne z RPE albo zaliczone boje.', ES_GO)
       : `<section class="card first"><label class="fl">Ćwiczenie<select id="p-ex">${recs.map(x => `<option ${x.name === PEX ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-        <div class="stat"><span>${r.oly ? 'Najlepsze zaliczone' : 'Najlepsze e1RM'}</span><b>${kgTxt(r.best)}</b><small>kg · ${ddmm(r.date)}</small></div>
-        ${chartLine(ser, { unit: 'kg', label: (r.oly ? 'Najlepsze zaliczone kg: ' : 'e1RM: ') + PEX })}
+        <div class="stat"><span>${SIMPLE && !r.oly ? 'Najcięższa seria' : r.oly ? 'Najlepsze zaliczone' : 'Najlepsze e1RM'}</span><b>${kgTxt(r.best)}</b><small>kg${SIMPLE && !r.oly && r.reps > 0 ? ' × ' + r.reps : ''} · ${ddmm(r.date)}</small></div>
+        ${chartLine(ser, { unit: 'kg', label: (kgm ? 'Najcięższy ciężar, kg: ' : 'e1RM: ') + PEX })}
         <p class="tip" aria-live="polite">${TIP0}</p>
-        <p class="sub">${r.oly ? 'Boje: najcięższy zaliczony ciężar danego dnia.' : 'e1RM = kg × (1 + (powt. + RIR) / 30), najlepsza seria dnia z wpisanym RPE.'} <i class="key pr"></i> rekord.</p>
-        ${tableOf(['Data', r.oly ? 'kg' : 'e1RM kg'], ser.map(p => [ddmm(p.date) + '.' + p.date.slice(0, 4), kgTxt(p.v) + (p.pr ? ' ★' : '')]))}</section>
-        <section class="card"><div class="cn">Rekordy</div>${recs.map(x => `<div class="kv"><span>${esc(x.name)}<small> · ${x.oly ? 'zaliczone' : 'e1RM'}</small></span><b>${kgTxt(x.best)} kg · ${ddmm(x.date)}</b></div>`).join('')}</section>`;
+        <p class="sub">${r.oly ? 'Boje: najcięższy zaliczony ciężar danego dnia.' : SIMPLE ? 'Najcięższa zaliczona seria danego dnia.' : 'e1RM = kg × (1 + (powt. + RIR) / 30), najlepsza seria dnia z wpisanym RPE.'} <i class="key pr"></i> rekord.</p>
+        ${tableOf(['Data', SIMPLE ? 'Seria' : r.oly ? 'kg' : 'e1RM kg'], ser.map(p => [ddmm(p.date) + '.' + p.date.slice(0, 4), (SIMPLE ? setTxt(p) : kgTxt(p.v)) + (p.pr ? ' ★' : '')]))}</section>
+        <section class="card"><div class="cn">Rekordy</div>${recs.map(x => `<div class="kv"><span>${esc(x.name)}<small> · ${SIMPLE ? ddmm(x.date) : x.oly ? 'zaliczone' : 'e1RM'}</small></span><b>${SIMPLE ? setTxt(x) : kgTxt(x.best) + ' kg · ' + ddmm(x.date)}</b></div>`).join('')}</section>`;
   } else if (PT === 'obj') {
     const hp = hardSetsByPart(sets, (DATA && DATA.parts) || {}, today), hpMax = Math.max(1, ...hp.map(x => Math.max(x.now, x.avg)));
     const ws = weeklyTonnage(sets, today, 12), z = zoneReps(sets), zt = ZONES.reduce((s, q) => s + z[q[0]], 0), cal = loadCalendar(
@@ -1411,12 +1420,12 @@ function renderPostep(){
       : `<section class="card first"><div class="cn">Tonaż tygodniowy</div><div class="sub">Ostatnie 12 tygodni, kg × powtórzenia, bez rozgrzewki.</div>
           ${chartBars(ws, { label: 'Tonaż tygodniowy, ostatnie 12 tygodni' })}<p class="tip" aria-live="polite">${TIP0}</p>
           ${tableOf(['Tydzień od', 'Tonaż kg'], ws.map(w => [ddmm(w.week), w.ton.toLocaleString('pl-PL')]))}</section>
-        ${zt ? `<section class="card"><div class="cn">Strefy intensywności</div><div class="sub">Zaliczone powtórzenia w bojach, ciągach i przysiadach wg % 1RM z planu. Kolory jak talerze.</div>
+        ${zt && !SIMPLE ? `<section class="card"><div class="cn">Strefy intensywności</div><div class="sub">Zaliczone powtórzenia w bojach, ciągach i przysiadach wg % 1RM z planu. Kolory jak talerze.</div>
           <div class="zbar" role="img" aria-label="Udział powtórzeń w strefach">${ZONES.filter(q => z[q[0]]).map(q => `<i class="${q[0]}" style="flex:${z[q[0]]}"></i>`).join('')}</div>
           ${ZONES.map(q => `<div class="kv"><span><i class="zone ${q[0]}"></i> ${q[1]}</span><b>${z[q[0]]} powt. · ${Math.round(100 * z[q[0]] / zt)}%</b></div>`).join('')}</section>` : ''}
-        ${hp.length ? `<section class="card"><div class="cn">Serie twarde na partię</div><div class="sub">Ten tydzień: serie z RPE ≥ 7, nieudane i dropy. Kreska = średnia z 4 poprzednich tygodni.</div>
+        ${hp.length ? `<section class="card"><div class="cn">${SIMPLE ? 'Mocne serie na partię' : 'Serie twarde na partię'}</div><div class="sub">Ten tydzień: ${SIMPLE ? 'serie z oceną Lekko, Średnio albo Ciężko' : 'serie z RPE ≥ 7'}, nieudane i dropy. Kreska = średnia z 4 poprzednich tygodni.</div>
           ${hp.map(x => `<div class="hp"><span>${esc(x.part)}</span><div class="hpb" role="img" aria-label="${esc(x.part)}: ${x.now} serii twardych, średnio ${fmtKg(x.avg)}"><i style="width:${Math.round(100 * x.now / hpMax)}%"></i>${x.avg ? `<u style="left:${Math.round(100 * x.avg / hpMax)}%"></u>` : ''}</div><b>${x.now}</b><small>śr. ${fmtKg(x.avg)}</small></div>`).join('')}</section>` : ''}
-        <section class="card"><div class="cn">Kalendarz obciążenia</div><div class="sub">12 tygodni. Obciążenie dnia = RPE sesji × minuty (bez nich: tonaż).</div>
+        <section class="card"><div class="cn">Kalendarz obciążenia</div><div class="sub">12 tygodni. Obciążenie dnia = ${SIMPLE ? 'jak ciężki był trening' : 'RPE sesji'} × minuty (bez nich: tonaż).</div>
           <div class="cal" role="img" aria-label="Kalendarz obciążenia, 12 tygodni"><div class="cald">${['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'].map(x => `<span>${x}</span>`).join('')}</div>
             <div class="calg">${cal.map(c => `<i class="h${c.level} ${c.future ? 'fut' : ''} ${c.date === today ? 'now' : ''}" data-tip="${weekday(c.date)} ${ddmm(c.date)} · ${c.load ? 'obciążenie ' + c.load : 'bez treningu'}"></i>`).join('')}</div></div>
           <div class="calk"><span>mniej</span><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><span>więcej</span></div>
@@ -2482,8 +2491,48 @@ const rateHtml = (cur, rpe) => `<div class="rate" role="group" aria-label="Ocena
  * propozycja ciężaru pod ostatnio ocenionym podejściem (lib sugOly); fresh = właśnie zapisana ocena:
  * po zablokowaniu sufitu (🟡 / 🔴 / ✖) niezrobione serie bez wpisanego ciężaru dostają propozycję (kg z planu) jako domyślne
  */
+/** PRO, ćwiczenie A z RPE w planie: po ostatniej zapisanej serii z RPE propozycja kg na kolejne serie (lib rpeCalc) */
+function rpeSug(ex){
+  const o = ex.order, old = document.querySelector(`.sug[data-o="${o}"]`);
+  const html = rpeSugHtml(ex);
+  // ten sam tekst w tym samym miejscu: bez przebudowy (zmiana układu między naciśnięciem a puszczeniem gubi dotknięcie)
+  if (old && html && old.previousElementSibling === html[0]) {                   // w miejscu: bez skoku układu pod palcem
+    const t = document.createElement('div'); t.innerHTML = html[1];
+    old.className = t.firstChild.className; old.innerHTML = t.firstChild.innerHTML; return rpeSugBind(ex);
+  }
+  document.querySelectorAll(`.sug[data-o="${o}"]`).forEach(x => x.remove());
+  if (!html) return;
+  html[0].insertAdjacentHTML('afterend', html[1]);
+  rpeSugBind(ex);
+}
+/** [wiersz, html] albo null */
+function rpeSugHtml(ex){
+  const o = ex.order;
+  if (SIMPLE || ex.prio !== 'A' || !isNum(ex.rpe) || isEmom(ex) || timeUnit(ex.reps)) return null;
+  const rows = workRows(o), todo = rows.filter(r => !r.dataset.st);
+  let i = -1; rows.forEach((r, j) => { if (r.dataset.st === 'ok' && isNum(num(r.dataset.rpe))) i = j; });
+  if (i < 0 || !todo.length) return null;
+  const r = rows[i], kg = num(fv(r.querySelector('.kg'))), reps = num(fv(r.querySelector('.reps'))), rpe = num(r.dataset.rpe);
+  const s = rpeCalc(kg, reps, rpe, ex.rpe, repsDefault(ex.reps), isNum(ex.kg) ? ex.kg : 0);
+  if (!s) return null;
+  const sc = v => SCALE === 'RIR' ? 'RIR ' + fmtKg(rirOfRpe(v)) : 'RPE ' + fmtKg(v);
+  const txt = `${sc(rpe)} przy ${fmtKg(kg)} kg → na ${sc(ex.rpe)}: ${fmtKg(s.kg)} kg${s.up && isNum(ex.kg) && s.kg > ex.kg ? ' (ponad plan)' : ''}`;
+  const need = todo.some(x => num(fv(x.querySelector('.kg'))) !== s.kg);
+  const anchor = r.nextElementSibling && r.nextElementSibling.classList.contains('rec') ? r.nextElementSibling : r;
+  return [anchor, `<div class="sug ${s.up ? 'up' : 'down'}" data-o="${o}" role="status"><span>${esc(txt)}</span>` +
+    (need ? `<button type="button" class="btn sm" data-setkg="${s.kg}">Ustaw ${fmtKg(s.kg)} kg</button>` : `<button type="button" class="btn sm" disabled>✓ Ustawione</button>`) + '</div>'];
+}
+function rpeSugBind(ex){
+  const o = ex.order, todo = workRows(o).filter(r => !r.dataset.st), b = document.querySelector(`.sug[data-o="${o}"] [data-setkg]`);
+  const kg = b ? +b.dataset.setkg : 0;
+  if (b) b.onclick = () => {
+    todo.forEach(x => setPh(x.querySelector('.kg'), fmtKg(kg)));
+    toast('Propozycja ' + fmtKg(kg) + ' kg w ' + todo.length + ' ' + plural(todo.length, 'serii', 'seriach', 'seriach') + '.');
+    placeStep(o); rpeSug(ex);
+  };
+}
 function updateSug(ex, fresh){
-  if (!isOly(ex)) return;
+  if (!isOly(ex)) { rpeSug(ex); return; }
   const o = ex.order;
   document.querySelectorAll(`.sug[data-o="${o}"]`).forEach(x => x.remove());
   const rows = workRows(o), plan = isNum(ex.kg) && ex.kg > 0 ? ex.kg : null;
@@ -2510,7 +2559,7 @@ function updateSug(ex, fresh){
   const d = document.querySelector(`.sug[data-o="${o}"] [data-dropkg]`), add = document.querySelector(`[data-drop="${o}"]`);
   if (d) d.onclick = () => {
     if (!add) return;
-    add.click();
+    add.hidden = false; add.click();
     const ds = document.querySelectorAll(`.set[data-o="${o}"][data-k="d"]`), x = ds.length && ds[ds.length - 1].querySelector('.kg');
     if (x) { setPh(x, fmtKg(s.kg)); x.focus(); }
     updateSug(ex);
@@ -2537,13 +2586,13 @@ function openHist(ex){
   // punkty wykresu z całej wcześniejszej historii (rekord = lepszy od wszystkiego przed nim), pokazane ostatnie 5
   const sets = doneSets(logs.filter(l => !(String(l.tydzien) === String(cur.week) && String(l.jednostka) === String(cur.day))), PLAN, dates)
     .filter(s => s.name.trim().toLowerCase() === nm).map(s => Object.assign({}, s, { name: nm }));
-  const all = unit ? [] : strengthSeries(sets, nm), ser = all.slice(-5), pr = {}; all.forEach(p => { if (p.pr) pr[p.date] = 1; });
+  const all = unit ? [] : strengthSeries(sets, nm, SIMPLE), ser = all.slice(-5), pr = {}; all.forEach(p => { if (p.pr) pr[p.date] = 1; });
   const rows = hist.map(u => `<div class="hx-r"><div><span>${pr[u.date] ? '<i class="key pr"></i> ' : ''}${u.date ? weekday(u.date) + ' ' + ddmm(u.date) : esc(u.day)}</span>
       <small>${u.runs.map(r => kgT(r.kg) + ' × ' + r.reps.map(esc).join(' · ')).join(' &nbsp; ')}${unit ? ' ' + unit : ''}</small></div>
       ${u.top ? `<b>${kgT(u.top.kg)}${typeof u.top.kg === 'number' ? ' kg' : ''} × ${esc(u.top.reps)}${unit ? ' ' + unit : ''}<br><i>${esc(effTxt(ex, u.top))}</i></b>` : '<b>–</b>'}</div>`).join('');
   openSheet(`<h2 id="sheet-t">Historia</h2><p class="sub">${esc(ex.name)} · ${hist.length === 1 ? 'ostatni trening' : 'ostatnie ' + hist.length + ' ' + plural(hist.length, 'trening', 'treningi', 'treningów')}</p>
-    ${ser.length > 1 ? `<div><div class="dn-s">${oly ? 'Najlepsze zaliczone (kg)' : 'Siła (e1RM, kg)'}</div>${chartLine(ser, { unit: 'kg', label: (oly ? 'Najlepsze zaliczone kg: ' : 'e1RM: ') + ex.name })}
-      <p class="sub" style="margin:0"><i class="key pr"></i> rekord${oly ? '' : ' · e1RM liczone z ciężaru, powtórzeń i zapasu'}</p></div>` : ''}
+    ${ser.length > 1 ? `<div><div class="dn-s">${oly ? 'Najlepsze zaliczone (kg)' : SIMPLE ? 'Najcięższa seria (kg)' : 'Siła (e1RM, kg)'}</div>${chartLine(ser, { unit: 'kg', label: (oly || SIMPLE ? 'Najcięższy ciężar, kg: ' : 'e1RM: ') + ex.name })}
+      <p class="sub" style="margin:0"><i class="key pr"></i> rekord${oly || SIMPLE ? '' : ' · e1RM liczone z ciężaru, powtórzeń i zapasu'}</p></div>` : ''}
     <div>${rows}</div><button type="button" class="btn" data-close>Zamknij</button>`);
 }
 function rxSimple(ex){
@@ -2923,7 +2972,7 @@ function rowHtml(ex, set, kind, def){
   const camCell = kind === 'w' ? '<div></div>'
     : `<button type="button" class="cam ${has ? 'has' : ''}" aria-label="Film${SIMPLE ? '' : ' i prędkość'}: seria ${setLabel(set, kind)}${has ? ' (dodano)' : ''}">${CAM_SVG}</button>`;
   // robocze i dodatkowe: dotknięcie numeru zmienia typ serii (zwykła → drop → nieudana); boje: ocena światłami
-  const num0 = !oly && (kind === 'p' || kind === 'x')
+  const num0 = !oly && !SIMPLE && (kind === 'p' || kind === 'x')   // PROSTY: bez przełączania typu (przypadkowe dotknięcia); drop = „+ drop set”, nieudana = ✓ / światło
     ? `<button type="button" class="nt" aria-label="Seria ${setLabel(set, kind)}: ${fail ? 'nieudana' : drop ? 'drop' : 'zwykła'}, dotknij, aby zmienić typ">${setLabel(set, kind)}<small></small></button>`
     : `<span>${setLabel(set, kind)}</span>`;
   if (oly) return `<div class="set ${cls} oly k-${kind} ${fail ? 'fail' : ''}" data-o="${ex.order}" data-s="${set}" data-k="${kind}" data-st="${st}" data-rate="${q}" data-rpe="${esc(String(rpe0))}">
@@ -2954,6 +3003,8 @@ const dropDefault = (ex, fromKg) => window.TL.dropDefault(ex.kg, fromKg);   // ~
 const PLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 8l6 4-6 4z" fill="currentColor"/></svg>';
 const MORE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>';
 /** „⋯” w nagłówku karty: rzadkie akcje (komentarz, zamiana, pominięcie) */
+/** PROSTY: „+ drop set” schowany pod „⋯” karty, chyba że plan ma drop sety albo jakiś już jest */
+const dropHid = (ex, nd) => SIMPLE && !plannedDrops(ex) && !nd;
 function openMore(ex){
   const sk = ex.skip, gone = sk && !ex.sets;
   openSheet(`<h2 id="sheet-t">${esc(ex.name)}</h2><p class="sub">Więcej akcji</p>
@@ -2961,6 +3012,7 @@ function openMore(ex){
       <button type="button" class="opt" data-mnote="${ex.order}"><i aria-hidden="true">✎</i>Komentarz do ćwiczenia</button>
       ${SWAP && !gone && !ex.swap ? `<button type="button" class="opt" data-swap="${ex.order}"><i aria-hidden="true">⇄</i>Zamień ćwiczenie</button>` : ''}
       ${exTempo(ex) && tempoSaved(ex) ? `<button type="button" class="opt" data-tmpm="${ex.order}"><i aria-hidden="true">⏱</i>${tempoMiss(ex) ? 'Tempo jednak wyszło<small>cofa znacznik dla trenera</small>' : 'Tempo nie wyszło<small>trener zobaczy to przy seriach</small>'}</button>` : ''}
+      ${SIMPLE && !gone && document.querySelector(`[data-drop="${ex.order}"][hidden]`) ? `<button type="button" class="opt" data-mdrop="${ex.order}"><i aria-hidden="true">⇣</i>Dodaj drop set<small>od razu lżej, do zmęczenia</small></button>` : ''}
       ${sk ? '' : `<button type="button" class="opt" data-skip="${ex.order}"><i aria-hidden="true">✕</i>${ex.prio === 'B' ? 'Pomiń' : 'Pomiń…<small>z powodem dla trenera</small>'}</button>`}
       ${circOpt(ex) ? `<button type="button" class="opt" data-mcirc="${circOpt(ex)}"><i aria-hidden="true">⛓</i>${circOpt(ex) === 'on' ? 'Połącz z poprzednim<small>superseria z: ' + esc(circPrev(ex).name) + '</small>' : 'Rozłącz z poprzednim<small>osobno od: ' + esc(circPrev(ex).name) + '</small>'}</button>` : ''}
       ${edOn(ex) ? `<button type="button" class="opt" data-del="${ex.order}"><i aria-hidden="true">−</i>Usuń z treningu…<small>np. brak sprzętu</small></button>` : ''}
@@ -2971,6 +3023,7 @@ function openMore(ex){
   on('[data-skip]', () => openSkip(ex));
   on('[data-del]', () => openDel(ex));
   on('[data-mnote]', () => openNote(ex));
+  on('[data-mdrop]', () => { const d = document.querySelector(`[data-drop="${ex.order}"]`); if (d) { d.hidden = false; d.click(); } });
   on('[data-tmpm]', () => setTempoMiss(ex, !tempoMiss(ex)));
   on('[data-mcirc]', () => circSet(ex, circOpt(ex) === 'on'));
 }
@@ -3068,7 +3121,7 @@ function card(ex, tag){
   const tools = `<div class="adds">
       <button type="button" class="ghost w" data-warm="${ex.order}">+ rozgrzewka</button>
       ${liveSetsOk(ex) ? liveSetsBtns(ex) : allowX > 0 ? `<button type="button" class="ghost" data-extra="${ex.order}" ${extra >= allowX ? 'disabled' : ''}>+ seria (${Math.max(0, allowX - extra)})</button>` : ''}
-      <button type="button" class="ghost d" data-drop="${ex.order}">+ drop set</button>
+      <button type="button" class="ghost d" data-drop="${ex.order}" ${dropHid(ex, nd) ? 'hidden' : ''}>+ drop set</button>
     </div>`;
   const wp = warmPlan(ex), anyWork = Object.keys(exLogs(ex)).some(k => /^\d+$/.test(k) && +k > 0);
   const warmLine = wp.length ? `<div class="wu" data-wu="${ex.order}" ${warm || anyWork ? 'hidden' : ''}><div class="wu-t"><b>Rozgrzewka</b>${warmTxt(wp)}</div><button type="button" class="btn sm" data-wuadd="${ex.order}">Wstaw (${wp.length})</button></div>` : '';
@@ -3147,7 +3200,7 @@ function sessCard(s0){
     <div class="sub">Oceń całość, nie ostatnią serię.</div>
     ${scale('srpe', 0, 10, blank(s.rpe_sesji) ? null : +s.rpe_sesji, () => 'n')}
     <div class="cap"><span>0 = odpoczynek</span><span>10 = maksimum</span></div>
-    <div class="sub">3 umiarkowanie · 5 ciężko · 7 bardzo ciężko</div>
+    ${SIMPLE ? `<div class="srpe-w" id="srpe-w" aria-live="polite">${srpeWord(s.rpe_sesji)}</div>` : '<div class="sub">3 umiarkowanie · 5 ciężko · 7 bardzo ciężko</div>'}
     <label>Samopoczucie</label>${scale('feel', 1, 5, feel, feelSev)}<div class="cap"><span>1 = źle</span><span>5 = świetnie</span></div>
     ${painBlock}
     <label>Czas treningu</label>
@@ -3218,7 +3271,8 @@ function openDone(u, off){
       ${tile('Tonaż', u.ton.toLocaleString('pl-PL') + '<i> kg</i>', cmp(u.dTon, '%'))}</div>
     ${u.dMin !== null || u.dTon !== null ? `<p class="sub dn-cmp">Porównanie z poprzednim razem: ${esc(cur.day)}${u.prev.date ? ', ' + weekday(u.prev.date) + ' ' + ddmm(u.prev.date) : ''}.</p>` : ''}
     ${u.records.length ? `<div><div class="dn-s">Rekordy z tego treningu</div>${u.records.map(r =>
-      `<div class="kv"><span><i class="key pr"></i> ${esc(r.name)}<small> · ${r.oly ? 'zaliczone' : 'e1RM'}, +${kgTxt(r.delta)} kg</small></span><b>${kgTxt(r.v)} kg</b></div>`).join('')}</div>` : ''}
+      (SIMPLE && !r.oly ? `<div class="kv"><span><i class="key pr"></i> ${esc(r.name)}<small> · najlepsza seria</small></span><b>${setTxt(r)}</b></div>`
+        : `<div class="kv"><span><i class="key pr"></i> ${esc(r.name)}<small> · ${r.oly ? 'zaliczone' : 'e1RM'}, +${kgTxt(r.delta)} kg</small></span><b>${kgTxt(r.v)} kg</b></div>`)).join('')}</div>` : ''}
     ${off ? '<p class="sub dn-cmp">Brak sieci: zapiszę, gdy wróci połączenie.</p>' : ''}
     <div class="dn-b"><button type="button" class="btn" data-close>Zamknij</button><button type="button" class="btn p" id="dn-go">Zobacz postęp</button></div>`);
   // Postęp liczy się z danych serwera: po przejściu dociągnij świeże (z tą jednostką); bez sieci zostaje dotychczasowy stan
@@ -3283,12 +3337,16 @@ function openNext(nx, sum, off){
       .catch(e => { b.disabled = false; b.textContent = 'Zapisz w planie'; err(e.message); });
   };
 }
+/** PROSTY: RPE sesji słowem (skala CR-10 Fostera); w arkuszu dalej liczba 0–10 */
+const SRPE_W = ['Odpoczynek', 'Bardzo, bardzo lekko', 'Lekko', 'Umiarkowanie', 'Trochę ciężko', 'Ciężko', 'Ciężko', 'Bardzo ciężko', 'Bardzo ciężko', 'Bardzo, bardzo ciężko', 'Maksimum, nie dało się więcej'];
+const srpeWord = v => blank(v) || !SRPE_W[+v] ? 'Dotknij liczby: im wyżej, tym ciężej' : `<b>${+v}</b> · ${SRPE_W[+v]}`;
 function sessClick(e){
   const pv = e.target.closest('.pv');
   if (pv) {
     const sc = pv.parentElement;
     sc.querySelectorAll('.pv').forEach(b => { b.classList.toggle('on', b === pv); b.setAttribute('aria-pressed', b === pv); });
     sc.dataset.v = pv.dataset.v;
+    if (sc.id === 'srpe' && $('#srpe-w')) $('#srpe-w').innerHTML = srpeWord(pv.dataset.v);
     return true;
   }
   const pl = e.target.closest('.pl');

@@ -901,6 +901,22 @@
   const mondayOf = d => L.addDays(d, -((new Date(utc(d)).getUTCDay() + 6) % 7));
   /** e1RM = kg × (1 + (powt. + RIR) / 30), RIR = 10 − RPE; jak w podsumowaniu: tylko serie z RPE ≥ 5; powt. + RIR ≤ 1 → sam ciężar */
   // seria bez RPE (puste pole) liczy się jak RPE 10: ostrożnie, najniższe szacowane maks. (ustalenie 17.11); RPE < 5 dalej pomijane
+  /**
+   * PRO, kalkulator ciężaru z RPE (28.11.2026): po zapisanej serii z liczbą RPE e1RM tej serii → kg na kolejną serię przy RPE z planu
+   * (powt. z planu), w dół do 2,5 kg; najwyżej kg z planu + RPE_CALC_UP (5%), też w dół do 2,5. Bez RPE (puste) nic: puste = brak danych.
+   * Zwraca {kg, up} (up: true = ciężej niż dziś, false = lżej) albo null, gdy różnica < 2,5 kg albo brak danych.
+   */
+  L.RPE_CALC_UP = 0.05;
+  L.rpeCalc = (kg, reps, rpe, target, planReps, planKg) => {
+    const r = Number(rpe), t = Number(target), n = Number(planReps) || Number(reps);
+    if (rpe === '' || rpe === null || !(r >= 6 && r <= 10) || !(t >= 6 && t <= 10) || !(kg > 0 && reps > 0 && n > 0)) return null;
+    const e = L.e1rm(kg, reps, r);
+    if (!(e > 0)) return null;
+    let next = L.floor25(e / (1 + (n + 10 - t) / 30));
+    if (planKg > 0) next = Math.min(next, L.floor25(planKg * (1 + L.RPE_CALC_UP)));
+    if (!(next > 0) || Math.abs(next - kg) < 2.5) return null;
+    return { kg: next, up: next > kg };
+  };
   L.e1rm = (kg, reps, rpe) => {
     const r = rpe === '' || rpe === null || rpe === undefined || (typeof rpe === 'number' && isNaN(rpe)) ? 10 : Number(rpe);
     if (!(kg > 0 && reps > 0 && r >= 5)) return NaN;
@@ -923,22 +939,22 @@
     }).filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s.date));
   };
   /** siła w czasie dla ćwiczenia: boje (R/P) = najlepsze zaliczone kg dnia, pozostałe = najlepsze e1RM dnia; pr = rekord do tego dnia */
-  L.strengthSeries = (sets, name) => {
+  L.strengthSeries = (sets, name, kgOnly) => {   // kgOnly: najcięższy zaliczony ciężar dnia (tryb PROSTY, jak w bojach)
     const by = {};
     sets.filter(s => s.name === name && !s.fail).forEach(s => {
-      const v = s.grp === 'R' || s.grp === 'P' ? s.kg : L.e1rm(s.kg, s.reps, s.rpe);
+      const v = kgOnly || s.grp === 'R' || s.grp === 'P' ? s.kg : L.e1rm(s.kg, s.reps, s.rpe);
       if (!(v > 0)) return;
-      if (!by[s.date] || v > by[s.date].v) by[s.date] = { date: s.date, v, block: s.block };
+      if (!by[s.date] || v > by[s.date].v || (v === by[s.date].v && s.reps > by[s.date].reps)) by[s.date] = { date: s.date, v, block: s.block, kg: s.kg, reps: s.reps };
     });
     let best = 0;
     return Object.values(by).sort((a, b) => a.date.localeCompare(b.date)).map(p => { const pr = p.v > best; if (pr) best = p.v; return Object.assign(p, { v: Math.round(p.v * 10) / 10, pr }); });
   };
   /** ćwiczenia główne (prio A) z co najmniej jednym wynikiem: [{name, oly, best, date, n}] od najczęściej robionych */
-  L.records = sets => {
+  L.records = (sets, kgOnly) => {
     const names = [...new Set(sets.filter(s => s.prio === 'A').map(s => s.name))];
     return names.map(name => {
-      const ser = L.strengthSeries(sets, name), top = ser.filter(p => p.pr).pop();
-      return top ? { name, oly: sets.some(s => s.name === name && (s.grp === 'R' || s.grp === 'P')), best: top.v, date: top.date, n: ser.length } : null;
+      const ser = L.strengthSeries(sets, name, kgOnly), top = ser.filter(p => p.pr).pop();
+      return top ? { name, oly: sets.some(s => s.name === name && (s.grp === 'R' || s.grp === 'P')), best: top.v, date: top.date, n: ser.length, kg: top.kg, reps: top.reps } : null;
     }).filter(Boolean).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
   };
   /** tonaż tygodniowy (pon–niedz), ostatnie n tygodni do tygodnia z dziś włącznie, tygodnie bez treningu = 0 */
@@ -1047,7 +1063,7 @@
       const ser = L.strengthSeries(d.sets || [], name), before = ser.filter(p => p.date < mon), now = ser.filter(p => inW(p.date) && p.pr);
       if (!before.length || !now.length) return;
       const top = now[now.length - 1], was = Math.max(...before.map(p => p.v));
-      recs.push({ name, v: top.v, delta: Math.round((top.v - was) * 10) / 10, date: top.date, oly: (d.sets || []).some(x => x.name === name && (x.grp === 'R' || x.grp === 'P')) });
+      recs.push({ name, v: top.v, kg: top.kg, reps: top.reps, delta: Math.round((top.v - was) * 10) / 10, date: top.date, oly: (d.sets || []).some(x => x.name === name && (x.grp === 'R' || x.grp === 'P')) });
     });
     // sesje: RPE, samopoczucie, czas, ból (najwyższy w tygodniu z miejscem)
     const ses = (d.sessions || []).map(x => ({ x, date: ud(x.tydzien, x.jednostka, x.data) })).filter(o => inW(o.date)).sort((a, b) => a.date.localeCompare(b.date));
@@ -1177,7 +1193,7 @@
       const ser = L.strengthSeries(all, name), before = ser.filter(p => p.date < first), now = ser.filter(p => inM(p.date, month) && p.pr);
       if (!before.length || !now.length) return;
       const top = now[now.length - 1], was = Math.max(...before.map(p => p.v));
-      recs.push({ name, v: top.v, delta: Math.round((top.v - was) * 10) / 10, date: top.date, oly: all.some(x => x.name === name && (x.grp === 'R' || x.grp === 'P')) });
+      recs.push({ name, v: top.v, kg: top.kg, reps: top.reps, delta: Math.round((top.v - was) * 10) / 10, date: top.date, oly: all.some(x => x.name === name && (x.grp === 'R' || x.grp === 'P')) });
     });
     const cur = sum(month), pm = shift(-1);
     return { month, first, last, lead: (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, days: Object.values(D),
@@ -1211,11 +1227,11 @@
     const was = Math.max(0, ...L.strengthSeries(hist, name).map(p => p.v));
     const oly = now.some(x => x.grp === 'R' || x.grp === 'P');
     let top = null;
-    now.forEach(x => { const v = oly ? x.kg : L.e1rm(x.kg, x.reps, x.rpe); if (v > 0 && (!top || v > top.v)) top = { set: x.set, v }; });
+    now.forEach(x => { const v = oly ? x.kg : L.e1rm(x.kg, x.reps, x.rpe); if (v > 0 && (!top || v > top.v)) top = { set: x.set, v, kg: x.kg, reps: x.reps }; });
     if (!top) return null;
     const v = Math.round(top.v * 10) / 10;
-    if (!(was > 0)) return { set: top.set, v, was: 0, oly, first: true };   // pierwszy wynik w tym ćwiczeniu (ustalenie 17.11)
-    return v > was ? { set: top.set, v, was, oly } : null;
+    if (!(was > 0)) return { set: top.set, v, kg: top.kg, reps: top.reps, was: 0, oly, first: true };   // pierwszy wynik w tym ćwiczeniu (ustalenie 17.11)
+    return v > was ? { set: top.set, v, kg: top.kg, reps: top.reps, was, oly } : null;
   };
   L.unitSummary = d => {
     const plan = d.plan || [], logs = d.logs || [], st = d.stats || {}, week = Number(d.week), day = String(d.day);
@@ -1238,7 +1254,7 @@
     }
     const recs = [...new Set((d.sets || []).filter(x => x.prio === 'A').map(x => x.name))].map(name => {
       const r = L.unitRecord(d, name);
-      return r && !r.first && { name, v: r.v, delta: Math.round((r.v - r.was) * 10) / 10, oly: r.oly };
+      return r && !r.first && { name, v: r.v, kg: r.kg, reps: r.reps, delta: Math.round((r.v - r.was) * 10) / 10, oly: r.oly };
     }).filter(Boolean);
     const min = nf(d.minutes) > 0 ? Math.round(nf(d.minutes)) : null, ton = Number(st.ton) || 0;
     return { min, done: Number(st.done) || 0, all: Number(st.all) || 0, ton, prev,
