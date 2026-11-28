@@ -380,3 +380,37 @@ test('wczytaj_plan: domyślnie podgląd (trPlanPodglad), zapis tylko z zapisz: t
   await assert.rejects(run('wczytaj_plan', { wiersze: [] }, api), /Brak wierszy/);
   assert.ok(ZAPIS.includes('trWczytajPlan') && !ZAPIS.includes('trPlanPodglad'));
 });
+
+test('cwiczenia: szukanie (odczyt), alias i nowe ćwiczenie (zapisy), propozycje w ostrzeżeniach', async () => {
+  const calls = [], api = async (fn, ...args) => { calls.push([fn, ...args]);
+    if (fn === 'trCwSzukaj') return { q: args[0], razem: 2, cwiczenia: [{ nazwa: 'Press', aliasy: ['OHP'], grupa: 'I', grupa_z_nazwy: true, partie: [], film: true, wynik: 1, trafienie: 'OHP' },
+      { nazwa: 'Push Press', aliasy: [], grupa: 'P', partie: ['barki'], film: false, wynik: 0.6 }] };
+    if (fn === 'trCwAlias') return { name: 'Press', alias: args[1], same: false, aliases: ['OHP', args[1]], note: '' };
+    if (fn === 'trCwDodaj') return { name: 'Landmine Press', row: { aliasy: 'Wyciskanie landmine', grupa: '', partia: 'barki', instruktaz: '' }, filled: false, warn: [] };
+    if (fn === 'trPlan') return { n: 1, weeks: [3], warn: ['wyciskanie stjąc: nie ma w bazie ćwiczeń, więc brak filmu i partii; najbliższe w bazie: Press'], unknown: [{ cwiczenie: 'wyciskanie stjąc', propozycje: [{ nazwa: 'Press', alias: 'Wyciskanie sztangi nad głowę stojąc' }] }] };
+    if (fn === 'trProwadzonyCw') return { week: 3, day: 'P1', cwiczenia: ['1 X: 40×5'], ostrzezenia: ['X: nie ma w bazie'], nie_w_bazie: [{ cwiczenie: 'X', propozycje: [{ nazwa: 'Press' }] }, { cwiczenie: 'Y', propozycje: [] }] };
+    return {}; };
+  const r = await run('cwiczenia', { q: 'OHP', limit: 5 }, api);
+  assert.deepEqual(calls[0], ['trCwSzukaj', 'OHP', { limit: 5 }]);
+  assert.deepEqual(r.cwiczenia[0], { nazwa: 'Press', aliasy: ['OHP'], grupa: 'I', grupa_z_nazwy: true, film: 'tak', wynik: 1, trafienie: 'OHP' });
+  assert.equal(r.cwiczenia[1].film, 'nie');
+  await run('cwiczenia', { strona: 2 }, api);
+  assert.deepEqual(calls[1], ['trCwSzukaj', '', { strona: 2 }]);
+  assert.deepEqual(await run('cwiczenie_alias', { nazwa: 'Press', alias: 'Wyciskanie stojąc' }, api),
+    { zapisano: true, cwiczenie: 'Press', alias: 'Wyciskanie stojąc', aliasy: ['OHP', 'Wyciskanie stojąc'] });
+  const d = await run('cwiczenie_dodaj', { nazwa: 'Landmine Press', aliasy: ['Wyciskanie landmine'], partie: ['barki'], grupa: '' }, api);
+  assert.deepEqual(calls[3], ['trCwDodaj', { nazwa: 'Landmine Press', aliasy: ['Wyciskanie landmine'], partie: ['barki'] }]);
+  assert.equal(d.film, 'nie');
+  await assert.rejects(run('cwiczenie_alias', { nazwa: 'Press' }, api), /alias/);
+  // zmien_plan: nowa nazwa ćwiczenia i propozycje dla nazwy spoza bazy
+  const z = await run('zmien_plan', { id: 'ania', tydzien: 3, jednostka: 'B', zmiany: [{ nr: 1, cwiczenie: 'wyciskanie stjąc' }] }, api);
+  assert.deepEqual(calls[4], ['trPlan', 'ania', { week: 3, day: 'B', ex: [{ order: 1, name: 'wyciskanie stjąc' }] }]);
+  assert.equal(z.nie_w_bazie[0].propozycje[0].nazwa, 'Press');
+  const pc = await run('prowadzony_cwiczenie', { id: 'ania', tydzien: 3, jednostka: 'P1', cwiczenia: [{ cwiczenie: 'X', serie: [{ powt: '5' }] }] }, api);
+  assert.deepEqual(pc.nie_w_bazie, [{ cwiczenie: 'X', propozycje: [{ nazwa: 'Press' }] }]);
+  calls.filter(c => c[0] !== 'trCwSzukaj').forEach(c => assert.ok(ZAPIS.includes(c[0]), c[0]));
+  assert.ok(!ZAPIS.includes('trCwSzukaj'));
+  const t = TOOLS.find(x => x.name === 'cwiczenia');
+  assert.equal(t.annotations.readOnlyHint, true);
+  ['cwiczenie_alias', 'cwiczenie_dodaj'].forEach(n => assert.match(TOOLS.find(x => x.name === n).description, /Zapis tylko na wyraźną prośbę trenera; po zapisie powiedz, co zapisałeś/));
+});

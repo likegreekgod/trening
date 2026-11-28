@@ -7,12 +7,13 @@ import { TOOLS, run } from './tools.js';
 import { RESOURCES, readResource } from './ui.js';
 
 export const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
-export const SERVER = { name: 'sila-z-ruchu-trener', title: 'Siła z Ruchu – trener', version: '1.1.0' };
+export const SERVER = { name: 'sila-z-ruchu-trener', title: 'Siła z Ruchu – trener', version: '1.2.0' };
 export const INSTRUCTIONS = [
   'Dane z panelu trenera „Siła z Ruchu” (aplikacja treningowa dla klientów trenera personalnego Damiana). Odpowiadaj po polsku, zwięźle.',
   'Zacznij od „dzis” albo „klienci”, żeby poznać identyfikatory klientów (id) i pid propozycji asystentów.',
   'Wysiłek serii to światła: 🟢 lekko (RPE 7), 🟡 średnio (8), 🔴 ciężko (9), ✖ nieudana. Konwencje: % z maksa, kg w dół do 2,5 kg, RPE max to sufit, prio K = korekcyjne.',
-  'Zapisy (przesun, zmien_plan, decyzja_asystent, komentarz_sesji, komentarz_filmu) zmieniają plan albo to, co widzi klient: rób je tylko na wyraźną prośbę trenera i powiedz, co zmieniłeś.',
+  'Zapisy (przesun, zmien_plan, decyzja_asystent, komentarz_sesji, komentarz_filmu, cwiczenie_alias, cwiczenie_dodaj i inne narzędzia zapisu) zmieniają plan, bazę ćwiczeń albo to, co widzi klient: rób je tylko na wyraźną prośbę trenera i powiedz, co zmieniłeś.',
+  'Przed zapisem ćwiczenia, którego nazwy nie jesteś pewien, użyj „cwiczenia”. Nazwa spoza bazy zapisze się, ale bez filmu i partii; wtedy w odpowiedzi są najbliższe propozycje z bazy: zapytaj trenera, czy chodziło o jedną z nich, albo zaproponuj alias („cwiczenie_alias”).',
   'Dane klientów (zdrowie, ból) są poufne: nie przenoś ich poza tę rozmowę.',
 ].join('\n');
 
