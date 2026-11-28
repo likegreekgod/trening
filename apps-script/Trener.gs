@@ -69,6 +69,7 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trSzkic,
   trTytul,
   trUstawAI,
+  trUsunJednostke,
   trWczytajPlan,
   trZakoncz,
   trZasady,
@@ -85,7 +86,7 @@ const TR_ODP_DNI = 14;                // odpowiedzi klientów na komentarze na p
  * Pośrednik woła te same TR_FNS z biletem trenera i dopisuje src: 'mcp'. Zapisy z tej listy trafiają do zakładki API
  * (jak akcje botów klientów), żeby było widać, co zmienił Claude. Odczyty nie są zapisywane.
  */
-const TR_MCP_ZAPIS = ['trCwAlias', 'trCwDodaj', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trPakiet', 'trPlan', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
+const TR_MCP_ZAPIS = ['trCwAlias', 'trCwDodaj', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trPakiet', 'trPlan', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
 /** Czysta: zapytanie → wiersz dziennika API [klient, akcja, ok, opis] albo null (nie z Claude albo odczyt). */
 function mcpLogRow_(req, ok, why) {
   if (!req || req.src !== 'mcp' || TR_MCP_ZAPIS.indexOf(req.fn) < 0) return null;
@@ -1881,34 +1882,116 @@ function trJednostka(id, e) {
   } finally { lock.releaseLock(); }
 }
 
-/** Czysta funkcja: m = {week, day, date} → {error} albo {rows: [[indeks wiersza Planu, data]], date} (planMoves_ z regułą unitsDone_). */
-function trMove_(plan, done, clientId, m) {
+/* ---------- przesunięcie jednostki (kalendarz, siatka bloku, Claude) ----------
+ * W tym samym tygodniu planu: nowa data (jak zawsze). Na dzień innego tygodnia (28.11.2026, „tydzień wynika z daty”): numer tygodnia
+ * planu = tydzień, w którym klient ma już jednostki w tym tygodniu kalendarza, inaczej liczony od daty jednostki (± 7 dni = ± 1 tydzień).
+ * Tylko jednostka bez żadnego wpisu w Logu (id serii ma numer tygodnia) i tylko z potwierdzeniem (m.confirm): bez niego → {ask}.
+ * Zajęty kod dnia w tygodniu docelowym = następny numer (A → A2), blok z tygodnia docelowego. Odcisk z_pliku zostaje, więc import
+ * pliku nie odtworzy jednostki w starym tygodniu (unitChanged_).
+ */
+const isoDay_ = v => v instanceof Date ? fmtDate_(v) : String(v === undefined || v === null ? '' : v).trim().slice(0, 10);
+const monOf_ = d => { const t = Date.parse(d + 'T12:00:00Z'), w = (new Date(t).getUTCDay() + 6) % 7; return new Date(t - w * 864e5).toISOString().slice(0, 10); };
+/** Czysta: wolny kod dnia w tygodniu (taken = {kod: 1}); zajęty → ta sama litera z kolejnym numerem (A → A2, T1 → T2). */
+function freeDay_(taken, day) {
+  if (!taken[day]) return day;
+  const m = /^(\D*)(\d*)$/.exec(day) || ['', day, ''], pre = m[1] || 'T';
+  let n = m[2] ? Number(m[2]) + 1 : 2;
+  Object.keys(taken).forEach(k => { const x = new RegExp('^' + pre.replace(/[^\w]/g, '\\$&') + '(\\d+)$').exec(k); if (x) n = Math.max(n, Number(x[1]) + 1); });
+  return pre + n;
+}
+/** Czysta: tydzień planu klienta dla daty (mine = wiersze klienta); null = nie da się ustalić. */
+function weekForDate_(mine, date, ref) {
+  const mon = monOf_(date), cnt = {};
+  if (ref && ref.date && monOf_(ref.date) === mon) return ref.week;               // ten sam tydzień kalendarza co dotąd
+  mine.filter(r => !offPlan_(r) && /^\d{4}-\d{2}-\d{2}$/.test(isoDay_(r.data))).forEach(r => { if (monOf_(isoDay_(r.data)) === mon) cnt[Number(r.tydzien)] = (cnt[Number(r.tydzien)] || 0) + 1; });
+  const ws = Object.keys(cnt).map(Number).sort((a, b) => cnt[b] - cnt[a] || a - b);
+  if (ws.length) return ref && cnt[ref.week] ? ref.week : ws[0];
+  if (ref && ref.date) return ref.week + Math.round((Date.parse(mon) - Date.parse(monOf_(ref.date))) / (7 * 864e5));
+  const any = mine.filter(r => !offPlan_(r) && /^\d{4}-\d{2}-\d{2}$/.test(isoDay_(r.data))).sort((a, b) => Math.abs(Date.parse(isoDay_(a.data)) - Date.parse(date)) - Math.abs(Date.parse(isoDay_(b.data)) - Date.parse(date)))[0];
+  return any ? Number(any.tydzien) + Math.round((Date.parse(mon) - Date.parse(monOf_(isoDay_(any.data)))) / (7 * 864e5)) : null;
+}
+/**
+ * Czysta funkcja: m = {week, day, date, confirm, as (kod po przeniesieniu, gdy wolny)} → {error} | {ask: {week, toWeek, toDay, block, date}} |
+ * {rows: [[indeks, data]], date, week, day, block, from} (rows = wiersze jednostki; przy zmianie tygodnia też nowy tydzień, kod, blok).
+ * logged = {doneKey_: 1} dla jednostek z jakimkolwiek wpisem w Logu.
+ */
+function trMove_(plan, done, clientId, m, logged) {
   m = m || {};
   const week = Number(m.week), day = String(m.day === undefined || m.day === null ? '' : m.day).trim(), date = String(m.date === undefined || m.date === null ? '' : m.date).trim();
-  const rows = (plan || []).filter(r => String(r.klient).trim().toLowerCase() === clientId && Number(r.tydzien) === week && String(r.jednostka).trim() === day);
+  const lc = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase();
+  const mine = (plan || []).map((r, i) => [r, i]).filter(([r]) => lc(r.klient) === clientId);
+  const rows = mine.filter(([r]) => Number(r.tydzien) === week && String(r.jednostka).trim() === day);
   if (!rows.length) return { error: 'Nie ma takiej jednostki w planie.' };
-  if (rows.some(own_)) return { error: 'To własny trening klienta – dzień ustawia klient.' };
+  if (rows.some(([r]) => own_(r))) return { error: 'To własny trening klienta – dzień ustawia klient.' };
+  if (rows.some(([r]) => led_(r))) return { error: 'To trening prowadzony (poza planem) – zostaje w dniu, w którym się odbył.' };
   if (done[doneKey_(clientId, week, day)]) return { error: 'Ta jednostka jest już zrobiona – dzień bierze się z jej zapisu.' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Zła data.' };
-  const res = planMoves_(plan, [], clientId, [{ week: week, day: day, date: date }]);
-  return { rows: res.rows, date: date };
+  const r0 = (rows.find(([r]) => !added_(r)) || rows[0])[0], cur = isoDay_(r0.data);
+  const toWeek = weekForDate_(mine.map(x => x[0]).filter(r => !(Number(r.tydzien) === week && String(r.jednostka).trim() === day)), date, { week, date: /^\d{4}-\d{2}-\d{2}$/.test(cur) ? cur : '' });
+  const idx = rows.map(([, i]) => i);
+  if (toWeek === null || toWeek === week) return { rows: idx.map(i => [i, date]), date, week, day, block: String(r0.blok || '').trim(), from: '' };
+  if (!(toWeek >= 1 && toWeek <= 200)) return { error: 'Ten dzień wypada przed pierwszym tygodniem planu.' };
+  if ((logged || {})[doneKey_(clientId, week, day)]) return { error: 'Jednostka ma już zapisane serie, więc zostaje w tygodniu ' + week + ' (id serii ma numer tygodnia). Przenieś ją na dzień tego tygodnia.' };
+  const taken = {}; mine.filter(([r]) => Number(r.tydzien) === toWeek).forEach(([r]) => { taken[String(r.jednostka).trim()] = 1; });
+  const as = String(m.as === undefined || m.as === null ? '' : m.as).trim();   // kod przy cofaniu przeniesienia (A2 → z powrotem A), jeśli wolny
+  const toDay = as && !taken[as] && /^(?![PWH]\d)[A-Za-z][A-Za-z0-9]{0,5}$/.test(as) ? as : freeDay_(taken, day);
+  const inW = mine.map(x => x[0]).filter(r => Number(r.tydzien) === toWeek && !offPlan_(r));
+  const block = inW.length ? String(inW[0].blok === undefined || inW[0].blok === null ? '' : inW[0].blok).trim() : String(r0.blok || '').trim();
+  if (!m.confirm) return { ask: { week, day, toWeek, toDay, block, fromBlock: String(r0.blok || '').trim(), date } };
+  return { rows: idx.map(i => [i, date]), date, week: toWeek, day: toDay, block, from: week + '|' + day };
 }
 
-/** Przesunięcie niezrobionej jednostki klienta na inny dzień (kalendarz w panelu). */
+/** Przesunięcie niezrobionej jednostki klienta na inny dzień (kalendarz, siatka, Claude). Bez confirm przy zmianie tygodnia → {ask}. */
 function trPrzesun(id, m) {
   id = String(id || '').trim().toLowerCase();
   trRow_(id);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const plan = tableOf_('Plan'), done = unitsDone_(plan, pgTable_('Sesje', ['klient', 'tydzien', 'jednostka']), pgTable_('Log', DONE_LOG_COLS));
-    const res = trMove_(plan, done, id, m);
+    const plan = tableOf_('Plan'), log = pgTable_('Log', DONE_LOG_COLS), done = unitsDone_(plan, pgTable_('Sesje', ['klient', 'tydzien', 'jednostka']), log);
+    const logged = {}; log.forEach(l => { if (!blank_(l.klient)) logged[doneKey_(l.klient, l.tydzien, l.jednostka)] = 1; });
+    const res = trMove_(plan, done, id, m, logged);
     if (res.error) throw new Error(res.error);
+    if (res.ask) return { ask: res.ask };
     const sh = SpreadsheetApp.getActive().getSheetByName('Plan'), h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(x => String(x).trim());
     planTextCols_();
-    const col = h.indexOf('data') + 1;
-    res.rows.forEach(([i, d]) => sh.getRange(i + 2, col).setValue(plain_(d)));
-    return { date: res.date, n: res.rows.length };
+    const col = k => h.indexOf(k) + 1;
+    res.rows.forEach(([i, d]) => {
+      sh.getRange(i + 2, col('data')).setValue(plain_(d));
+      if (res.from) { sh.getRange(i + 2, col('tydzien')).setValue(plain_(res.week)); sh.getRange(i + 2, col('jednostka')).setValue(plain_(res.day)); sh.getRange(i + 2, col('blok')).setValue(plain_(res.block)); }
+    });
+    return { date: res.date, n: res.rows.length, week: res.week, day: res.day, block: res.block, from: res.from };
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------- usunięcie jednostki (28.11.2026): tylko niezrobiona jednostka trenera bez żadnego wpisu w Logu ---------- */
+/** Czysta funkcja: m = {week, day} → {error} albo {rows: [indeksy wierszy Planu], title, date}. */
+function trDelUnit_(plan, done, logged, clientId, m) {
+  m = m || {};
+  const week = Number(m.week), day = String(m.day === undefined || m.day === null ? '' : m.day).trim();
+  const lc = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase();
+  const rows = (plan || []).map((r, i) => [r, i]).filter(([r]) => lc(r.klient) === clientId && Number(r.tydzien) === week && String(r.jednostka).trim() === day);
+  if (!rows.length) return { error: 'Nie ma takiej jednostki w planie.' };
+  if (rows.some(([r]) => own_(r))) return { error: 'To własny trening klienta – usuwa go klient.' };
+  if (rows.some(([r]) => led_(r))) return { error: 'To trening prowadzony – zostaje w historii.' };
+  if (done[doneKey_(clientId, week, day)]) return { error: 'Ta jednostka jest zrobiona – zostaje w historii.' };
+  if ((logged || {})[doneKey_(clientId, week, day)]) return { error: 'Jednostka ma zapisane serie albo pominięcia – najpierw wyczyść je w aplikacji („⋯ → Wyczyść trening”).' };
+  const r0 = (rows.find(([r]) => !added_(r)) || rows[0])[0];
+  return { rows: rows.map(([, i]) => i), title: String(r0.tytul || '').trim(), date: isoDay_(r0.data), block: String(r0.blok || '').trim() };
+}
+function trUsunJednostke(id, m) {
+  id = String(id || '').trim().toLowerCase();
+  trRow_(id);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const plan = tableOf_('Plan'), log = pgTable_('Log', DONE_LOG_COLS), done = unitsDone_(plan, pgTable_('Sesje', ['klient', 'tydzien', 'jednostka']), log);
+    const logged = {}; log.forEach(l => { if (!blank_(l.klient)) logged[doneKey_(l.klient, l.tydzien, l.jednostka)] = 1; });
+    const res = trDelUnit_(plan, done, logged, id, m);
+    if (res.error) throw new Error(res.error);
+    const sh = SpreadsheetApp.getActive().getSheetByName('Plan');
+    rodoRuns_(res.rows).forEach(([row, n]) => sh.deleteRows(row, n));    // od dołu
+    return { n: res.rows.length, week: Number(m.week), day: String(m.day).trim(), title: res.title, date: res.date, block: res.block };
   } finally { lock.releaseLock(); }
 }
 

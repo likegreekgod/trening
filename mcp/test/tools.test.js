@@ -1,9 +1,9 @@
 // Testy pośrednika MCP (czyste funkcje, dane syntetyczne): node --test mcp/test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TOOLS, run, d10, dzis, klient, jednostka, kalendarz, setTxt, light, ZAPIS, klientNowy, karta, e1rm, filmy, filmRef, refParse, tor } from '../src/tools.js';
+import { TOOLS, run, d10, dzis, klient, jednostka, kalendarz, kalZakres, kalWidok, planBloku, cwLine, setTxt, light, ZAPIS, klientNowy, karta, e1rm, filmy, filmRef, refParse, tor } from '../src/tools.js';
 import { handle, handleBody, VERSIONS, rec } from '../src/mcp.js';
-import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, KLIENT_HTML, FILM_HTML, TOR_HTML } from '../src/ui.js';
+import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, UI_KAL, UI_PLAN, KLIENT_HTML, FILM_HTML, TOR_HTML, KAL_HTML, PLAN_HTML } from '../src/ui.js';
 
 const PULPIT = {
   today: '2026-11-27', at: '2026-11-27T06:00:00Z',
@@ -164,7 +164,7 @@ test('karty MCP Apps: zasób ui:// z kartą Dziś, narzędzie „dzis” wskazuj
   const init = await handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } }, ctx);
   assert.ok(init.result.capabilities.resources);
   const list = await handle({ jsonrpc: '2.0', id: 2, method: 'resources/list' }, ctx);
-  assert.deepEqual(list.result.resources.map(r => [r.uri, r.mimeType]), [[UI_DZIS, 'text/html;profile=mcp-app'], [UI_FILM, 'text/html;profile=mcp-app'], [UI_TOR, 'text/html;profile=mcp-app'], [UI_KLIENT, 'text/html;profile=mcp-app']]);
+  assert.deepEqual(list.result.resources.map(r => [r.uri, r.mimeType]), [[UI_DZIS, 'text/html;profile=mcp-app'], [UI_FILM, 'text/html;profile=mcp-app'], [UI_TOR, 'text/html;profile=mcp-app'], [UI_KAL, 'text/html;profile=mcp-app'], [UI_PLAN, 'text/html;profile=mcp-app'], [UI_KLIENT, 'text/html;profile=mcp-app']]);
   const read = await handle({ jsonrpc: '2.0', id: 3, method: 'resources/read', params: { uri: UI_DZIS } }, ctx);
   const c = read.result.contents[0];
   assert.equal(c.mimeType, 'text/html;profile=mcp-app');
@@ -379,6 +379,77 @@ test('wczytaj_plan: domyślnie podgląd (trPlanPodglad), zapis tylko z zapisz: t
   assert.deepEqual(calls[1][1], [w]);
   await assert.rejects(run('wczytaj_plan', { wiersze: [] }, api), /Brak wierszy/);
   assert.ok(ZAPIS.includes('trWczytajPlan') && !ZAPIS.includes('trPlanPodglad'));
+});
+
+test('przesun z potwierdzeniem zmiany tygodnia, kopiuj, usun_jednostke', async () => {
+  const calls = [], api = async (fn, ...args) => { calls.push([fn, ...args]); const m = args[1];
+    if (fn === 'trPrzesun') return m.confirm ? { date: m.date, n: 2, week: 4, day: 'A2', block: 'B1', from: '3|A' } : { ask: { week: 3, day: 'A', toWeek: 4, toDay: 'A2', block: 'B1', fromBlock: 'B1', date: m.date } };
+    if (fn === 'trKopiuj') return { made: [{ week: 5, day: 'A2', from: '4|A', date: '2026-12-14' }], n: 4 };
+    return { n: 3, week: 4, day: 'B', title: 'Góra', date: '2026-12-09' }; };
+  let r = await run('przesun', { id: 'Ola', tydzien: 3, jednostka: 'A', data: '2026-12-08' }, api);
+  assert.equal(r.zapisano, false); assert.match(r.wymaga_potwierdzenia, /tyg\. 3 przejdzie do tyg\. 4 jako A2.*potwierdz: true/);
+  r = await run('przesun', { id: 'ola', tydzien: 3, jednostka: 'A', data: '2026-12-08', potwierdz: true }, api);
+  assert.deepEqual(r, { zapisano: true, nowa_data: '2026-12-08', tydzien: 4, jednostka: 'A2', blok: 'B1', z: 'tyg. 3 A', wierszy: 2 });
+  assert.deepEqual(calls[1], ['trPrzesun', 'ola', { week: 3, day: 'A', date: '2026-12-08', confirm: true }]);
+  r = await run('kopiuj', { id: 'ola', jednostki: [{ tydzien: 4, jednostka: 'A' }], do_tygodnia: 5 }, api);
+  assert.deepEqual(r.powstalo, [{ tydzien: 5, jednostka: 'A2', data: '2026-12-14', z: 'tyg. 4 A' }]);
+  assert.deepEqual(calls[2], ['trKopiuj', 'ola', { units: [{ week: 4, day: 'A' }], toWeek: 5 }]);
+  r = await run('usun_jednostke', { id: 'ola', tydzien: 4, jednostka: 'B' }, api);
+  assert.equal(r.usunieto, true); assert.deepEqual(calls[3], ['trUsunJednostke', 'ola', { week: 4, day: 'B' }]);
+  assert.ok(ZAPIS.includes('trKopiuj') && ZAPIS.includes('trUsunJednostke'));
+  await run('przesun', { id: 'ola', tydzien: 4, jednostka: 'A2', data: '2026-12-01', potwierdz: true, kod: 'A' }, api);   // cofnięcie z dawnym kodem
+  assert.deepEqual(calls[4], ['trPrzesun', 'ola', { week: 4, day: 'A2', date: '2026-12-01', confirm: true, as: 'A' }]);
+});
+
+test('kalendarz Dzień / Tydzień / Miesiąc (zakres, ćwiczenia w widoku dnia), plan_bloku (siatka tygodni, bloki, bez daty), karty', async () => {
+  assert.deepEqual(kalZakres('', '', '2026-12-02'), { widok: 'tydzien', data: '2026-12-02', od: '2026-11-30', do: '2026-12-06' });
+  assert.deepEqual(kalZakres('dzień', '2026-12-03', '2026-12-02'), { widok: 'dzien', data: '2026-12-03', od: '2026-12-03', do: '2026-12-03' });
+  assert.deepEqual(kalZakres('miesiac', '2026-12-15', 'x'), { widok: 'miesiac', data: '2026-12-15', od: '2026-11-30', do: '2027-01-03' });
+  assert.deepEqual(kalZakres('miesiac', '2026-02-10', 'x'), { widok: 'miesiac', data: '2026-02-10', od: '2026-01-26', do: '2026-03-01' });
+  assert.deepEqual([kalWidok('2026-12-03', '2026-12-03'), kalWidok('2026-11-30', '2026-12-06'), kalWidok('2026-12-01', '2026-12-14')], ['dzien', 'tydzien', 'miesiac']);
+  const U = (o) => Object.assign({ date: '2026-12-03', name: 'Kuba', id: 'kuba', week: 6, day: 'S2', title: 'Rwanie', block: 'B3', st: 'wait', ex: 2, done: 0, sets: 10 }, o);
+  const KD = { cfg: { id: 'kuba', name: 'Kuba' }, plan: [{ week: 6, day: 'S2', order: 2, name: 'Plank boczny', prio: 'K', sets: 3, reps: '30 s' }, { week: 6, day: 'S2', order: 1, name: 'Rwanie', prio: 'A', sets: 6, reps: '2', pct: 0.75, rpe: 8 }] };
+  const calls = [], api = async (fn, ...a) => { calls.push([fn, ...a]); return fn === 'trKlient' ? KD : { from: a[0], to: a[1], today: '2026-12-02', units: [U(), U({ id: 'ewa', name: 'Ewa', day: 'C', st: 'done', done: 10 })], undated: [] }; };
+  let r = await run('kalendarz', { widok: 'dzien', data: '2026-12-03' }, api, { today: '2026-12-02' });
+  assert.deepEqual(calls.map(c => c[0]), ['trKalendarz', 'trKlient', 'trKlient']);
+  assert.equal(r.widok, 'dzien'); assert.deepEqual(r.jednostki[0].plan, ['Rwanie · 75% · 6×2 · RPE ≤ 8', 'Plank boczny · K · 3×30 s']);
+  assert.equal(r.jednostki[0].przesun, true); assert.equal(r.jednostki[1].przesun, undefined, 'zrobionej nie przesuwa');
+  calls.length = 0; r = await run('kalendarz', {}, api, { today: '2026-12-02' });
+  assert.deepEqual(calls, [['trKalendarz', '2026-11-30', '2026-12-06']]); assert.equal(r.widok, 'tydzien'); assert.equal(r.jednostki[0].plan, undefined);
+  calls.length = 0; r = await run('kalendarz', { od: '2026-12-01', do: '2026-12-14' }, api, { today: '2026-12-02' });
+  assert.deepEqual(calls, [['trKalendarz', '2026-12-01', '2026-12-14']]); assert.equal(r.widok, 'miesiac');
+  await assert.rejects(run('kalendarz', { od: '2026-12-01' }, api), /do/);
+  assert.equal(cwLine({ name: 'Przysiad', kg: 102.5, sets: 4, reps: '5', added: true }), '+ Przysiad · 102,5 kg · 4×5');
+  assert.equal(cwLine({ name: 'Pompki', kg: 'BW', sets: 3, reps: '10' }), 'Pompki · BW · 3×10');
+  // plan bloku
+  const P = (w, d, date, o) => Object.assign({ week: w, day: d, order: 1, name: 'X ' + d, sets: 4, reps: '5', date, title: d === 'A' ? 'Dół' : 'Góra', block: w > 2 ? 'B2' : 'B1' }, o);
+  const AD = { cfg: { id: 'ania', name: 'Ania' }, plan: [P(1, 'A', '2026-11-09'), P(2, 'A', '2026-11-16'), P(3, 'A', '2026-11-23'), P(3, 'B', '2026-11-26'), P(3, 'B', '2026-11-26', { order: 2, name: 'Y', sets: 3 }),
+    P(4, 'A', '2026-11-30'), P(4, 'B', ''), P(5, 'A', ''), P(4, 'W1', '2026-12-01', { own: true }), P(4, 'P1', '2026-12-02', { led: true }), P(4, 'A', '2026-11-30', { order: 51, added: true, name: 'Plank' })],
+    logs: [{ tydzien: 3, jednostka: 'A', seria: '1', wykonane: 'TAK' }, { tydzien: 3, jednostka: 'B', seria: '1', wykonane: 'TAK' }], sessions: [{ tydzien: 3, jednostka: 'A' }] };
+  const pb = planBloku(AD, '', '2026-11-26');
+  assert.equal(pb.blok, 'B2'); assert.deepEqual(pb.bloki, [{ blok: 'B1', od_tygodnia: 1, zrobione: '0/2' }, { blok: 'B2', od_tygodnia: 3, zrobione: '1/5' }]);
+  assert.equal(pb.naglowek, 'Blok B2 · tydz. 3 z 5');
+  assert.deepEqual(pb.tygodnie.map(w => [w.tydzien, w.od, w.do, (w.jednostki || []).map(u => u.jednostka + u.dzien_tyg + ':' + u.stan)]),
+    [[3, '2026-11-23', '2026-11-29', ['A0:zrobiona', 'B3:w trakcie']], [4, '2026-11-30', '2026-12-06', ['A0:zaplanowana']], [5, '2026-12-07', '2026-12-13', []]]);
+  assert.deepEqual(pb.bez_daty.map(u => u.tydzien + u.jednostka), ['4B', '5A']);
+  assert.equal(pb.tygodnie[0].jednostki[1].serie, 7); assert.equal(pb.tygodnie[1].jednostki[0].serie, 4, 'dopisane przez klienta poza seriami planu');
+  assert.deepEqual(pb._ui.cw['4|A'], ['X A · 4×5', '+ Plank · 4×5']);
+  assert.equal(pb.nastepny_tydzien, 6); assert.equal(pb.tygodnie[1].jednostki[0].przesun, true); assert.equal(pb.tygodnie[0].jednostki[0].przesun, undefined);
+  assert.equal(planBloku(AD, 'b1', '2026-11-26').blok, 'B1');
+  assert.match(planBloku(AD, 'B9', '2026-11-26').blad, /nie ma bloku „B9”.*B1, B2/);
+  assert.match(planBloku({ cfg: {}, plan: [] }, '', '2026-11-26').uwaga, /nie ma planu/);
+  const pr = await run('plan_bloku', { id: 'Ania', blok: 'B1' }, async (fn, id) => { assert.deepEqual([fn, id], ['trKlient', 'ania']); return AD; }, { today: '2026-11-26' });
+  assert.equal(pr.blok, 'B1');
+  // karty: narzędzia wskazują zasoby, skrypty bez błędu składni, tylko narzędzia z listy
+  assert.equal(TOOLS.find(t => t.name === 'kalendarz')._meta.ui.resourceUri, UI_KAL);
+  assert.equal(TOOLS.find(t => t.name === 'plan_bloku')._meta.ui.resourceUri, UI_PLAN);
+  assert.equal(TOOLS.find(t => t.name === 'kalendarz').inputSchema.required, undefined);
+  for (const h of [KAL_HTML, PLAN_HTML]) {
+    new Function(h.match(/<script>([\s\S]*)<\/script>/)[1]);
+    const used = [...h.matchAll(/call\('([a-z_]+)'/g)].map(m => m[1]);
+    used.forEach(n => assert.ok(TOOLS.find(t => t.name === n), 'karta woła nieznane narzędzie ' + n));
+    assert.doesNotMatch(h, /https?:\/\/(?!www\.w3|likegreekgod\.github\.io\/trening\/trener\.html)/, 'karta nie sięga do sieci');
+  }
 });
 
 test('cwiczenia: szukanie (odczyt), alias i nowe ćwiczenie (zapisy), propozycje w ostrzeżeniach', async () => {

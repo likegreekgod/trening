@@ -2,9 +2,9 @@
 // Uruchom: node test/karta.mjs [katalog_na_zrzuty]   (potrzebny Playwright z przeglądarką; nie jest częścią npm test)
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-import { DZIS_HTML, KLIENT_HTML, FILM_HTML, TOR_HTML } from '../src/ui.js';
+import { DZIS_HTML, KLIENT_HTML, FILM_HTML, TOR_HTML, KAL_HTML, PLAN_HTML } from '../src/ui.js';
 import { readFileSync } from 'node:fs';
-import { dzis, klient, tor } from '../src/tools.js';
+import { dzis, klient, tor, run } from '../src/tools.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const out = process.argv[2] || '.';
@@ -192,5 +192,165 @@ for (const theme of ['light', 'dark']) {
     await page.close();
   }
 }
+
+// Kalendarz i plan bloku: narzędzia z kart idą przez prawdziwe run() na atrapie panelu (stan w pamięci), przeciąganie, pytanie o tydzień, Cofnij, kopia, usuwanie
+{
+  const TODAY = '2026-12-02';
+  const mk = () => ({ units: [
+    { id: 'ania', name: 'Ania', week: 6, day: 'A', title: 'Dół', block: 'B2', date: '2026-11-30', st: 'done', ex: 4, done: 18, sets: 18 },
+    { id: 'ania', name: 'Ania', week: 6, day: 'B', title: 'Góra', block: 'B2', date: '2026-12-02', st: 'live', ex: 4, done: 9, sets: 16 },
+    { id: 'ania', name: 'Ania', week: 6, day: 'C', title: 'Całość', block: 'B2', date: '2026-12-04', st: 'wait', ex: 4, done: 0, sets: 16 },
+    { id: 'ania', name: 'Ania', week: 7, day: 'A', title: 'Dół', block: 'B2', date: '2026-12-07', st: 'wait', ex: 4, done: 0, sets: 18 },
+    { id: 'ania', name: 'Ania', week: 7, day: 'C', title: 'Całość', block: 'B2', date: '2026-12-11', st: 'wait', ex: 4, done: 0, sets: 16 },
+    { id: 'ewa', name: 'Ewa', week: 3, day: 'C', title: 'Całość', block: 'B1', date: '2026-12-03', st: 'wait', ex: 3, done: 0, sets: 17 },
+    { id: 'olek', name: 'Olek', week: 3, day: 'A', title: 'Góra', block: 'B1', date: '2026-12-01', st: 'late', ex: 3, done: 0, sets: 12 },
+    { id: 'olek', name: 'Olek', week: 3, day: 'B', title: 'Dół', block: 'B1', date: '', st: 'wait', ex: 3, done: 0, sets: 14 },
+    { id: 'kuba', name: 'Kuba', week: 6, day: 'S1', title: 'Siła', block: 'B3', date: '2026-11-30', st: 'done', ex: 4, done: 20, sets: 20 },
+  ] });
+  const mon = d => { const x = new Date(d + 'T12:00:00Z'); return new Date(x - ((x.getUTCDay() + 6) % 7) * 864e5).toISOString().slice(0, 10); };
+  const plus = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const fake = (S, calls) => async (fn, ...a) => {
+    calls.push([fn, ...a]);
+    const find = (id, m) => S.units.find(u => u.id === id && u.week === m.week && u.day === m.day);
+    if (fn === 'trKalendarz') return { from: a[0], to: a[1], today: TODAY, units: S.units.filter(u => u.date && u.date >= a[0] && u.date <= a[1]).map(u => ({ ...u })), undated: S.units.filter(u => !u.date).map(u => ({ ...u })) };
+    if (fn === 'trPrzesun') { const u = find(a[0], a[1]), m = a[1];
+      if (u.date && mon(u.date) !== mon(m.date)) { const tw = u.week + Math.round((Date.parse(mon(m.date)) - Date.parse(mon(u.date))) / 6048e5), taken = S.units.some(x => x.id === u.id && x.week === tw && x.day === u.day);
+        const td = m.as && !S.units.some(x => x.id === u.id && x.week === tw && x.day === m.as) ? m.as : taken ? u.day + '2' : u.day;
+        if (!m.confirm) return { ask: { week: u.week, day: u.day, toWeek: tw, toDay: td, block: u.block, fromBlock: u.block, date: m.date } };
+        const from = u.week + '|' + u.day; u.week = tw; u.day = td; u.date = m.date; return { date: m.date, n: 4, week: tw, day: td, block: u.block, from }; }
+      u.date = m.date; return { date: m.date, n: 4, week: u.week, day: u.day, block: u.block, from: '' }; }
+    if (fn === 'trKopiuj') { const made = a[1].units.map(x => { const u = find(a[0], x), day = S.units.some(y => y.id === u.id && y.week === a[1].toWeek && y.day === u.day) ? u.day + '2' : u.day;
+      const date = a[1].date || (u.date ? plus(u.date, 7 * (a[1].toWeek - u.week)) : ''); S.units.push({ ...u, week: a[1].toWeek, day, date, st: 'wait', done: 0 }); return { week: a[1].toWeek, day, date, from: u.week + '|' + u.day }; });
+      return { made, n: made.length * 4 }; }
+    if (fn === 'trUsunJednostke') { const u = find(a[0], a[1]); S.units.splice(S.units.indexOf(u), 1); return { n: 4, week: u.week, day: u.day, title: u.title, date: u.date }; }
+    if (fn === 'trKlient') { const us = S.units.filter(u => u.id === a[0]);
+      return { cfg: { id: a[0], name: us[0].name }, plan: us.map(u => ({ week: u.week, day: u.day, order: 1, name: 'Wyciskanie leżąc', prio: 'A', sets: u.sets, reps: '5', kg: 72.5, rpe: 8, date: u.date, title: u.title, block: u.block })),
+        logs: us.filter(u => u.done).map(u => ({ tydzien: u.week, jednostka: u.day, seria: '1', wykonane: 'TAK' })), sessions: us.filter(u => u.st === 'done').map(u => ({ tydzien: u.week, jednostka: u.day })) }; }
+    throw new Error('atrapa: ' + fn);
+  };
+  const HOST2 = HOST.replace("else if (m.method === 'tools/call') reply(", "else if (m.method === 'tools/call') TOOL(m.params.name, m.params.arguments).then(r => reply(r)); else if (0) reply(");
+  async function open(html, data, w, theme, S, calls) {
+    const page = await browser.newPage({ viewport: { width: w, height: 1000 }, colorScheme: theme === 'dark' ? 'dark' : 'light' });
+    const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+    await page.exposeFunction('TOOL', async (name, args) => { try { const r = await run(name, args, fake(S, calls), { today: TODAY }); return { content: [{ type: 'text', text: JSON.stringify(r) }], structuredContent: r }; }
+      catch (e) { return { content: [{ type: 'text', text: e.message }], isError: true }; } });
+    await page.setContent(HOST2.replace('BG', theme === 'dark' ? '#262624' : '#faf9f5').replace('CTXJSON', JSON.stringify({ theme: theme === 'dark' ? 'dark' : 'light' }))
+      .replace('DATA', JSON.stringify(data)).replace('HTML', () => JSON.stringify(html).replace(/</g, '\\u003c')));
+    return { page, errs, fr: page.frameLocator('#f') };
+  }
+  const tc = calls => calls.filter(c => c[0] !== 'trKalendarz' && c[0] !== 'trKlient');
+  // kalendarz, komputer: tydzień → przeciągnięcie w tym tygodniu → Cofnij; miesiąc → inny tydzień z pytaniem; dzień z ćwiczeniami
+  for (const theme of ['light', 'dark']) {
+    const S = mk(), calls = [], data = await run('kalendarz', {}, fake(S, []), { today: TODAY });
+    const { page, errs, fr } = await open(KAL_HTML, data, 900, theme, S, calls);
+    await fr.getByText('Kalendarz · 30.11 – 6.12').waitFor();
+    await fr.getByText('Bez daty (przeciągnij na dzień)').waitFor();
+    if (theme === 'light') {
+      await fr.locator('.u', { hasText: 'Ewa · C Całość' }).dragTo(fr.locator('.dc').nth(4));
+      await fr.getByText('✓ Ewa · C Całość przeniesiona z czw. 3.12 na pt. 4.12').waitFor();
+      await page.screenshot({ path: out + '/karta-kalendarz-tydzien-light.png', fullPage: true });
+      await fr.getByRole('button', { name: '↶ Cofnij' }).click();
+      await fr.getByText('↶ Cofnięte: Ewa · C Całość znów czw. 3.12').waitFor();
+      assert.deepEqual(tc(calls), [['trPrzesun', 'ewa', { week: 3, day: 'C', date: '2026-12-04' }], ['trPrzesun', 'ewa', { week: 3, day: 'C', date: '2026-12-03', confirm: true, as: 'C' }]]);
+      // zrobionej nie da się przeciągnąć
+      assert.equal(await fr.locator('.u', { hasText: 'Kuba · S1' }).getAttribute('draggable'), null);
+      // miesiąc: Olek A z wt. 1.12 na wt. 8.12 → pytanie (tydzień 3 → 4) → Przenieś
+      await fr.getByRole('button', { name: 'Miesiąc' }).click();
+      await fr.getByText('Grudzień 2026').waitFor();
+      calls.length = 0;
+      await fr.locator('.u', { hasText: 'Olek · A' }).dragTo(fr.locator('.dc').nth(8));
+      await fr.getByText('tydzień planu 3 → 4', { exact: false }).waitFor();
+      await page.screenshot({ path: out + '/karta-kalendarz-miesiac-light.png', fullPage: true });
+      await fr.getByRole('button', { name: 'Przenieś' }).click();
+      await fr.getByText('(teraz tyg. 4 A)', { exact: false }).waitFor();
+      assert.deepEqual(tc(calls), [['trPrzesun', 'olek', { week: 3, day: 'A', date: '2026-12-08' }], ['trPrzesun', 'olek', { week: 3, day: 'A', date: '2026-12-08', confirm: true }]]);
+      // dzień: klik w numer dnia → widok dnia z ćwiczeniami
+      await fr.locator('.mo .dn', { hasText: /^3$/ }).first().click();
+      await fr.getByText('Czwartek 3.12').waitFor();
+      await fr.getByText('Wyciskanie leżąc', { exact: false }).first().waitFor();
+      await page.screenshot({ path: out + '/karta-kalendarz-dzien-light.png', fullPage: true });
+    } else await page.screenshot({ path: out + '/karta-kalendarz-tydzien-dark.png', fullPage: true });
+    assert.deepEqual(errs, []);
+    await page.close();
+  }
+  // kalendarz, telefon: lista dni, dotknięcie → szczegóły → dzień z przycisku; bez daty → dzień
+  {
+    const S = mk(), calls = [], data = await run('kalendarz', {}, fake(S, []), { today: TODAY });
+    const { page, errs, fr } = await open(KAL_HTML, data, 380, 'light', S, calls);
+    await fr.getByText('śr. 2.12 · dziś').waitFor();
+    await fr.locator('.u', { hasText: 'Olek · A Góra' }).first().click();
+    await fr.getByText('Przenieś na dzień:').waitFor();
+    await page.screenshot({ path: out + '/karta-kalendarz-telefon.png', fullPage: true });
+    await fr.locator('.days button', { hasText: 'czw' }).click();
+    await fr.getByText('✓ Olek · A Góra przeniesiona z wt. 1.12 na czw. 3.12').waitFor();
+    await fr.locator('.u', { hasText: 'Olek · B Dół' }).click();
+    await fr.locator('.days button', { hasText: 'pt' }).click();
+    await fr.getByText('✓ Olek · B Dół dostała dzień pt. 4.12').waitFor();
+    assert.deepEqual(tc(calls).map(c => c[2].date), ['2026-12-03', '2026-12-04']);
+    // miesiąc na telefonie: kropki, dotknięcie dnia = lista
+    await fr.getByRole('button', { name: 'Miesiąc' }).click();
+    await fr.locator('.mo.ph .dc').nth(4).click();
+    await fr.getByText('Olek · B Dół', { exact: true }).waitFor();
+    await page.screenshot({ path: out + '/karta-kalendarz-miesiac-telefon.png', fullPage: true });
+    assert.deepEqual(errs, []);
+    await page.close();
+  }
+  // plan bloku: siatka, kopia przez szczegóły (z pytaniem) → Cofnij usuwa kopię, + Tydzień, Usuń, Zmień w Claude, Prowadź
+  for (const [theme, w] of [['light', 900], ['dark', 900], ['telefon', 380]]) {
+    const S = mk(), calls = [], data = await run('plan_bloku', { id: 'ania' }, fake(S, []), { today: TODAY });
+    const { page, errs, fr } = await open(PLAN_HTML, data, w, theme, S, calls);
+    await fr.getByText('Ania · plan bloku').waitFor();
+    await fr.getByText('Blok B2 · tydz. 6 z 7', { exact: false }).waitFor();
+    if (theme === 'light') {
+      await fr.locator('.u', { hasText: 'C Całość' }).first().click();
+      await fr.getByRole('button', { name: 'Kopiuj', exact: true }).click();
+      await fr.locator('.days button', { hasText: 'sob' }).click();
+      await fr.getByText('Kopiować Całość'.replace('Całość', 'C Całość') + ' z tyg. 6 do tyg. 6', { exact: false }).waitFor();
+      await fr.getByRole('button', { name: 'Anuluj' }).click();
+      await fr.locator('.days button', { hasText: '›' }).click();
+      await fr.locator('.days button', { hasText: 'sob' }).click();
+      await fr.getByText('W tyg. 7 jest już C, więc kopia dostanie kod C2.', { exact: false }).waitFor();
+      await page.screenshot({ path: out + '/karta-plan-kopia-light.png', fullPage: true });
+      await fr.getByRole('button', { name: 'Kopiuj', exact: true }).last().click();
+      await fr.getByText('✓ Skopiowano: tyg. 7 C2 (sob. 12.12)').waitFor();
+      await fr.locator('.u', { hasText: 'C2 Całość' }).waitFor();
+      await fr.getByRole('button', { name: '↶ Cofnij' }).click();
+      await fr.getByText('↶ Kopie usunięte').waitFor();
+      assert.equal(await fr.locator('.u', { hasText: 'C2 Całość' }).count(), 0);
+      await fr.getByRole('button', { name: /\+ Tydzień 8/ }).click();
+      await fr.getByText('Dodać tydzień 8 jako kopię tyg. 7 (A Dół, C Całość)? Daty + 7 dni.').waitFor();
+      await fr.getByRole('button', { name: 'Kopiuj', exact: true }).click();
+      await fr.getByText('✓ Skopiowano: tyg. 8 A (pn. 14.12), tyg. 8 C (pt. 18.12)').waitFor();
+      await fr.getByText('Tydz. 8').waitFor();
+      // usuwanie: dwa dotknięcia
+      await fr.locator('.u', { hasText: 'C Całość' }).last().click();
+      await fr.getByRole('button', { name: 'Usuń z planu' }).click();
+      await fr.getByRole('button', { name: 'Na pewno? Dotknij jeszcze raz' }).click();
+      await fr.getByText('✓ Usunięto z planu: C Całość, pt. 18.12').waitFor();
+      // przeciąganie w siatce: A tyg. 7 z pn na wt
+      await fr.locator('.u', { hasText: 'A Dół' }).nth(1).dragTo(fr.locator('.pg .dc').nth(8));
+      await fr.getByText('✓ A Dół przeniesiona z pn. 7.12 na wt. 8.12').waitFor();
+      assert.deepEqual(tc(calls).map(c => c[0]), ['trKopiuj', 'trUsunJednostke', 'trKopiuj', 'trUsunJednostke', 'trPrzesun']);
+      assert.deepEqual(tc(calls)[0], ['trKopiuj', 'ania', { units: [{ week: 6, day: 'C' }], toWeek: 7, date: '2026-12-12' }]);
+      assert.deepEqual(tc(calls)[2], ['trKopiuj', 'ania', { units: [{ week: 7, day: 'A' }, { week: 7, day: 'C' }], toWeek: 8 }]);
+      // Zmień w Claude i Prowadź
+      await fr.locator('.u', { hasText: 'A Dół' }).nth(1).click();
+      await fr.getByRole('button', { name: '✎ Zmień w Claude' }).click();
+      await fr.getByText('✓ Napisałem do Claude').waitFor();
+      await fr.getByRole('button', { name: '▶ Prowadź' }).click();
+      await page.waitForFunction(() => LOG.some(m => m.method === 'ui/open-link'));
+      const log = await page.evaluate(() => LOG);
+      assert.match(log.find(m => m.method === 'ui/message').params.content.text, /Chcę zmienić jednostkę A Dół \(klient ania, tydz\. 7, jednostka A, wt\. 8\.12\)/);
+      assert.ok(log.some(m => m.method === 'ui/open-link' && m.params.url.endsWith('trener.html#prowadz/ania/7%7CA')));
+    } else {
+      await fr.locator('.u', { hasText: 'C Całość' }).first().click();
+      await fr.getByText('Przenieś na dzień:').waitFor();
+    }
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: out + '/karta-plan-' + theme + '.png', fullPage: true });
+    assert.deepEqual(errs, []);
+    await page.close();
+  }
+}
 await browser.close();
-console.log('karty Dziś, klient, film i tor: ok');
+console.log('karty Dziś, klient, film, tor, kalendarz i plan bloku: ok');

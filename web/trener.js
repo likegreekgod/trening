@@ -63,7 +63,10 @@ function route(){
   document.body.classList.remove('pvfs');
   if ($('#kw')) { $('#kw').remove(); document.body.classList.remove('kwon'); } KW = null; KE = null; KMSG = null;   // okno jednostki (i szkic zmian) zamyka każda zmiana adresu
   let h = (location.hash || '#dzis').slice(1).split('/'), v = h[0];
-  if (v === 'prowadz' && h[1]) { location.replace(liveHref(decodeURIComponent(h[1]))); return; }   // powrót z aplikacji po ponownym zalogowaniu
+  if (v === 'prowadz' && h[1]) {   // powrót z aplikacji po ponownym zalogowaniu; z Claude także jednostka: #prowadz/<id>/<tydzień>|<jednostka>
+    const j = decodeURIComponent(h[2] || '').split('|');
+    location.replace(j.length === 2 && j[0] && j[1] ? liveHref(decodeURIComponent(h[1]), j[0], j[1]) : liveHref(decodeURIComponent(h[1]))); return;
+  }
   // stare adresy (v81–v102) → nowe miejsca (zakładki w przeglądarce, linki z alertu)
   const old = v === 'cwiczenia' ? '#biblioteka' : v === 'prowadzone' ? '#rozliczenia' + (h[1] ? '/' + h[1] : '')
     : v === 'klienci' && h[1] && h[1] !== 'nowy' ? kHref(decodeURIComponent(h[1]), 'ustawienia') : '';
@@ -1461,7 +1464,7 @@ async function renderKalendarz(a, b){
     '<p class="hint">Najbliższy tydzień planu bez wpisanego dnia. Przeciągnij jednostkę na dzień albo ustaw go w jej oknie.</p></div>' : '';
   const leg = '<p class="kleg hint"><span><i class="ok">✓</i> zrobiona</span><span><i class="lv">●</i> w trakcie</span><span><i class="la">!</i> zaległa</span><span>kolor paska = klient</span></p>';
   const empty = !inM.length && !und.length ? '<div class="card es"><b>Pusto</b>' + (month ? 'W tym miesiącu' : 'W tym tygodniu') + ' nie ma jednostek z datą.</div>' : '';
-  const dnd = !month || units.some(kMovable) ? '<span class="hide-m">przeciągnij niezrobioną jednostkę na inny dzień</span>' : '';
+  const dnd = !month || units.some(kMovable) ? '<span class="hide-m">przeciągnij niezrobioną jednostkę na inny dzień (inny tydzień: z potwierdzeniem)</span>' : '';
   $('#main').innerHTML = head(eb, 'Kalendarz', seg) + '<div class="pg kpg">' + bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + grid + empty + undH + leg.replace('</p>', dnd + '</p>') + '</div>';
   document.querySelectorAll('[data-kf]').forEach(c => c.onclick = () => { KFI = c.dataset.kf; renderKalendarz(a, b); });
   if (KW) { const j = KW.k ? KLIST.findIndex(u => kKey(u) === KW.k) : KW.i; if (KLIST[j]) kwOpen(j); else kwClose(); }
@@ -1513,7 +1516,8 @@ function kwBody(u, d){
   if (s) h += '<div class="card">' + komBox(s, ex.length) + '</div>';
   else if (c && u.st !== 'done') h += '<div class="row kwgo">' + (kMovable(u) && rows.length ? '<label class="pc kwdt"><i class="lb">Dzień</i><input type="date" data-kwdate value="' + esc(u.date || '') + '" aria-label="Zmień dzień jednostki"></label>' : '') +
     '<span class="hint">' + (u.st === 'live' ? 'Klient jest w trakcie.' : u.own ? 'Własny trening klienta.' : u.prow ? 'Trening prowadzony, poza planem.' : '') + '</span><span class="sp"></span>' +
-    (kMovable(u) && rows.length ? '<button type="button" class="b" data-kwedit>✎ Edytuj</button>' : '') + go(liveHref(u.id, u.week, u.day), '▶ Prowadź', 'acc') + '</div>';
+    (kMovable(u) && rows.length && !u.done ? '<button type="button" class="b del" data-kwdel>Usuń z planu</button>' : '') +
+    (kMovable(u) && rows.length ? '<button type="button" class="b" data-kwedit>✎ Edytuj</button>' : '') + go(liveHref(u.id, u.week, u.day), '▶ Prowadź', 'acc') + '</div><div class="kwmsg">' + kMsgHtml() + '</div>';
   return h;
 }
 document.addEventListener('click', e => {
@@ -1538,7 +1542,7 @@ document.addEventListener('keydown', e => {
 let KE = null, CWN = null, KE_UID = 0, KDRAG = null, KEDRAG = null, KMSG = null, KARGS = [], KREDRAW = () => {};
 const KE_F = [['sets', 'Serie'], ['reps', 'Powt.'], ['kg', 'kg'], ['pct', '%'], ['rpe', 'RPE ≤'], ['note', 'Uwagi']];
 const kKey = u => u.id + '|' + uKey(u.week, u.day);
-const kMovable = u => !u.own && (u.st === 'wait' || u.st === 'late');
+const kMovable = u => !u.own && !u.prow && (u.st === 'wait' || u.st === 'late');
 function keStart(u){
   const d = CK[u.id], key = uKey(u.week, u.day);
   const rows = (d.plan || []).filter(r => uKey(r.week, r.day) === key).sort((a, b) => a.order - b.order);
@@ -1727,26 +1731,47 @@ document.addEventListener('drop', e => {
     if (d && u) { e.preventDefault();
       if (d.dataset.kweek === undefined) kMove(u, d.dataset.kday);
       else if (e.shiftKey) pgCopy([u], +d.dataset.kweek, d.dataset.kday);
-      else if (+d.dataset.kweek !== u.week) { KMSG = { err: 'Inny tydzień: przytrzymaj Shift przy upuszczeniu, żeby skopiować jednostkę.' }; kMsgDraw(); }
       else if (!kMovable(u)) { KMSG = { err: 'Zrobiona jednostka zostaje w swoim dniu (z Shift: kopia).' }; kMsgDraw(); }
       else kMove(u, d.dataset.kday); } }
 });
 document.addEventListener('dragend', () => { KEDRAG = null; KDRAG = null; document.querySelectorAll('.kdrop,.ku.drag,#kw .ke.drag,#kw .ke.over').forEach(x => x.classList.remove('kdrop', 'drag', 'over')); });
 /** jednostka na inny dzień (trPrzesun); okno zostaje otwarte, jeśli jednostka dalej jest w widoku */
-async function kMove(u, date){
+async function kMove(u, date, confirm){
   if (!kMovable(u) || !/^\d{4}-\d{2}-\d{2}$/.test(date || '') || date === u.date) return;
   const lbl = u.name + ' · ' + u.day + (u.title ? ' ' + u.title : '');
   KMSG = { busy: 'Przenoszę: ' + lbl + '…' }; kMsgDraw();
   try {
-    await guard(api('trPrzesun', u.id, { week: u.week, day: u.day, date }));
+    const r = await guard(api('trPrzesun', u.id, Object.assign({ week: u.week, day: u.day, date }, confirm ? { confirm: true } : {})));
+    if (r && r.ask) { const q = r.ask;                          // inny tydzień kalendarza: numer tygodnia planu zmieni się, najpierw pytanie
+      KMSG = { ask: lbl + ' → ' + dowDm(date) + ': to inny tydzień, więc jednostka przejdzie z tyg. ' + q.week + ' do tyg. ' + q.toWeek + (q.toDay !== q.day ? ' jako ' + q.toDay + ' (kod ' + q.day + ' jest tam zajęty)' : '') +
+        (q.block !== q.fromBlock ? ', blok ' + (q.fromBlock || '–') + ' → ' + (q.block || '–') : '') + '.', u, date }; kMsgDraw(); return; }
     delete CK[u.id]; Object.keys(KAL).forEach(k => delete KAL[k]);
-    KMSG = { ok: '✓ ' + lbl + ' → ' + dowDm(date) + ' · klient zobaczy nowy dzień przy następnym otwarciu aplikacji' };
-    if (KW && $('#kw')) KW.k = kKey(u);
+    KMSG = { ok: '✓ ' + lbl + ' → ' + dowDm(date) + (r && r.from ? ' (teraz tyg. ' + r.week + ' ' + r.day + ')' : '') + ' · klient zobaczy nowy dzień przy następnym otwarciu aplikacji' };
+    if (KW && $('#kw')) KW.k = r && r.from ? u.id + '|' + uKey(r.week, r.day) : kKey(u);
     await KREDRAW();
   } catch (err) { KMSG = err.auth ? null : { err: lbl + ': ' + err.message }; kMsgDraw(); }
 }
-const kMsgHtml = () => !KMSG ? '' : '<p class="kmsg ' + (KMSG.err ? 'err' : KMSG.busy ? 'muted' : 'saved') + '" role="status">' + esc(KMSG.err || KMSG.busy || KMSG.ok) + '</p>';
-function kMsgDraw(){ const m = $('#kmsg'); if (m) m.innerHTML = kMsgHtml(); }
+const kMsgHtml = () => !KMSG ? '' : KMSG.ask ? '<div class="kmsg ask" role="status"><span>' + esc(KMSG.ask) + '</span><button type="button" class="b acc" data-kmok>Przenieś</button><button type="button" class="b" data-kmno>Anuluj</button></div>'
+  : '<p class="kmsg ' + (KMSG.err ? 'err' : KMSG.busy ? 'muted' : 'saved') + '" role="status">' + esc(KMSG.err || KMSG.busy || KMSG.ok) + '</p>';
+function kMsgDraw(){ const m = $('#kmsg'); if (m) m.innerHTML = kMsgHtml(); const w = $('#kw .kwmsg'); if (w) w.innerHTML = kMsgHtml(); }
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-kmok]') && KMSG && KMSG.ask) { const a = KMSG; kMove(a.u, a.date, true); return; }
+  if (e.target.closest('[data-kmno]')) { KMSG = null; kMsgDraw(); return; }
+  const dl = e.target.closest('#kw [data-kwdel]'); if (dl && KW) { const u = KLIST[KW.i]; if (!u) return;
+    if (!dl.classList.contains('arm')) { dl.classList.add('arm'); dl.textContent = 'Na pewno? Dotknij jeszcze raz'; return; }
+    kDel(u); }
+});
+/** usunięcie niezrobionej jednostki bez wpisów (trUsunJednostke) z okna jednostki; drugie dotknięcie potwierdza */
+async function kDel(u){
+  const lbl = u.name + ' · tydz. ' + u.week + ' ' + u.day + (u.title ? ' ' + u.title : '');
+  KMSG = { busy: 'Usuwam: ' + lbl + '…' }; kMsgDraw();
+  try {
+    await guard(api('trUsunJednostke', u.id, { week: u.week, day: u.day }));
+    delete CK[u.id]; Object.keys(KAL).forEach(k => delete KAL[k]);
+    KMSG = { ok: '✓ Usunięto z planu: ' + lbl };
+    kwClose(); await KREDRAW();
+  } catch (err) { KMSG = err.auth ? null : { err: lbl + ': ' + err.message }; kMsgDraw(); }
+}
 /* ---------- karta klienta (v87: nagłówek z sygnałami i „Prowadź trening”, przegląd jak na telefonie) ---------- */
 /** faktyczny dzień jednostki z Sesje.start (klucz tydzień|jednostka) */
 function sesDates(d){ const o = {}; (d.sessions || []).forEach(s => { if (/T/.test(String(s.start || ''))) o[uKey(s.tydzien, s.jednostka)] = TL.localDate(new Date(s.start)); }); return o; }
