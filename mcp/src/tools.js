@@ -9,7 +9,7 @@ import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, UI_KAL, UI_PLAN, PANEL } from './u
 const ST_DZIS = { wait: 'czeka', live: 'w trakcie', done: 'zrobione' };
 const SEKCJA = { R: 'Rozgrzewka', G: 'Główne', K: 'Korekcyjne' };   // kolumna Planu `sekcja` (litera), jak SEKCJE w Code.gs
 const ST_KAL = { wait: 'zaplanowana', live: 'w trakcie', done: 'zrobiona', late: 'zaległa', skip: 'pominięta' };
-export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];
+export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];
 
 const s = v => (v === undefined || v === null ? '' : String(v)).trim();
 const num = v => { const x = typeof v === 'number' ? v : parseFloat(s(v).replace(',', '.')); return isFinite(x) ? x : null; };
@@ -199,7 +199,7 @@ export function jednostka(d, week, day) {
   const r0 = rows[0] || {};
   return nz({ klient: (d.cfg || {}).name, tydzien: Number(week), jednostka: s(day), ...ledOf(rows), tytul: r0.title, data: r0.date, blok: r0.block,
     zrobiona: doneSet(d)[k] ? 'tak' : 'nie', pominieta: (rows.find(r => r.uskip) || {}).uskip, notatka_do_jednostki: (rows.find(r => r.unote) || {}).unote,
-    plan: rows.map(exRow), wykonanie: doneEx(logs), sesja: x ? sesTxt(x) : '' });
+    plan: rows.map(r => Object.assign(exRow(r), { obwod: s(r.circuit) })), wykonanie: doneEx(logs), sesja: x ? sesTxt(x) : '' });
 }
 
 /* ---------- filmy (D3 część 2): lista, karta z odtwarzaczem, klatki dla Claude, komentarz ---------- */
@@ -257,13 +257,22 @@ export const TOOLS = [
       kod: { type: 'string', description: 'kod jednostki w tygodniu docelowym, jeśli wolny (przy cofaniu przeniesienia: dawny kod, np. A zamiast A2)' } }, required: ['id', 'tydzien', 'jednostka', 'data'], additionalProperties: false },
     annotations: RW },
   { name: 'zmien_plan', title: 'Zmień plan jednostki',
-    description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): ćwiczenie (inna nazwa), serie, powt., kg, % maksa, RPE max, uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
+    description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): ćwiczenie (inna nazwa), serie, powt., kg, % maksa, RPE max, uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu), obwod (superseria); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. '
+      + 'W jednostce zrobionej albo w trakcie i we własnym treningu klienta (W…) można zmienić tylko obwod i uwagi. Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
       zmiany: { type: 'array', items: { type: 'object', properties: { nr: { type: 'integer' },
         cwiczenie: { type: 'string', description: 'inne ćwiczenie pod tym numerem (nazwa jak w bazie; sprawdź „cwiczenia”); grupa i zamienniki z planu się czyszczą' }, serie: { type: 'integer' }, powt: { type: 'string' }, kg: { type: 'string', description: 'liczba albo BW / guma' },
         procent: { type: 'number', description: '% maksa, np. 75' }, rpe_max: { type: 'number' }, uwagi: { type: 'string' },
-        sekcja: { type: 'string', enum: ['Rozgrzewka', 'Główne', 'Korekcyjne', ''], description: 'sekcja w jednostce (nagłówek grupy w aplikacji); pusta = bez sekcji' } }, required: ['nr'], additionalProperties: false } },
+        sekcja: { type: 'string', enum: ['Rozgrzewka', 'Główne', 'Korekcyjne', ''], description: 'sekcja w jednostce (nagłówek grupy w aplikacji); pusta = bez sekcji' },
+        obwod: { type: 'string', description: 'litera A–Z = superseria / obwód z sąsiednimi ćwiczeniami o tej samej literze (podaj wszystkie w jednym wywołaniu), "" = rozłącz; litera bez sąsiada z tą samą literą sama się czyści. Prościej: narzędzie „polacz”' } }, required: ['nr'], additionalProperties: false } },
       notatka_do_jednostki: { type: 'string' }, kolejne_tygodnie: { type: 'boolean' } }, required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
+    annotations: RW },
+  { name: 'polacz', title: 'Połącz ćwiczenia w superserię',
+    description: 'Łączy sąsiednie ćwiczenia jednostki w superserię / obwód (na zmianę, przerwa po rundzie) albo je rozłącza. Literę dobiera samo: jeśli któreś już jest w obwodzie, reszta dołącza do niego, inaczej pierwsza wolna litera w jednostce. '
+      + 'Działa w każdej jednostce: niezrobionej, w trakcie, zrobionej, we własnym treningu klienta (W…) i prowadzonej (P…); zmienia tylko obwód. nr = numery z „jednostka”, kolejne w jednostce (inaczej najpierw zmień kolejność). rozlacz = wyjmij te ćwiczenia z obwodu (zostaje jedno = bez litery). EMOM nie łączy się. Zapis tylko na wyraźną prośbę trenera; po zapisie powiedz, co zapisałeś.',
+    inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
+      nr: { type: 'array', minItems: 1, maxItems: 26, items: { type: 'integer' }, description: 'numery ćwiczeń (co najmniej 2 do połączenia)' },
+      rozlacz: { type: 'boolean', description: 'true = rozłącz zamiast łączyć' } }, required: ['id', 'tydzien', 'jednostka', 'nr'], additionalProperties: false },
     annotations: RW },
   { name: 'decyzja_asystent', title: 'Decyzja o propozycji asystenta',
     description: 'Decyzja trenera o wpisie od asystenta AI klienta (pid z „dzis”): „tak” = zatwierdź (plan zmienia się sam), „nie” = odrzuć z powodem (bot go dostanie), „czytane” = zgłoszenie przeczytane, „cofnij” = cofnij zmianę zrobioną samodzielnie przez bota. zasada = dopisz powód jako stałą zasadę dla tego klienta.',
@@ -517,6 +526,14 @@ export function zakonczTxt(r) {
 
 const ENUM = (v, list, nm) => { const x = s(v).toUpperCase(); if (x && list.indexOf(x) < 0) throw new Error(nm + ': ' + list.join(' / ') + '.'); return x; };
 const BOOL = v => (v === undefined || v === null || v === '' ? undefined : !!v);
+/** Wynik trObwod → co połączono / rozłączono i obwody całej jednostki. */
+export function polaczTxt(r, off) {
+  const ch = (r && r.ch) || [], unit = (r && r.unit) || [];
+  const grp = {}; unit.forEach(x => { if (x.obwod) (grp[x.obwod] = grp[x.obwod] || []).push(x.nr + '. ' + x.cwiczenie); });
+  return { zapisano: ch.length > 0, ...(ch.length ? {} : { info: off ? 'Te ćwiczenia nie były w obwodzie – nic się nie zmieniło.' : 'Te ćwiczenia już są w jednym obwodzie – nic się nie zmieniło.' }),
+    zmiany: ch.map(c => ({ nr: c.nr, cwiczenie: c.cwiczenie, obwod: c.obwod || '(osobno)', bylo: c.bylo || '(osobno)' })),
+    obwody: Object.keys(grp).sort().map(k => ({ obwod: k, rodzaj: grp[k].length === 2 ? 'superseria' : 'obwód', cwiczenia: grp[k] })) };
+}
 /** Nowy klient z panelu (trKlientOf_) → odpowiedź: id, link i ustawione flagi. */
 export const klientNowy = k => ({ zapisano: true, klient_id: k.id, imie: k.name, link: k.link || '',
   flagi: { tryb: k.mode, dod_serie: k.extra, masters: !!k.masters, zamiana: k.swap, skala: k.scale, bol: !!k.pain, sufit_oly: k.oly, wlasne: !!k.own, edycja: !!k.edit, aktywny: k.on !== false } });
@@ -571,6 +588,7 @@ export async function run(name, a, api, o) {
         kg: z.kg === undefined ? '' : String(z.kg), pct: z.procent === undefined ? '' : String(z.procent), rpe: z.rpe_max === undefined ? '' : String(z.rpe_max) });
         if (z.uwagi !== undefined) x.note = String(z.uwagi);              // pusty tekst = wyczyść uwagi
         if (z.sekcja !== undefined) x.section = String(z.sekcja);          // pusty = bez sekcji
+        if (z.obwod !== undefined) x.circuit = s(z.obwod).toUpperCase();     // pusty = rozłącz
         return x; });
       ex.forEach(x => { if (!x.order) throw new Error('Każda zmiana potrzebuje numeru ćwiczenia „nr”.'); });
       const e = { week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), ex };
@@ -579,6 +597,10 @@ export async function run(name, a, api, o) {
       if (!ex.length && e.unote === undefined) throw new Error('Nie ma czego zmienić: podaj „zmiany” albo „notatka_do_jednostki”.');
       const r = await api('trPlan', cid(a), e);
       return nz({ zapisano: true, zmienionych_komorek: r.n, tygodnie: r.weeks, ostrzezenia: r.warn || [], nie_w_bazie: r.unknown || [] });
+    }
+    case 'polacz': {
+      const r = await api('trObwod', cid(a), { week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), nrs: [].concat(a.nr || []).map(Number), off: a.rozlacz === true });
+      return polaczTxt(r, a.rozlacz === true);
     }
     case 'decyzja_asystent': {
       const mode = s(need(a, 'decyzja'));

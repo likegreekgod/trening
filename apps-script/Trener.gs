@@ -53,6 +53,7 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trMailProba,
   trMailUstaw,
   trNastepna,
+  trObwod,
   trPakiet,
   trPakiety,
   trPlan,
@@ -89,7 +90,7 @@ const TR_ODP_DNI = 14;                // odpowiedzi klientów na komentarze na p
  * Pośrednik woła te same TR_FNS z biletem trenera i dopisuje src: 'mcp'. Zapisy z tej listy trafiają do zakładki API
  * (jak akcje botów klientów), żeby było widać, co zmienił Claude. Odczyty nie są zapisywane.
  */
-const TR_MCP_ZAPIS = ['trCwAlias', 'trCwDodaj', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
+const TR_MCP_ZAPIS = ['trCwAlias', 'trCwDodaj', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
 /** Czysta: zapytanie → wiersz dziennika API [klient, akcja, ok, opis] albo null (nie z Claude albo odczyt). */
 function mcpLogRow_(req, ok, why) {
   if (!req || req.src !== 'mcp' || TR_MCP_ZAPIS.indexOf(req.fn) < 0) return null;
@@ -1565,11 +1566,13 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
   const unitOf = w => mine.filter(x => Number(x.r.tydzien) === w && String(x.r.jednostka).trim() === day && !removed_(x.r));
   const cur = unitOf(week);
   if (!(week >= 1) || !day || !cur.length) return { error: 'Nie ma takiej jednostki w planie.' };
-  if (cur.some(x => own_(x.r))) return { error: 'To własny trening klienta – nie zmienia się go w panelu.' };
+  // soft = same obwody i uwagi ćwiczeń (28.11.2026, Claude: superserie po fakcie): także we własnym treningu klienta i w jednostce zrobionej / w trakcie
+  const soft = [].concat(e.ex || []).length > 0 && e.unote === undefined && [].concat(e.ex || []).every(ch => Object.keys(ch || {}).every(k => k === 'order' || k === 'circuit' || k === 'note'));
+  if (cur.some(x => own_(x.r)) && !soft) return { error: 'To własny trening klienta – trener zmienia w nim tylko obwód i uwagi.' };
   const done = {}, dk = unitsDone_(plan, ses, log);                                   // zrobiona: Sesje albo seria A/B (unitsDone_)
   Object.keys(dk).forEach(k => { const p = k.split('|'); if (p[0] === clientId) done[Number(p[1]) + '|' + p.slice(2).join('|')] = 1; });
   // live = zmiana z prowadzonego treningu (aplikacja w trybie trenera): bieżąca jednostka może być zaczęta
-  if (done[week + '|' + day] && !e.live) return { error: 'Ta jednostka jest już zrobiona (albo klient zaczął ją zapisywać) – zmiany tylko w niezrobionych.' };
+  if (done[week + '|' + day] && !e.live && !soft) return { error: 'Ta jednostka jest już zrobiona (albo klient zaczął ją zapisywać) – zmienić można tylko obwód i uwagi; serie, powt., kg, % i ćwiczenie tylko w niezrobionych.' };
   const blok = lc(cur[0].r.blok);
   const later = !e.next ? [] : [...new Set(mine.filter(x => Number(x.r.tydzien) > week && String(x.r.jednostka).trim() === day && lc(x.r.blok) === blok && !own_(x.r) && !skip_(x.r) && !done[Number(x.r.tydzien) + '|' + day])
     .map(x => Number(x.r.tydzien)))].sort((a, b) => a - b);
@@ -1609,6 +1612,11 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
       }));
     }
   }
+  if ([].concat(e.ex || []).some(ch => ch && 'circuit' in ch)) {                // obwód: litera bez sąsiada z tą samą literą = zwykłe ćwiczenie (rozłączenie czyści ostatnie)
+    const now = x => { const o = set[x.i] && set[x.i].obwod !== undefined ? set[x.i].obwod : x.r.obwod; return String(o === undefined || o === null ? '' : o).trim().toUpperCase(); };
+    const srt = cur.slice().sort((a, b) => Number(a.r.nr) - Number(b.r.nr)), cs = srt.map(now);
+    srt.forEach((x, k) => { if (cs[k] && cs[k] !== cs[k - 1] && cs[k] !== cs[k + 1] && put(x, 'obwod', '', 'circuit', '')) n++; });
+  }
   if (e.unote !== undefined && e.unote !== null) {
     const t = String(e.unote).replace(/\r\n?/g, '\n').trim();
     if (t.length > TR_UNOTE_MAX) return { error: 'Notatka do jednostki: najwyżej ' + TR_UNOTE_MAX + ' znaków.' };
@@ -1641,6 +1649,19 @@ function trPlanNames_(e, cwRows) {
   names.forEach(n => { if (exInfo_(ix, n).found) return; const p = cwPropozycje_(cw, n, 3);
     warn.push(n + ': nie ma w bazie ćwiczeń, więc brak filmu i partii' + (p.length ? '; najbliższe w bazie: ' + cwPropTxt_(p) : '')); unknown.push({ cwiczenie: n, propozycje: p }); });
   return { warn: warn, unknown: unknown };
+}
+/** Claude („polacz”): połącz sąsiednie ćwiczenia w obwód / superserię albo rozłącz. o = {week, day, nrs: [..], off}; każda jednostka (też zrobiona, własna, P). */
+function trObwod(id, o) {
+  id = String(id || '').trim().toLowerCase();
+  trRow_(id);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const res = obwodEdit_(tableOf_('Plan'), [], id, Object.assign({}, o, { nrs: [].concat((o && o.nrs) || []) }), 'trener');
+    if (res.error) throw new Error(res.error);
+    trPlanSet_(res.set);
+    return { ch: res.ch, unit: res.unit };
+  } finally { lock.releaseLock(); }
 }
 /** zmiany komórek Planu z trPlanEdit_ ([[indeks wiersza od 0, {kolumna: wartość}]]) do arkusza */
 function trPlanSet_(set) {
@@ -1815,6 +1836,11 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
   cur.forEach(x => { if (!its.some(o => o.x === x)) { del.push(x.i); weeks[week] = 1; n++; } });
   if (dateOk !== null && dateOk !== norm(b.data instanceof Date ? fmtDate_(b.data) : b.data)) {
     cur.forEach(x => put(x, 'data', dateOk)); add.forEach(r => { r.data = dateOk; }); n++;
+  }
+  if ([].concat(e.ex || []).some(ch => ch && 'circuit' in ch)) {                // obwód: litera bez sąsiada z tą samą literą = zwykłe ćwiczenie (rozłączenie czyści ostatnie)
+    const now = x => { const o = set[x.i] && set[x.i].obwod !== undefined ? set[x.i].obwod : x.r.obwod; return String(o === undefined || o === null ? '' : o).trim().toUpperCase(); };
+    const srt = cur.slice().sort((a, b) => Number(a.r.nr) - Number(b.r.nr)), cs = srt.map(now);
+    srt.forEach((x, k) => { if (cs[k] && cs[k] !== cs[k - 1] && cs[k] !== cs[k + 1] && put(x, 'obwod', '', 'circuit', '')) n++; });
   }
   if (e.unote !== undefined && e.unote !== null) {
     const t = String(e.unote).replace(/\r\n?/g, '\n').trim();

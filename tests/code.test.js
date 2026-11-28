@@ -3148,6 +3148,65 @@ test('cwiczenia w Claude: szukanie w bazie (cwSzukaj_), propozycje, alias (cwAli
   assert.ok(C.TR_MCP_ZAPIS.indexOf('trCwSzukaj') < 0, 'szukanie to odczyt');
 });
 
+test('superserie po fakcie (28.11): circuitLink_ = lib circuitLink, obwodEdit_ (klient: tylko własny niezakończony; trener: każda), trPlanEdit_ obwód i uwagi w zrobionej / własnej', () => {
+  const L = require('../web/lib.js'), plain = x => JSON.parse(JSON.stringify(x));
+  // ta sama reguła na serwerze i w telefonie
+  const cases = [
+    [[['', 1], ['', 2], ['', 3]], 2, true], [[['A', 1], ['A', 2], ['', 3]], 3, true], [[['', 1], ['B', 2], ['B', 3]], 2, true],
+    [[['A', 1], ['A', 2], ['A', 3]], 2, false], [[['A', 1], ['A', 2], ['A', 3]], 3, false], [[['A', 1], ['A', 2]], 2, false], [[['A', 1], ['', 2], ['B', 3], ['B', 4]], 2, true],
+  ];
+  cases.forEach(([a, o, on]) => { const exs = a.map(([c, order]) => ({ order, circuit: c })); assert.deepEqual(plain(C.circuitLink_(exs, o, on)), L.circuitLink(exs, o, on), JSON.stringify([a, o, on])); });
+  assert.deepEqual(L.circuitLink([{ order: 1, circuit: '' }, { order: 2, circuit: '' }], 2, true), [{ order: 1, circuit: 'A' }, { order: 2, circuit: 'A' }]);
+  assert.deepEqual(L.circuitLink([{ order: 1, circuit: 'A' }, { order: 2, circuit: 'A' }, { order: 3, circuit: 'A' }], 2, false), [{ order: 1, circuit: '' }, { order: 2, circuit: 'B' }, { order: 3, circuit: 'B' }]);
+  assert.deepEqual(L.circuitLink([{ order: 1, circuit: '', mode: 'EMOM' }, { order: 2, circuit: '' }], 2, true), []);
+
+  const row = (nr, name, o) => Object.assign({ klient: 'marcin', tydzien: 2, jednostka: 'W1', nr, cwiczenie: name, zrodlo: 'klient', obwod: '', serie: 3, powt: '12' }, o || {});
+  const own = [row(1, 'Muscle Snatch'), row(2, 'Snatch Deadlift'), row(3, 'Lat Pulldown'), row(4, 'Hanging Leg Raise'),
+    Object.assign(row(1, 'Przysiad'), { jednostka: 'A', zrodlo: '' }), Object.assign(row(2, 'Wiosłowanie'), { jednostka: 'A', zrodlo: '' })];
+  // klient łączy po fakcie: Hanging Leg Raise z poprzednim → A w obu wierszach
+  let r = plain(C.obwodEdit_(own, [], 'marcin', { week: 2, day: 'W1', order: 4, on: true }, 'klient'));
+  assert.deepEqual(r.set, [[2, { obwod: 'A' }], [3, { obwod: 'A' }]]);
+  assert.deepEqual(r.ch.map(c => c.nr + c.obwod), ['3A', '4A']);
+  // trzecie dołącza do obwodu poprzedniego; rozłączenie środkowego zostawia jedno = bez litery
+  const withA = own.map((x, i) => i === 2 || i === 3 ? Object.assign({}, x, { obwod: 'A' }) : x);
+  r = plain(C.obwodEdit_(withA, [], 'marcin', { week: 2, day: 'W1', order: 3, on: true }, 'klient'));
+  assert.deepEqual(r.unit.map(x => x.obwod), ['', 'A', 'A', 'A']);
+  r = plain(C.obwodEdit_(withA, [], 'marcin', { week: 2, day: 'W1', order: 4, on: false }, 'klient'));
+  assert.deepEqual(r.set, [[2, { obwod: '' }], [3, { obwod: '' }]]);
+  // odmowy dla klienta: plan trenera, zakończony trening, pierwszy w jednostce, cudza jednostka
+  assert.match(C.obwodEdit_(own, [], 'marcin', { week: 2, day: 'A', order: 2, on: true }, 'klient').error, /tylko we własnym treningu/);
+  assert.match(C.obwodEdit_(own, [{ klient: 'marcin', tydzien: 2, jednostka: 'W1' }], 'marcin', { week: 2, day: 'W1', order: 4, on: true }, 'klient').error, /zakończony/);
+  assert.match(C.obwodEdit_(own, [], 'marcin', { week: 2, day: 'W1', order: 1, on: true }, 'klient').error, /Pierwszego/);
+  assert.match(C.obwodEdit_(own, [], 'ania', { week: 2, day: 'W1', order: 4, on: true }, 'klient').error, /Nie ma takiej jednostki/);
+  // trener (Claude „polacz”): kilka naraz, plan trenera też, tylko sąsiednie, rozłącz
+  r = plain(C.obwodEdit_(own, [], 'marcin', { week: 2, day: 'W1', nrs: [4, 2, 3] }, 'trener'));
+  assert.deepEqual(r.unit.map(x => x.obwod), ['', 'A', 'A', 'A']);
+  r = plain(C.obwodEdit_(own, [{ klient: 'marcin', tydzien: 2, jednostka: 'A' }], 'marcin', { week: 2, day: 'A', nrs: [1, 2] }, 'trener'));
+  assert.deepEqual(r.set, [[4, { obwod: 'A' }], [5, { obwod: 'A' }]]);
+  assert.match(C.obwodEdit_(own, [], 'marcin', { week: 2, day: 'W1', nrs: [1, 3] }, 'trener').error, /sąsiednie/);
+  assert.match(C.obwodEdit_(own, [], 'marcin', { week: 2, day: 'W1', nrs: [3] }, 'trener').error, /co najmniej 2/);
+  assert.match(C.obwodEdit_(own.map((x, i) => i === 2 ? Object.assign({}, x, { tryb: 'EMOM' }) : x), [], 'marcin', { week: 2, day: 'W1', nrs: [2, 3] }, 'trener').error, /EMOM/);
+  const abc = own.map((x, i) => i < 4 ? Object.assign({}, x, { obwod: 'B' }) : x);
+  r = plain(C.obwodEdit_(abc, [], 'marcin', { week: 2, day: 'W1', nrs: [4], off: true }, 'trener'));
+  assert.deepEqual(r.unit.map(x => x.obwod), ['B', 'B', 'B', '']);
+  r = plain(C.obwodEdit_(abc, [], 'marcin', { week: 2, day: 'W1', nrs: [2, 3], off: true }, 'trener'));
+  assert.deepEqual(r.unit.map(x => x.obwod), ['', '', '', '']);
+
+  // trPlanEdit_ (Claude „zmien_plan” z obwodem): własny trening i zrobiona jednostka = tylko obwód i uwagi
+  assert.match(C.trPlanEdit_(own, [], [], 'marcin', { week: 2, day: 'W1', ex: [{ order: 3, kg: '40' }] }).error, /tylko obwód i uwagi/);
+  r = plain(C.trPlanEdit_(own, [], [], 'marcin', { week: 2, day: 'W1', ex: [{ order: 3, circuit: 'A' }, { order: 4, circuit: 'A', note: 'bez bujania' }] }));
+  assert.deepEqual(r.set, [[2, { obwod: 'A' }], [3, { obwod: 'A', uwagi: 'bez bujania' }]]);
+  const ses = [{ klient: 'marcin', tydzien: 2, jednostka: 'A' }];
+  assert.match(C.trPlanEdit_(own, ses, [], 'marcin', { week: 2, day: 'A', ex: [{ order: 1, sets: '4' }] }).error, /tylko obwód i uwagi/);
+  r = plain(C.trPlanEdit_(own, ses, [], 'marcin', { week: 2, day: 'A', ex: [{ order: 1, circuit: 'C' }, { order: 2, circuit: 'C' }] }));
+  assert.deepEqual(r.set, [[4, { obwod: 'C' }], [5, { obwod: 'C' }]]);
+  // rozłączenie jednego z pary czyści też drugie (litera bez sąsiada = zwykłe ćwiczenie)
+  r = plain(C.trPlanEdit_(withA, [], [], 'marcin', { week: 2, day: 'W1', ex: [{ order: 4, circuit: '' }] }));
+  assert.deepEqual(r.set, [[2, { obwod: '' }], [3, { obwod: '' }]]);
+  // nowe funkcje w listach API (klient i tryb „Prowadź”), Claude zapisuje przez trObwod (zakładka API)
+  assert.ok(C.API_FNS.setObwod && C.LIVE_FNS.setObwod && C.TR_FNS.trObwod && C.TR_MCP_ZAPIS.indexOf('trObwod') >= 0);
+});
+
 test('tempo 4-cyfrowe: normalizacja jak w aplikacji, walidacja i ostrzeżenia planu, odcisk bez pustego tempa, getData, logSet, podgląd', () => {
   const L = require('../web/lib.js');
   // ta sama normalizacja na serwerze i w telefonie

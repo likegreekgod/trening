@@ -86,6 +86,7 @@ const API_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-
   saveCialo,
   saveDyspozycja,
   saveStan,
+  setObwod,
   startUpload,
   uploadChunk,
   uploadStatus,
@@ -114,6 +115,7 @@ const LIVE_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR
   logVideo,
   przesunJednostke,
   saveTemplate,
+  setObwod,
   startUpload,
   uploadChunk,
   uploadStatus,
@@ -2571,6 +2573,84 @@ function ownWrite_(clientId, week, day, rows) {
     }
   }
   planAppend_(sh, h, rows);
+}
+
+/* ---------- łączenie ćwiczeń w obwód po fakcie (28.11.2026) ----------
+ * Klient: „⋯ → Połącz z poprzednim / Rozłącz z poprzednim” we własnym treningu (setObwod). Trener: narzędzie MCP „polacz” (trObwod, Trener.gs).
+ * Zmienia tylko kolumnę `obwod`. Reguła jak w aplikacji (lib circuitLink): poprzednie ma literę → nowe ją przejmuje, nie ma → oba
+ * pierwsza wolna litera w jednostce; rozłączenie = od tego ćwiczenia w dół nowa litera, zostaje jedno ćwiczenie = bez litery; EMOM nigdy.
+ */
+const emomRow_ = r => /^EMOM$/i.test(String(r && r.mode || '').trim()) || /^\s*EMOM\b/i.test(String(r && r.name || ''));
+/** Czysta funkcja (= lib circuitLink): exs = [{order, circuit, mode?, name?}] w kolejności jednostki → [{order, circuit}] tylko zmienione. */
+function circuitLink_(exs, order, on) {
+  const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  const a = (exs || []).map(x => ({ order: x.order, c: emomRow_(x) ? '' : String(x.circuit || '') })), i = a.findIndex(x => x.order === order);
+  if (i < 1 || (on && (emomRow_(exs[i]) || emomRow_(exs[i - 1])))) return [];
+  const was = a.map(x => x.c), fresh = () => AZ.find(c => !a.some(x => x.c === c)) || 'Z';
+  if (on) {
+    const A = a[i - 1].c || a[i].c || fresh(), M = a[i].c;
+    a[i - 1].c = A; for (let j = i; j < a.length && (j === i || (M && was[j] === M)); j++) a[j].c = A;
+  } else if (a[i].c && a[i].c === a[i - 1].c) {
+    const M = a[i].c, N = fresh();
+    for (let j = i; j < a.length && was[j] === M; j++) a[j].c = N;
+  }
+  const same = (j, c) => !!a[j] && a[j].c === c;
+  return a.map((x, j) => ({ order: x.order, circuit: x.c && (same(j - 1, x.c) || same(j + 1, x.c)) ? x.c : '', was: was[j] }))
+    .filter(x => x.circuit !== x.was).map(x => ({ order: x.order, circuit: x.circuit }));
+}
+/**
+ * Czysta funkcja: połączenie / rozłączenie w jednostce → {error} albo {set: [[indeks wiersza Planu od 0, {obwod}]], ch: [{nr, cwiczenie, obwod, bylo}], unit: [{nr, cwiczenie, obwod}]}.
+ * p = {week, day, order, on} (klient: jedno ćwiczenie z poprzednim) albo {week, day, nrs: [..], off} (trener: kilka sąsiednich naraz).
+ * who = 'klient': tylko własny trening klienta (zrodlo = klient) i tylko niezakończony (bez wpisu w Sesjach); 'trener': każda jednostka.
+ */
+function obwodEdit_(plan, ses, clientId, p, who) {
+  p = p || {};
+  const week = Number(p.week), day = String(p.day === undefined || p.day === null ? '' : p.day).trim(), lc = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase();
+  const cur = []; (plan || []).forEach((r, i) => { if (lc(r.klient) === clientId && Number(r.tydzien) === week && String(r.jednostka).trim() === day && !removed_(r)) cur.push({ r, i }); });
+  if (!(week >= 1) || !day || !cur.length) return { error: 'Nie ma takiej jednostki w planie.' };
+  cur.sort((a, b) => Number(a.r.nr) - Number(b.r.nr));
+  if (who === 'klient') {
+    if (!cur.every(x => own_(x.r))) return { error: 'Łączyć ćwiczenia możesz tylko we własnym treningu. W planie trenera zmienia je trener.' };
+    if ((ses || []).some(s => lc(s.klient) === clientId && Number(s.tydzien) === week && String(s.jednostka).trim() === day)) return { error: 'Ten trening jest już zakończony.' };
+  }
+  const st = cur.map(x => ({ order: Number(x.r.nr), circuit: circuit_(x.r.obwod), mode: x.r.tryb, name: x.r.cwiczenie }));
+  const nameOf = o => String((cur.find(x => Number(x.r.nr) === o) || {}).r.cwiczenie || '');
+  const apply = (o, on) => circuitLink_(st, o, on).forEach(c => { st.find(x => x.order === c.order).circuit = c.circuit; });
+  const pos = o => st.findIndex(x => x.order === o);
+  if (p.nrs !== undefined) {
+    const nrs = [...new Set([].concat(p.nrs || []).map(Number))];
+    const bad = nrs.find(o => pos(o) < 0); if (bad !== undefined) return { error: 'Nie ma takiego ćwiczenia w jednostce (nr ' + bad + ').' };
+    nrs.sort((a, b) => pos(a) - pos(b));
+    if (p.off) { if (!nrs.length) return { error: 'Podaj numery ćwiczeń do rozłączenia.' }; nrs.forEach(o => { apply(o, false); const nx = st[pos(o) + 1]; if (nx) apply(nx.order, false); }); }
+    else {
+      if (nrs.length < 2) return { error: 'Do połączenia potrzeba co najmniej 2 ćwiczeń (nr).' };
+      if (nrs.some((o, k) => k && pos(o) !== pos(nrs[k - 1]) + 1)) return { error: 'Połączyć można tylko sąsiednie ćwiczenia (kolejne numery w jednostce); najpierw zmień kolejność.' };
+      const em = nrs.find(o => emomRow_(st[pos(o)])); if (em !== undefined) return { error: nameOf(em) + ': EMOM nie łączy się w obwód.' };
+      nrs.slice(1).forEach(o => apply(o, true));
+    }
+  } else {
+    const o = Number(p.order); if (pos(o) < 0) return { error: 'Nie ma takiego ćwiczenia w jednostce.' };
+    if (pos(o) < 1) return { error: 'Pierwszego ćwiczenia nie ma z czym połączyć.' };
+    if (p.on && (emomRow_(st[pos(o)]) || emomRow_(st[pos(o) - 1]))) return { error: 'EMOM nie łączy się w obwód.' };
+    apply(o, !!p.on);
+  }
+  const set = [], ch = [];
+  cur.forEach((x, k) => { const was = circuit_(x.r.obwod), now = st[k].circuit;
+    if (was !== now) { set.push([x.i, { obwod: now }]); ch.push({ nr: st[k].order, cwiczenie: String(x.r.cwiczenie), obwod: now, bylo: was }); } });
+  return { set, ch, unit: st.map(x => ({ nr: x.order, cwiczenie: String(x.name), obwod: x.circuit })) };
+}
+/** API (klient): połącz ćwiczenie z poprzednim albo rozłącz je, we własnym niezakończonym treningu. p = {week, day, order, on}. */
+function setObwod(key, p) {
+  const client = mustClient_(key);
+  ledGuard_(p && p.day);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const res = obwodEdit_(tableOf_('Plan'), pgTable_('Sesje', ['klient', 'tydzien', 'jednostka']), client.id, p, 'klient');
+    if (res.error) throw new Error(res.error);
+    trPlanSet_(res.set);
+    return { ok: true, rows: res.unit };
+  } finally { lock.releaseLock(); }
 }
 
 /* ---------- alert mailowy: raz dziennie rano, tylko gdy pojawił się nowy czerwony sygnał ---------- */

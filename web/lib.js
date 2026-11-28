@@ -302,6 +302,25 @@
     let j = i; while (same(j - 1)) j--;
     return e.old ? e : Object.assign({}, e, { sets: a[j].sets });
   });
+  /**
+   * Połącz ćwiczenie z poprzednim (on) albo rozłącz je od poprzedniego, po fakcie (28.11.2026; ta sama reguła w Code.gs `circuitLink_`).
+   * exs = [{order, circuit, mode?, name?}] w kolejności jednostki → [{order, circuit}] tylko zmienione.
+   * Połącz: poprzednie ma literę → to ćwiczenie (i jego dotychczasowy obwód) ją przejmuje; nie ma → oba pierwsza wolna litera.
+   * Rozłącz: od tego ćwiczenia w dół obwodu nowa litera; zostaje jedno ćwiczenie = bez litery. EMOM nigdy w obwodzie.
+   */
+  L.circuitLink = (exs, order, on) => {
+    const a = (exs || []).map(x => ({ order: x.order, c: L.isEmom(x) ? '' : String(x.circuit || ''), old: true })), i = a.findIndex(x => x.order === order);
+    if (i < 1 || (on && (L.isEmom(exs[i]) || L.isEmom(exs[i - 1])))) return [];
+    const was = a.map(x => x.c), fresh = () => L.circuitLetter(a);
+    if (on) {
+      const A = a[i - 1].c || a[i].c || fresh(), M = a[i].c;
+      a[i - 1].c = A; for (let j = i; j < a.length && (j === i || (M && was[j] === M)); j++) a[j].c = A;
+    } else if (a[i].c && a[i].c === a[i - 1].c) {
+      const M = a[i].c, N = fresh();
+      for (let j = i; j < a.length && was[j] === M; j++) a[j].c = N;
+    }
+    return L.circuitTidy(a).map((x, j) => ({ order: x.order, circuit: x.c, was: was[j] })).filter(x => x.circuit !== x.was).map(x => ({ order: x.order, circuit: x.circuit }));
+  };
   /* ---------- kolejność ćwiczeń (kreator i „Kolejność i nazwy”, 26.11.2026) ---------- */
   /** bloki listy: sąsiednie pozycje z tą samą literą obwodu (c) = jeden blok, reszta po jednej → [[indeksy]] */
   L.orderBlocks = list => {
