@@ -3127,6 +3127,23 @@ test('cwiczenia w Claude: szukanie w bazie (cwSzukaj_), propozycje, alias (cwAli
   assert.match(d.warn.join(' '), /klata/);
   assert.equal(C.cwDodaj_(mini, { nazwa: 'Wyciskanie z gumą', partie: ['barki'] }).i, 2, 'zaślepka');
 
+  // zmiana ćwiczenia: partie, grupa, film, usunięcie aliasu, nowa nazwa (stara zostaje aliasem)
+  const z1 = C.cwZmien_(mini, { nazwa: 'wyciskanie żołnierskie', partie: ['Barki', 'triceps', 'barki'], grupa: 'i', film: '' });
+  assert.deepEqual(plain(z1.set), { partia: 'barki; triceps', grupa: 'I', instruktaz: '' });
+  assert.equal(z1.i, 0); assert.equal(z1.name, 'Press'); assert.equal(z1.zmiany.length, 3);
+  assert.match(C.cwZmien_(mini, { nazwa: 'Press', partie: ['barkki'] }).warn.join(' '), /barkki/);
+  assert.deepEqual(plain(C.cwZmien_(mini, { nazwa: 'Press', usun_aliasy: ['wyciskanie żołnierskie'] }).set), { aliasy: '' });
+  assert.throws(() => C.cwZmien_(mini, { nazwa: 'Press', usun_aliasy: ['Podrzut siłowy'] }), /nie jest aliasem.*Push Press/);
+  const z2 = C.cwZmien_(mini, { nazwa: 'Press', nowa_nazwa: 'Overhead Press' });
+  assert.deepEqual(plain(z2.set), { cwiczenie: 'Overhead Press', aliasy: 'Wyciskanie żołnierskie; Press' });
+  assert.match(z2.warn.join(' '), /glowna/);
+  assert.deepEqual(plain(C.cwZmien_(mini, { nazwa: 'Press', nowa_nazwa: 'Wyciskanie żołnierskie' }).set), { cwiczenie: 'Wyciskanie żołnierskie', aliasy: 'Press' }, 'alias staje się nazwą');
+  assert.throws(() => C.cwZmien_(mini, { nazwa: 'Press', nowa_nazwa: 'Push Press' }), /inne ćwiczenie/);
+  assert.throws(() => C.cwZmien_(mini, { nazwa: 'Press', grupa: 'X' }), /Grupa/);
+  assert.throws(() => C.cwZmien_(mini, { nazwa: 'Press', film: 'javascript:alert(1)' }), /https/);
+  assert.throws(() => C.cwZmien_(mini, { nazwa: 'Press' }), /Nic do zmiany/);
+  assert.throws(() => C.cwZmien_(mini, { nazwa: 'Wyciskanie z gumą', partie: ['barki'] }), /Nie ma ćwiczenia/);
+
   // zmiana nazwy ćwiczenia w planie (zmien_plan z „cwiczenie”): grupa i zamienniki czyszczone, także w kolejnych tygodniach
   const plan = [1, 2].map(w => ({ klient: 'ola', tydzien: w, jednostka: 'A', blok: 'B1', nr: 1, cwiczenie: 'Rwanie', grupa: 'R', zamienniki: 'Rwanie z zawieszenia', serie: 3, powt: '2', kg: 50 }));
   const e = C.trPlanEdit_(plan, [], [], 'ola', { week: 1, day: 'A', next: true, ex: [{ order: 1, name: ' Przysiad   przedni ', kg: '60' }] });
@@ -3145,7 +3162,8 @@ test('cwiczenia w Claude: szukanie w bazie (cwSzukaj_), propozycje, alias (cwAli
   assert.equal(r.unknown[0].propozycje.length, 3);
   // dziennik API: zapisy bazy bez klienta
   assert.deepEqual(plain(C.mcpLogRow_({ src: 'mcp', fn: 'trCwAlias', args: ['Press', 'OHP'] }, true, '')), ['', 'claude: trCwAlias', true, '["Press","OHP"]']);
-  assert.ok(C.TR_FNS.trCwSzukaj && C.TR_FNS.trCwAlias && C.TR_FNS.trCwDodaj);
+  assert.ok(C.TR_FNS.trCwSzukaj && C.TR_FNS.trCwAlias && C.TR_FNS.trCwDodaj && C.TR_FNS.trCwZmien);
+  assert.ok(C.TR_MCP_ZAPIS.indexOf('trCwZmien') >= 0);
   assert.ok(C.TR_MCP_ZAPIS.indexOf('trCwSzukaj') < 0, 'szukanie to odczyt');
 });
 
