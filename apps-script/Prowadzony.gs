@@ -130,7 +130,7 @@ function ledExRows_(clientId, u, list, ix, simple, sug) {
     Object.assign(r, { klient: clientId, tydzien: u.week, jednostka: u.day, tytul: u.title, data: u.date, nr: nr, cwiczenie: name, prio: prio,
       serie: work.length, powt: rs.every(v => v === rs[0]) ? rs[0] : rs.join(','), kg: kgs.length ? Math.max(...kgs) : work.some(x => x.bw) ? 'BW' : '',
       procent: '', rpe_max: '', grupa: grp, uwagi: ledBlank_(e.uwagi) ? r.uwagi : String(e.uwagi).trim().slice(0, LED_NOTE_MAX), obwod: ob, sekcja: sek || '',
-      blok: '', zrodlo: 'prowadzony', tryb: '', ciecie: '', serie_min: '', dod_serie: '', drop: '' });
+      blok: '', zrodlo: 'prowadzony', tryb: '', ciecie: '', serie_min: '', dod_serie: '', drop: '', pominieta: '' });
     if (base) rows[rows.indexOf(base)] = r; else rows.push(r);
     S.forEach(x => sets.push({ order: nr, name: name, set: x.set, kg: x.kg, reps: x.reps, rpe: x.rpe, typ: x.typ }));
     out.push(nr + ' ' + name + ': ' + S.map(ledSetTxt_).join(', '));
@@ -249,7 +249,7 @@ function ledFromPlan_(plan, clientId, week, day) {
   if (hit.some(x => led_(x[1]))) return { error: 'To już jest trening prowadzony.' };
   if (hit.some(x => own_(x[1]))) return { error: 'To własny trening klienta.' };
   const to = ledNextDay_(plan, clientId);
-  return { day: to, set: hit.map(x => [x[0], { jednostka: to, zrodlo: removed_(x[1]) ? zr_(x[1]) : 'prowadzony', blok: '' }]) };
+  return { day: to, set: hit.map(x => [x[0], { jednostka: to, zrodlo: removed_(x[1]) ? zr_(x[1]) : 'prowadzony', blok: '', pominieta: '' }]) };
 }
 
 /* ---------- zapisy do arkusza (pod blokadą skryptu wołającego) ---------- */
@@ -385,7 +385,7 @@ function trZPlanu(id, o) {
     res = ledFromPlan_(plan, c.id, week, day);
     if (res.error) throw new Error(res.error);
     const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(x => String(x).trim());
-    ['jednostka', 'zrodlo', 'blok'].forEach(k => { if (h.indexOf(k) < 0) { sh.getRange(1, h.length + 1).setValue(plain_(k)); h.push(k); } });
+    ['jednostka', 'zrodlo', 'blok', 'pominieta'].forEach(k => { if (h.indexOf(k) < 0) { sh.getRange(1, h.length + 1).setValue(plain_(k)); h.push(k); } });
     res.set.forEach(([i, v]) => Object.keys(v).forEach(k => sh.getRange(i + 2, h.indexOf(k) + 1).setValue(plain_(v[k]))));
     title = String((plan[res.set[0][0]] || {}).tytul || '').trim();
     const pre = [c.id, week, day].join('|'), now = [c.id, week, res.day].join('|');

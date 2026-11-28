@@ -1394,8 +1394,9 @@ function kColor(id){
   const ids = PUL.clients.slice().sort((a, b) => a.name.localeCompare(b.name, 'pl')).map(c => c.id), i = ids.indexOf(id);
   return 'var(--k' + ((i < 0 ? ids.length : i) % K_N) + ')';
 }
-const kBadge = u => u.st === 'done' ? '<i class="ok">✓</i>' : u.st === 'live' ? '<i class="lv">● w trakcie</i>' : u.st === 'late' ? '<i class="la">! zaległa</i>' : u.date === PUL.today ? '<i class="td">dziś</i>' : '';
+const kBadge = u => u.st === 'skip' ? '<i class="sk">⊘ pominięta</i>' : u.st === 'done' ? '<i class="ok">✓</i>' : u.st === 'live' ? '<i class="lv">● w trakcie</i>' : u.st === 'late' ? '<i class="la">! zaległa</i>' : u.date === PUL.today ? '<i class="td">dziś</i>' : '';
 function kMeta(u){
+  if (u.st === 'skip') return u.skip || 'pominięta';                 // pominięta przez trenera: powód zamiast serii
   const a = [u.ex + ' ćw.'].concat(u.prow ? ['poza planem'] : []);   // trening prowadzony P…
   if (u.st === 'done') a.push(u.done + ' serii', u.min ? u.min + ' min' : '', u.rpe !== null && u.rpe !== undefined ? 'RPE ' + pl(u.rpe) : '', u.led ? 'prowadzony' : '');
   else if (u.st === 'live') a.push(u.done + ' z ' + u.sets + ' serii');
@@ -1462,7 +1463,7 @@ async function renderKalendarz(a, b){
   }
   const undH = und.length ? '<div class="card kund"><h2>Bez daty · ' + und.length + '</h2><div class="kul">' + und.map(u => kuHtml(u, idx(u))).join('') + '</div>' +
     '<p class="hint">Najbliższy tydzień planu bez wpisanego dnia. Przeciągnij jednostkę na dzień albo ustaw go w jej oknie.</p></div>' : '';
-  const leg = '<p class="kleg hint"><span><i class="ok">✓</i> zrobiona</span><span><i class="lv">●</i> w trakcie</span><span><i class="la">!</i> zaległa</span><span>kolor paska = klient</span></p>';
+  const leg = '<p class="kleg hint"><span><i class="ok">✓</i> zrobiona</span><span><i class="lv">●</i> w trakcie</span><span><i class="la">!</i> zaległa</span><span><i class="sk">⊘</i> pominięta</span><span>kolor paska = klient</span></p>';
   const empty = !inM.length && !und.length ? '<div class="card es"><b>Pusto</b>' + (month ? 'W tym miesiącu' : 'W tym tygodniu') + ' nie ma jednostek z datą.</div>' : '';
   const dnd = !month || units.some(kMovable) ? '<span class="hide-m">przeciągnij niezrobioną jednostkę na inny dzień (inny tydzień: z potwierdzeniem)</span>' : '';
   $('#main').innerHTML = head(eb, 'Kalendarz', seg) + '<div class="pg kpg">' + bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + grid + empty + undH + leg.replace('</p>', dnd + '</p>') + '</div>';
@@ -1479,7 +1480,7 @@ async function kwOpen(i){
   let o = $('#kw');
   if (!o) { KW_BACK = document.activeElement; o = document.createElement('div'); o.id = 'kw'; o.className = 'kwo'; document.body.append(o); document.body.classList.add('kwon'); }
   const near = j => KLIST[j] ? '<button type="button" class="b" data-kwgo="' + j + '">' + (j < i ? '‹ ' : '') + esc((KLIST[j].date ? DOW[new Date(KLIST[j].date + 'T12:00:00Z').getUTCDay()] + ': ' : '') + KLIST[j].name + ' · ' + KLIST[j].title) + (j > i ? ' ›' : '') + '</button>' : '<span></span>';
-  const st = { done: 'zrobiona', live: 'w trakcie', late: 'zaległa', wait: u.date === PUL.today ? 'dziś' : 'zaplanowana' }[u.st];
+  const st = { done: 'zrobiona', live: 'w trakcie', late: 'zaległa', skip: 'pominięta', wait: u.date === PUL.today ? 'dziś' : 'zaplanowana' }[u.st];
   const eb = [u.name, u.block ? 'blok ' + u.block : '', u.week ? 'tydz. ' + u.week : '', u.day, st + (u.date ? ' ' + dowDm(u.date) : ' · bez daty'), u.led ? 'prowadzona przez Ciebie' : ''].filter(Boolean).map(esc).join(' · ');
   const shell = body => '<div class="kwd" role="dialog" aria-modal="true" aria-labelledby="kw-t" style="--c:' + kColor(u.id) + '"><header class="kwh"><div><div class="eb">' + eb + '</div><h2 id="kw-t">' + esc(u.title) + '</h2></div>' +
     '<a class="sb" href="' + kHref(u.id, u.st === 'done' ? 'sesje' : 'plan') + '">Karta klienta ›</a><button type="button" class="b kwx" data-kwx aria-label="Zamknij">✕</button></header>' +
@@ -1514,10 +1515,15 @@ function kwBody(u, d){
   if (!rows.length && !ex.length) h += '<div class="card es">Brak ćwiczeń w planie tej jednostki.</div>';
   if (s && s.uwagi) h += '<div class="card"><p class="note" style="margin:0"><span class="eb">Uwaga klienta</span><br>' + esc(s.uwagi) + '</p></div>';
   if (s) h += '<div class="card">' + komBox(s, ex.length) + '</div>';
+  else if (c && u.st === 'skip') h += '<div class="card kwsk"><p class="note" style="margin:0"><span class="eb">Pominięta · klient widzi powód i nie zapisuje w niej serii</span><br>' + esc(u.skip) + '</p>' +
+    '<div class="row kwgo"><span class="sp"></span><button type="button" class="b" data-kwunskip>↶ Przywróć do planu</button></div><div class="kwmsg">' + kMsgHtml() + '</div></div>';
   else if (c && u.st !== 'done') h += '<div class="row kwgo">' + (kMovable(u) && rows.length ? '<label class="pc kwdt"><i class="lb">Dzień</i><input type="date" data-kwdate value="' + esc(u.date || '') + '" aria-label="Zmień dzień jednostki"></label>' : '') +
     '<span class="hint">' + (u.st === 'live' ? 'Klient jest w trakcie.' : u.own ? 'Własny trening klienta.' : u.prow ? 'Trening prowadzony, poza planem.' : '') + '</span><span class="sp"></span>' +
     (kMovable(u) && rows.length && !u.done ? '<button type="button" class="b del" data-kwdel>Usuń z planu</button>' : '') +
-    (kMovable(u) && rows.length ? '<button type="button" class="b" data-kwedit>✎ Edytuj</button>' : '') + go(liveHref(u.id, u.week, u.day), '▶ Prowadź', 'acc') + '</div><div class="kwmsg">' + kMsgHtml() + '</div>';
+    (kMovable(u) && rows.length && !u.done ? '<button type="button" class="b" data-kwskip aria-expanded="false">Pomiń…</button>' : '') +
+    (kMovable(u) && rows.length ? '<button type="button" class="b" data-kwedit>✎ Edytuj</button>' : '') + go(liveHref(u.id, u.week, u.day), '▶ Prowadź', 'acc') + '</div>' +
+    (kMovable(u) && rows.length && !u.done ? '<div class="row kwskf" hidden><label class="pc"><i class="lb">Powód (klient go zobaczy)</i><input data-kwwhy maxlength="120" placeholder="np. regeneracja, część przeniesiona do T1"></label>' +
+      '<button type="button" class="b p" data-kwskipgo>Pomiń jednostkę</button></div>' : '') + '<div class="kwmsg">' + kMsgHtml() + '</div>';
   return h;
 }
 document.addEventListener('click', e => {
@@ -1760,7 +1766,23 @@ document.addEventListener('click', e => {
   const dl = e.target.closest('#kw [data-kwdel]'); if (dl && KW) { const u = KLIST[KW.i]; if (!u) return;
     if (!dl.classList.contains('arm')) { dl.classList.add('arm'); dl.textContent = 'Na pewno? Dotknij jeszcze raz'; return; }
     kDel(u); }
+  const sk = e.target.closest('#kw [data-kwskip]'); if (sk) { const f = $('#kw .kwskf'); if (f) { f.hidden = !f.hidden; sk.setAttribute('aria-expanded', String(!f.hidden)); if (!f.hidden) f.querySelector('input').focus(); } return; }
+  const sg = e.target.closest('#kw [data-kwskipgo]'); if (sg && KW) { const u = KLIST[KW.i], w = $('#kw [data-kwwhy]'); if (!u || !w) return;
+    if (!w.value.trim()) { KMSG = { err: 'Wpisz powód: klient zobaczy go zamiast treningu.' }; kMsgDraw(); w.focus(); return; }
+    kSkip(u, w.value.trim()); return; }
+  const us = e.target.closest('#kw [data-kwunskip]'); if (us && KW) { const u = KLIST[KW.i]; if (u) kSkip(u, '', true); }
 });
+/** pominięcie niezrobionej jednostki (trPomin) albo przywrócenie pominiętej z okna jednostki */
+async function kSkip(u, why, undo){
+  const lbl = u.name + ' · tydz. ' + u.week + ' ' + u.day + (u.title ? ' ' + u.title : '');
+  KMSG = { busy: (undo ? 'Przywracam: ' : 'Pomijam: ') + lbl + '…' }; kMsgDraw();
+  try {
+    await guard(api('trPomin', u.id, undo ? { week: u.week, day: u.day, undo: true } : { week: u.week, day: u.day, why }));
+    delete CK[u.id]; Object.keys(KAL).forEach(k => delete KAL[k]);
+    KMSG = { ok: '✓ ' + (undo ? 'Przywrócono do planu: ' : 'Pominięta: ') + lbl + ' · klient zobaczy to przy następnym otwarciu aplikacji' };
+    kwClose(); await KREDRAW();
+  } catch (err) { KMSG = err.auth ? null : { err: lbl + ': ' + err.message }; kMsgDraw(); }
+}
 /** usunięcie niezrobionej jednostki bez wpisów (trUsunJednostke) z okna jednostki; drugie dotknięcie potwierdza */
 async function kDel(u){
   const lbl = u.name + ' · tydz. ' + u.week + ' ' + u.day + (u.title ? ' ' + u.title : '');
@@ -2279,11 +2301,11 @@ function planUnits(d, dates){
   const done = TL.doneUnits(d.plan, d.sessions, d.logs);                     // Sesje albo seria A/B (jak unitsDone_ w Code.gs)
   const by = {};
   (d.plan || []).filter(r => !r.own && !r.led).forEach(r => { const u = uKey(r.week, r.day); (by[u] = by[u] || { u, week: r.week, day: r.day, title: r.title, block: r.block, date: dates[u] || r.date, rows: [] }).rows.push(r); });
-  return Object.values(by).map(x => Object.assign(x, { done: !!done[x.u], rows: x.rows.sort((a, b) => a.order - b.order), unote: (x.rows.find(r => r.unote) || {}).unote || '' }))
+  return Object.values(by).map(x => Object.assign(x, { done: !!done[x.u], skip: (x.rows.find(r => r.uskip) || {}).uskip || '', rows: x.rows.sort((a, b) => a.order - b.order), unote: (x.rows.find(r => r.unote) || {}).unote || '' }))
     .sort((a, b) => a.week - b.week || String(a.date || '9').localeCompare(String(b.date || '9')) || String(a.day).localeCompare(String(b.day)));
 }
 // kolejne tygodnie tej samej jednostki w tym samym bloku, niezrobione (jak w trPlanEdit_)
-const peLater = (units, x) => units.filter(y => !y.done && y.day === x.day && y.week > x.week && String(y.block || '') === String(x.block || '')).map(y => y.week);
+const peLater = (units, x) => units.filter(y => !y.done && !y.skip && y.day === x.day && y.week > x.week && String(y.block || '') === String(x.block || '')).map(y => y.week);
 function peChanges(x, st){
   const out = [];
   x.rows.forEach(r => { const v = (st.v || {})[r.order] || {}; Object.keys(v).forEach(f => { if (String(v[f]).trim() !== peTxt(r, f)) out.push([r.order, f]); }); });
@@ -2302,7 +2324,7 @@ const pgOn = () => PGV === 'siatka' && !pgPhone();
 function pgUnits(d, dates, today){
   return planUnits(d, dates).map(x => { const s = (d.sessions || []).find(z => uKey(z.tydzien, z.jednostka) === x.u), sets = x.rows.reduce((a, r) => a + (Number(r.sets) || 0), 0);
     return { id: d.cfg.id, name: d.cfg.name, week: x.week, day: x.day, title: x.title || '', block: x.block || '', date: x.date || '', plan: (x.rows.find(r => r.date) || {}).date || '', own: false,
-      led: !!s && s.prowadzil === 'trener', ex: x.rows.length, sets, done: x.done ? sets : 0, st: x.done ? 'done' : x.date && x.date < today ? 'late' : 'wait', rpe: s && s.rpe_sesji !== '' ? s.rpe_sesji : null, min: s ? s.czas_min : null }; });
+      led: !!s && s.prowadzil === 'trener', ex: x.rows.length, sets, done: x.done ? sets : 0, st: x.done ? 'done' : x.skip ? 'skip' : x.date && x.date < today ? 'late' : 'wait', skip: x.skip, rpe: s && s.rpe_sesji !== '' ? s.rpe_sesji : null, min: s ? s.czas_min : null }; });
 }
 function planView(d, dates, today){
   const seg = '<div class="seg pgv" role="group" aria-label="Widok planu"><button type="button" data-pgv="siatka" aria-pressed="' + (PGV === 'siatka') + '">Siatka</button><button type="button" data-pgv="lista" aria-pressed="' + (PGV === 'lista') + '">Lista</button></div>';
@@ -2372,7 +2394,7 @@ document.addEventListener('click', e => {
 });
 function planList(d, dates, today){
   // niezrobione; opuszczone dawniej niż 14 dni temu pomijamy (już ich nikt nie zrobi); zrobione z tych samych tygodni jako jedna linia
-  const units = planUnits(d, dates), open = units.filter(x => !x.done && !(x.date && x.date < TL.addDays(today, -PE_OLD)));
+  const units = planUnits(d, dates), open = units.filter(x => !x.done && !x.skip && !(x.date && x.date < TL.addDays(today, -PE_OLD)));
   if (!open.length) return '<div class="card es"><b>Brak niezrobionych jednostek</b>Wszystko z planu jest zrobione. Nowy blok przygotujesz w zakładce Bloki („Następny blok”) albo wczytasz plikiem planu (folder _plany na Dysku).</div>';
   const st0 = PD[pdKey('*')] || {}, w0 = open[0].week, show = st0.all ? open : open.filter(x => x.week < w0 + 2 || PD[pdKey(x.u)] && PD[pdKey(x.u)].edit);
   const rest = open.length - show.length, weeks = [...new Set(show.map(x => x.week))];
@@ -2382,7 +2404,8 @@ function planList(d, dates, today){
     const blk = (all.find(x => x.block) || {}).block, nDone = all.filter(x => x.done).length;
     const wh = '<div class="wkh"><h2>Tydzień ' + esc(w) + '</h2><span class="muted">' + [mon ? dm(mon) + '–' + dm(TL.addDays(mon, 6)) : '', blk ? 'blok ' + esc(blk) : '', nDone + ' z ' + all.length + ' zrobione'].filter(Boolean).join(' · ') + '</span></div>';
     const done = all.filter(x => x.done).map(x => '<a class="pdn" href="#k/' + id + '/sesje"><span class="ok">✓</span><b>' + esc(x.day) + (x.title ? ' · ' + esc(x.title) : '') + '</b><span class="muted">zrobiona' + (x.date ? ' ' + esc(dowDm(x.date)) : '') + '</span><span class="sp"></span><span class="muted">Sesja ›</span></a>').join('');
-    return wh + done + show.filter(x => x.week === w).map(x => '<div class="card pu" data-u="' + esc(x.u) + '">' + puInner(x, units, today) + '</div>').join('');
+    const skp = all.filter(x => !x.done && x.skip).map(x => '<div class="pdn pskip"><span class="muted">⊘</span><b>' + esc(x.day) + (x.title ? ' · ' + esc(x.title) : '') + '</b><span class="muted">pominięta' + (x.date ? ' ' + esc(dowDm(x.date)) : '') + ' · ' + esc(x.skip) + '</span></div>').join('');
+    return wh + done + skp + show.filter(x => x.week === w).map(x => '<div class="card pu" data-u="' + esc(x.u) + '">' + puInner(x, units, today) + '</div>').join('');
   }).join('') +
     (rest > 0 ? '<p><button class="b" type="button" data-pall>Pokaż dalsze jednostki (' + rest + ')</button></p>' : '') +
     '<p class="legend">Zmiana trafia od razu do arkusza; klient zobaczy ją przy następnym otwarciu aplikacji. Zrobione jednostki są zablokowane. Ponowny import pliku z tym samym blokiem nadpisze zmiany w niezrobionych jednostkach.</p>';

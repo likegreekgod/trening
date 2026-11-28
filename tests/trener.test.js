@@ -77,7 +77,7 @@ function klient() {
 }
 
 // Kalendarz (trKalendarz): Ania z klient() (zrobione = z Sesją), reszta syntetycznie w bieżącym tygodniu; bez daty: Darek
-function kalendarz(from, to) {
+function kalendarz(from, to, skip) {
   const d = klient(), units = [], seen = {};
   d.plan.forEach(r => { const k = r.week + '|' + r.day; if (seen[k]) return; seen[k] = 1;
     const rows = d.plan.filter(x => x.week === r.week && x.day === r.day), s = d.sessions.find(x => x.tydzien === r.week && x.jednostka === r.day);
@@ -90,6 +90,7 @@ function kalendarz(from, to) {
     U('celina', 'Celina', 8, 'T3', 'Dół', addDays(MON, 3), 'wait'),
     U('bartek', 'Bartek', 4, 'T2', 'Klatka i plecy', addDays(MON, 4), 'wait', { ex: 5, sets: 15, plan: addDays(MON, 2) }),
     U('darek', 'Darek', 3, 'T2', 'Siła góra', addDays(MON, 5), 'wait'));
+  if (skip) units.forEach(u => { if (u.id === 'ania' && u.st === 'wait' && u.title === 'Góra') Object.assign(u, { st: 'skip', skip: 'regeneracja · przeniesiono do tyg. 12 T1' }); });
   return { from, to, today: TODAY, units: units.filter(u => u.date >= from && u.date <= to).sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'pl')),
     undated: [U('darek', 'Darek', 3, 'T3', 'Mobilność', '', 'wait', { plan: '', ex: 5, sets: 10 })] };
 }
@@ -191,7 +192,8 @@ async function page(calls, opt = {}) {
     else if (b.fn === 'trKomentarzFilm') { await new Promise(res => setTimeout(res, 100)); out = { ok: true, result: { text: String(b.args[5]).trim(), at: TODAY + 'T20:00:00.000Z' } }; }
     else if (b.fn === 'trFilmWgraj') { st.wg = b.args; out = { ok: true, result: { url: 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=test-wg' } }; }
     else if (b.fn === 'trFilmSeria') { await new Promise(res => setTimeout(res, 60)); (st.fs = st.fs || []).push(b.args); out = { ok: true, result: { id: b.args[0] + '|x', added: false } }; }
-    else if (b.fn === 'trKalendarz') out = { ok: true, result: kalendarz(b.args[0], b.args[1]) };
+    else if (b.fn === 'trKalendarz') out = { ok: true, result: kalendarz(b.args[0], b.args[1], opt.skip) };
+    else if (b.fn === 'trPomin') { await new Promise(res => setTimeout(res, 60)); const m = b.args[1]; out = { ok: true, result: { week: m.week, day: m.day, title: 'Góra', date: '', skip: m.undo ? '' : m.why, prev: m.undo ? 'regeneracja' : '', n: 2 } }; }
     else if (b.fn === 'trCwNazwy') out = { ok: true, result: [['Wyciskanie hantli nad głowę', 'https://example.com/v', 'barki; triceps', 'wycisk nad głowę'], ['Wyciskanie żołnierskie', '', 'barki', 'OHP'], ['Face pull', '', 'barki', '']] };
     else if (b.fn === 'trJednostka') { await new Promise(res => setTimeout(res, 100)); out = /^X/.test(b.args[1].items[0].name) ? { ok: false, error: 'Lista ćwiczeń się zmieniła – odśwież i spróbuj jeszcze raz.' } : { ok: true, result: { n: 4, weeks: b.args[1].next ? [12, 13] : [12] } }; }
     else if (b.fn === 'trKopiuj') { await new Promise(res => setTimeout(res, 60)); const e = b.args[1]; out = { ok: true, result: { n: 4, made: e.units.map((u, i) => ({ week: e.toWeek, day: u.day, from: u.week + '|' + u.day, date: e.date || '' })) } }; }
@@ -1748,4 +1750,38 @@ test('panel: Filmy → Wgraj z komputera (osoba, trening, seria, tor sztangi, wn
   assert.match(await p.textContent('.vlist'), /Przysiad tylny.*seria 4/);
   assert.deepEqual(p.errors, []);
   await ctx.close();
+});
+
+test('panel: pominięcie jednostki w oknie kalendarza („Pomiń…” z powodem) i przywrócenie pominiętej', async () => {
+  for (const [vp, scheme, sfx] of [[null, 'light', 'jasny'], [{ width: 390, height: 844 }, 'dark', 'telefon-ciemny']]) {
+    let calls = [], { ctx, p } = await page(calls, Object.assign({ loggedIn: true, scheme }, vp ? { vp } : {}));
+    await p.goto(base + 'trener.html#kalendarz'); await p.waitForSelector('.kal');
+    await p.click('.ku:has-text("Ania"):has-text("Góra")'); await p.waitForSelector('#kw [data-kwskip]');
+    assert.equal(await p.isVisible('#kw .kwskf'), false);
+    await p.click('#kw [data-kwskip]'); assert.equal(await p.isVisible('#kw .kwskf'), true);
+    await p.click('#kw [data-kwskipgo]'); assert.match(await p.textContent('#kw .kwmsg'), /Wpisz powód/);
+    assert.equal(calls.filter(c => c.fn === 'trPomin').length, 0);
+    await p.fill('#kw [data-kwwhy]', 'regeneracja'); await p.click('#kw [data-kwskipgo]');
+    await p.waitForFunction(() => /Pominięta: Ania/.test((document.querySelector('#kmsg') || {}).textContent));
+    assert.deepEqual(calls.filter(c => c.fn === 'trPomin').pop().args, ['ania', { week: 12, day: 'T2', why: 'regeneracja' }]);
+    assert.equal(await p.$('#kw'), null);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+    // pominięta: wyszarzona z powodem, bez przeciągania; okno z „Przywróć do planu”
+    calls = []; ({ ctx, p } = await page(calls, Object.assign({ loggedIn: true, scheme, skip: true }, vp ? { vp } : {})));
+    await p.goto(base + 'trener.html#kalendarz'); await p.waitForSelector('.kal');
+    const ku = '.ku.st-skip:has-text("Ania")';
+    assert.match(await p.textContent(ku), /pominięta.*regeneracja · przeniesiono do tyg\. 12 T1/s);
+    assert.equal(await p.getAttribute(ku, 'draggable'), null);
+    assert.match(await p.textContent('.kleg'), /pominięta/);
+    await p.click(ku); await p.waitForSelector('#kw [data-kwunskip]');
+    assert.match(await p.textContent('#kw .kwsk'), /regeneracja · przeniesiono/);
+    assert.equal(await p.$('#kw [data-kwedit]'), null); assert.equal(await p.$('#kw [data-kwdel]'), null);
+    await shot(p, 'trener-pominieta-' + sfx + '.png');
+    await p.click('#kw [data-kwunskip]');
+    await p.waitForFunction(() => /Przywrócono do planu/.test((document.querySelector('#kmsg') || {}).textContent));
+    assert.deepEqual(calls.filter(c => c.fn === 'trPomin').pop().args, ['ania', { week: 12, day: 'T2', undo: true }]);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
 });
