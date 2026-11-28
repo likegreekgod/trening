@@ -485,3 +485,31 @@ test('cwiczenia: szukanie (odczyt), alias i nowe ćwiczenie (zapisy), propozycje
   assert.equal(t.annotations.readOnlyHint, true);
   ['cwiczenie_alias', 'cwiczenie_dodaj'].forEach(n => assert.match(TOOLS.find(x => x.name === n).description, /Zapis tylko na wyraźną prośbę trenera; po zapisie powiedz, co zapisałeś/));
 });
+
+test('superserie (28.11): zmien_plan z obwodem, narzędzie „polacz”, obwód w „jednostka”', async () => {
+  const calls = [], api = async (fn, ...args) => { calls.push([fn, ...args]);
+    if (fn === 'trPlan') return { n: 2, weeks: [2] };
+    if (fn === 'trObwod') return args[1].off ? { ch: [], unit: [{ nr: 1, cwiczenie: 'Przysiad', obwod: '' }] }
+      : { ch: [{ nr: 3, cwiczenie: 'Lat Pulldown', obwod: 'A', bylo: '' }, { nr: 4, cwiczenie: 'Hanging Leg Raise', obwod: 'A', bylo: '' }],
+        unit: [{ nr: 1, cwiczenie: 'Przysiad', obwod: '' }, { nr: 3, cwiczenie: 'Lat Pulldown', obwod: 'A' }, { nr: 4, cwiczenie: 'Hanging Leg Raise', obwod: 'A' }] };
+    return {}; };
+  await run('zmien_plan', { id: 'marcin', tydzien: 2, jednostka: 'W1', zmiany: [{ nr: 3, obwod: 'a' }, { nr: 4, obwod: 'A', uwagi: 'bez bujania' }, { nr: 5, obwod: '' }] }, api);
+  assert.deepEqual(calls[0], ['trPlan', 'marcin', { week: 2, day: 'W1', ex: [{ order: 3, circuit: 'A' }, { order: 4, note: 'bez bujania', circuit: 'A' }, { order: 5, circuit: '' }] }]);
+  const r = await run('polacz', { id: 'Marcin', tydzien: 2, jednostka: 'W1', nr: [3, 4] }, api);
+  assert.deepEqual(calls[1], ['trObwod', 'marcin', { week: 2, day: 'W1', nrs: [3, 4], off: false }]);
+  assert.equal(r.zapisano, true);
+  assert.deepEqual(r.obwody, [{ obwod: 'A', rodzaj: 'superseria', cwiczenia: ['3. Lat Pulldown', '4. Hanging Leg Raise'] }]);
+  assert.deepEqual(r.zmiany[0], { nr: 3, cwiczenie: 'Lat Pulldown', obwod: 'A', bylo: '(osobno)' });
+  const off = await run('polacz', { id: 'marcin', tydzien: 2, jednostka: 'W1', nr: [1], rozlacz: true }, api);
+  assert.equal(off.zapisano, false); assert.match(off.info, /nie były w obwodzie/);
+  calls.forEach(c => assert.ok(ZAPIS.includes(c[0]), c[0]));
+  const t = TOOLS.find(x => x.name === 'polacz');
+  assert.match(t.description, /wyraźną prośbę trenera/);
+  assert.deepEqual(t.inputSchema.required, ['id', 'tydzien', 'jednostka', 'nr']);
+  assert.ok(TOOLS.find(x => x.name === 'zmien_plan').inputSchema.properties.zmiany.items.properties.obwod);
+  // jednostka: obwód przy każdym ćwiczeniu (pusty = osobno)
+  const d = { cfg: { name: 'Marcin' }, logs: [], sessions: [], plan: [
+    { week: 2, day: 'W1', order: 1, name: 'Muscle Snatch', sets: 2, reps: '5', circuit: '' },
+    { week: 2, day: 'W1', order: 3, name: 'Lat Pulldown', sets: 3, reps: '12', circuit: 'A' }] };
+  assert.deepEqual(jednostka(d, 2, 'W1').plan.map(x => x.obwod), ['', 'A']);
+});

@@ -56,7 +56,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   isOly, RATE, rateOf, olyCap, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
-  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, weekSummary, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel,
+  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, weekSummary, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel,
   isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta } = window.TL;
 
 /* ---------- kolejka offline ---------- */
@@ -529,6 +529,7 @@ function useData(d){
     if (it.fn === 'przesunJednostke') applyMoves(p, false);
     if (it.fn === 'editPlan') applyEdit(p, false);                            // zmiana w jednostce trenera czekająca w kolejce
     if (it.fn === 'addOwnUnit') applyOwn(p, false);                           // własny trening czekający w kolejce
+    if (it.fn === 'setObwod') applyCirc(p, false);                             // połączenie / rozłączenie czekające w kolejce
     if (it.fn === 'saveDyspozycja') applyReady(p, false);
     if (it.fn === 'saveStan') applyStan(p, false);                             // ból / napięcie czekające w kolejce
     if (it.fn === 'deleteStan') applyStanDel(p, false);
@@ -1712,20 +1713,8 @@ function bindPrio(pr, on){
   const lb = document.querySelector('#sheet [data-klink]'); if (lb) lb.onclick = () => { l = !l; lb.setAttribute('aria-pressed', String(l)); };
   return { prio: () => p, link: () => l };
 }
-/** obwody jednostki po połączeniu (on) albo rozłączeniu ćwiczenia z poprzednim → [{order, circuit}] tylko zmienione */
-function linkChanges(exs, order, on){
-  const a = exs.map(x => ({ order: x.order, c: isEmom(x) ? '' : x.circuit || '', old: true })), i = a.findIndex(x => x.order === order);
-  if (i < 1) return [];
-  const was = a.map(x => x.c), fresh = () => circuitLetter(a);
-  if (on) {
-    const L = a[i - 1].c || a[i].c || fresh(), M = a[i].c;
-    a[i - 1].c = L; for (let j = i; j < a.length && (j === i || (M && was[j] === M)); j++) a[j].c = L;
-  } else if (a[i].c && a[i].c === a[i - 1].c) {
-    const M = a[i].c, N = fresh();
-    for (let j = i; j < a.length && was[j] === M; j++) a[j].c = N;
-  }
-  return circuitTidy(a).map((x, j) => ({ order: x.order, circuit: x.c, was: was[j] })).filter(x => x.circuit !== x.was).map(x => ({ order: x.order, circuit: x.circuit }));
-}
+/** obwody jednostki po połączeniu (on) albo rozłączeniu ćwiczenia z poprzednim → [{order, circuit}] tylko zmienione (lib circuitLink) */
+const linkChanges = (exs, order, on) => circuitLink(exs, order, on);
 /** przełączniki z kindSeg w otwartym oknie; kg / reps = pola, rl = podpis pola powt.; zwraca {set(bw, tm), kg(), reps()} do zapisu */
 function bindKind(kg, reps, rl){
   let bw = false, tm = false, kgMem = '';
@@ -2182,8 +2171,9 @@ function ownList(){
   const box = $('#ow-list'), L = OWN.list;
   // kompleks z poprzednim: oba nowe (niezapisane), żadne na czas ani w obwodzie, nazwa mieści się w 80 znakach (limit Planu)
   const canJoin = i => { const a = L[i - 1], b = L[i]; return !!a && !a.old && !b.old && !a.t && !b.t && !a.c && !b.c && (a.name + ' + ' + b.name).length <= 80; };
-  // obwód z poprzednim: oba nowe, to ćwiczenie jeszcze bez obwodu
-  const canCirc = i => { const a = L[i - 1], b = L[i]; return !!a && !a.old && !b.old && !b.c; };
+  // obwód z poprzednim: to ćwiczenie nowe i jeszcze bez obwodu; poprzednie może być już zapisane (dopisanie do niezakończonego treningu), bez EMOM
+  const canCirc = i => { const a = L[i - 1], b = L[i]; return !!a && !b.old && !b.c && !isEmom(a) && !isEmom(b); };
+  const oldHead = i => { let j = i; while (L[j - 1] && L[j - 1].c === L[i].c) j--; return !!L[j].old; };   // obwód zaczyna zapisane ćwiczenie: „Rozłącz” przy nowym
   const first = i => L[i].c && !(L[i - 1] && L[i - 1].c === L[i].c), last = i => L[i].c && !(L[i + 1] && L[i + 1].c === L[i].c);
   const tagOf = i => { let j = i; while (L[j - 1] && L[j - 1].c === L[i].c) j--; return L[i].c + (i - j + 1); };
   const size = c => L.filter(e => e.c === c).length;
@@ -2195,6 +2185,7 @@ function ownList(){
     return `<div class="ow-it ${e.c ? 'in' : ''}">${OWN.ren === i ? ordNameIn(i, e.name) : `<div class="ow-nm"><b>${esc(nm)}</b>${ordRenBtn(i, e.name)}${ordMvBtns(mvL, i, false, e.name)}</div>`}
         <div class="ow-row">${cx ? `<span class="ow-tag">kompleks</span><button type="button" class="ow-tm" data-split="${i}" aria-label="Rozłącz kompleks ${esc(e.name)}">Rozłącz</button>`
           : `<button type="button" class="ow-tm" data-tm="${i}" aria-pressed="${!!e.t}" aria-label="${esc(e.name)}: ćwiczenie na czas">⏱ na czas</button>`}
+          ${e.c && oldHead(i) ? `<button type="button" class="ow-tm" data-unlink="${i}" aria-label="Rozłącz ${esc(e.name)} z obwodu ${esc(e.c)}">Rozłącz</button>` : ''}
           ${link ? `<button type="button" class="ow-tm" data-link="${i}" aria-expanded="${OWN.pick === i}" aria-label="Połącz ${esc(e.name)} z poprzednim: ${esc(L[i - 1].name)}">⛓ Połącz z poprzednim</button>` : ''}</div>
         ${link && OWN.pick === i ? `<div class="ow-ch">${canJoin(i) ? `<button type="button" class="opt" data-join="${i}"><b>Kompleks</b><small>Jedno po drugim bez odkładania ciężaru. Jedno ćwiczenie „A + B”, powt. „1+1”.</small></button>` : ''}
           ${canCirc(i) ? `<button type="button" class="opt" data-circ="${i}"><b>Obwód / superseria</b><small>Na zmianę: po serii jednego od razu następne, przerwa po całej rundzie.</small></button>` : ''}</div>` : ''}<span></span>
@@ -2216,19 +2207,24 @@ function ownList(){
     ownList();
   });
   const redo = () => { OWN.pick = -1; OWN.list = circuitTidy(OWN.list); ownList(); };
-  box.querySelectorAll('[data-link]').forEach(b => b.onclick = () => { OWN.pick = OWN.pick === +b.dataset.link ? -1 : +b.dataset.link; ownList(); });
+  const circ = i => { const a = L[i - 1]; if (!a.c) a.c = circuitLetter(L); L[i].c = a.c; redo(); };   // dołącz do obwodu poprzedniego albo załóż nowy (litera od razu, przed zapisem)
+  box.querySelectorAll('[data-link]').forEach(b => b.onclick = () => {          // jedna możliwość (tylko obwód) = od razu; dwie = wybór Kompleks / Obwód
+    const i = +b.dataset.link;
+    if (!canJoin(i) && canCirc(i)) return circ(i);
+    OWN.pick = OWN.pick === i ? -1 : i; $('#ow-err').hidden = true; ownList();
+  });
   box.querySelectorAll('[data-join]').forEach(b => b.onclick = () => { const i = +b.dataset.join; L.splice(i - 1, 2, ownJoin(L[i - 1], L[i])); redo(); });
   box.querySelectorAll('[data-split]').forEach(b => b.onclick = () => { const i = +b.dataset.split, c = L[i].c || ''; L.splice(i, 1, ...ownSplit(L[i]).map(e => Object.assign(e, { c }))); redo(); });
-  box.querySelectorAll('[data-circ]').forEach(b => b.onclick = () => {           // dołącz do obwodu poprzedniego albo załóż nowy
-    const i = +b.dataset.circ, a = L[i - 1]; if (!a.c) a.c = circuitLetter(L);
-    L[i].c = a.c; redo();
-  });
+  box.querySelectorAll('[data-circ]').forEach(b => b.onclick = () => circ(+b.dataset.circ));
+  box.querySelectorAll('[data-unlink]').forEach(b => b.onclick = () => { L[+b.dataset.unlink].c = ''; redo(); });
   box.querySelectorAll('[data-uncirc]').forEach(b => b.onclick = () => { L.forEach(e => { if (e.c === b.dataset.uncirc && !e.old) e.c = ''; }); redo(); });
   box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { L.splice(+b.dataset.rm, 1); OWN.ren = -1; redo(); });
   ordBind(box, OWN, ownList);
 }
 function ownSave(){
   const err = t => { const e = $('#ow-err'); e.textContent = t; e.hidden = false; };
+  // otwarty wybór „Kompleks / Obwód” = klient chciał połączyć, a nie wybrał jak (28.11: superseria Marcina zapisała się bez litery)
+  if (OWN.pick >= 0) return err('Wybierz, jak połączyć ' + OWN.list[OWN.pick].name + ' z poprzednim: Kompleks albo Obwód / superseria.');
   OWN.list = circuitTidy(OWN.list);
   if (!OWN.list.length) return err('Dodaj co najmniej jedno ćwiczenie.');
   OWN.list.forEach(e => { if (!e.old) e.name = String(e.name).trim().replace(/\s+/g, ' ').slice(0, 80); });
@@ -2881,6 +2877,7 @@ function openMore(ex){
       <button type="button" class="opt" data-mnote="${ex.order}"><i aria-hidden="true">✎</i>Komentarz do ćwiczenia</button>
       ${SWAP && !gone && !ex.swap ? `<button type="button" class="opt" data-swap="${ex.order}"><i aria-hidden="true">⇄</i>Zamień ćwiczenie</button>` : ''}
       ${sk ? '' : `<button type="button" class="opt" data-skip="${ex.order}"><i aria-hidden="true">✕</i>${ex.prio === 'B' ? 'Pomiń' : 'Pomiń…<small>z powodem dla trenera</small>'}</button>`}
+      ${circOpt(ex) ? `<button type="button" class="opt" data-mcirc="${circOpt(ex)}"><i aria-hidden="true">⛓</i>${circOpt(ex) === 'on' ? 'Połącz z poprzednim<small>superseria z: ' + esc(circPrev(ex).name) + '</small>' : 'Rozłącz z poprzednim<small>osobno od: ' + esc(circPrev(ex).name) + '</small>'}</button>` : ''}
       ${edOn(ex) ? `<button type="button" class="opt" data-del="${ex.order}"><i aria-hidden="true">−</i>Usuń z treningu…<small>np. brak sprzętu</small></button>` : ''}
     </div>
     <button type="button" class="btn" data-close>Zamknij</button>`);
@@ -2889,6 +2886,31 @@ function openMore(ex){
   on('[data-skip]', () => openSkip(ex));
   on('[data-del]', () => openDel(ex));
   on('[data-mnote]', () => openNote(ex));
+  on('[data-mcirc]', () => circSet(ex, circOpt(ex) === 'on'));
+}
+/* ---------- łączenie po fakcie we własnym treningu (28.11.2026): „⋯ → Połącz z poprzednim / Rozłącz z poprzednim” ----------
+ * Tylko własny trening klienta (row.own), niezakończony (bez Sesji), także w trakcie; zmienia tylko obwód (lib circuitLink) → setObwod. */
+const circPrev = ex => { const a = curExs(), i = a.findIndex(x => x.order === ex.order); return i > 0 ? a[i - 1] : null; };
+/** 'on' = można połączyć, 'off' = można rozłączyć, '' = nic */
+function circOpt(ex){
+  const pv = circPrev(ex);
+  if (!pv || !ex.own || !pv.own || sessDone(cur.week, cur.day) || isEmom(ex) || isEmom(pv)) return '';
+  return ex.circuit && ex.circuit === pv.circuit ? 'off' : 'on';
+}
+/** obwody jednostki po połączeniu / rozłączeniu (lokalnie, też z kolejki); zwraca liczbę zmienionych ćwiczeń */
+function applyCirc(p, save){
+  const rows = PLAN.filter(r => r.week === p.week && r.day === p.day).sort((a, b) => a.order - b.order);
+  const ch = circuitLink(rows, p.order, !!p.on);
+  ch.forEach(c => rows.forEach(r => { if (r.order === c.order) r.circuit = c.circuit; }));
+  if (save && ch.length) try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {}
+  return ch.length;
+}
+function circSet(ex, on){
+  const p = { week: cur.week, day: cur.day, order: ex.order, on };
+  if (!applyCirc(p, true)) return;
+  send('setObwod', p).catch(() => {});
+  render();
+  toast(on ? 'Połączone: ' + ex.name + ' na zmianę z poprzednim.' : 'Rozłączone: ' + ex.name + '.');
 }
 /** okno „Komentarz”: jeden komentarz na ćwiczenie; gdy już jest, okno go poprawia (albo usuwa), a nie dodaje kolejnego */
 function openNote(ex){

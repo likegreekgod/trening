@@ -2177,7 +2177,10 @@ test('Własny trening: kompleks z dwóch ćwiczeń (jedno „A + B”, powt. „
   await add('Hammer Curl'); await add('Pull-up'); await add('Plank');
   assert.equal((await p.$$('#ow-list [data-link]')).length, 2);                    // pierwsze nie ma poprzedniego
   await p.click('#ow-list [data-tm="2"]'); await p.click('#ow-list [data-link="2"]');
-  assert.deepEqual(await p.$$eval('#ow-list .ow-ch .opt b', b => b.map(x => x.textContent)), ['Obwód / superseria']);   // ćwiczenia na czas nie łączymy w kompleks
+  // ćwiczenia na czas nie łączymy w kompleks: zostaje tylko obwód, więc „⛓ Połącz z poprzednim” łączy od razu (28.11)
+  assert.equal(await p.$('#ow-list .ow-ch'), null);
+  assert.equal(await p.textContent('#ow-list .ow-gh b'), 'Superseria A · na zmianę');
+  await p.click('#ow-list [data-uncirc="A"]');
   const join = async i => { await p.click(`#ow-list [data-link="${i}"]`); await p.click(`#ow-list [data-join="${i}"]`); };
   await type('#ow-list [data-i="0"][data-f="kg"]', '20');
   await join(1);
@@ -2277,7 +2280,8 @@ test('Własny trening: obwód z kreatora (wspólne rundy, A1–A3, rozłączenie
   await p.click('#nav [data-tab="plan"]'); await p.click('#own-new'); await p.waitForFunction(() => EXN.list.length > 0);
   const add = async n => { await p.fill('#ow-q', n); await p.dispatchEvent('#ow-q', 'input'); await p.click(`#ow-res .ow-add[data-n="${n}"]`); };
   const type = async (sel, v) => { await p.fill(sel, v); await p.dispatchEvent(sel, 'input'); };
-  const circ = async i => { await p.click(`#ow-list [data-link="${i}"]`); await p.click(`#ow-list [data-circ="${i}"]`); };
+  // „⛓ Połącz z poprzednim”: przy jednej możliwości (tylko obwód) łączy od razu, przy dwóch otwiera wybór
+  const circ = async i => { await p.click(`#ow-list [data-link="${i}"]`); if (await p.$(`#ow-list [data-circ="${i}"]`)) await p.click(`#ow-list [data-circ="${i}"]`); };
   const names = () => p.$$eval('#ow-list .ow-it b', b => b.map(x => x.textContent));
   for (const n of ['Hammer Curl', 'Pompki', 'Wiosłowanie hantlem', 'Plank']) await add(n);
   await p.click('#ow-list [data-link="2"]');
@@ -2303,6 +2307,60 @@ test('Własny trening: obwód z kreatora (wspólne rundy, A1–A3, rozłączenie
   assert.match(await p.textContent('#ow-list'), /Obwód A · na zmianę.*4 rundy.*A1 · Pompki/s);
   await add('Hammer Curl'); await p.click('#ow-save'); await p.waitForSelector('#sheet', { state: 'hidden' });
   assert.deepEqual(calls.filter(c => c.fn === 'addOwnUnit').pop().args[0].exercises.map(e => e.circuit || ''), ['', 'A', 'A', 'A', '']);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('Superserie (28.11): „⛓ Połącz z poprzednim” od razu przy jednej możliwości, łączenie z zapisanym, wybór bez decyzji nie zapisuje, „⋯ → Połącz / Rozłącz” po fakcie (setObwod)', async () => {
+  const calls = [], api = b => b.fn === 'getExNames' ? [['Muscle Snatch', '', 'nogi'], ['Lat Pulldown', '', 'plecy'], ['Hanging Leg Raise', '', 'brzuch'], ['Plank', '', 'brzuch']] : null;
+  const { ctx, p } = await page(calls, false, { data: Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { own: true }) }), api });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+  await p.click('#nav [data-tab="plan"]'); await p.click('#own-new'); await p.waitForFunction(() => EXN.list.length > 0);
+  const add = async n => { await p.fill('#ow-q', n); await p.dispatchEvent('#ow-q', 'input'); await p.click(`#ow-res .ow-add[data-n="${n}"]`); };
+  const names = () => p.$$eval('#ow-list .ow-it b', b => b.map(x => x.textContent));
+  await add('Muscle Snatch'); await p.click('#ow-save'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  // dopisanie dwóch ćwiczeń do zapisanego treningu: wybór Kompleks / Obwód otwarty, a nie wybrany = komunikat zamiast zapisu bez litery
+  await p.click('#own-add'); await add('Lat Pulldown'); await add('Hanging Leg Raise');
+  await p.click('#ow-list [data-link="2"]');
+  await p.click('#ow-save');
+  assert.match(await p.textContent('#ow-err'), /Wybierz, jak połączyć Hanging Leg Raise/);
+  assert.equal(calls.filter(c => c.fn === 'addOwnUnit').length, 1);
+  await p.click('#ow-list [data-circ="2"]');
+  assert.deepEqual(await names(), ['Muscle Snatch', 'A1 · Lat Pulldown', 'A2 · Hanging Leg Raise']);
+  await p.click('#ow-save'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  assert.deepEqual(calls.filter(c => c.fn === 'addOwnUnit').pop().args[0].exercises.map(e => e.name + ':' + (e.circuit || '')), ['Muscle Snatch:', 'Lat Pulldown:A', 'Hanging Leg Raise:A']);
+  assert.equal(await p.textContent('.grp-h b'), 'Superseria A');
+  // ćwiczenie na czas za zapisanym: tylko obwód możliwy → jedno dotknięcie łączy, „Rozłącz” przy nowym
+  await p.click('#own-add'); await add('Plank'); await p.click('#ow-list [data-tm="3"]');
+  await p.click('#ow-list [data-link="3"]');
+  assert.equal(await p.textContent('#ow-list .ow-gh b'), 'Obwód A · na zmianę');
+  await p.click('#ow-list [data-unlink="3"]');
+  assert.deepEqual((await names()).slice(-1), ['Plank']);
+  await p.click('#sheet [data-close]'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  // po fakcie w karcie: „⋯ → Rozłącz z poprzednim” przy Hanging Leg Raise, potem „Połącz z poprzednim”
+  await p.click('.card[data-card="3"] [data-more]');
+  assert.match(await p.textContent('#sheet [data-mcirc]'), /Rozłącz z poprzednim/);
+  await p.click('#sheet [data-mcirc]'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  assert.equal((await p.$$('.grp')).length, 0);
+  const sc = calls.filter(c => c.fn === 'setObwod').pop().args[0];
+  assert.equal(sc.order, 3); assert.equal(sc.on, false); assert.match(sc.day, /^W\d+$/);
+  await p.click('.card[data-card="2"] [data-more]');
+  assert.match(await p.textContent('#sheet [data-mcirc]'), /Połącz z poprzednim.*Muscle Snatch/);
+  await p.click('#sheet [data-mcirc]'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  assert.equal(await p.textContent('.grp-h b'), 'Superseria A');
+  assert.equal(calls.filter(c => c.fn === 'setObwod').pop().args[0].on, true);
+  await p.click('.card[data-card="1"] [data-more]');                         // pierwsze ćwiczenie: nie ma z czym łączyć
+  assert.equal(await p.$('#sheet [data-mcirc]'), null);
+  await p.click('#sheet [data-close]');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('Superserie (28.11): plan trenera nie ma „Połącz z poprzednim” w „⋯”', async () => {
+  const { ctx, p } = await page([]);
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+  await p.click('.card[data-card="2"] [data-more]');
+  assert.equal(await p.$('#sheet [data-mcirc]'), null);
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
