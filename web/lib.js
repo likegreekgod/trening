@@ -1055,6 +1055,121 @@
     };
   };
   /**
+   * Miesiąc kalendarzowy do Postęp → Miesiąc (kalendarz treningów). month = 'RRRR-MM'. d:
+   *   units [{week, day, title, date, done, own, led}] (date = faktyczny dzień zrobionej albo z planu), sessions (Sesje),
+   *   sets (doneSets), dates {tydzień|jednostka → faktyczny dzień}, today.
+   * Liczą się wszystkie zrobione jednostki: z planu, własne (W), z trenerem (P) i historia z innej aplikacji (H…, tydzień 0).
+   * Czas jednostki = Sesje.czas_min, a bez niego start–koniec; poniżej MONTH_MIN_OK minut = brak czasu (zegar źle zatrzymany).
+   * days: dzień → {date, units: [{week, day, title, kind: plan|own|led|imp, done, min}], st: done|plan|miss|''}.
+   * Passa = tygodnie (pn–nd) z rzędu z co najmniej jednym treningiem; bieżący tydzień bez treningu jeszcze jej nie przerywa.
+   */
+  L.MONTH_MIN_OK = 5;
+  /** zrobione jednostki z dniem, rodzajem (plan / own / led / imp) i czasem w minutach (Sesje.czas_min, inaczej start–koniec; < MONTH_MIN_OK = null), od najstarszej */
+  L.trainKind = u => L.importDay(u.day) ? 'imp' : u.led ? 'led' : u.own ? 'own' : 'plan';
+  L.trainings = d => {
+    const S = {}; (d.sessions || []).forEach(s => { S[s.tydzien + '|' + s.jednostka] = s; });
+    const minOf = u => {
+      const s = S[u.week + '|' + u.day]; if (!s) return null;
+      let v = nf(s.czas_min);
+      if (!(v > 0) && /T/.test(String(s.start || '')) && /T/.test(String(s.koniec || ''))) v = (new Date(s.koniec) - new Date(s.start)) / 6e4;
+      return v >= L.MONTH_MIN_OK && v < 600 ? Math.round(v) : null;
+    };
+    return (d.units || []).filter(u => u.done && u.date).map(u => Object.assign({}, u, { kind: L.trainKind(u), min: minOf(u) }))
+      .sort((a, b) => a.date.localeCompare(b.date) || String(a.day).localeCompare(String(b.day)));
+  };
+  /**
+   * Odznaki (Postęp → Miesiąc), liczone z całej historii w telefonie; d jak w monthSummary. Kategorie:
+   *   tr (treningi razem), mies (treningi w jednym miesiącu), passa (tygodnie z rzędu), godz (godziny treningu),
+   *   rek (rekordy ćwiczeń A, jak w Tygodniu: pierwszy wynik to nie rekord), kg (okrągły ciężar zaliczony w ćwiczeniu A, bez nieudanych).
+   * Zwraca [{id, cat, name, sub, got: dzień zdobycia albo '', have, goal}]: zdobyte + najbliższa niezdobyta w każdej kategorii
+   * (kg: najwyższy próg na ćwiczenie, bez niezdobytych).
+   */
+  L.BADGES = { tr: [1, 10, 25, 50, 100, 200, 365, 500], mies: [8, 12, 16, 20], passa: [4, 8, 12, 26, 52], godz: [10, 25, 50, 100, 250], rek: [1, 5, 10, 25, 50], kg: [40, 60, 80, 100, 120, 140, 160, 180, 200, 250] };
+  L.badges = d => {
+    const B = L.BADGES, out = [], done = L.trainings(d), sets = d.sets || [];
+    const ladder = (cat, events, name, sub) => {   // events: dni kolejnych „punktów”, rosnąco
+      let next = null;
+      B[cat].forEach(n => { if (events.length >= n) out.push({ id: cat + n, cat, name: name(n), sub: sub(n), got: events[n - 1], have: n, goal: n });
+        else if (!next) next = { id: cat + n, cat, name: name(n), sub: sub(n), got: '', have: events.length, goal: n }; });
+      if (next) out.push(next);
+    };
+    ladder('tr', done.map(u => u.date), n => n === 1 ? 'Pierwszy trening' : n + ' treningów', () => 'razem');
+    // miesiąc: dzień, w którym któryś miesiąc doszedł do n treningów (najwcześniejszy)
+    const per = {}, mEv = [];
+    done.forEach(u => { const m = u.date.slice(0, 7); per[m] = (per[m] || 0) + 1; mEv.push([per[m], u.date]); });
+    let nx = null;
+    B.mies.forEach(n => { const e = mEv.find(x => x[0] === n), best = Math.max(0, ...Object.values(per));
+      if (e) out.push({ id: 'mies' + n, cat: 'mies', name: n + ' w miesiącu', sub: 'treningów', got: e[1], have: n, goal: n });
+      else if (!nx) { const cur = per[(d.today || '').slice(0, 7)] || 0; nx = { id: 'mies' + n, cat: 'mies', name: n + ' w miesiącu', sub: 'treningów', got: '', have: Math.max(cur, 0), goal: n, best }; } });
+    if (nx) out.push(nx);
+    // passa tygodni: dzień (poniedziałek tygodnia), w którym passa pierwszy raz doszła do n
+    const W = {}; done.forEach(u => { const w = L.mondayOf(u.date); W[w] = W[w] || u.date; });
+    const wks = Object.keys(W).sort(), pEv = []; let run = 0, prev = null, top = 0;
+    wks.forEach(w => { run = prev && L.addDays(prev, 7) === w ? run + 1 : 1; prev = w; if (run > top) { top = run; pEv.push(W[w]); } });
+    let now = 0, w = L.mondayOf(d.today || ''); if (d.today) { if (!W[w]) w = L.addDays(w, -7); while (W[w]) { now++; w = L.addDays(w, -7); } }
+    ladder('passa', pEv, n => n + ' tyg. z rzędu', () => 'passa');
+    const pn = out[out.length - 1]; if (pn.cat === 'passa' && !pn.got) pn.have = now;
+    // godziny
+    const hEv = []; let acc = 0;
+    done.forEach(u => { if (!u.min) return; const before = Math.floor(acc / 60); acc += u.min; for (let h = before + 1; h <= Math.floor(acc / 60); h++) hEv.push(u.date); });
+    ladder('godz', hEv, n => n + ' godzin', () => 'treningu');
+    // rekordy
+    const rEv = [];
+    [...new Set(sets.filter(x => x.prio === 'A').map(x => x.name))].forEach(name => L.strengthSeries(sets, name).forEach((p, i) => { if (i && p.pr) rEv.push(p.date); }));
+    rEv.sort();
+    ladder('rek', rEv, n => n === 1 ? 'Pierwszy rekord' : n + ' rekordów', () => 'siły');
+    // okrągłe kg w ćwiczeniu A
+    const K = {};
+    sets.filter(x => x.prio === 'A' && !x.fail && x.kg > 0 && x.reps > 0).forEach(x => { const k = K[x.name] = K[x.name] || {};
+      B.kg.forEach(t => { if (x.kg >= t && (!k[t] || x.date < k[t])) k[t] = x.date; }); });
+    Object.keys(K).forEach(name => { const ts = Object.keys(K[name]).map(Number); if (!ts.length) return; const t = Math.max(...ts);
+      out.push({ id: 'kg' + t + '|' + name, cat: 'kg', name: t + ' kg', sub: name, got: K[name][t], have: t, goal: t }); });
+    return out;
+  };
+  L.monthSummary = (month, d) => {
+    const today = d.today, first = month + '-01', y = +month.slice(0, 4), m = +month.slice(5, 7);
+    const days = new Date(Date.UTC(y, m, 0)).getUTCDate(), last = month + '-' + String(days).padStart(2, '0');
+    const shift = k => { const t = new Date(Date.UTC(y, m - 1 + k, 1)); return t.toISOString().slice(0, 7); };
+    const kind = L.trainKind, done = L.trainings(d);
+    const inM = (x, mm) => !!x && x.slice(0, 7) === mm;
+    const tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed ? x.kg * x.reps : 0), 0));
+    const sum = mm => {
+      const us = done.filter(u => inM(u.date, mm)), withMin = us.filter(u => u.min);
+      const sets = (d.sets || []).filter(x => inM(x.date, mm));
+      return { n: us.length, active: new Set(us.map(u => u.date)).size, min: withMin.reduce((a, u) => a + u.min, 0), minN: withMin.length,
+        sets: sets.length, ton: tonOf(sets) };
+    };
+    const D = {};
+    for (let i = 1; i <= days; i++) { const dt = month + '-' + String(i).padStart(2, '0'); D[dt] = { date: dt, units: [], st: '' }; }
+    done.filter(u => inM(u.date, month)).forEach(u => D[u.date].units.push({ week: u.week, day: u.day, title: u.title, kind: u.kind, done: true, min: u.min }));
+    (d.units || []).filter(u => !u.done && !u.own && inM(u.date, month)).forEach(u => D[u.date].units.push({ week: u.week, day: u.day, title: u.title, kind: kind(u), done: false, min: null }));
+    Object.values(D).forEach(x => { x.st = x.units.some(u => u.done) ? 'done' : !x.units.length ? '' : x.date >= today ? 'plan' : 'miss'; });
+    // passa tygodni
+    const W = {}; done.forEach(u => { W[L.mondayOf(u.date)] = 1; });
+    const wk = Object.keys(W).sort();
+    let best = 0, run = 0, prev = null;
+    wk.forEach(w => { run = prev && L.addDays(prev, 7) === w ? run + 1 : 1; best = Math.max(best, run); prev = w; });
+    let now = 0, w = L.mondayOf(today);
+    if (!W[w]) w = L.addDays(w, -7);
+    while (W[w]) { now++; w = L.addDays(w, -7); }
+    // rekordy miesiąca (jak w Tygodniu: wynik lepszy od całej wcześniejszej historii, pierwszy wynik to nie rekord)
+    const all = d.sets || [], recs = [];
+    [...new Set(all.filter(x => x.prio === 'A').map(x => x.name))].forEach(name => {
+      const ser = L.strengthSeries(all, name), before = ser.filter(p => p.date < first), now = ser.filter(p => inM(p.date, month) && p.pr);
+      if (!before.length || !now.length) return;
+      const top = now[now.length - 1], was = Math.max(...before.map(p => p.v));
+      recs.push({ name, v: top.v, delta: Math.round((top.v - was) * 10) / 10, date: top.date, oly: all.some(x => x.name === name && (x.grp === 'R' || x.grp === 'P')) });
+    });
+    const cur = sum(month), pm = shift(-1);
+    return { month, first, last, lead: (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, days: Object.values(D),
+      ...cur, prev: Object.assign({ month: pm }, sum(pm)),
+      kinds: ['plan', 'own', 'led', 'imp'].reduce((o, k) => (o[k] = done.filter(u => inM(u.date, month) && u.kind === k).length, o), {}),
+      miss: Object.values(D).filter(x => x.st === 'miss').length,
+      streak: { now, best }, records: recs.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'pl')),
+      months: [5, 4, 3, 2, 1, 0].map(k => { const mm = shift(-k); return { month: mm, n: done.filter(u => inM(u.date, mm)).length }; }),
+      firstEver: done.length ? done.map(u => u.date).sort()[0] : '' };
+  };
+  /**
    * podsumowanie zakończonej jednostki do okna „Trening zrobiony”. d:
    *   week, day, plan (wiersze getData), logs (Log z serwera), sessions (Sesje), dates {tydzień|jednostka → faktyczny dzień},
    *   stats (unitStats bieżącej jednostki), minutes, sets: serie tej jednostki [{name, prio, group, kg, reps, rpe, fail, timed}]
