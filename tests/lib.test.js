@@ -1188,7 +1188,8 @@ test('likeLast / histKg / tplUnit: trening bez planu – „Jak ostatnio” i sz
   assert.equal(L.histKg(logs, 'back squat'), 95);                        // bez rozgrzewki i nieudanej
   assert.equal(L.histKg(logs, 'Deadlift'), '');
   assert.deepEqual(L.tplUnit({ name: 'Full body A', ex: [{ name: 'Bench', sets: 4, reps: 8 }, { name: 'Plank', sets: 2, reps: '30 s', circuit: 'A' }] }, logs),
-    { title: 'Full body A', list: [{ name: 'Bench', sets: 4, reps: '8', kg: 60, c: '' }, { name: 'Plank', sets: 2, reps: '30 s', kg: '', c: 'A' }] });
+    { title: 'Full body A', list: [{ name: 'Bench', sets: 4, reps: '8', kg: 60, c: '', tempo: '' }, { name: 'Plank', sets: 2, reps: '30 s', kg: '', c: 'A', tempo: '' }] });
+  assert.equal(L.tplUnit({ name: 'T', ex: [{ name: 'RDL', sets: 3, reps: 8, tempo: '3110' }] }, []).list[0].tempo, '3110', 'tempo z szablonu idzie do kreatora');
 });
 
 test('Ciało (punkt 15 przeglądu v80): cialoVal, cialoList, cialoApply / cialoDrop, cialoDelta', () => {

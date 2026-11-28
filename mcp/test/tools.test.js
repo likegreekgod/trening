@@ -1,7 +1,7 @@
 // Testy pośrednika MCP (czyste funkcje, dane syntetyczne): node --test mcp/test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TOOLS, run, d10, dzis, klient, jednostka, kalendarz, kalZakres, kalWidok, planBloku, cwLine, setTxt, light, ZAPIS, klientNowy, karta, e1rm, filmy, filmRef, refParse, tor } from '../src/tools.js';
+import { TOOLS, run, d10, dzis, klient, jednostka, tutS, kalendarz, kalZakres, kalWidok, planBloku, cwLine, setTxt, light, ZAPIS, klientNowy, karta, e1rm, filmy, filmRef, refParse, tor } from '../src/tools.js';
 import { handle, handleBody, VERSIONS, rec } from '../src/mcp.js';
 import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, UI_KAL, UI_PLAN, KLIENT_HTML, FILM_HTML, TOR_HTML, KAL_HTML, PLAN_HTML } from '../src/ui.js';
 
@@ -484,6 +484,24 @@ test('cwiczenia: szukanie (odczyt), alias i nowe ćwiczenie (zapisy), propozycje
   const t = TOOLS.find(x => x.name === 'cwiczenia');
   assert.equal(t.annotations.readOnlyHint, true);
   ['cwiczenie_alias', 'cwiczenie_dodaj'].forEach(n => assert.match(TOOLS.find(x => x.name === n).description, /Zapis tylko na wyraźną prośbę trenera; po zapisie powiedz, co zapisałeś/));
+});
+
+test('tempo: w planie jednostki z czasem pod napięciem, wyjątki klienta, zmien_plan i trening prowadzony', async () => {
+  assert.equal(tutS('3010', '8'), 32); assert.equal(tutS('31X0', '6-8'), 40); assert.equal(tutS('2020', '8/str'), 64);
+  assert.equal(tutS('3010', '30 s'), '', 'na czas: bez TUT'); assert.equal(tutS('', '8'), '');
+  const d = JSON.parse(JSON.stringify(KLIENT));
+  d.plan.find(r => r.week === 3 && r.day === 'A').tempo = '31X0';
+  d.logs.filter(l => Number(l.tydzien) === 3 && l.jednostka === 'A' && /^\d+$/.test(String(l.seria))).forEach(l => { l.tempo = '-'; });
+  const j = jednostka(d, 3, 'A');
+  assert.equal(j.plan[0].tempo, '3-1-X-0'); assert.equal(j.plan[0].tut_s, 25);
+  assert.equal(j.wykonanie[0].tempo_klient, 'tempo nie wyszło');
+  assert.equal(jednostka(KLIENT, 3, 'B').plan[0].tempo, undefined, 'bez tempa: pole pomijane');
+  const calls = [], api = async (fn, ...args) => { calls.push([fn, ...args]); return fn === 'trPlan' ? { n: 1, weeks: [3] } : { cwiczenia: [] }; };
+  await run('zmien_plan', { id: 'ania', tydzien: 3, jednostka: 'B', zmiany: [{ nr: 1, tempo: '3-0-1-0' }, { nr: 2, tempo: '' }] }, api);
+  await run('prowadzony_cwiczenie', { id: 'ania', tydzien: 3, jednostka: 'P1', cwiczenia: [{ cwiczenie: 'RDL', tempo: '3110', serie: [{ kg: 60, powt: 8 }] }] }, api);
+  assert.deepEqual(calls[0][2].ex, [{ order: 1, tempo: '3-0-1-0' }, { order: 2, tempo: '' }]);
+  assert.equal(calls[1][2].ex[0].tempo, '3110');
+  for (const n of ['zmien_plan', 'prowadzony_start', 'prowadzony_cwiczenie']) assert.match(JSON.stringify(TOOLS.find(t => t.name === n).inputSchema), /tempo/, n);
 });
 
 test('superserie (28.11): zmien_plan z obwodem, narzędzie „polacz”, obwód w „jednostka”', async () => {

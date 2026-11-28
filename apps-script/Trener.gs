@@ -698,12 +698,14 @@ function trSzkicCtx_(d, week, day) {
       const name = swap ? swap.split('|')[0].trim() : str(r.name) || str((ls[0] || {}).cwiczenie);
       if (!full) return work.length ? name + ': ' + work.map(setTxt).join(', ') : '';
       const plan = r.name ? 'plan ' + r.sets + '×' + str(r.reps) + (r.kg !== '' && r.kg !== null && r.kg !== undefined && str(r.kg) !== '' ? ' ' + numTxt(r.kg) + (typeof r.kg === 'number' ? ' kg' : '') : '') +
-        (r.pct ? ' (' + Math.round(r.pct * 100) + '% max)' : '') + (r.rpe !== '' && r.rpe !== null && r.rpe !== undefined && str(r.rpe) !== '' ? ', RPE do ' + numTxt(r.rpe) : '') : 'poza planem';
+        (r.pct ? ' (' + Math.round(r.pct * 100) + '% max)' : '') + (r.rpe !== '' && r.rpe !== null && r.rpe !== undefined && str(r.rpe) !== '' ? ', RPE do ' + numTxt(r.rpe) : '') +
+        (str(r.tempo) ? ', tempo ' + str(r.tempo).split('').join('-') : '') : 'poza planem';
+      const tmiss = ls.some(l => str(l.tempo) === '-'), tother = ls.filter(l => /^[0-9X]{4}$/.test(str(l.tempo)) && str(l.tempo) !== str(r.tempo)).map(l => 'seria ' + str(l.seria) + ' tempo ' + str(l.tempo).split('').join('-'));
       return '- ' + name + (r.prio ? ' (' + r.prio + ')' : '') + ' · ' + plan + ' · ' +
         (work.length ? 'zrobione: ' + work.map(setTxt).join('; ') : skip ? 'pominięte' : 'brak zapisanych serii') +
         (skip && work.length ? ' · skrócone' : '') + (skip && str(skip.uwagi) ? ' (' + str(skip.uwagi) + ')' : '') +
         (swap ? ' · zamiana: ' + swap : '') + (note && !(skip && note === str(skip.uwagi)) ? ' · komentarz klienta: „' + note + '”' : '') +
-        (str(r.note) ? ' · uwagi w planie: ' + str(r.note) : '');
+        (str(r.note) ? ' · uwagi w planie: ' + str(r.note) : '') + (tmiss ? ' · klient: tempo nie wyszło' : '') + (tother.length ? ' · ' + tother.join(', ') : '');
     }).filter(Boolean);
   };
   const p0 = planOf(W)[0] || {}, sd = dayOf(ses);
@@ -1533,7 +1535,7 @@ function trMailProba(id) {
  * next = także kolejne tygodnie tej jednostki w tym samym bloku, niezrobione (ćwiczenie po nazwie):
  * kg i % o tę samą różnicę (gdy obie wartości są liczbami), pozostałe pola tak samo. Notatka do jednostki tylko w tym tygodniu.
  */
-const TR_PLAN_F = { name: 'cwiczenie', sets: 'serie', reps: 'powt', kg: 'kg', pct: 'procent', rpe: 'rpe_max', note: 'uwagi', prio: 'prio', circuit: 'obwod', section: 'sekcja' };
+const TR_PLAN_F = { name: 'cwiczenie', sets: 'serie', reps: 'powt', kg: 'kg', pct: 'procent', rpe: 'rpe_max', note: 'uwagi', prio: 'prio', circuit: 'obwod', section: 'sekcja', tempo: 'tempo' };
 const TR_UNOTE_MAX = 500;
 
 /** Czysta funkcja: wartość z panelu → {v: do arkusza, c: do wiersza planu w panelu} albo {error}. */
@@ -1550,6 +1552,7 @@ function trPlanVal_(f, raw) {
   if (f === 'note') return t.length <= 300 ? { v: t, c: t } : { error: 'Uwagi: najwyżej 300 znaków.' };
   if (f === 'prio') return /^[ABK]$/i.test(t) ? { v: t.toUpperCase(), c: t.toUpperCase() } : { error: 'Priorytet: A, B albo K.' };
   if (f === 'section') { const x = sekcja_(t); return x === null ? { error: 'Sekcja: Rozgrzewka, Główne, Korekcyjne albo puste.' } : { v: x, c: x }; }
+  if (f === 'tempo') { if (!t || t === '-') return { v: '', c: '' }; const x = tempoNorm_(t); return x.err ? { error: x.err } : { v: x.t, c: x.t }; }
   if (f === 'circuit') return !t || /^[A-Z]$/i.test(t) ? { v: t.toUpperCase(), c: t.toUpperCase() } : { error: 'Obwód: jedna litera A–Z albo puste.' };
   return { error: 'Nieznane pole: ' + f };
 }
@@ -1749,7 +1752,7 @@ function trNastepna(id, u) {
  * trPrzesun: nowa data niezrobionej jednostki (przeciągnięcie w kalendarzu albo „zmień dzień” w oknie).
  */
 const TR_UNIT_MAX = 30;
-const TR_UNIT_F = ['prio', 'sets', 'reps', 'kg', 'pct', 'rpe', 'note'];
+const TR_UNIT_F = ['prio', 'sets', 'reps', 'kg', 'pct', 'rpe', 'note', 'tempo'];
 
 /**
  * Czysta funkcja: e = {week, day, items: [{order?, name, prio, sets, reps, kg, pct, rpe, note, circuit}], unote?, date?, next?};
@@ -1820,7 +1823,7 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
   const newRow = (o, w, nr, base) => {
     const r = {}; PLAN_HEADERS.forEach(k => { r[k] = ''; });
     Object.assign(r, { klient: clientId, tydzien: w, jednostka: day, tytul: base.tytul, data: base.data instanceof Date ? fmtDate_(base.data) : norm(base.data), nr: nr, cwiczenie: o.name,
-      prio: o.v.prio, serie: o.v.sets, powt: o.v.reps, procent: o.v.pct, kg: o.v.kg, rpe_max: o.v.rpe, uwagi: o.v.note, blok: led_(base) ? '' : norm(base.blok), zrodlo: led_(base) ? 'prowadzony' : 'trener', obwod: o.c });
+      prio: o.v.prio, serie: o.v.sets, powt: o.v.reps, procent: o.v.pct, kg: o.v.kg, rpe_max: o.v.rpe, uwagi: o.v.note, tempo: o.v.tempo || '', blok: led_(base) ? '' : norm(base.blok), zrodlo: led_(base) ? 'prowadzony' : 'trener', obwod: o.c });
     return r;
   };
   // ta jednostka

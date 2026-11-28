@@ -2133,7 +2133,7 @@ function applyOwn(u, save){
   const led = LIVE && TL.ledDay(u.day), coach = LIVE && /^T\d/.test(String(u.day));   // trener: trening prowadzony P (poza planem) albo dawna jednostka planu T
   const rows = u.exercises.map((e, i) => ({ week: u.week, day: u.day, title: led ? u.title || 'Trening z trenerem' : coach ? u.title || 'Trening' : 'Własny' + (u.title ? ' · ' + u.title : ''), date: u.date, order: i + 1,
     name: e.name, prio: 'A', sets: +e.sets, reps: String(e.reps), pct: null, kg: kgOf(e.kg), rpe: '', note: '', extra: null, drop: 0,
-    group: '', block: led ? '' : block, swaps: [], infos: dx(e.name).infos, parts: dx(e.name).parts, ...(led ? { led: true } : coach ? { coach: true } : { own: true }), circuit: e.circuit || '' }));
+    group: '', block: led ? '' : block, swaps: [], infos: dx(e.name).infos, parts: dx(e.name).parts, ...(led ? { led: true } : coach ? { coach: true } : { own: true }), circuit: e.circuit || '', tempo: e.tempo || '' }));
   DATA.plan = DATA.plan.filter(r => !(r.week === u.week && r.day === u.day)).concat(rows); PLAN = DATA.plan;
   if (save) try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {}
 }
@@ -2173,7 +2173,7 @@ function openTplSave(s0){
     if (!nm.value.trim()) return err('Wpisz nazwę szablonu.');
     if (navigator.onLine === false) return err('Bez sieci szablonu nie zapiszę.');
     const b = $('#tps-ok'); b.disabled = true; b.textContent = 'Zapisuję…';
-    call('saveTemplate', { name: nm.value.trim(), ex: exs.map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), circuit: e.circuit || '' })) })
+    call('saveTemplate', { name: nm.value.trim(), ex: exs.map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), circuit: e.circuit || '', ...(e.tempo ? { tempo: e.tempo } : {}) })) })
       .then(list => { DATA.templates = list || []; try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {} closeSheet(); toast('Szablon zapisany.'); })
       .catch(e => { b.disabled = false; b.textContent = 'Zapisz szablon'; err(e.message); });
   };
@@ -2181,8 +2181,8 @@ function openTplSave(s0){
 function openOwn(unit, preset){   // preset (trening bez planu): {title, list: [{name, sets, reps, kg, c}]} = gotowa lista do poprawki
   const kgS = v => v === '' || v === null || v === undefined ? '' : typeof v === 'number' ? String(fmtKg(v)) : String(v);
   OWN = unit ? { week: unit.week, day: unit.day, date: unit.date, title: String(unit.title || '').replace(/^Własny( · )?/, ''), edit: true,
-      list: unit.rows.slice().sort((a, b) => a.order - b.order).map(r => ({ name: r.name, sets: r.sets, reps: String(r.reps), kg: r.kg === '' ? '' : String(fmtKg(r.kg)), old: true, c: r.circuit || '' })) }
-    : { date: localDate(), title: preset ? String(preset.title || '').slice(0, 40) : '', list: preset ? preset.list.map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), kg: kgS(e.kg), c: e.c || '' })) : [], edit: false };
+      list: unit.rows.slice().sort((a, b) => a.order - b.order).map(r => ({ name: r.name, sets: r.sets, reps: String(r.reps), kg: r.kg === '' ? '' : String(fmtKg(r.kg)), old: true, c: r.circuit || '', tempo: r.tempo || '' })) }
+    : { date: localDate(), title: preset ? String(preset.title || '').slice(0, 40) : '', list: preset ? preset.list.map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), kg: kgS(e.kg), c: e.c || '', tempo: e.tempo || '' })) : [], edit: false };
   OWN.pick = -1; OWN.ren = -1; PK = pkNew({ cls: 'ow-add', who: LIVE ? NAME : '' });
   const lv = LIVE && !OWN.edit;                                  // trener: nowa jednostka w planie klienta (bieżący blok)
   openSheet(`<h2 id="sheet-t">${OWN.edit ? 'Dodaj ćwiczenie' : lv ? 'Nowa jednostka: ' + esc(NAME) : 'Własny trening'}</h2>
@@ -2318,7 +2318,7 @@ function ownSave(){
     OWN.date = d; OWN.title = $('#ow-title').value.trim(); OWN.week = ownWeek(PLAN, d); OWN.day = LIVE ? TL.liveNextDay(PLAN) : ownNextDay(PLAN, OWN.week);
   }
   const u = { week: OWN.week, day: OWN.day, date: OWN.date, title: OWN.title,
-    exercises: OWN.list.map(e => ({ name: e.name, sets: +e.sets, reps: e.t && !e.old ? parseInt(e.reps) + ' s' : String(e.reps).trim(), kg: String(e.kg || '').trim(), ...(e.c ? { circuit: e.c } : {}) })) };
+    exercises: OWN.list.map(e => ({ name: e.name, sets: +e.sets, reps: e.t && !e.old ? parseInt(e.reps) + ' s' : String(e.reps).trim(), kg: String(e.kg || '').trim(), ...(e.c ? { circuit: e.c } : {}), ...(e.tempo ? { tempo: e.tempo } : {}) })) };
   applyOwn(u, true);
   send('addOwnUnit', u).catch(() => {});
   closeSheet();
@@ -2697,7 +2697,7 @@ function liveNoteSave(box){
 }
 /** odpowiedź trPlan → wiersze planu w danych aplikacji i pamięci telefonu */
 function tpApply(r){
-  const F = { sets: 'sets', reps: 'reps', kg: 'kg', pct: 'pct', rpe: 'rpe', note: 'note', unote: 'unote', prio: 'prio', circuit: 'circuit' };
+  const F = { sets: 'sets', reps: 'reps', kg: 'kg', pct: 'pct', rpe: 'rpe', note: 'note', unote: 'unote', prio: 'prio', circuit: 'circuit', tempo: 'tempo' };
   (r.rows || []).forEach(x => { const row = DATA.plan.find(p => p.week === x.week && p.day === x.day && p.order === x.order); if (row) Object.keys(x.f).forEach(f => { if (F[f]) row[F[f]] = x.f[f]; }); });
   PLAN = DATA.plan; try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {}
 }
@@ -2728,6 +2728,7 @@ function openTPlan(order){
     ${prioSeg(ex.prio)}
     ${tpPrev(ex) ? linkBtn(tpPrev(ex), tpLinked(ex)) : ''}
     <label class="fl">RPE max (puste = bez)<input id="tp-rpe" inputmode="decimal" value="${v(ex.rpe)}"></label>
+    <label class="fl">Tempo (np. 3-1-X-0, puste = bez)<input id="tp-tempo" autocomplete="off" maxlength="9" value="${ex.tempo ? esc(tempoTxt(ex.tempo)) : ''}"></label>
     <label class="chk"><input type="checkbox" id="tp-next"> Także kolejne tygodnie tej jednostki (kg o tę samą różnicę)</label>
     <p class="hint" id="tp-err" role="alert" hidden></p>
     <button type="button" class="btn p" id="tp-ok">Zapisz w planie</button>
@@ -2737,7 +2738,9 @@ function openTPlan(order){
   const pri = bindPrio(ex.prio, tpLinked(ex));
   $('#tp-ok').onclick = () => {
     const err = t => { const e = $('#tp-err'); e.textContent = t; e.hidden = false; };
-    const ch = { order: ex.order }, val = { sets: $('#tp-sets').value.trim(), reps: kind.reps(), kg: kind.kg(), rpe: $('#tp-rpe').value.trim(), prio: pri.prio() };
+    const tr = $('#tp-tempo').value.trim(), tn = tr ? tempoNorm(tr) : { t: '' };
+    if (tn.err) return err(tn.err);
+    const ch = { order: ex.order }, val = { sets: $('#tp-sets').value.trim(), reps: kind.reps(), kg: kind.kg(), rpe: $('#tp-rpe').value.trim(), prio: pri.prio(), tempo: tn.t };
     Object.keys(val).forEach(f => { const o = ex[f] === null || ex[f] === undefined ? '' : String(typeof ex[f] === 'number' ? fmtKg(ex[f]) : ex[f]); if (val[f] !== o) ch[f] = val[f]; });
     // obwód: zmiana połączenia z poprzednim przestawia litery tego ćwiczenia i sąsiadów (tylko ta jednostka)
     const lk = tpPrev(ex) && pri.link() !== tpLinked(ex) ? linkChanges(curExs(), ex.order, pri.link()) : [];

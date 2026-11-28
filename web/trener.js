@@ -1508,7 +1508,7 @@ function kwBody(u, d){
       .map(x => '<div class="st"><b>' + esc(x[0]) + '</b><span>' + x[1] + '</span></div>').join('') + '</div>';
   }
   if (ex.length) h += '<div class="card"><h3>' + (s ? 'Wykonanie' : 'Zapisane serie') + '</h3>' + ex.map(e => { const r = Object.values(P).find(x => x.name === e.name || (e.swap && x.name === e.swap.from)) || {};
-    return '<div class="kwe"><div><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.note ? '<small>„' + esc(e.note) + '”</small>' : '') + '</div>' +
+    return '<div class="kwe"><div><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + tmpTxt(e) + (e.note ? '<small>„' + esc(e.note) + '”</small>' : '') + '</div>' +
       '<span class="mono muted">' + esc(r.name ? [r.sets + ' × ' + r.reps, nf(r.kg) > 0 ? pl(r.kg) + ' kg' : r.kg || '', r.rpe ? 'RPE ≤ ' + pl(r.rpe) : ''].filter(Boolean).join(' · ') : '') + '</span><span class="sets">' + setsShort(e.sets) + '</span></div>'; }).join('') + ndNote(ex) + '</div>';
   const left = rows.filter(r => !ex.some(e => e.name === r.name || (e.swap && e.swap.from === r.name)));
   if (!s && left.length) h += '<div class="card"><h3>' + (ex.length ? 'Jeszcze do zrobienia' : 'Plan') + '</h3>' + left.map(puLine).join('') + (rows[0] && rows[0].unote ? '<p class="note"><span class="eb">Notatka do jednostki</span><br>' + esc(rows[0].unote) + '</p>' : '') + '</div>';
@@ -1546,7 +1546,7 @@ document.addEventListener('keydown', e => {
  * Przeciągnięcie jednostki na inny dzień kalendarza albo pole dnia w oknie → trPrzesun. Szkic (KE) i baza nazw (CWN) tylko w pamięci strony.
  */
 let KE = null, CWN = null, KE_UID = 0, KDRAG = null, KEDRAG = null, KMSG = null, KARGS = [], KREDRAW = () => {};
-const KE_F = [['sets', 'Serie'], ['reps', 'Powt.'], ['kg', 'kg'], ['pct', '%'], ['rpe', 'RPE ≤'], ['note', 'Uwagi']];
+const KE_F = [['sets', 'Serie'], ['reps', 'Powt.'], ['kg', 'kg'], ['pct', '%'], ['rpe', 'RPE ≤'], ['tempo', 'Tempo'], ['note', 'Uwagi']];
 const kKey = u => u.id + '|' + uKey(u.week, u.day);
 const kMovable = u => !u.own && !u.prow && (u.st === 'wait' || u.st === 'late');
 function keStart(u){
@@ -1554,12 +1554,12 @@ function keStart(u){
   const rows = (d.plan || []).filter(r => uKey(r.week, r.day) === key).sort((a, b) => a.order - b.order);
   const logged = {}; (d.logs || []).forEach(l => { if (uKey(l.tydzien, l.jednostka) === key) logged[Number(l.nr_cw)] = 1; });
   const items = rows.map(r => ({ uid: ++KE_UID, order: r.order, name: r.name, prio: String(r.prio || 'B').toUpperCase(), sets: peTxt(r, 'sets'), reps: peTxt(r, 'reps'), kg: peTxt(r, 'kg'),
-    pct: peTxt(r, 'pct'), rpe: peTxt(r, 'rpe'), note: peTxt(r, 'note'), circuit: r.circuit || '', logged: !!logged[r.order], tag: r.added ? 'dodane przez klienta' : r.coach ? 'dodane przez Ciebie' : '' }));
+    pct: peTxt(r, 'pct'), rpe: peTxt(r, 'rpe'), tempo: peTxt(r, 'tempo'), note: peTxt(r, 'note'), circuit: r.circuit || '', logged: !!logged[r.order], tag: r.added ? 'dodane przez klienta' : r.coach ? 'dodane przez Ciebie' : '' }));
   const unote = (rows.find(r => r.unote) || {}).unote || '', date = (rows.find(r => r.date) || {}).date || '';
   KE = { k: kKey(u), id: u.id, week: u.week, day: u.day, block: u.block, items, orig: JSON.parse(JSON.stringify(items)), date, date0: date, unote, unote0: unote, next: false, sel: {}, q: '', busy: false, err: '' };
   if (!CWN) api('trCwNazwy').then(x => { CWN = x || []; if (KE && KE.q) keRes(); }).catch(() => { CWN = []; });
 }
-const KE_FLD = ['name', 'prio', 'sets', 'reps', 'kg', 'pct', 'rpe', 'note', 'circuit'];
+const KE_FLD = ['name', 'prio', 'sets', 'reps', 'kg', 'pct', 'rpe', 'tempo', 'note', 'circuit'];
 function keChanges(){
   if (!KE) return 0;
   let n = 0;
@@ -1643,7 +1643,7 @@ function keRes(){
 function keAdd(name){
   name = String(name).trim().replace(/\s+/g, ' ').slice(0, 80); if (!name) return;
   const last = KE.items[KE.items.length - 1];
-  KE.items.push({ uid: ++KE_UID, name, prio: 'B', sets: '3', reps: '10', kg: '', pct: '', rpe: last && last.rpe ? last.rpe : '8', note: '', circuit: '', logged: false, tag: '' });
+  KE.items.push({ uid: ++KE_UID, name, prio: 'B', sets: '3', reps: '10', kg: '', pct: '', rpe: last && last.rpe ? last.rpe : '8', tempo: '', note: '', circuit: '', logged: false, tag: '' });
   KE.q = ''; KE.err = ''; keDraw('#ke-q');
 }
 function keMove(i, d, focus){
@@ -1693,7 +1693,7 @@ document.addEventListener('click', async e => {
   if (t.closest('[data-kecancel]')) { KE = null; const u = KLIST[KW.i]; if (u) kwOpen(KW.i); return; }
   if (t.closest('[data-kesave]')) {
     const s = KE, bad = keBad(); if (bad || !keChanges() || s.busy) return;
-    const req = { week: s.week, day: s.day, next: !!s.next, items: s.items.map(x => { const o = { name: x.name.trim(), prio: x.prio, sets: x.sets, reps: x.reps, kg: x.kg, pct: x.pct, rpe: x.rpe, note: x.note, circuit: x.circuit }; if (x.order !== undefined) o.order = x.order; return o; }) };
+    const req = { week: s.week, day: s.day, next: !!s.next, items: s.items.map(x => { const o = { name: x.name.trim(), prio: x.prio, sets: x.sets, reps: x.reps, kg: x.kg, pct: x.pct, rpe: x.rpe, tempo: x.tempo, note: x.note, circuit: x.circuit }; if (x.order !== undefined) o.order = x.order; return o; }) };
     if (s.date !== s.date0) req.date = s.date;
     if (s.unote.trim() !== s.unote0.trim()) req.unote = s.unote.trim();
     s.busy = true; s.err = ''; keDraw();
@@ -1923,8 +1923,8 @@ function setsOf(d, u){
   const P = {}; (d.plan || []).forEach(r => { P[uKey(r.week, r.day) + '|' + r.order] = r; });
   const by = {};
   (d.logs || []).filter(l => uKey(l.tydzien, l.jednostka) === u && logged(l)).forEach(l => {
-    const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null };
-    e.sets.push(l); if (!e.swap && sv(l.zamiana)) { e.swap = TL.parseSwap(l.zamiana); if (e.swap) e.name = e.swap.to; } });
+    const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null, tempo: r.tempo || '', tmiss: false };
+    e.sets.push(l); if (sv(l.tempo) === '-' && !/^R/i.test(sv(l.seria))) e.tmiss = true; if (!e.swap && sv(l.zamiana)) { e.swap = TL.parseSwap(l.zamiana); if (e.swap) e.name = e.swap.to; } });
   return Object.keys(by).sort((a, b) => a - b).map(k => by[k]);
 }
 const setTxt = l => { const t = (nf(l.kg) > 0 ? pl(l.kg) + '×' : '') + esc(l.powt) + (l.ocena ? ' ' + esc(l.ocena) : nf(l.rpe) >= 0 ? ' @' + pl(l.rpe) : '') + (/FAIL/.test(l.typ || '') ? ' ✕' : '');
@@ -1934,6 +1934,10 @@ const setsShort = ss => ss.map((l, i) => { const p = ss[i - 1];
   if (!p || sv(p.kg) !== sv(l.kg) || sv(p.powt) !== sv(l.powt) || !(l.ocena || nf(l.rpe) >= 0)) return setTxt(l);
   const t = (l.ocena ? esc(l.ocena) : '@' + pl(l.rpe)) + (/FAIL/.test(l.typ || '') ? ' ✕' : '') + (l.film_link ? ' ▶' : '');
   return ticked(l) ? t : '<span class="nd" title="Seria nie odhaczona w aplikacji">' + t + '</span>'; }).join(' · ');
+/** tempo z planu w Sesjach: „⏱ 3-1-X-0”, „· nie wyszło”, gdy klient zaznaczył (Log tempo = „-”) */
+const tmpTxt = e => e.tempo || e.tmiss ? '<br><span class="tmpt' + (e.tmiss ? ' no' : '') + '">⏱ ' + esc(e.tempo ? TL.tempoTxt(e.tempo) : 'tempo') + (e.tmiss ? ' · nie wyszło' : '') + '</span>' : '';
+/** czas pod napięciem serii z planu: „ · 40 s pod napięciem” (X = 1 s, szacunek) */
+const tutPl = r => { const s = TL.tempoTut(r.tempo, r.reps); return s ? ' · ' + TL.tutTxt(s) + ' pod napięciem' : ''; };
 /** zamiana ćwiczenia przez klienta (Log „zamiana” = „oryginał → zamiennik | powód”) */
 const swapTxt = sw => sw ? '<span class="swp">⇄ zamiast ' + esc(sw.from) + (sw.why ? ' · ' + esc(sw.why) : '') + '</span>' : '';
 const ndNote = ex => ex.some(e => e.sets.some(l => !ticked(l))) ? '<p class="hint" style="margin:6px 0 0"><span class="nd">szare</span> = klient nagrał albo wpisał serię, ale jej nie odhaczył w aplikacji.</p>' : '';
@@ -1983,7 +1987,7 @@ function sesList(d, dates){
     return '<details class="ses"' + (i === 0 || TN[x.u] ? ' open' : '') + '><summary>' + sesHead(x) +
       '<span class="muted">' + [x.s.czas_min ? x.s.czas_min + ' min' : '', nf(x.s.rpe_sesji) >= 0 ? 'RPE ' + pl(x.s.rpe_sesji) : '', nf(x.s.samopoczucie) > 0 ? 'samopoczucie ' + x.s.samopoczucie + '/5' : '', isFinite(p[1]) && p[1] > 0 ? 'ból ' + pl(p[1]) + (p[0] ? ' ' + p[0] : '') : '', sv(x.s.odpowiedz_klienta) ? '↩ odpowiedź klienta' : ''].filter(Boolean).map(esc).join(' · ') + '</span></summary>' +
       snBox(x) +
-      '<div class="tw"><table><tbody>' + ex.map(e => '<tr><td><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + '</td><td class="sets">' + e.sets.map(setTxt).join(', ') + '</td><td>' + esc(e.note) + '</td></tr>').join('') + '</tbody></table></div>' + ndNote(ex) +
+      '<div class="tw"><table><tbody>' + ex.map(e => '<tr><td><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + tmpTxt(e) + '</td><td class="sets">' + e.sets.map(setTxt).join(', ') + '</td><td>' + esc(e.note) + '</td></tr>').join('') + '</tbody></table></div>' + ndNote(ex) +
       (x.s.uwagi ? '<p class="note"><span class="eb">Uwagi klienta</span><br>' + esc(x.s.uwagi) + '</p>' : '') +
       komBox(x.s, ex.length) + '</details>';
   }).join('') + '</div>';
@@ -2278,7 +2282,7 @@ document.addEventListener('click', async e => {
  * Tylko niezrobione jednostki trenera (bez wpisu w Sesjach i bez serii w Logu); własne treningi klienta pominięte.
  * Szkic zmian (PD) tylko w pamięci strony; po zapisie wiersze CUR.plan dostają wartości potwierdzone przez serwer. */
 const PD = {};                                  // klient|tydzień|jednostka → {edit, v: {nr: {pole: tekst}}, unote, next, busy, ok, err, all}
-const PE_F = [['sets', 'Serie'], ['reps', 'Powt.'], ['kg', 'kg'], ['pct', '%'], ['rpe', 'RPE max'], ['note', 'Uwagi']];
+const PE_F = [['sets', 'Serie'], ['reps', 'Powt.'], ['kg', 'kg'], ['pct', '%'], ['rpe', 'RPE max'], ['tempo', 'Tempo'], ['note', 'Uwagi']];
 const pdKey = u => CID + '|' + u;
 const PE_OLD = 14;                              // zaległe starsze niż 14 dni nie są już pokazywane
 const peTxt = (r, f) => { const v = r[f];
@@ -2295,6 +2299,7 @@ function peBad(f, v){
   if (f === 'pct') return !v || (x > 0 && x <= 150) ? '' : '%: liczba 1–150 albo puste.';
   if (f === 'rpe') return !v || (x >= 5 && x <= 10 && Math.round(x * 2) === x * 2) ? '' : 'RPE: 5–10 co 0,5 albo puste.';
   if (f === 'note') return v.length <= 300 ? '' : 'Uwagi: najwyżej 300 znaków.';
+  if (f === 'tempo') return !v || v === '-' ? '' : TL.tempoNorm(v).err || '';
   return '';
 }
 function planUnits(d, dates){
@@ -2413,7 +2418,7 @@ function planList(d, dates, today){
 /** ćwiczenie w widoku (bez edycji): „3 × 5 · 47 kg · 75% · RPE ≤ 8” w jednej linii, uwagi pod spodem */
 function puLine(r){
   const t = f => peTxt(r, f), sr = [t('sets'), t('reps')].filter(Boolean).join(' × ');
-  const rx = [sr, t('kg') && t('kg') !== '0' ? t('kg') + (/^[\d,.]+$/.test(t('kg')) ? ' kg' : '') : '', t('pct') ? t('pct') + '%' : '', t('rpe') ? 'RPE ≤ ' + t('rpe') : ''].filter(Boolean).map(esc).join(' · ');
+  const rx = [sr, t('kg') && t('kg') !== '0' ? t('kg') + (/^[\d,.]+$/.test(t('kg')) ? ' kg' : '') : '', t('pct') ? t('pct') + '%' : '', t('rpe') ? 'RPE ≤ ' + t('rpe') : '', r.tempo ? '⏱ ' + TL.tempoTxt(r.tempo) + tutPl(r) : ''].filter(Boolean).map(esc).join(' · ');
   return '<div class="pxl"><span class="pp pp-' + esc(String(r.prio || '').toUpperCase()) + '">' + esc(r.prio || '') + '</span><div class="pxt"><b>' + esc(r.name) + (r.added ? ' <span class="muted">· dodane przez klienta</span>' : '') + (r.coach ? ' <span class="muted">· dodane przez Ciebie</span>' : '') + '</b>' +
     '<span class="mono">' + (rx || '–') + '</span>' + (t('note') ? '<small>' + esc(t('note')) + '</small>' : '') + '</div></div>';
 }

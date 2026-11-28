@@ -120,6 +120,8 @@ function ledExRows_(clientId, u, list, ix, simple, sug) {
     if (sek === null) return { error: name + ': sekcja R (rozgrzewka), G (główne) albo K (korekcyjne).' };
     const ob = circuit_(e.obwod);
     if (!ledBlank_(e.obwod) && !ob) return { error: name + ': obwod jako jedna litera A–Z.' };
+    const tmp = ledBlank_(e.tempo) ? null : tempoNorm_(e.tempo);
+    if (tmp && tmp.err) return { error: name + ': ' + tmp.err };
     const grp = String(e.grupa === undefined || e.grupa === null ? '' : e.grupa).trim().toUpperCase();
     if (grp && GROUPS.indexOf(grp) < 0) return { error: name + ': grupa R / P / CR / CP / PS / I.' };
     const prio = ledBlank_(e.prio) ? (sek === 'K' ? 'K' : 'A') : String(e.prio).trim().toUpperCase();
@@ -130,7 +132,7 @@ function ledExRows_(clientId, u, list, ix, simple, sug) {
     Object.assign(r, { klient: clientId, tydzien: u.week, jednostka: u.day, tytul: u.title, data: u.date, nr: nr, cwiczenie: name, prio: prio,
       serie: work.length, powt: rs.every(v => v === rs[0]) ? rs[0] : rs.join(','), kg: kgs.length ? Math.max(...kgs) : work.some(x => x.bw) ? 'BW' : '',
       procent: '', rpe_max: '', grupa: grp, uwagi: ledBlank_(e.uwagi) ? r.uwagi : String(e.uwagi).trim().slice(0, LED_NOTE_MAX), obwod: ob, sekcja: sek || '',
-      blok: '', zrodlo: 'prowadzony', tryb: '', ciecie: '', serie_min: '', dod_serie: '', drop: '', pominieta: '' });
+      blok: '', zrodlo: 'prowadzony', tryb: '', ciecie: '', serie_min: '', dod_serie: '', drop: '', pominieta: '', tempo: tmp ? tmp.t : r.tempo });
     if (base) rows[rows.indexOf(base)] = r; else rows.push(r);
     S.forEach(x => sets.push({ order: nr, name: name, set: x.set, kg: x.kg, reps: x.reps, rpe: x.rpe, typ: x.typ }));
     out.push(nr + ' ' + name + ': ' + S.map(ledSetTxt_).join(', '));
