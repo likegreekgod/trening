@@ -1889,7 +1889,7 @@ function weekForDate_(mine, date, ref) {
   return any ? Number(any.tydzien) + Math.round((Date.parse(mon) - Date.parse(monOf_(isoDay_(any.data)))) / (7 * 864e5)) : null;
 }
 /**
- * Czysta funkcja: m = {week, day, date, confirm} → {error} | {ask: {week, toWeek, toDay, block, date}} |
+ * Czysta funkcja: m = {week, day, date, confirm, as (kod po przeniesieniu, gdy wolny)} → {error} | {ask: {week, toWeek, toDay, block, date}} |
  * {rows: [[indeks, data]], date, week, day, block, from} (rows = wiersze jednostki; przy zmianie tygodnia też nowy tydzień, kod, blok).
  * logged = {doneKey_: 1} dla jednostek z jakimkolwiek wpisem w Logu.
  */
@@ -1911,7 +1911,8 @@ function trMove_(plan, done, clientId, m, logged) {
   if (!(toWeek >= 1 && toWeek <= 200)) return { error: 'Ten dzień wypada przed pierwszym tygodniem planu.' };
   if ((logged || {})[doneKey_(clientId, week, day)]) return { error: 'Jednostka ma już zapisane serie, więc zostaje w tygodniu ' + week + ' (id serii ma numer tygodnia). Przenieś ją na dzień tego tygodnia.' };
   const taken = {}; mine.filter(([r]) => Number(r.tydzien) === toWeek).forEach(([r]) => { taken[String(r.jednostka).trim()] = 1; });
-  const toDay = freeDay_(taken, day);
+  const as = String(m.as === undefined || m.as === null ? '' : m.as).trim();   // kod przy cofaniu przeniesienia (A2 → z powrotem A), jeśli wolny
+  const toDay = as && !taken[as] && /^(?![PWH]\d)[A-Za-z][A-Za-z0-9]{0,5}$/.test(as) ? as : freeDay_(taken, day);
   const inW = mine.map(x => x[0]).filter(r => Number(r.tydzien) === toWeek && !offPlan_(r));
   const block = inW.length ? String(inW[0].blok === undefined || inW[0].blok === null ? '' : inW[0].blok).trim() : String(r0.blok || '').trim();
   if (!m.confirm) return { ask: { week, day, toWeek, toDay, block, fromBlock: String(r0.blok || '').trim(), date } };

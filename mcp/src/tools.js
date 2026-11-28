@@ -247,7 +247,8 @@ export const TOOLS = [
     description: 'Przenosi niezrobioną jednostkę trenera na inny dzień (to samo co przeciągnięcie w kalendarzu panelu). Zrobionej, własnego treningu klienta i prowadzonej (P…) nie da się przesunąć. '
       + 'Dzień w innym tygodniu kalendarza zmienia też numer tygodnia planu (tydzień wynika z daty; zajęty kod → np. A2, blok z tygodnia docelowego) i wymaga potwierdz: true: bez niego narzędzie nic nie zapisuje i zwraca „wymaga_potwierdzenia” z opisem; pokaż go trenerowi. Jednostka z zapisanymi seriami zostaje w swoim tygodniu.',
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY, data: { type: 'string', description: 'nowy dzień RRRR-MM-DD' },
-      potwierdz: { type: 'boolean', description: 'true = trener zgodził się na zmianę tygodnia planu' } }, required: ['id', 'tydzien', 'jednostka', 'data'], additionalProperties: false },
+      potwierdz: { type: 'boolean', description: 'true = trener zgodził się na zmianę tygodnia planu' },
+      kod: { type: 'string', description: 'kod jednostki w tygodniu docelowym, jeśli wolny (przy cofaniu przeniesienia: dawny kod, np. A zamiast A2)' } }, required: ['id', 'tydzien', 'jednostka', 'data'], additionalProperties: false },
     annotations: RW },
   { name: 'zmien_plan', title: 'Zmień plan jednostki',
     description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): serie, powt., kg, % maksa, RPE max, uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
@@ -485,7 +486,7 @@ export async function run(name, a, api, o) {
     case 'klient': return klient(await api('trKlient', cid(a)), { today: o.today });
     case 'jednostka': return jednostka(await api('trKlient', cid(a)), Number(need(a, 'tydzien')), s(need(a, 'jednostka')));
     case 'przesun': {
-      const r = await api('trPrzesun', cid(a), Object.assign({ week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), date: s(need(a, 'data')) }, a.potwierdz === true ? { confirm: true } : {}));
+      const r = await api('trPrzesun', cid(a), Object.assign({ week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), date: s(need(a, 'data')) }, a.potwierdz === true ? { confirm: true } : {}, s(a.kod) ? { as: s(a.kod) } : {}));
       return przesunTxt(r);
     }
     case 'zmien_plan': {

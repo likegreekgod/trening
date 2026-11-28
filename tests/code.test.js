@@ -3047,6 +3047,10 @@ test('trMove_ do innego tygodnia (tydzień z daty, potwierdzenie, A → A2, blok
   // inny tydzień: najpierw pytanie, tydzień z jednostek w tym tygodniu kalendarza, zajęty kod → A2
   assert.deepEqual(mv({ week: 3, day: 'A', date: '2026-12-08' }), { ask: { week: 3, day: 'A', toWeek: 4, toDay: 'A2', block: 'B1', fromBlock: 'B1', date: '2026-12-08' } });
   assert.deepEqual(mv({ week: 3, day: 'B', date: '2026-12-16', confirm: true }), { rows: [[1, '2026-12-16']], date: '2026-12-16', week: 5, day: 'B', block: 'B2', from: '3|B' });
+  // kod przy cofaniu: wolny = ten, zajęty albo zły = następny numer
+  assert.equal(mv({ week: 3, day: 'A', date: '2026-12-16', confirm: true, as: 'B' }).day, 'B');
+  assert.equal(mv({ week: 3, day: 'A', date: '2026-12-16', confirm: true, as: 'A' }).day, 'A2');
+  assert.equal(mv({ week: 3, day: 'A', date: '2026-12-16', confirm: true, as: 'P1' }).day, 'A2');
   // pusty tydzień kalendarza: liczony od daty jednostki
   assert.equal(mv({ week: 3, day: 'B', date: '2026-12-30' }).ask.toWeek, 7);
   assert.match(mv({ week: 3, day: 'B', date: '2026-11-01' }).error, /przed pierwszym/);

@@ -397,4 +397,6 @@ test('przesun z potwierdzeniem zmiany tygodnia, kopiuj, usun_jednostke', async (
   r = await run('usun_jednostke', { id: 'ola', tydzien: 4, jednostka: 'B' }, api);
   assert.equal(r.usunieto, true); assert.deepEqual(calls[3], ['trUsunJednostke', 'ola', { week: 4, day: 'B' }]);
   assert.ok(ZAPIS.includes('trKopiuj') && ZAPIS.includes('trUsunJednostke'));
+  await run('przesun', { id: 'ola', tydzien: 4, jednostka: 'A2', data: '2026-12-01', potwierdz: true, kod: 'A' }, api);   // cofnięcie z dawnym kodem
+  assert.deepEqual(calls[4], ['trPrzesun', 'ola', { week: 4, day: 'A2', date: '2026-12-01', confirm: true, as: 'A' }]);
 });
