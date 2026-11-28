@@ -235,7 +235,7 @@ function clientData_(client, t0) {
       swaps: own.length ? own : dx.swaps, infos: dx.infos, fx: dx.fx || [], parts: dx.parts, own: src(r) === 'klient', added: src(r) === 'dodane', coach: src(r) === 'trener', led: src(r) === 'prowadzony',
       mode: opt(r, 'tryb').toUpperCase(), cut: Number(opt(r, 'ciecie')) || null, setsMin: opt(r, 'serie_min') === '' ? null : Number(opt(r, 'serie_min')),
       circuit: circuit_(opt(r, 'obwod')), unote: opt(r, 'uwagi_jedn'), section: sekcja_(opt(r, 'sekcja')) || '',
-      tempo: idx('tempo') < 0 ? '' : tempoOf_(r[idx('tempo')])
+      tempo: idx('tempo') < 0 ? '' : tempoOf_(r[idx('tempo')]), uskip: opt(r, 'pominieta')
     }; });
   lap('wiersze');
   const sessions = readRows_('Sesje', SES_HEADERS, client.id), logs = readRows_('Log', LOG_HEADERS, client.id); lap('log');
@@ -2225,7 +2225,14 @@ const LED_DAY = /^P\d{1,3}$/;   // kod jednostki prowadzonej; plany z pliku go n
 function ledGuard_(day) {
   if (!LIVE_ && LED_DAY.test(String(day === undefined || day === null ? '' : day).trim())) throw new Error('To trening z trenerem – zmienia go tylko trener.');
 }
-const offPlan_ = r => own_(r) || led_(r) || added_(r) || removed_(r);
+/**
+ * Jednostka pominięta przez trenera (28.11.2026, Plan.pominieta = powód, np. „regeneracja · przeniesiono do tyg. 12 T1”, ten sam we wszystkich
+ * wierszach jednostki): niezrobiona jednostka bez serii, którą trener odpuścił. Poza planem jak własny trening: nie liczy się do wykonania
+ * (wypada z mianownika), nie jest zaległa, nie idzie do porannego maila ani „Dziś trenują”; w kalendarzach widać ją wyszarzoną z powodem.
+ * Klient jej nie robi (aplikacja tylko do odczytu); trener przywraca ją jednym ruchem (trPomin z undo). Import pliku jej nie rusza.
+ */
+const skip_ = r => !!r && r.pominieta !== undefined && r.pominieta !== null && String(r.pominieta).trim() !== '';
+const offPlan_ = r => own_(r) || led_(r) || added_(r) || removed_(r) || skip_(r);
 const EDIT_NR = 50;      // ćwiczenia dodane przez klienta mają nr od 51, żeby nie zderzyć się z numerami z planu trenera
 const EDIT_MAX = 10;     // najwięcej dodanych ćwiczeń w jednostce
 
@@ -2863,7 +2870,7 @@ function przeglad() {
  */
 const PLAN_HEADERS = ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', 'cwiczenie', 'prio', 'serie', 'powt',
   'procent', 'kg', 'rpe_max', 'uwagi', 'dod_serie', 'drop', 'grupa', 'zamienniki', 'blok', 'zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod',
-  'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo'];
+  'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta'];
 /**
  * Ochrona zmian przy ponownym wczytaniu planu (28.11.2026, wariant B): każda jednostka z pliku dostaje w kolumnie `z_pliku`
  * odcisk „tydzień|jednostka|data|skrót treści” (`planSig_`, ten sam we wszystkich wierszach jednostki). Przy kolejnym imporcie
@@ -2873,7 +2880,7 @@ const PLAN_HEADERS = ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', '
  * Wiersz pliku z `nadpisz: true` wyłącza ochronę dla tego klienta (jak przed 28.11). Jednostki bez odcisku (sprzed tej zmiany) dostają go
  * z wyzwalacza wczytajPlany (sigFill_, co 15 min); do tego czasu import traktuje je jak dawniej.
  */
-const SIG_SKIP = ['klient', 'tydzien', 'jednostka', 'data', 'zrodlo', 'z_pliku'];
+const SIG_SKIP = ['klient', 'tydzien', 'jednostka', 'data', 'zrodlo', 'z_pliku', 'pominieta'];   // pominieta: osobny powód niżej, przywrócona = ta sama treść
 /** kolumny dopisane po 28.11: puste nie wchodzą do skrótu, więc odciski sprzed ich dodania zostają ważne (inaczej każda jednostka byłaby „zmieniona”) */
 const SIG_OPT = ['tempo'];
 /** Wartość do odcisku: tekst bez odstępów, liczba (także „2,5”) w jednej postaci, data jako RRRR-MM-DD. */
@@ -2906,6 +2913,7 @@ function unitChanged_(rows) {
   const cur = Number(r0.tydzien) + '|' + String(r0.jednostka === undefined || r0.jednostka === null ? '' : r0.jednostka).trim();
   const curD = r0.data instanceof Date ? fmtDate_(r0.data) : String(r0.data === undefined || r0.data === null ? '' : r0.data).trim().slice(0, 10);
   if (rows.some(r => zr_(r) === 'trener')) return { changed: 'ćwiczenie albo jednostka od trenera', orig: '', date: '', moved: false };
+  if (rows.some(skip_)) return { changed: 'pominięta przez trenera', orig: '', date: '', moved: false };
   if (blank_(sig)) return { changed: '', orig: '', date: '', moved: false };
   const p = String(sig).split('|');
   if (p.length !== 4) return { changed: '', orig: '', date: '', moved: false };
@@ -3269,8 +3277,8 @@ function mergePlan_(existing, incoming, ses, log) {
   });
   const freshU = {}, edN = {};
   const fresh2 = fresh.map(r => { const u = unit(r); freshU[u] = 1;
-    if (!edDel[u + '|' + lc(r.cwiczenie).trim()]) return Object.assign({}, r);
-    edN[lc(r.klient)] = (edN[lc(r.klient)] || 0) + 1; return Object.assign({}, r, { zrodlo: 'usuniete' }); });
+    if (!edDel[u + '|' + lc(r.cwiczenie).trim()]) return Object.assign({}, r, { pominieta: '' });   // pominięcie ustawia tylko trener (trPomin), nie plik
+    edN[lc(r.klient)] = (edN[lc(r.klient)] || 0) + 1; return Object.assign({}, r, { zrodlo: 'usuniete', pominieta: '' }); });
   Object.keys(edAdd).forEach(u => { if (!freshU[u]) return; edAdd[u].forEach(r => { fresh2.push(r); edN[lc(r.klient)] = (edN[lc(r.klient)] || 0) + 1; }); });
   Object.keys(edN).forEach(k => notes.push(k + ': zachowano ' + edN[k] + ' zmian klienta (dodane / usunięte ćwiczenia)'));
   // data przesunięta po wczytaniu (klient, panel) zostaje, jeśli plik ma dla jednostki tę samą datę co przy wczytaniu

@@ -483,7 +483,7 @@ const CSS_PL = `
 .u{display:block;width:100%;text-align:left;background:var(--bg2);border:0;border-left:3px solid var(--k);border-radius:6px;padding:4px 6px;margin:0 0 4px;font-size:12px;min-height:0;line-height:1.3;color:var(--tx)}
 .u b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
 .u .m{color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
-.u.st-zrobiona{opacity:.6}.u.st-zaległa .m{color:var(--bad)}.u.st-w-trakcie .m{color:var(--ac)}
+.u.st-zrobiona{opacity:.6}.u.st-pominięta{opacity:.5;border-style:dashed}.u.st-pominięta .m{text-decoration:line-through}.u.st-zaległa .m{color:var(--bad)}.u.st-w-trakcie .m{color:var(--ac)}
 .u.sel{outline:2px solid var(--ac);outline-offset:-1px}.u[draggable=true]{cursor:grab}.u.drag{opacity:.4}
 .mo{display:grid;grid-template-columns:28px repeat(7,minmax(0,1fr));gap:4px}
 .mo .wn{font-size:11px;color:var(--tx2);padding-top:5px;text-align:right}
@@ -639,6 +639,7 @@ function cwList(lines){ var o = el('ol', 'cw'); (lines || []).forEach(function(t
 function detBox(u, lines){
   var b = el('div', 'det'), done = u.stan === 'zrobiona';
   add(b, add(el('div', 'uh'), el('b', '', (u.klient ? u.klient + ' · ' : '') + 'Tydz. ' + u.tydzien + ' · ' + u.jednostka + (u.tytul ? ' ' + u.tytul : '') + ' · ' + ds(u.data)), el('span', '', u.stan || '')));
+  if (u.pominieta) b.appendChild(el('div', 'lbl', 'Pominięta: ' + u.pominieta + '. Przywrócić ją może Claude („przywróć tę jednostkę”).'));
   if (lines && lines.length) b.appendChild(cwList(lines));
   else if (lines === null) { var sz = el('button', '', 'Ćwiczenia'); sz.onclick = function(){ loadLines(u); }; b.appendChild(add(el('div', 'btns'), sz)); }
   if (u.przesun) {
@@ -689,7 +690,7 @@ function shift(n){
   if (w === 'tydzien') return nav(w, plus(d, 7 * n));
   var x = pd(d); x.setUTCDate(1); x.setUTCMonth(x.getUTCMonth() + n); nav(w, iso(x));
 }
-function sub(u){ return u.stan === 'zrobiona' ? u.serie.split('/')[0] + ' serii ✓' : u.stan === 'w trakcie' ? 'w trakcie · ' + u.serie : (u.stan === 'zaległa' ? 'zaległa · ' : '') + (u.serie || '').split('/')[1] + ' serii'; }
+function sub(u){ return u.stan === 'pominięta' ? 'pominięta' : u.stan === 'zrobiona' ? u.serie.split('/')[0] + ' serii ✓' : u.stan === 'w trakcie' ? 'w trakcie · ' + u.serie : (u.stan === 'zaległa' ? 'zaległa · ' : '') + (u.serie || '').split('/')[1] + ' serii'; }
 function isoWeek(d){ var x = pd(plus(d, 3 - dow(d))), y = new Date(Date.UTC(x.getUTCFullYear(), 0, 4, 12)); return 1 + Math.round((x - y) / 6048e5 - (3 - (y.getUTCDay() + 6) % 7) / 7); }
 function title(){
   var w = D.widok, us = (D.jednostki || []).filter(vis), dn = us.filter(function(u){ return u.stan === 'zrobiona'; }).length;
@@ -799,7 +800,7 @@ function weekFor(date){ var w = weeks().filter(function(x){ return x.od && x.od 
 function codesIn(id, w){ var t = {}; units().forEach(function(u){ if (u.tydzien === w) t[u.jednostka] = 1; }); return t; }
 function reload(b){ if (b === undefined) b = D.blok; BUSY = true; call('plan_bloku', {id: D.id, blok: b || ''}).then(function(r){ BUSY = false; D = r; draw(); }).catch(fail); }
 function lines(u){ return ((D._ui || {}).cw || {})[u.tydzien + '|' + u.jednostka] || []; }
-function sub(u){ return u.stan === 'zrobiona' ? u.serie + ' serii ✓' : u.stan === 'w trakcie' ? u.zrobione_serie + '/' + u.serie : (u.stan === 'zaległa' ? 'zaległa · ' : '') + u.serie + ' serii'; }
+function sub(u){ return u.stan === 'pominięta' ? 'pominięta' : u.stan === 'zrobiona' ? u.serie + ' serii ✓' : u.stan === 'w trakcie' ? u.zrobione_serie + '/' + u.serie : (u.stan === 'zaległa' ? 'zaległa · ' : '') + u.serie + ' serii'; }
 function head(u){ return u.jednostka + (u.tytul ? ' ' + u.tytul : ''); }
 function addWeek(){
   var ws = weeks(), last = ws[ws.length - 1]; if (!last) return;

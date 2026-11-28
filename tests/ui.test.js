@@ -3715,6 +3715,30 @@ test('Trening z trenerem (P…): klient widzi serie bez zmian, tag w Planie, nie
   await ctx.close();
 });
 
+test('Jednostka pominięta przez trenera: klient tylko ogląda, nie wybiera jej na start, ⊘ w pasku tygodnia i tag w Planie', async () => {
+  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const ex = (d, date, order, name, kg, o) => Object.assign({ week: 1, day: d, title: 'Dół', date, order, name, prio: 'A', sets: 2, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B1' }, o);
+  const why = 'regeneracja · przeniesiono do tyg. 1 T1';
+  const D = { cfg: { name: 'Ania', pain: false, simple: false, extra: 1, swap: false, scale: 'RPE', edit: true, own: true },
+    plan: [ex('T1', day(1), 1, 'Przysiad tylny', 80), ex('T2', day(0), 1, 'Wyciskanie', 60, { title: 'Góra', uskip: why })],
+    logs: [], sessions: [] };
+  const calls = []; const { ctx, p } = await page(calls, false, { data: D });
+  await p.goto(base + '?k=kabc');
+  await p.waitForSelector('.card[data-card]', { state: 'attached' }); await p.waitForTimeout(200);
+  assert.doesNotMatch(await p.textContent('header'), /Góra/, 'start: nie pominięta');
+  await p.evaluate(() => { cur.week = 1; cur.day = 'T2'; renderTrening(); });
+  assert.match(await p.textContent('.card.skipro'), /Trener pominął ten trening[\s\S]*regeneracja/);
+  assert.equal(await p.$eval('#main', m => m.classList.contains('ro')), true);
+  assert.equal(await p.isVisible('#main .adds'), false);
+  assert.ok(await p.$('.wk-u.st-skip'), 'pasek tygodnia: pominięta');
+  assert.equal(await p.isVisible('#main .card.sess'), false, 'bez „Zakończ i zapisz”');
+  await p.click('[data-tab="plan"]'); await p.waitForTimeout(100);
+  assert.match(await p.textContent('#plan'), /pominięta/);
+  assert.equal(calls.filter(c => /^(logSet|deleteSet|logSession|editPlan)$/.test(c.fn)).length, 0);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 test('Prowadź bez planu na dziś: „Jak ostatnio”, szablon z kg z historii, pusty; „⋯ → Zapisz jako szablon”', async () => {
   const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   const ex = (week, d, date, order, name, kg, o) => Object.assign({ week, day: d, title: 'Dół', date, order, name, prio: 'A', sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' }, o);
