@@ -9,7 +9,7 @@ import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, PANEL } from './ui.js';
 const ST_DZIS = { wait: 'czeka', live: 'w trakcie', done: 'zrobione' };
 const SEKCJA = { R: 'Rozgrzewka', G: 'Główne', K: 'Korekcyjne' };   // kolumna Planu `sekcja` (litera), jak SEKCJE w Code.gs
 const ST_KAL = { wait: 'zaplanowana', live: 'w trakcie', done: 'zrobiona', late: 'zaległa' };
-export const ZAPIS = ['trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trPakiet', 'trPlan', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trZakoncz', 'trZPlanu'];   // zapisy: serwer wpisuje je do zakładki API
+export const ZAPIS = ['trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trPakiet', 'trPlan', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // zapisy: serwer wpisuje je do zakładki API
 
 const s = v => (v === undefined || v === null ? '' : String(v)).trim();
 const num = v => { const x = typeof v === 'number' ? v : parseFloat(s(v).replace(',', '.')); return isFinite(x) ? x : null; };
@@ -405,6 +405,27 @@ TOOLS.push(
     annotations: WR },
 );
 
+TOOLS.push(
+  { name: 'wczytaj_plan', title: 'Wczytaj plan do arkusza',
+    description: 'Wczytuje plan (blok albo poprawkę) prosto do zakładki Plan, tym samym importem co plik JSON w „Trening – Klienci/_plany/” (plik i tak zostaje w „_plany/wczytane”, wynik w zakładce Import). '
+      + 'wiersze = ta sama lista co w pliku planu: klient, tydzien, jednostka, tytul, data (RRRR-MM-DD), nr, cwiczenie, prio (A/B/K), serie, powt (tekst), procent (ułamek), kg, rpe_max, uwagi, dod_serie, drop, grupa, zamienniki, blok, tryb, ciecie, serie_min, obwod, uwagi_jedn, sekcja; opcjonalnie zastepuje (blok do zamknięcia) i nadpisz. '
+      + 'Plik podmienia tylko swoje bloki; zrobione jednostki, własne treningi klienta i prowadzone (P…) zostają. Jednostki zmienione po wczytaniu (panel, Claude, przesunięte do innego tygodnia, kopie, od trenera) też zostają z uwagą; nadpisz: true w wierszu klienta zastępuje je jak dawniej. '
+      + 'Tygodnie numeruj ciągle między blokami; nie używaj jednostek P1, P2… Najpierw zawsze zapisz: false (podgląd: błędy, uwagi, co zniknie), pokaż trenerowi wynik, a zapisz: true dopiero na jego wyraźne „wczytaj”. Po zapisie powiedz, co wczytano i jakie były uwagi.',
+    inputSchema: { type: 'object', properties: {
+      wiersze: { type: 'array', minItems: 1, maxItems: 3000, items: { type: 'object' }, description: 'wiersze planu (jak w pliku JSON)' },
+      zapisz: { type: 'boolean', description: 'false (domyślnie) = podgląd bez zapisu; true = zapis do arkusza' } },
+      required: ['wiersze'], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } },
+);
+
+/** Podgląd albo wynik wczytania planu → krótko. */
+export function planTxt(r, zapis) {
+  if (zapis) return nz({ zapisano: true, status: r.status, klienci: r.klienci, wierszy: r.wierszy, usunieto_jednostek: r.usunieto, notatki: r.notatki, uwagi: (r.uwagi || []).slice(0, 15) });
+  return nz({ podglad: true, mozna_wczytac: r.ok ? 'tak' : 'nie', bledy: (r.bledy || []).slice(0, 20), klienci: r.klienci,
+    jednostki: (r.jednostki || []).map(u => nz({ klient: u.klient, tydzien: u.tydzien, jednostka: u.jednostka, tytul: u.tytul, data: u.data, blok: u.blok, cwiczen: u.cwiczen })),
+    zniknie: r.usunieto, notatki: r.notatki, uwagi: (r.uwagi || []).slice(0, 20) });
+}
+
 const sesLink = id => PANEL + '#k/' + encodeURIComponent(id) + '/sesje';
 /** Ćwiczenie z MCP → postać dla serwera (te same nazwy pól: serwer sprawdza i liczy). */
 const cwOut = c => nz({ nr: c.nr, cwiczenie: s(c.cwiczenie), uwagi: c.uwagi, grupa: c.grupa, obwod: c.obwod, sekcja: c.sekcja, prio: c.prio,
@@ -498,6 +519,11 @@ export async function run(name, a, api, o) {
       const r = refParse(need(a, 'ref'));
       const x = await api('trKomentarzFilm', r.id, r.week, r.day, r.order, r.set, String(a.tekst === undefined ? '' : a.tekst));
       return { zapisano: true, tekst: x && x.text };
+    }
+    case 'wczytaj_plan': {
+      const w = a.wiersze;
+      if (!Array.isArray(w) || !w.length) throw new Error('Brak wierszy planu.');
+      return a.zapisz === true ? planTxt(await api('trWczytajPlan', w), true) : planTxt(await api('trPlanPodglad', w), false);
     }
     case 'dodaj_klienta': {
       const imie = s(need(a, 'imie')), num0 = (v, nm, lo, hi, int) => { if (v === undefined || v === null || s(v) === '') return undefined;

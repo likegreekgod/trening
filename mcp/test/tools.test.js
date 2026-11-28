@@ -365,3 +365,18 @@ test('trening prowadzony: start, ćwiczenie (drabinka), serie w planie, zakończ
   assert.match(jednostka(d, 3, 'P2').rodzaj, /prowadzony/);
   assert.equal(klient(d, { today: '2026-11-27' }).nadchodzace_jednostki, undefined, 'P nie jest nadchodzącą jednostką planu');
 });
+
+test('wczytaj_plan: domyślnie podgląd (trPlanPodglad), zapis tylko z zapisz: true (trWczytajPlan)', async () => {
+  const calls = [], api = async (fn, ...args) => { calls.push([fn, args]);
+    return fn === 'trPlanPodglad' ? { ok: true, klienci: ['ola'], jednostki: [{ klient: 'ola', tydzien: 7, jednostka: 'A', tytul: 'Dół', data: '2026-12-07', blok: 'B2', cwiczen: 4 }], bledy: [], uwagi: ['ola tyg. 3 A: zmieniona po wczytaniu …'], notatki: [], usunieto: [] }
+      : { status: 'OK (uwagi)', klienci: ['ola'], wierszy: 4, usunieto: 0, notatki: ['zostawiono 1 jedn. zmienionych po wczytaniu'], uwagi: ['x'] }; };
+  const w = [{ klient: 'ola', tydzien: 7, jednostka: 'A', nr: 1, cwiczenie: 'Przysiad', serie: 3, powt: '5' }];
+  let r = await run('wczytaj_plan', { wiersze: w }, api);
+  assert.equal(r.podglad, true); assert.equal(r.mozna_wczytac, 'tak'); assert.equal(r.jednostki[0].cwiczen, 4);
+  r = await run('wczytaj_plan', { wiersze: w, zapisz: true }, api);
+  assert.equal(r.zapisano, true); assert.equal(r.status, 'OK (uwagi)');
+  assert.deepEqual(calls.map(c => c[0]), ['trPlanPodglad', 'trWczytajPlan']);
+  assert.deepEqual(calls[1][1], [w]);
+  await assert.rejects(run('wczytaj_plan', { wiersze: [] }, api), /Brak wierszy/);
+  assert.ok(ZAPIS.includes('trWczytajPlan') && !ZAPIS.includes('trPlanPodglad'));
+});

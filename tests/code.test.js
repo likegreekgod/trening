@@ -707,7 +707,7 @@ test('ownRows_: walidacja i wiersze Planu własnej jednostki', () => {
   assert.equal(C.ownRows_('anna', Object.assign({}, u, { day: 'W1' }), [{ klient: 'anna', tydzien: 2, jednostka: 'W1' }]).error, 'Ta jednostka jest w planie trenera.');
   assert.equal(C.ownRows_('anna', Object.assign({}, u, { exercises: Array(21).fill({ name: 'X', sets: 1, reps: 1 }) }), plan).error, 'Najwyżej 20 ćwiczeń.');
   assert.ok(C.API_FNS.addOwnUnit);
-  assert.deepEqual(Array.from(C.PLAN_HEADERS.slice(-7)), ['zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod', 'uwagi_jedn', 'sekcja']);   // nowe kolumny na końcu
+  assert.deepEqual(Array.from(C.PLAN_HEADERS.slice(-8)), ['zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod', 'uwagi_jedn', 'sekcja', 'z_pliku']);   // nowe kolumny na końcu
 });
 
 test('unitsDone_: zrobiona = Sesje albo seria A/B z ✓ lub FAIL; korekcja K, rozgrzewka, pominięcie i wyzerowana seria się nie liczą', () => {
@@ -1030,7 +1030,7 @@ test('obwod: walidacja planu (litera, ≥ 2 ćwiczenia po sobie, bez EMOM) i wł
   assert.match(C.validatePlan_([R(1, { obwod: 'AB' }), R(2, { obwod: 'AB' })])[0], /jedna litera/);
   assert.match(C.validatePlan_([R(1, { obwod: 'A', tryb: 'EMOM' }), R(2, { obwod: 'A' })])[0], /EMOM/);
   assert.deepEqual(Array.from(C.validatePlan_([R(1, { obwod: 'A' }), R(2, { obwod: 'A' }), R(1, { jednostka: 'T2', obwod: 'A' }), R(2, { jednostka: 'T2', obwod: 'A' })])), []);   // litera liczy się w obrębie jednostki
-  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 3], 'obwod');                // nowe kolumny na końcu (potem uwagi_jedn, sekcja)
+  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 4], 'obwod');                // nowe kolumny na końcu (potem uwagi_jedn, sekcja, z_pliku)
   assert.deepEqual(['a', 'B ', 'AB', '', null, 1].map(C.circuit_), ['A', 'B', '', '', '', '']);
   const E = (name, circuit) => ({ name, sets: 3, reps: '10', kg: '', circuit });
   const own = C.ownRows_('robert', { week: 1, day: 'W1', date: d(1, 0), exercises: [E('Pompki', 'A'), E('Wiosłowanie', 'a'), E('Plank', 'B'), E('Curl'), E('Dipy', 'x1')] }, []);
@@ -2819,7 +2819,7 @@ test('mcpLogRow_: zapisy z Claude (pośrednik MCP) do dziennika API, odczyty i p
 
 test('sekcja: walidacja planu (R/G/K), obwód w jednej sekcji, ostrzeżenia o pseudo-ćwiczeniach, Biblioteka bez „Rozgrzewki”', () => {
   const R = (nr, x) => Object.assign({ klient: 'robert', tydzien: 1, jednostka: 'T1', tytul: 'A', nr, cwiczenie: 'Ćw ' + nr, prio: 'B', serie: 3, powt: '10' }, x || {});
-  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 1], 'sekcja');               // nowa kolumna na końcu
+  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 2], 'sekcja');               // nowa kolumna na końcu (potem z_pliku)
   assert.deepEqual(['R', 'g', ' k ', 'rozgrzewka', 'Główne', 'korekcyjne', ''].map(C.sekcja_), ['R', 'G', 'K', 'R', 'G', 'K', '']);
   assert.equal(C.sekcja_('X'), null);
   assert.deepEqual(Array.from(C.validatePlan_([R(1, { sekcja: 'R', prio: 'K' }), R(2, { sekcja: 'G' }), R(3, { sekcja: 'k' }), R(4)])), []);   // ze sekcją i bez niej
@@ -2969,4 +2969,71 @@ test('trening prowadzony: światła → RPE / FAIL, drabinka, serie w planie, za
   const k = C.pkgState_([P('zakup', 2, '2026-11-20'), P('trening', -1, '2026-11-27', { sesja: '1|P1' })]);
   assert.equal(k.left, 1);
   assert.equal(C.pkgState_([P('zakup', 2, '2026-11-20'), P('trening', -1, '2026-11-27'), P('trening', -1, '2026-11-27', { zapisano: '2026-11-27T19:00:00Z' })]).left, 0);
+});
+
+test('mergePlan_ wariant B: jednostki zmienione po wczytaniu zostają, nadpisz = jak dawniej, przesunięta data zostaje', () => {
+  const R = (w, j, nr, x) => Object.assign({ klient: 'ola', tydzien: w, jednostka: j, data: '2026-12-0' + (j === 'A' ? 1 : 3), nr, cwiczenie: 'X' + nr, serie: 3, powt: '5', kg: 80, blok: 'B1' }, x);
+  const file = [R(1, 'A', 1), R(1, 'A', 2), R(1, 'B', 1), R(2, 'A', 1), R(2, 'B', 1)];
+  // pierwsze wczytanie: każda jednostka dostaje odcisk
+  let m = C.mergePlan_([], file, [], []);
+  assert.equal(m.errors.length, 0);
+  assert.ok(m.rows.every(r => /^\d+\|[AB]\|2026-12-0\d\|[0-9a-f]{8}$/.test(r.z_pliku)));
+  assert.equal(m.rows.find(r => r.tydzien === 1 && r.jednostka === 'A').z_pliku, m.rows.find(r => r.tydzien === 1 && r.jednostka === 'A' && r.nr === 2).z_pliku);
+  // wartości z arkusza („80” jako tekst) = ten sam odcisk
+  const sheet = m.rows.map(r => Object.assign({}, r, { kg: String(r.kg), serie: String(r.serie) }));
+  assert.equal(C.unitChanged_(sheet.filter(r => r.tydzien === 1 && r.jednostka === 'A')).changed, '');
+  // zmiany po wczytaniu: 1A kg w panelu, 1B przesunięta data, 2A przeniesiona do tyg. 3 jako A2, 2B kopia → 3B (trener), T1 od trenera
+  const ed = sheet.map(r => {
+    if (r.tydzien === 1 && r.jednostka === 'A' && r.nr === 1) return Object.assign({}, r, { kg: '82.5' });
+    if (r.tydzien === 1 && r.jednostka === 'B') return Object.assign({}, r, { data: '2026-12-04' });
+    if (r.tydzien === 2 && r.jednostka === 'A') return Object.assign({}, r, { tydzien: 3, jednostka: 'A2', data: '2026-12-15' });
+    return r;
+  }).concat([Object.assign({}, sheet.find(r => r.tydzien === 2 && r.jednostka === 'B'), { tydzien: 3, jednostka: 'B' }),
+    R(2, 'T1', 1, { zrodlo: 'trener', data: '2026-12-10' })]);
+  assert.match(C.unitChanged_(ed.filter(r => r.tydzien === 1 && r.jednostka === 'A')).changed, /zmieniona/);
+  assert.deepEqual(JSON.parse(JSON.stringify(C.unitChanged_(ed.filter(r => r.tydzien === 1 && r.jednostka === 'B')))), { changed: '', orig: '1|B', date: '2026-12-03', moved: true });
+  assert.match(C.unitChanged_(ed.filter(r => r.tydzien === 3 && r.jednostka === 'A2')).changed, /przeniesiona.*tyg\. 2 A/);
+  // poprawiony plik: kg 90 wszędzie
+  const file2 = file.map(r => Object.assign({}, r, { kg: 90 }));
+  m = C.mergePlan_(ed, file2, [], []);
+  const at = (w, j) => m.rows.filter(r => Number(r.tydzien) === w && r.jednostka === j);
+  assert.equal(m.errors.length, 0);
+  assert.equal(at(1, 'A')[0].kg, '82.5');                                    // zmieniona w panelu: zostaje
+  assert.equal(at(1, 'B')[0].kg, 90);                                        // treść z pliku…
+  assert.equal(at(1, 'B')[0].data, '2026-12-04');                            // …data przesunięta zostaje
+  assert.equal(at(2, 'A').length, 0);                                        // przeniesiona: plik pod starym kluczem pominięty
+  assert.equal(at(3, 'A2')[0].kg, '80');
+  assert.equal(at(2, 'B')[0].kg, 90);                                        // źródło kopii aktualizowane
+  assert.equal(at(3, 'B')[0].kg, '80');                                      // kopia zostaje
+  assert.equal(at(2, 'T1').length, 1);                                       // jednostka od trenera spoza pliku zostaje
+  assert.equal(m.removed.length, 0);
+  assert.ok(m.warnings.some(w => /tyg\. 1 A: zmieniona po wczytaniu.*nadpisz: true/.test(w)));
+  assert.ok(m.notes.some(n => /zachowano 1 przesuniętych dat/.test(n)));
+  assert.ok(m.notes.some(n => /zostawiono 4 jedn\./.test(n)));
+  // nadpisz: true → jak przed zmianą (plik zastępuje, jednostki spoza pliku znikają)
+  m = C.mergePlan_(ed, file2.map((r, i) => i ? r : Object.assign({}, r, { nadpisz: true })), [], []);
+  assert.equal(m.rows.filter(r => Number(r.tydzien) === 1 && r.jednostka === 'A')[0].kg, 90);
+  assert.equal(m.rows.filter(r => Number(r.tydzien) === 3).length, 0);
+  assert.equal(m.removed.length, 3);
+  // jednostki sprzed zmiany (bez odcisku, nie od trenera): jak dawniej
+  m = C.mergePlan_(file.map(r => Object.assign({}, r, { kg: 70 })), file2, [], []);
+  assert.ok(m.rows.every(r => r.kg === 90));
+});
+
+test('sigFill_, trImportRows_, trImportReport_, mcpLogRow_ dla wczytania planu z Claude', () => {
+  const R = (w, j, nr, x) => Object.assign({ klient: 'ola', tydzien: w, jednostka: j, nr, cwiczenie: 'X' + nr, serie: 3, powt: '5', blok: 'B1' }, x);
+  const plan = [R(1, 'A', 1), R(1, 'A', 2), R(1, 'B', 1, { z_pliku: '1|B||abcd1234' }), R(1, 'W1', 1, { zrodlo: 'klient' }), R(1, 'T1', 1, { zrodlo: 'trener' }), R(1, 'A', 51, { zrodlo: 'dodane' })];
+  const f = C.sigFill_(plan);
+  assert.deepEqual(f.map(x => x[0]), [0, 1]);                               // tylko 1A bez dodanego przez klienta
+  assert.equal(f[0][1], C.planSig_([plan[0], plan[1]]));
+  let p = C.trImportRows_([Object.assign(R(2, 'A', 1), { klient: ' OLA ', z_pliku: 'x', inne: 1, nadpisz: true })]);
+  assert.deepEqual(Array.from(p.errors), []);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.rows[0])), { klient: 'ola', tydzien: 2, jednostka: 'A', nr: 1, cwiczenie: 'X1', serie: 3, powt: '5', blok: 'B1', nadpisz: true });
+  assert.match(C.trImportRows_([]).errors[0], /Brak/);
+  assert.ok(C.trImportRows_([{ klient: 'ola' }]).errors.length > 0);
+  const m = C.mergePlan_([], p.rows, [], []);
+  const rep = C.trImportReport_(p.rows, m);
+  assert.deepEqual(JSON.parse(JSON.stringify(rep.jednostki)), [{ klient: 'ola', tydzien: 2, jednostka: 'A', tytul: '', data: '', blok: 'B1', cwiczen: 1 }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(C.mcpLogRow_({ src: 'mcp', fn: 'trWczytajPlan', args: [[R(2, 'A', 1), R(2, 'A', 2), R(2, 'A', 1, { klient: 'ewa' })]] }, true, ''))),
+    ['ola, ewa', 'claude: trWczytajPlan', true, '3 wierszy planu']);
 });
