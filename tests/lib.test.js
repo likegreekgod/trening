@@ -1190,3 +1190,15 @@ test('sekcja Rozgrzewka poza tonażem w aplikacji: volLogs i unitStats', () => {
   const st = L.unitStats([{ order: 1, sets: 1, reps: '10', section: 'R', prio: 'K' }, { order: 2, sets: 1, reps: '10', prio: 'A' }], () => S);
   assert.equal(st.ton, 200); assert.equal(st.done, 2);                                  // seria się liczy, tonaż tylko z Głównych
 });
+
+test('tempo: zapis, fazy, TUT i zdanie dla trybu prostego', () => {
+  assert.deepEqual(['6-0-1-0', '31x1', ' 2 0 2 0 ', 'X010', '', 30].map(v => L.tempoNorm(v).t), ['6010', '31X1', '2020', '', '', '0030']);
+  assert.equal(L.tempoTxt('31X1'), '3-1-X-1');
+  assert.equal(L.tempoSec('31X1'), 6);                                     // X = 1 s
+  assert.deepEqual(['8', '6-8', '8/str', '1+1', '30 s', '', 'max'].map(L.tempoReps), [8, 8, 16, 2, 0, 0, 0]);
+  assert.equal(L.tempoTut('6010', '8'), 56);
+  assert.deepEqual(L.tempoPhases('31X1').map(f => f.v + ' ' + f.s), ['3 w dół', '1 pauza dół', 'X wybuchowo', '1 pauza góra']);
+  assert.equal(L.tempoSay('6010'), 'Opuszczaj powoli, licząc do 6. W górę szybko i płynnie.');
+  assert.equal(L.tempoSay('2020'), 'W dół w 2 s. W górę spokojnie, licząc do 2.');
+  assert.equal(L.tutTxt(56), '56 s'); assert.equal(L.tutTxt(168), '2:48');
+});
