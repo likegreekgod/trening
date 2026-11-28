@@ -118,6 +118,7 @@ Od 25.11 nowe wpisy są w `docs/zmiany/` (plik na PR, najnowsze = nazwy od końc
 
 ## Czeka na Damiana
 
+- Tempo 4-cyfrowe (28.11, `docs/zmiany/2026-11-28-tempo-cwiczen.md`): po scaleniu PR 1 plik planu u siebie z `"tempo": "6-0-1-0"`, w aplikacji plakietka ⏱ i „⋯ → Tempo nie wyszło”. Skill trenera: pole `tempo` w `make_plan_gs.py` i SKILL.md (tempo nie w nazwie ćwiczenia). Dalej PR 2: panel, Prowadź, szablony, MCP.
 - Po scaleniu treningu prowadzonego (27.11, `docs/zmiany/2026-11-27-trening-prowadzony.md`): w Claude przenieść S1 Maćka do P1 (`prowadzony_z_planu`), zrobić próbny trening z narzędziami `prowadzony_*`, sprawdzić panel (Sesje, Kalendarz, Bloki po „przelicz”, Pakiety). Skill trenera: P… zarezerwowane, nie w plikach planu.
 - Po scaleniu sekcji ćwiczeń (27.11): w projekcie trenera podmienić w SKILL.md opis pliku planu (pole `sekcja`, rozgrzewka jako zwykłe ćwiczenia, tekst w wątku „Dodaj zwijane sekcje ćwiczeń”), przebudować ZIP; wrzucić plan z rozgrzewką `"sekcja": "R"` i obejrzeć w aplikacji całą listę i tryb skupienia.
 

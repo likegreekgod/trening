@@ -3869,3 +3869,48 @@ test('Sekcje: stary plan (wszystko w Głównych) bez nagłówków', async () => 
   assert.equal(await p.textContent('.card[data-card="1"] .badge.bp'), 'główne');
   await ctx.close();
 });
+
+// --- tempo 4-cyfrowe (Plan `tempo`, 28.11) ---
+const TMP = (() => {
+  const R = (o, name, prio, x) => Object.assign({ week: 1, day: 'T1', title: 'Tył', date: '2026-10-06', order: o, name, prio, sets: 3, reps: '8', pct: null, kg: 60, rpe: 8, note: '', extra: 1, drop: 0, group: '', block: 'B1', swaps: [] }, x || {});
+  return { plan: [R(1, 'RDL', 'A', { tempo: '6010' }), R(2, 'Wiosłowanie hantlą', 'B', { tempo: '31X1', kg: 26, reps: '10' }), R(3, 'Plank', 'K', { kg: 'BW', reps: '30 s', sets: 2 })] };
+})();
+for (const [simple, scheme] of [[false, 'light'], [true, 'dark']]) test(`Tempo ${simple ? 'PROSTY' : 'PRO'} ${scheme}: plakietka, fazy po dotknięciu, „Tempo nie wyszło” w Logu, rozgrzewka bez tempa`, async () => {
+  const calls = [];
+  const data = Object.assign({}, simple ? DATA : PRO, TMP, { logs: [], sessions: [] });
+  const { ctx, p } = await page(calls, false, { data, scheme });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.card[data-card="1"] .tmp');
+  assert.equal((await p.textContent('.card[data-card="1"] .tmp')).trim(), '⏱6-0-1-0');
+  assert.equal((await p.textContent('.card[data-card="2"] .tmp')).trim(), '⏱3-1-X-1');
+  assert.equal(await p.$('.card[data-card="3"] .tmp'), null);                           // bez tempa = bez plakietki
+  assert.equal(await p.isHidden('[data-tmpx="1"]'), true);
+  await p.click('.card[data-card="1"] .tmp');
+  assert.equal(await p.getAttribute('.card[data-card="1"] .tmp', 'aria-expanded'), 'true');
+  assert.deepEqual(await p.$$eval('[data-tmpx="1"] .tc', c => c.map(x => x.textContent)), ['6 sw dół', '0 spauza dół', '1 sw górę', '0 spauza góra']);
+  assert.equal(await p.textContent('[data-tmpx="1"] p'), simple ? 'Opuszczaj powoli, licząc do 6. W górę szybko i płynnie.' : 'Jedno powtórzenie ok. 7 s · seria ok. 56 s pod napięciem');
+  // „⋯” bez zapisanych serii: bez pozycji o tempie
+  await p.click('.card[data-card="1"] [data-more]');
+  assert.equal(await p.$('#sheet [data-tmpm]'), null);
+  await p.click('#sheet [data-close]');
+  // rozgrzewka R1 bez pola tempo, seria robocza z pustym (jak w planie)
+  await p.click('.card[data-card="1"] [data-warm]'); await p.click('.set[data-o="1"][data-s="R1"] .ok');
+  await p.click('.set[data-o="1"][data-s="1"] .ok'); await p.waitForTimeout(80);
+  const sets = () => calls.filter(c => c.fn === 'logSet').map(c => c.args[0]);
+  assert.equal('tempo' in sets().find(s => s.set === 'R1'), false);
+  assert.equal(sets().find(s => s.set === 1).tempo, '');
+  await p.click('#rest [data-r="0"]').catch(() => {});
+  await p.click('.card[data-card="1"] [data-more]'); await p.click('#sheet [data-tmpm]'); await p.waitForTimeout(80);
+  const miss = sets().filter(s => s.tempo === '-');
+  assert.deepEqual(miss.map(s => s.set), [1]);                                           // ponownie zapisana tylko seria robocza
+  assert.equal(miss[0].kg, 60); assert.equal(miss[0].done, true);
+  assert.equal(await p.isVisible('[data-tmpq="1"]'), true);
+  await p.click('.set[data-o="1"][data-s="2"] .ok'); await p.waitForTimeout(80);          // kolejna seria po znaczniku też z „-”
+  assert.equal(sets().filter(s => s.set === 2).pop().tempo, '-');
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.$eval('.card[data-card="1"]', c => c.scrollIntoView()); await p.screenshot({ path: path.join(SCREENS, `tempo-${simple ? 'prosty' : 'pro'}-${scheme}.png`) }); }
+  await p.click('[data-tmpu="1"]'); await p.waitForTimeout(80);                            // „Cofnij”
+  assert.deepEqual(sets().slice(-2).map(s => [s.set, s.tempo]), [[1, ''], [2, '']]);
+  assert.equal(await p.isHidden('[data-tmpq="1"]'), true);
+  assert.deepEqual(await a11y(p), []);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});

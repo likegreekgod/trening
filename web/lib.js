@@ -1689,6 +1689,53 @@
     'Nie diagnozujesz i nie leczysz. Przy czerwonej fladze: przerwij trening, zgłoś („zglos”, temat czerwona_flaga) i odeślij do specjalisty.'
   ].join('\n');
 
+  /* ---------- tempo 4-cyfrowe (28.11.2026): ekscentryka · pauza na dole · koncentryka · pauza na górze, w sekundach; X = w górę wybuchowo
+     (tylko 3. miejsce). Te same reguły co tempoNorm_ w Code.gs (test porównuje obie). ---------- */
+  const TEMPO_ERR = 'tempo jako 4 znaki 0–9 albo X, np. 3010 albo 31X1';
+  /** Czysta: wpis tempa → {t: „6010” | ''} albo {t: '', err}; „6-0-1-0”, „6 0 1 0”, „31x1” → „6010”, „31X1”; 3 znaki → dopisane 0 z `warn`. */
+  L.tempoNorm = v => {
+    if (v === undefined || v === null) return { t: '' };
+    if (typeof v === 'number') {                                   // arkusz bez formatu @ oddaje „0310” jako 310
+      if (!(Number.isInteger(v) && v >= 0 && v <= 9999)) return { t: '', err: TEMPO_ERR };
+      v = ('000' + v).slice(-4);
+    }
+    let s = String(v).trim().toUpperCase().replace(/[\s.,/:–—-]+/g, ''), warn = '';
+    if (!s) return { t: '' };
+    if (/^[0-9X]{3}$/.test(s)) { s += '0'; warn = 'tempo z 3 znaków: dopisano 0 (pauza na górze)'; }
+    if (!/^[0-9X]{4}$/.test(s)) return { t: '', err: TEMPO_ERR };
+    if (/X/.test(s[0] + s[1] + s[3])) return { t: '', err: 'tempo: X tylko na 3. miejscu (w górę wybuchowo); szybkie opuszczenie wpisz jako 1' };
+    return warn ? { t: s, warn: warn } : { t: s };
+  };
+  /** „6010” → „6-0-1-0” (widok) */
+  L.tempoTxt = t => String(t || '').split('').join('-');
+  /** sekundy jednego powtórzenia (X = 1 s); błędne tempo = 0 */
+  L.tempoSec = t => /^[0-9X]{4}$/.test(String(t || '')) ? String(t).split('').reduce((a, c) => a + (c === 'X' ? 1 : +c), 0) : 0;
+  /** powtórzenia do TUT: „8” → 8, „6-8” → 8 (górna), „8/str” → 16, „1+1” → 2; na czas („30 s”) i bez liczby = 0 */
+  L.tempoReps = r => {
+    const s = String(r === undefined || r === null ? '' : r).trim().toLowerCase();
+    if (!s || /\d\s*(s|sek|min)\b|^\d+\s*s$/.test(s)) return 0;
+    const side = /\/\s*str|na stron/.test(s) ? 2 : 1;
+    const n = s.split('+').reduce((a, p) => { const m = p.match(/\d+(?:\s*[-–]\s*(\d+))?/); return a + (m ? +(m[1] || m[0]) : 0); }, 0);
+    return n * side;
+  };
+  /** TUT serii w sekundach (tempo × powtórzenia) */
+  L.tempoTut = (t, reps) => L.tempoSec(t) * L.tempoReps(reps);
+  /** fazy do rozwinięcia: [{v: '6' | 'X', s: 'w dół' …}] */
+  L.tempoPhases = t => /^[0-9X]{4}$/.test(String(t || '')) ? String(t).split('').map((c, i) => ({ v: c, s: c === 'X' ? 'wybuchowo' : ['w dół', 'pauza dół', 'w górę', 'pauza góra'][i] })) : [];
+  /** PROSTY: tempo jednym zdaniem po ludzku */
+  L.tempoSay = t => {
+    const p = L.tempoPhases(t).map(x => x.v); if (!p.length) return '';
+    const n = c => +c, out = [];
+    const e = n(p[0]), b = n(p[1]), c = p[2], g = n(p[3]);
+    if (e >= 3) out.push('Opuszczaj powoli, licząc do ' + e + '.'); else if (e > 0) out.push('W dół w ' + e + ' s.');
+    if (b > 0) out.push('Zatrzymaj się na dole na ' + b + ' s.');
+    out.push(c === 'X' ? 'W górę z całej siły, jak najszybciej.' : n(c) >= 2 ? 'W górę spokojnie, licząc do ' + n(c) + '.' : n(c) === 1 ? 'W górę szybko i płynnie.' : '');
+    if (g > 0) out.push('Na górze ' + g + ' s przerwy.');
+    return out.filter(Boolean).join(' ');
+  };
+  /** „m:ss” albo „n s” dla TUT */
+  L.tutTxt = s => s >= 60 ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : s + ' s';
+
   root.TL = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);
