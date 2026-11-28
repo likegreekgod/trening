@@ -4,7 +4,7 @@
  * Odpowiedzi są skracane (bez linków z kluczami klientów, bez ścieżek VBT), żeby Claude dostawał tylko to, co potrzebne do decyzji.
  */
 
-import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, PANEL } from './ui.js';
+import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, UI_KAL, UI_PLAN, PANEL } from './ui.js';
 
 const ST_DZIS = { wait: 'czeka', live: 'w trakcie', done: 'zrobione' };
 const SEKCJA = { R: 'Rozgrzewka', G: 'Główne', K: 'Korekcyjne' };   // kolumna Planu `sekcja` (litera), jak SEKCJE w Code.gs
@@ -67,10 +67,13 @@ export function klienci(p) {
 }
 
 /** Kalendarz: jednostki aktywnych klientów w zakresie dat. k = wynik trKalendarz. */
-export function kalendarz(k) {
+export function kalendarz(k, o) {
+  o = o || {};
+  const cw = o.cw || {};
   const u = x => nz({ data: x.date, klient: x.name, id: x.id, tydzien: x.week, jednostka: x.day, tytul: x.title, blok: x.block, stan: ST_KAL[x.st] || x.st,
-    wlasny: x.own || '', rodzaj: x.prow ? 'prowadzony (poza planem)' : '', prowadzona: x.led || '', cwiczenia: x.ex, serie: x.done + '/' + x.sets, rpe_sesji: x.rpe, min: x.min });
-  return nz({ od: k.from, do: k.to, dzis: k.today, jednostki: (k.units || []).map(u), bez_daty: (k.undated || []).map(u) });
+    wlasny: x.own || '', rodzaj: x.prow ? 'prowadzony (poza planem)' : '', prowadzona: x.led || '', cwiczenia: x.ex, serie: x.done + '/' + x.sets, rpe_sesji: x.rpe, min: x.min,
+    przesun: (x.st === 'wait' || x.st === 'late') && !x.own && !x.prow || '', plan: cw[s(x.id) + '|' + key(x.week, x.day)] || '' });
+  return nz({ widok: o.widok || '', data: o.data || '', od: k.from, do: k.to, dzis: k.today, jednostki: (k.units || []).map(u), bez_daty: (k.undated || []).map(u) });
 }
 
 const key = (w, d) => Number(w) + '|' + s(d);
@@ -234,9 +237,12 @@ export const TOOLS = [
     description: 'Aktywni klienci z identyfikatorami (id do innych narzędzi), sygnałami, ostatnim treningiem, wykonaniem tygodnia i końcem planu. Najpilniejsi pierwsi.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: RO },
   { name: 'kalendarz', title: 'Kalendarz',
-    description: 'Jednostki wszystkich aktywnych klientów w zakresie dat (najwyżej 62 dni): dzień, stan (zaplanowana / w trakcie / zrobiona / zaległa), serie; plus najbliższe jednostki bez daty.',
-    inputSchema: { type: 'object', properties: { od: { type: 'string', description: 'RRRR-MM-DD' }, do: { type: 'string', description: 'RRRR-MM-DD' } }, required: ['od', 'do'], additionalProperties: false },
-    annotations: RO },
+    description: 'Kalendarz jednostek wszystkich aktywnych klientów jako karta z widokiem Dzień / Tydzień / Miesiąc (jak w Outlooku): dzień, stan (zaplanowana / w trakcie / zrobiona / zaległa), serie, najbliższe jednostki bez daty; w widoku dnia też ćwiczenia („plan”). '
+      + 'Domyślnie bieżący tydzień. „co mam w czwartek?” = widok dzien z datą, „pokaż grudzień” = miesiac. Trener przeciąga jednostki w karcie (to samo co „przesun”), więc nie przepisuj karty: podsumuj w 1–2 zdaniach, co ważne (zaległe, bez daty).',
+    inputSchema: { type: 'object', properties: { widok: { type: 'string', enum: ['dzien', 'tydzien', 'miesiac'], description: 'domyślnie tydzien' },
+      data: { type: 'string', description: 'RRRR-MM-DD: dzień w widoku (dzień, tydzień, miesiąc, który pokazać); domyślnie dziś' },
+      od: { type: 'string', description: 'RRRR-MM-DD, zamiast widoku: własny zakres (z „do”, najwyżej 62 dni)' }, do: { type: 'string', description: 'RRRR-MM-DD' } }, additionalProperties: false },
+    annotations: RO, _meta: { ui: { resourceUri: UI_KAL } } },
   { name: 'klient', title: 'Karta klienta',
     description: 'Karta klienta: ustawienia, najbliższe niezrobione jednostki z ćwiczeniami (serie, powt., kg, %, RPE max), ostatnie sesje z wykonaniem (seria jako „kg×powt. światło”: 🟢 lekko RPE 7, 🟡 średnio 8, 🔴 ciężko 9, ✖ nieudana), tygodnie z Podsumowania, bloki, pakiet, sygnały (ból, dyspozycja, status tygodnia), liczby tygodnia i siła (e1RM ćwiczeń A tydzień po tygodniu). Użyj, gdy trener mówi „pokaż Olę” albo pyta o konkretnego klienta. Trener widzi wynik jako kartę klienta, więc nie przepisuj jej: odpowiedz na pytanie trenera i wskaż, co z danych za tym stoi.',
     inputSchema: { type: 'object', properties: { id: ID }, required: ['id'], additionalProperties: false }, annotations: RO, _meta: { ui: { resourceUri: UI_KLIENT } } },
@@ -409,6 +415,11 @@ TOOLS.push(
 );
 
 TOOLS.push(
+  { name: 'plan_bloku', title: 'Plan bloku',
+    description: 'Plan bloku klienta jako karta-siatka: tygodnie × pn–nd, stan jednostek (zaplanowana / w trakcie / zrobiona / zaległa), serie, jednostki bez daty, inne bloki. Domyślnie blok najbliższej niezrobionej jednostki. '
+      + 'W karcie trener przeciąga jednostki (przesun), z Shift kopiuje (kopiuj), dodaje tydzień, usuwa niezrobione. Użyj, gdy trener mówi „pokaż plan bloku Ani”. Nie przepisuj siatki: powiedz w 1–2 zdaniach, co widać (postęp, zaległe, deload).',
+    inputSchema: { type: 'object', properties: { id: ID, blok: { type: 'string', description: 'np. B2; puste = bieżący blok' } }, required: ['id'], additionalProperties: false },
+    annotations: RO, _meta: { ui: { resourceUri: UI_PLAN } } },
   { name: 'kopiuj', title: 'Kopiuj jednostki planu',
     description: 'Kopiuje jednostki trenera do innego tygodnia planu (jak Shift + przeciągnięcie, „+ Tydzień” i „Kopiuj tydzień…” w siatce bloku panelu): wszystkie ćwiczenia bez zmian kg, bez zmian klienta i własnych treningów. Zajęty kod dnia w tygodniu docelowym = następny numer (A → A2). '
       + 'Jedna jednostka może dostać konkretną datę; inaczej daty przesuwają się o tyle tygodni, o ile różnią się numery. Kopii nie da się cofnąć inaczej niż „usun_jednostke”, więc rób ją tylko na wyraźną prośbę trenera i powiedz, co powstało.',
@@ -482,7 +493,18 @@ export async function run(name, a, api, o) {
   switch (name) {
     case 'dzis': return dzis(await api('trPulpit'));
     case 'klienci': return klienci(await api('trPulpit'));
-    case 'kalendarz': return kalendarz(await api('trKalendarz', s(need(a, 'od')), s(need(a, 'do'))));
+    case 'kalendarz': {
+      const z = s(a.od) || s(a.do) ? { od: s(need(a, 'od')), do: s(need(a, 'do')) } : kalZakres(a.widok, a.data, o.today || DAY_PL.format(new Date()));
+      if (!z.widok) Object.assign(z, { widok: kalWidok(z.od, z.do), data: z.od });
+      const k = await api('trKalendarz', z.od, z.do);
+      let cw = null;
+      if (z.widok === 'dzien') {                                     // widok dnia: ćwiczenia jednostek (trKlient każdego klienta z tego dnia, najwyżej 8)
+        const ids = [...new Set((k.units || []).map(u => u.id))].slice(0, 8), ds = await Promise.all(ids.map(id => api('trKlient', id).catch(() => null)));
+        cw = {}; (k.units || []).forEach(u => { const dd = ds[ids.indexOf(u.id)]; if (dd) cw[u.id + '|' + key(u.week, u.day)] = cwLines(dd, u.week, u.day); });
+      }
+      return kalendarz(k, { widok: z.widok, data: z.data, cw });
+    }
+    case 'plan_bloku': return planBloku(await api('trKlient', cid(a)), s(a.blok), o.today);
     case 'klient': return klient(await api('trKlient', cid(a)), { today: o.today });
     case 'jednostka': return jednostka(await api('trKlient', cid(a)), Number(need(a, 'tydzien')), s(need(a, 'jednostka')));
     case 'przesun': {
@@ -603,4 +625,75 @@ export async function run(name, a, api, o) {
     }
     default: throw new Error('Nieznane narzędzie: ' + name);
   }
+}
+
+/* ---------- kalendarz (Dzień / Tydzień / Miesiąc) i plan bloku jako karty (28.11.2026) ---------- */
+
+const pl = x => String(x).replace('.', ',');
+/** Ćwiczenie planu w jednej linii: „Wyciskanie leżąc · 72,5 kg · 75% · 4×5 · RPE ≤ 8”, korekcyjne z „K”, dopisane przez klienta z „+”. */
+export function cwLine(r) {
+  const kg = num(r.kg), pct = r.pct !== null && r.pct !== undefined && r.pct !== '' ? num(r.pct) : null;
+  return [(r.added ? '+ ' : '') + s(r.name), s(r.prio) === 'K' ? 'K' : '', kg !== null ? pl(kg) + ' kg' : s(r.kg), pct !== null ? pl(Math.round(pct * 1000) / 10) + '%' : '',
+    s(r.sets) || s(r.reps) ? (s(r.sets) || '?') + '×' + (s(r.reps) || '?') : '', num(r.rpe) !== null ? 'RPE ≤ ' + pl(num(r.rpe)) : ''].filter(Boolean).join(' · ');
+}
+/** Linie ćwiczeń jednostki z danych trKlient. */
+export function cwLines(d, week, day) {
+  return (d.plan || []).filter(r => key(r.week, r.day) === key(week, day)).sort((a, b) => a.order - b.order).map(cwLine);
+}
+
+const WIDOK = { dzien: 'dzien', 'dzień': 'dzien', tydzien: 'tydzien', 'tydzień': 'tydzien', miesiac: 'miesiac', 'miesiąc': 'miesiac' };
+/** Zakres dat widoku: dzień = ten dzień, tydzień = pn–nd, miesiąc = pełne tygodnie od pn przed 1. do nd po ostatnim dniu. */
+export function kalZakres(widok, data, today) {
+  const w = WIDOK[s(widok).toLowerCase()] || 'tydzien', d = /^\d{4}-\d\d-\d\d$/.test(s(data)) ? s(data) : today;
+  if (w === 'dzien') return { widok: w, data: d, od: d, do: d };
+  if (w === 'tydzien') { const m = monday(d); return { widok: w, data: d, od: m, do: addDays(m, 6) }; }
+  const y = Number(d.slice(0, 4)), mo = Number(d.slice(5, 7)), last = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
+  return { widok: w, data: d, od: monday(d.slice(0, 8) + '01'), do: addDays(monday(last), 6) };
+}
+/** Widok dla zakresu podanego wprost (od / do): jeden dzień, pełny tydzień albo siatka tygodni. */
+export function kalWidok(od, doo) {
+  if (od === doo) return 'dzien';
+  return monday(od) === od && addDays(od, 6) === doo ? 'tydzien' : 'miesiac';
+}
+
+/**
+ * Plan bloku klienta jako siatka tygodnie × pn–nd (jak „Siatka” w karcie klienta panelu). d = wynik trKlient.
+ * Bez własnych treningów, prowadzonych (P…) i importu (tydzień 0). Blok domyślny = blok najbliższej niezrobionej jednostki.
+ * Ćwiczenia jednostek tylko w _ui (dla karty), Claude dostaje układ, stany i serie.
+ */
+export function planBloku(d, blok, today) {
+  today = today || DAY_PL.format(new Date());
+  const U = {}, ses = {}, cnt = {}, c = d.cfg || {};
+  (d.plan || []).forEach(r => { if (r.own || r.led || !(Number(r.week) > 0)) return; const k = key(r.week, r.day); (U[k] = U[k] || []).push(r); });
+  (d.sessions || []).forEach(x => { ses[key(x.tydzien, x.jednostka)] = 1; });
+  (d.logs || []).forEach(l => { if (/^\d+$/.test(s(l.seria)) && s(l.seria) !== '0' && (s(l.wykonane) === 'TAK' || /FAIL/.test(s(l.typ)))) { const k = key(l.tydzien, l.jednostka); cnt[k] = (cnt[k] || 0) + 1; } });
+  const cw = {};
+  const units = Object.keys(U).map(k => {
+    const rs = U[k].sort((a, b) => a.order - b.order), r0 = rs.find(r => !r.added) || rs[0], date = s(r0.date), n = cnt[k] || 0;
+    const st = ses[k] || (n && date && date < today) ? 'zrobiona' : n ? 'w trakcie' : date && date < today ? 'zaległa' : 'zaplanowana';
+    cw[k] = rs.map(cwLine);
+    return { tydzien: Number(r0.week), jednostka: s(r0.day), tytul: s(r0.title), data: date, blok: s(r0.block), stan: st,
+      serie: rs.filter(r => !r.added).reduce((a, r) => a + (num(r.sets) || 0), 0), zrobione_serie: n, przesun: st === 'zaplanowana' || st === 'zaległa' };
+  }).sort((a, b) => a.tydzien - b.tydzien || (a.data || '9999').localeCompare(b.data || '9999') || a.jednostka.localeCompare(b.jednostka));
+  const B = {};
+  units.forEach(u => { (B[u.blok] = B[u.blok] || []).push(u); });
+  const bloki = Object.keys(B).sort((a, b) => B[a][0].tydzien - B[b][0].tydzien)
+    .map(b => ({ blok: b, od_tygodnia: B[b][0].tydzien, zrobione: B[b].filter(u => u.stan === 'zrobiona').length + '/' + B[b].length }));
+  const open = units.filter(u => u.stan !== 'zrobiona' && (!u.data || u.data >= today));   // blok domyślny: najbliższa jednostka od dziś
+  let b = s(blok) ? (bloki.find(x => x.blok.toLowerCase() === s(blok).toLowerCase()) || {}).blok : open.length ? open[0].blok : (bloki[bloki.length - 1] || {}).blok;
+  if (b === undefined) return s(blok) ? { blad: 'Klient nie ma bloku „' + s(blok) + '”. Bloki: ' + (bloki.map(x => x.blok || '(bez nazwy)').join(', ') || 'brak') + '.' }
+    : { klient: c.name, id: c.id, bloki: [], tygodnie: [], uwaga: 'Klient nie ma planu (poza własnymi i prowadzonymi treningami).' };
+  const mine = B[b], weeks = [...new Set(mine.map(u => u.tydzien))].sort((x, y) => x - y), mon = {};
+  weeks.forEach(w => { const m = {}; mine.filter(u => u.tydzien === w && u.data).forEach(u => { const x = monday(u.data); m[x] = (m[x] || 0) + 1; });
+    const best = Object.keys(m).sort((x, y) => m[y] - m[x] || x.localeCompare(y))[0]; if (best) mon[w] = best; });
+  const known = weeks.filter(w => mon[w]);
+  weeks.forEach(w => { if (!mon[w] && known.length) { const n = known.slice().sort((x, y) => Math.abs(x - w) - Math.abs(y - w))[0]; mon[w] = addDays(mon[n], 7 * (w - n)); } });
+  const dow = iso => (new Date(iso + 'T12:00:00Z').getUTCDay() + 6) % 7;
+  const out = u => nz(Object.assign({}, u, { blok: undefined, dzien_tyg: u.data ? dow(u.data) : null, przesun: u.przesun || '' }));
+  const nxt = mine.find(u => u.stan !== 'zrobiona');
+  const ui = {}; mine.forEach(u => { ui[key(u.tydzien, u.jednostka)] = cw[key(u.tydzien, u.jednostka)]; });
+  return nz({ klient: c.name, id: c.id, tryb: c.simple ? 'PROSTY' : 'PRO', dzis: today, blok: b, bloki,
+    naglowek: [b ? 'Blok ' + b : '', nxt ? 'tydz. ' + nxt.tydzien + ' z ' + weeks[weeks.length - 1] : 'blok zrobiony'].filter(Boolean).join(' · '),
+    tygodnie: weeks.map(w => nz({ tydzien: w, od: mon[w] || '', do: mon[w] ? addDays(mon[w], 6) : '', jednostki: mine.filter(u => u.tydzien === w && u.data).map(out) })),
+    bez_daty: mine.filter(u => !u.data).map(out), nastepny_tydzien: Math.max.apply(null, units.map(u => u.tydzien)) + 1, _ui: { cw: ui } });
 }

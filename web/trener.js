@@ -63,7 +63,10 @@ function route(){
   document.body.classList.remove('pvfs');
   if ($('#kw')) { $('#kw').remove(); document.body.classList.remove('kwon'); } KW = null; KE = null; KMSG = null;   // okno jednostki (i szkic zmian) zamyka każda zmiana adresu
   let h = (location.hash || '#dzis').slice(1).split('/'), v = h[0];
-  if (v === 'prowadz' && h[1]) { location.replace(liveHref(decodeURIComponent(h[1]))); return; }   // powrót z aplikacji po ponownym zalogowaniu
+  if (v === 'prowadz' && h[1]) {   // powrót z aplikacji po ponownym zalogowaniu; z Claude także jednostka: #prowadz/<id>/<tydzień>|<jednostka>
+    const j = decodeURIComponent(h[2] || '').split('|');
+    location.replace(j.length === 2 && j[0] && j[1] ? liveHref(decodeURIComponent(h[1]), j[0], j[1]) : liveHref(decodeURIComponent(h[1]))); return;
+  }
   // stare adresy (v81–v102) → nowe miejsca (zakładki w przeglądarce, linki z alertu)
   const old = v === 'cwiczenia' ? '#biblioteka' : v === 'prowadzone' ? '#rozliczenia' + (h[1] ? '/' + h[1] : '')
     : v === 'klienci' && h[1] && h[1] !== 'nowy' ? kHref(decodeURIComponent(h[1]), 'ustawienia') : '';

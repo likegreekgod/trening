@@ -411,6 +411,8 @@ test('panel: karta klienta (przegląd, sesje, bloki, dyspozycja)', async () => {
   assert.match(await p.textContent('#main'), /Nie ma klienta: nikt/);
   assert.equal(await p.isVisible('#login'), false);
   assert.deepEqual(p.errors, []);
+  // link „▶ Prowadź” z karty w Claude: #prowadz/<id>/<tydzień>|<jednostka> → aplikacja z tą jednostką
+  await p.goto(base + 'trener.html#prowadz/ania/12%7CT2'); await p.waitForURL(/\?prowadz=ania&j=12%7CT2/);
   await ctx.close();
 });
 
