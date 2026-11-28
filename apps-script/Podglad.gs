@@ -17,12 +17,12 @@ const PODGLAD_NAZWA = 'Trening – podgląd dla Claude';
 const PODGLAD_ZAKLADKA = 'Ostatnie sesje';
 const PODGLAD_SESJE = 5;   // na osobę
 const PODGLAD_HEADERS = ['data', 'klient', 'sesja', 'cwiczenie', 'plan_kg', 'plan_serie_x_powt', 'plan_rpe',
-  'wyk_kg', 'wyk_serie_x_powt', 'wyk_rpe', 'wyk_serie', 'notatki'];
+  'wyk_kg', 'wyk_serie_x_powt', 'wyk_rpe', 'wyk_serie', 'notatki', 'plan_tempo'];   // plan_tempo na końcu (28.11): kolejność starszych kolumn bez zmian
 const PODGLAD_STAN = 'Stan ciała';
 const PODGLAD_STAN_DNI = 28;
 const PODGLAD_STAN_HEADERS = ['data', 'klient', 'miejsce', 'strona', 'ocena', 'kontekst', 'cwiczenie', 'notatka'];
 const PG_LOG_COLS = ['zapisano', 'klient', 'tydzien', 'jednostka', 'data', 'nr_cw', 'cwiczenie', 'seria', 'kg', 'powt',
-  'rpe', 'wykonane', 'uwagi', 'typ', 'zamiana'];   // bez „sciezka” (duży JSON)
+  'rpe', 'wykonane', 'uwagi', 'typ', 'zamiana', 'tempo'];   // bez „sciezka” (duży JSON)
 
 /** Czysta funkcja: wiersze widoku (bez nagłówka). opts: { localDay, limit (sesji na osobę) }. */
 function podglad_(plan, log, ses, klienci, opts) {
@@ -73,7 +73,7 @@ function podglad_(plan, log, ses, klienci, opts) {
       const bol = pgBol_(s.bol);
       if (bol) sn.push('ból: ' + bol);
     } else sn.push('niezakończona (brak wpisu w Sesjach)');
-    out.push(head.concat(['— sesja —', '', '', '', '', '', '', '', sn.join(' · ')]));
+    out.push(head.concat(['— sesja —', '', '', '', '', '', '', '', sn.join(' · '), '']));
 
     const byNr = {};
     u.plan.forEach(p => { byNr[s_(p.nr)] = { nr: s_(p.nr), p, l: [] }; });
@@ -113,7 +113,11 @@ function podglad_(plan, log, ses, klienci, opts) {
       else if (!sets.length && e.p) notes.push('brak wykonanych serii');
       if (!e.p) notes.push('poza planem');
       if (s_(p.uwagi)) notes.push('plan: ' + s_(p.uwagi));
-      out.push(head.concat([ex, pkg, pser, prpe, wkg, wser, wrpe, det, notes.join(' · ')]));
+      // tempo: wyjątki z Logu (puste = jak w planie)
+      const ptempo = tempoOf_(p.tempo);
+      if (sets.some(l => s_(l.tempo) === '-')) notes.push('tempo nie wyszło');
+      sets.forEach(l => { const t = s_(l.tempo) === '-' ? '' : tempoOf_(l.tempo); if (t && t !== ptempo) notes.push('seria ' + s_(l.seria) + ' tempo ' + t); });
+      out.push(head.concat([ex, pkg, pser, prpe, wkg, wser, wrpe, det, notes.join(' · '), ptempo]));
     });
   });
   return out;

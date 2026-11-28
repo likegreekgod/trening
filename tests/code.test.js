@@ -656,7 +656,7 @@ test('anchorSec_, commentLines_, fileIdOf_: komentarze Dysku z czasem w filmie',
   assert.deepEqual(plain(C.commentLines_([])), { text: '', raw: '' });
   // kolumny komentarzy zostają na swoich miejscach, odpowiedź klienta dopisana na końcu (stare wiersze się nie przesuwają)
   assert.deepEqual([C.LOG_HEADERS.slice(22), C.SES_HEADERS.slice(16), C.LOG_HEADERS.length, C.SES_HEADERS.length].map(x => plain(x)),
-    [['komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera'], ['komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at', 'prowadzil'], 27, 20]);
+    [['komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo'], ['komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at', 'prowadzil'], 28, 20]);
 });
 
 test('filmPart: kawałki filmu tylko dla serii klienta (v98)', () => {
@@ -707,7 +707,7 @@ test('ownRows_: walidacja i wiersze Planu własnej jednostki', () => {
   assert.equal(C.ownRows_('anna', Object.assign({}, u, { day: 'W1' }), [{ klient: 'anna', tydzien: 2, jednostka: 'W1' }]).error, 'Ta jednostka jest w planie trenera.');
   assert.equal(C.ownRows_('anna', Object.assign({}, u, { exercises: Array(21).fill({ name: 'X', sets: 1, reps: 1 }) }), plan).error, 'Najwyżej 20 ćwiczeń.');
   assert.ok(C.API_FNS.addOwnUnit);
-  assert.deepEqual(Array.from(C.PLAN_HEADERS.slice(-8)), ['zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod', 'uwagi_jedn', 'sekcja', 'z_pliku']);   // nowe kolumny na końcu
+  assert.deepEqual(Array.from(C.PLAN_HEADERS.slice(-9)), ['zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod', 'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo']);   // nowe kolumny na końcu
 });
 
 test('unitsDone_: zrobiona = Sesje albo seria A/B z ✓ lub FAIL; korekcja K, rozgrzewka, pominięcie i wyzerowana seria się nie liczą', () => {
@@ -1030,7 +1030,7 @@ test('obwod: walidacja planu (litera, ≥ 2 ćwiczenia po sobie, bez EMOM) i wł
   assert.match(C.validatePlan_([R(1, { obwod: 'AB' }), R(2, { obwod: 'AB' })])[0], /jedna litera/);
   assert.match(C.validatePlan_([R(1, { obwod: 'A', tryb: 'EMOM' }), R(2, { obwod: 'A' })])[0], /EMOM/);
   assert.deepEqual(Array.from(C.validatePlan_([R(1, { obwod: 'A' }), R(2, { obwod: 'A' }), R(1, { jednostka: 'T2', obwod: 'A' }), R(2, { jednostka: 'T2', obwod: 'A' })])), []);   // litera liczy się w obrębie jednostki
-  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 4], 'obwod');                // nowe kolumny na końcu (potem uwagi_jedn, sekcja, z_pliku)
+  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 5], 'obwod');                // nowe kolumny na końcu (potem uwagi_jedn, sekcja, z_pliku, tempo)
   assert.deepEqual(['a', 'B ', 'AB', '', null, 1].map(C.circuit_), ['A', 'B', '', '', '', '']);
   const E = (name, circuit) => ({ name, sets: 3, reps: '10', kg: '', circuit });
   const own = C.ownRows_('robert', { week: 1, day: 'W1', date: d(1, 0), exercises: [E('Pompki', 'A'), E('Wiosłowanie', 'a'), E('Plank', 'B'), E('Curl'), E('Dipy', 'x1')] }, []);
@@ -1772,7 +1772,7 @@ test('Prowadź trening: doPost z biletem trenera i klient_id woła API klienta w
   } finally { Object.assign(C, saved); C.LIVE_ = false; }
   assert.equal(saved.API_FNS.liveNote, undefined);
   for (const k of Object.keys(C.LIVE_FNS)) { assert.equal(C.TR_FNS[k], undefined, k); if (k !== 'liveNote' && k !== 'saveTemplate') assert.ok(C.API_FNS[k], k); }
-  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 1], 'notatka_trenera');       // nowe kolumny na końcu
+  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 2], 'notatka_trenera');       // nowe kolumny na końcu (potem tempo)
   assert.equal(C.SES_HEADERS[C.SES_HEADERS.length - 1], 'prowadzil');
   try { C.LIVE_ = false; assert.throws(() => C.liveNote('k', {}), /Brak dostępu/); } finally { C.LIVE_ = false; }
 });
@@ -2819,7 +2819,7 @@ test('mcpLogRow_: zapisy z Claude (pośrednik MCP) do dziennika API, odczyty i p
 
 test('sekcja: walidacja planu (R/G/K), obwód w jednej sekcji, ostrzeżenia o pseudo-ćwiczeniach, Biblioteka bez „Rozgrzewki”', () => {
   const R = (nr, x) => Object.assign({ klient: 'robert', tydzien: 1, jednostka: 'T1', tytul: 'A', nr, cwiczenie: 'Ćw ' + nr, prio: 'B', serie: 3, powt: '10' }, x || {});
-  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 2], 'sekcja');               // nowa kolumna na końcu (potem z_pliku)
+  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 3], 'sekcja');               // nowa kolumna na końcu (potem z_pliku)
   assert.deepEqual(['R', 'g', ' k ', 'rozgrzewka', 'Główne', 'korekcyjne', ''].map(C.sekcja_), ['R', 'G', 'K', 'R', 'G', 'K', '']);
   assert.equal(C.sekcja_('X'), null);
   assert.deepEqual(Array.from(C.validatePlan_([R(1, { sekcja: 'R', prio: 'K' }), R(2, { sekcja: 'G' }), R(3, { sekcja: 'k' }), R(4)])), []);   // ze sekcją i bez niej
@@ -3146,4 +3146,64 @@ test('cwiczenia w Claude: szukanie w bazie (cwSzukaj_), propozycje, alias (cwAli
   assert.deepEqual(plain(C.mcpLogRow_({ src: 'mcp', fn: 'trCwAlias', args: ['Press', 'OHP'] }, true, '')), ['', 'claude: trCwAlias', true, '["Press","OHP"]']);
   assert.ok(C.TR_FNS.trCwSzukaj && C.TR_FNS.trCwAlias && C.TR_FNS.trCwDodaj);
   assert.ok(C.TR_MCP_ZAPIS.indexOf('trCwSzukaj') < 0, 'szukanie to odczyt');
+});
+
+test('tempo 4-cyfrowe: normalizacja jak w aplikacji, walidacja i ostrzeżenia planu, odcisk bez pustego tempa, getData, logSet, podgląd', () => {
+  const L = require('../web/lib.js');
+  // ta sama normalizacja na serwerze i w telefonie
+  const ins = ['6010', '6-0-1-0', '6 0 1 0', '31x1', '3-1-X-1', '3-1-X', '20X', 2010, 30, 'X010', '1X10', '31X1X', '10-0-1-0', '', null, undefined, 'abcd', '3.1.1.0', '4/0/1/0'];
+  ins.forEach(v => assert.deepEqual(JSON.parse(JSON.stringify(C.tempoNorm_(v))), JSON.parse(JSON.stringify(L.tempoNorm(v))), String(v)));
+  assert.deepEqual(['6-0-1-0', '31x1', '3-1-X', 30, 'X010'].map(v => C.tempoNorm_(v).t), ['6010', '31X1', '31X0', '0030', '']);
+  assert.match(C.tempoNorm_('X010').err, /X tylko na 3\. miejscu/);
+  assert.match(C.tempoNorm_('10-0-1-0').err, /4 znaki/);
+  // Log.tempo: undefined = bez zmiany, '' = plan, '-' = nie wyszło, błędne = bez zmiany
+  assert.deepEqual([undefined, '', '-', '4-0-1-0', 'zle'].map(C.logTempo_), [undefined, '', '-', '4010', undefined]);
+  // walidacja pliku: błąd przy złym tempie, normalny wpis bez błędu
+  const R = (nr, x) => Object.assign({ klient: 'ola', tydzien: 1, jednostka: 'A', data: '2026-12-01', nr, cwiczenie: 'RDL', prio: 'A', serie: 3, powt: '8', kg: 60, blok: 'B1' }, x || {});
+  assert.deepEqual(Array.from(C.validatePlan_([R(1, { tempo: '6-0-1-0' }), R(2, { tempo: '31X1', cwiczenie: 'Wiosło' })])), []);
+  assert.match(C.validatePlan_([R(1, { tempo: 'X010' })])[0], /wiersz 1: tempo: X tylko na 3\. miejscu.*„X010”/);
+  // ostrzeżenia: 3 znaki, bój, na czas, EMOM, tempo w nazwie (raz, choć w kilku tygodniach)
+  const w = Array.from(C.tempoWarnings_([R(1, { tempo: '3-1-X' }), R(2, { tempo: '2010', grupa: 'R', cwiczenie: 'Rwanie' }), R(3, { tempo: '3030', powt: '30 s', cwiczenie: 'Deska' }),
+    R(4, { tempo: '2010', tryb: 'EMOM', cwiczenie: 'EMOM przysiad' }), R(5, { cwiczenie: 'Wykroki bułgarskie (hantle), tempo 3-1-X' }), R(5, { tydzien: 2, cwiczenie: 'Wykroki bułgarskie (hantle), tempo 3-1-X' })]));
+  assert.equal(w.length, 5);
+  assert.match(w[0], /dopisano 0/); assert.match(w[1], /boju/); assert.match(w[2], /na czas/); assert.match(w[3], /EMOM/); assert.match(w[4], /tempo w nazwie/);
+  // odcisk z_pliku: puste tempo nie zmienia skrótu (odciski sprzed kolumny zostają ważne), wpisane tempo zmienia
+  const unit = [R(1), R(2, { cwiczenie: 'Wiosło' })];
+  const legacy = rows => { const H = Array.from(C.PLAN_HEADERS).filter(h => Array.from(C.SIG_SKIP).indexOf(h) < 0 && h !== 'tempo');
+    const txt = rows.map(r => H.map(h => C.sigVal_(r[h])).join('\u0001')).join('\u0002'); let h = 0x811c9dc5;
+    for (let i = 0; i < txt.length; i++) { h ^= txt.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return ('0000000' + h.toString(16)).slice(-8); };
+  assert.equal(C.planSigHash_(unit), legacy(unit));
+  assert.equal(C.planSigHash_(unit.map(r => Object.assign({}, r, { tempo: '' }))), legacy(unit));
+  assert.notEqual(C.planSigHash_([R(1, { tempo: '6010' }), unit[1]]), legacy(unit));
+  // logSet: tempo serii w ostatniej kolumnie Logu, bez kasowania komentarza trenera; bez pola = bez zmiany
+  const S = require('./load-code')(), KEY = 'k0123456789a';
+  const F = fakeSheets({ Klienci: [['klucz', 'klient_id', 'imie', 'aktywny', 'link', 'bol', 'tryb'], [KEY, 'anna', 'Anna', 'TAK', '', '', 'PRO']] });
+  S.SpreadsheetApp = { getActive: () => F.ss };
+  S.LockService = { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) };
+  S.Utilities = { formatDate: d => d.toISOString().slice(0, 10) };
+  S.Session = { getScriptTimeZone: () => 'Europe/Warsaw' };
+  const LH = Array.from(S.LOG_HEADERS), col = k => LH.indexOf(k);
+  S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 1, name: 'RDL', kg: 60, reps: '8', rpe: 8, done: true });
+  const row = () => F.sheets.Log.grid[1];
+  assert.equal(row()[col('tempo')], undefined);
+  F.sheets.Log.grid[1][col('komentarz_trenera')] = 'Dobrze';
+  S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 1, name: 'RDL', kg: 60, reps: '8', rpe: 8, done: true, tempo: '-' });
+  assert.equal(row()[col('tempo')], '-'); assert.equal(row()[col('komentarz_trenera')], 'Dobrze');
+  S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 1, name: 'RDL', kg: 60, reps: '8', rpe: 8, done: true });
+  assert.equal(row()[col('tempo')], '-');                                             // stara aplikacja bez pola nie kasuje
+  S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 1, name: 'RDL', kg: 60, reps: '8', rpe: 8, done: true, tempo: '' });
+  assert.equal(row()[col('tempo')], '');
+  S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 2, name: 'RDL', kg: 60, reps: '8', rpe: 8, done: true, tempo: '4-0-1-0' });   // nowy wiersz
+  assert.equal(F.sheets.Log.grid[2][col('tempo')], '4010');
+  assert.equal(F.formulas().length, 0);
+  // podgląd dla Claude: plan_tempo na końcu, wyjątki z Logu w notatkach
+  const PH = Array.from(C.PODGLAD_HEADERS);
+  assert.equal(PH[PH.length - 1], 'plan_tempo'); assert.equal(PH[PH.length - 2], 'notatki');
+  const plan = [{ klient: 'ola', tydzien: 1, jednostka: 'A', nr: 1, cwiczenie: 'RDL', serie: 3, powt: '8', kg: 60, tempo: 6010 }];
+  const lg = s => ({ zapisano: '2026-12-01T10:00:00Z', klient: 'ola', tydzien: 1, jednostka: 'A', data: '2026-12-01', nr_cw: 1, cwiczenie: 'RDL', seria: s, kg: 60, powt: 8, rpe: 8, wykonane: 'TAK', tempo: s === 2 ? '-' : s === 3 ? '4010' : '' });
+  const pr = C.podglad_(plan, [lg('R1'), lg(1), lg(2), lg(3)], [], [{ klient_id: 'ola', imie: 'Ola' }], {});
+  assert.ok(pr.every(r => r.length === PH.length));
+  assert.equal(pr[0][PH.indexOf('plan_tempo')], '');                                  // wiersz „— sesja —”
+  assert.equal(pr[1][PH.indexOf('plan_tempo')], '6010');
+  assert.match(pr[1][PH.indexOf('notatki')], /tempo nie wyszło · seria 3 tempo 4010/);
 });
