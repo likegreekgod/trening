@@ -2206,15 +2206,16 @@ test('taper w Podsumowanie_OLY (wiersz bieżącego tygodnia) i w imporcie planu'
 });
 
 test('tplRows_ / tplList_: szablony jednostek trenera (bez kg i imion klientów)', () => {
-  const r = plain(C.tplRows_({ name: '  Full  body A ', ex: [{ name: 'Bench', sets: '4', reps: 8 }, { name: 'Plank', sets: 2, reps: '30 s', circuit: 'a' }, { name: '' }] }, '2026-11-23T10:00:00.000Z'));
-  assert.deepEqual(r, { name: 'Full body A', rows: [['Full body A', 1, 'Bench', 4, '8', '', '2026-11-23T10:00:00.000Z'], ['Full body A', 2, 'Plank', 2, '30 s', 'A', '2026-11-23T10:00:00.000Z']] });
+  const r = plain(C.tplRows_({ name: '  Full  body A ', ex: [{ name: 'Bench', sets: '4', reps: 8, tempo: '3-0-1-0' }, { name: 'Plank', sets: 2, reps: '30 s', circuit: 'a' }, { name: '' }] }, '2026-11-23T10:00:00.000Z'));
+  assert.deepEqual(r, { name: 'Full body A', rows: [['Full body A', 1, 'Bench', 4, '8', '', '2026-11-23T10:00:00.000Z', '3010'], ['Full body A', 2, 'Plank', 2, '30 s', 'A', '2026-11-23T10:00:00.000Z', '']] });
+  assert.match(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, tempo: 'X010' }] }).error, /Bench: .*X/, 'złe tempo w szablonie = błąd');
   assert.match(C.tplRows_({ name: '', ex: [{ name: 'x', sets: 1, reps: 1 }] }).error, /Nazwa/);
   assert.match(C.tplRows_({ name: 'A', ex: [] }).error, /bez ćwiczeń/);
   assert.match(C.tplRows_({ name: 'A', ex: [{ name: 'x', sets: 0, reps: 5 }] }).error, /Serie/);
   const H = C.SZ_HEADERS, row = a => Object.fromEntries(H.map((h, i) => [h, a[i]]));
-  assert.deepEqual(plain(C.tplList_([row(['Rozruch', 2, 'Plank', 2, '30 s', '', '']), row(['Rozruch', 1, 'Goblet Squat', 3, '10', '', '']), row(['Full body A', 1, 'Bench', 4, '8', '', '']), row(['', 1, 'x', 1, '1', '', ''])])), [
-    { name: 'Full body A', ex: [{ name: 'Bench', sets: 4, reps: '8', circuit: '' }] },
-    { name: 'Rozruch', ex: [{ name: 'Goblet Squat', sets: 3, reps: '10', circuit: '' }, { name: 'Plank', sets: 2, reps: '30 s', circuit: '' }] }]);
+  assert.deepEqual(plain(C.tplList_([row(['Rozruch', 2, 'Plank', 2, '30 s', '', '']), row(['Rozruch', 1, 'Goblet Squat', 3, '10', '', '']), row(['Full body A', 1, 'Bench', 4, '8', '', '', 30]), row(['', 1, 'x', 1, '1', '', ''])])), [
+    { name: 'Full body A', ex: [{ name: 'Bench', sets: 4, reps: '8', circuit: '', tempo: '0030' }] },
+    { name: 'Rozruch', ex: [{ name: 'Goblet Squat', sets: 3, reps: '10', circuit: '', tempo: '' }, { name: 'Plank', sets: 2, reps: '30 s', circuit: '', tempo: '' }] }]);
   assert.ok(C.LIVE_FNS.saveTemplate && !C.API_FNS.saveTemplate && !C.TR_FNS.saveTemplate);
   try { C.LIVE_ = false; assert.throws(() => C.saveTemplate('k', {}), /Brak dostępu/); } finally { C.LIVE_ = false; }
   for (const n of ['trSzablon', 'trSzablony']) { assert.ok(C.TR_FNS[n], n); assert.ok(!C.API_FNS[n] && !C.LIVE_FNS[n], n); }
@@ -3206,4 +3207,36 @@ test('tempo 4-cyfrowe: normalizacja jak w aplikacji, walidacja i ostrzeżenia pl
   assert.equal(pr[0][PH.indexOf('plan_tempo')], '');                                  // wiersz „— sesja —”
   assert.equal(pr[1][PH.indexOf('plan_tempo')], '6010');
   assert.match(pr[1][PH.indexOf('notatki')], /tempo nie wyszło · seria 3 tempo 4010/);
+});
+
+test('tempo w panelu, Prowadź, treningu prowadzonym i szkicu AI (PR 2)', () => {
+  // pole tempo w edycji planu (panel „Edytuj”, okno jednostki, „zmień plan” w Prowadź): ta sama reguła co plik planu
+  assert.deepEqual(plain(C.trPlanVal_('tempo', '3-1-X-0')), { v: '31X0', c: '31X0' });
+  assert.deepEqual(plain(C.trPlanVal_('tempo', '')), { v: '', c: '' }, 'puste = bez tempa');
+  assert.match(C.trPlanVal_('tempo', 'X010').error, /X/);
+  const R = (w, nr, name, o) => Object.assign({ klient: 'ania', tydzien: w, jednostka: 'T1', tytul: 'Nogi', data: '', nr, cwiczenie: name, prio: 'A', serie: 3, powt: '8', kg: 60, procent: '', rpe_max: 8, uwagi: '', blok: 'B2', zrodlo: '', obwod: '', uwagi_jedn: '', tempo: '' }, o);
+  const plan = [R(1, 1, 'RDL'), R(1, 2, 'Wykroki'), R(2, 1, 'RDL'), R(2, 2, 'Wykroki')];
+  // trPlan: tempo w tej jednostce i w kolejnych tygodniach (po nazwie)
+  const e = plain(C.trPlanEdit_(plan, [], [], 'ania', { week: 1, day: 'T1', next: true, ex: [{ order: 1, tempo: '3-1-1-0' }] }));
+  assert.deepEqual(e.set, [[0, { tempo: '3110' }], [2, { tempo: '3110' }]]);
+  assert.match(C.trPlanEdit_(plan, [], [], 'ania', { week: 1, day: 'T1', ex: [{ order: 1, tempo: '31' }] }).error, /RDL: tempo/);
+  // trJednostka: tempo istniejącego i nowego ćwiczenia
+  const it = (order, name, o) => Object.assign({ order, name, prio: 'A', sets: '3', reps: '8', kg: '60', pct: '', rpe: '8', note: '', tempo: '' }, o);
+  const u = plain(C.trUnitEdit_(plan, {}, {}, 'ania', { week: 1, day: 'T1', items: [it(1, 'RDL', { tempo: '4010' }), it(2, 'Wykroki'), { name: 'Hip thrust', prio: 'B', sets: '3', reps: '10', tempo: '2-0-1-2' }] }));
+  assert.deepEqual(u.set, [[0, { tempo: '4010' }]]);
+  assert.equal(u.add[0].tempo, '2012');
+  // szablony i nowa jednostka trenera (T / P / własna) niosą tempo z kreatora
+  const own = plain(C.ownRows_('ania', { week: 1, day: 'T2', date: '2026-11-28', exercises: [{ name: 'RDL', sets: 3, reps: 8, tempo: '3-0-1-0' }, { name: 'Plank', sets: 2, reps: '30 s' }] }, plan, true));
+  assert.deepEqual(own.rows.map(r => r.tempo), ['3010', '']);
+  assert.match(C.ownRows_('ania', { week: 1, day: 'T2', date: '2026-11-28', exercises: [{ name: 'RDL', sets: 3, reps: 8, tempo: 'X300' }] }, plan, true).error, /RDL: /);
+  // trening prowadzony z Claude: tempo w ćwiczeniu, złe = błąd
+  const led = C.ledExRows_('ania', { week: 1, day: 'P1', date: '2026-11-28', title: 'Trening z trenerem', rows: [] }, [{ cwiczenie: 'RDL', tempo: '3-1-1-0', serie: [{ kg: 60, powt: 8 }] }], null, false);
+  assert.equal(led.rows[0].tempo, '3110');
+  assert.match(C.ledExRows_('ania', { week: 1, day: 'P1', date: '2026-11-28', title: 'x', rows: [] }, [{ cwiczenie: 'RDL', tempo: '1X10', serie: [{ kg: 60, powt: 8 }] }], null, false).error, /RDL: .*X/);
+  // szkic AI: tempo w planie i „tempo nie wyszło” klienta
+  const d = szkicData();
+  d.plan.find(r => r.week === 12 && r.order === 1).tempo = '31X0';
+  d.logs.filter(l => l.tydzien === 12 && l.nr_cw === 1 && l.seria === '2').forEach(l => { l.tempo = '-'; });
+  const t = C.trSzkicCtx_(d, 12, 'T1');
+  assert.match(t, /Przysiad tylny[^\n]*tempo 3-1-X-0[^\n]*klient: tempo nie wyszło/);
 });

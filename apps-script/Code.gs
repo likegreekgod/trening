@@ -821,28 +821,31 @@ function plainRows_(rows) { return rows.map(plainRow_); }
  * (kg aplikacja dobiera z historii klienta, lib histKg). Wspólne dla wszystkich klientów; getData w trybie trenera zwraca `templates`.
  * Ten sam szablon (nazwa bez względu na wielkość liter) jest nadpisywany; del = usunięcie. Tylko w trybie trenera (LIVE_FNS).
  */
-const SZ_HEADERS = ['szablon', 'nr', 'cwiczenie', 'serie', 'powt', 'obwod', 'zapisano'];
+const SZ_HEADERS = ['szablon', 'nr', 'cwiczenie', 'serie', 'powt', 'obwod', 'zapisano', 'tempo'];
 const SZ_MAX = 30;
 
-/** Czysta funkcja: t = {name, ex: [{name, sets, reps, circuit}]} → {name, rows} albo {error} */
+/** Czysta funkcja: t = {name, ex: [{name, sets, reps, circuit, tempo?}]} → {name, rows} albo {error} (tempo na końcu wiersza, jak kolumna) */
 function tplRows_(t, at) {
   t = t || {};
   const name = String(t.name || '').replace(/\s+/g, ' ').trim();
   if (!name || name.length > 40) return { error: 'Nazwa szablonu: 1–40 znaków.' };
   const ex = [].concat(t.ex || []).map(e => ({ name: String(e && e.name || '').replace(/\s+/g, ' ').trim().slice(0, 80), sets: Math.round(Number(e && e.sets)),
-    reps: String(e && e.reps === undefined || e && e.reps === null ? '' : e && e.reps).trim().slice(0, 12), circuit: circuit_(e && e.circuit) })).filter(e => e.name);
+    reps: String(e && e.reps === undefined || e && e.reps === null ? '' : e && e.reps).trim().slice(0, 12), circuit: circuit_(e && e.circuit),
+    tempo: e && !blank_(e.tempo) ? tempoNorm_(e.tempo) : { t: '' } })).filter(e => e.name);
   if (!ex.length) return { error: 'Szablon bez ćwiczeń.' };
   if (ex.length > OWN_MAX) return { error: 'Najwyżej ' + OWN_MAX + ' ćwiczeń.' };
   if (ex.some(e => !(e.sets >= 1 && e.sets <= SETS_MAX) || !e.reps)) return { error: 'Serie 1–' + SETS_MAX + ' i powtórzenia przy każdym ćwiczeniu.' };
-  return { name: name, rows: ex.map((e, i) => [name, i + 1, e.name, e.sets, e.reps, e.circuit || '', at || '']) };
+  const bad = ex.find(e => e.tempo.err);
+  if (bad) return { error: bad.name + ': ' + bad.tempo.err };
+  return { name: name, rows: ex.map((e, i) => [name, i + 1, e.name, e.sets, e.reps, e.circuit || '', at || '', e.tempo.t || '']) };
 }
-/** Czysta funkcja: wiersze zakładki Szablony → [{name, ex: [{name, sets, reps, circuit}]}] (alfabetycznie, ćwiczenia wg nr) */
+/** Czysta funkcja: wiersze zakładki Szablony → [{name, ex: [{name, sets, reps, circuit, tempo}]}] (alfabetycznie, ćwiczenia wg nr) */
 function tplList_(rows) {
   const T = {};
   (rows || []).forEach(r => { const n = String(r.szablon || '').trim(); if (!n || !String(r.cwiczenie || '').trim()) return;
-    (T[n.toLowerCase()] = T[n.toLowerCase()] || { name: n, ex: [] }).ex.push({ nr: Number(r.nr) || 0, name: String(r.cwiczenie).trim(), sets: Number(r.serie) || 1, reps: String(r.powt === undefined || r.powt === null ? '' : r.powt).trim(), circuit: String(r.obwod || '').trim() }); });
+    (T[n.toLowerCase()] = T[n.toLowerCase()] || { name: n, ex: [] }).ex.push({ nr: Number(r.nr) || 0, name: String(r.cwiczenie).trim(), sets: Number(r.serie) || 1, reps: String(r.powt === undefined || r.powt === null ? '' : r.powt).trim(), circuit: String(r.obwod || '').trim(), tempo: tempoOf_(r.tempo) }); });
   return Object.keys(T).map(k => T[k]).sort((a, b) => a.name.localeCompare(b.name, 'pl')).slice(0, SZ_MAX)
-    .map(t => ({ name: t.name, ex: t.ex.sort((a, b) => a.nr - b.nr).map(e => ({ name: e.name, sets: e.sets, reps: e.reps, circuit: e.circuit })) }));
+    .map(t => ({ name: t.name, ex: t.ex.sort((a, b) => a.nr - b.nr).map(e => ({ name: e.name, sets: e.sets, reps: e.reps, circuit: e.circuit, tempo: e.tempo })) }));
 }
 function templates_() {
   try { return tplList_(tableOf_('Szablony')); } catch (e) { return []; }
@@ -870,6 +873,7 @@ function tplSave_(t) {
     if (res.rows.length) {
       const start = sh.getLastRow() + 1;
       sh.getRange(start, 5, res.rows.length, 1).setNumberFormat('@');          // powt jako tekst („6-8”)
+      sh.getRange(start, 8, res.rows.length, 1).setNumberFormat('@');          // tempo jako tekst („0030”)
       sh.getRange(start, 1, res.rows.length, SZ_HEADERS.length).setValues(plainRows_(res.rows));
     }
   } finally { lock.releaseLock(); }
@@ -2437,8 +2441,11 @@ function ownRows_(clientId, u, plan, trainer) {
   const mine = (plan || []).filter(r => String(r.klient).toLowerCase() === clientId);
   if (mine.some(r => Number(r.tydzien) === week && String(r.jednostka) === day && (led ? !led_(r) : trainer ? zr_(r) !== 'trener' : !own_(r)))) return { error: trainer ? 'Taka jednostka już jest w planie.' : 'Ta jednostka jest w planie trenera.' };
   const ex = [].concat(u.exercises || []).map(e => ({ name: String(e && e.name || '').trim().replace(/\s+/g, ' ').slice(0, 80),
-    sets: Math.round(Number(e && e.sets)), reps: String(e && e.reps === undefined ? '' : e.reps).trim().slice(0, 12), kg: e && e.kg, circuit: circuit_(e && e.circuit) })).filter(e => e.name);
+    sets: Math.round(Number(e && e.sets)), reps: String(e && e.reps === undefined ? '' : e.reps).trim().slice(0, 12), kg: e && e.kg, circuit: circuit_(e && e.circuit),
+    tempo: e && !blank_(e.tempo) ? tempoNorm_(e.tempo) : { t: '' } })).filter(e => e.name);
   if (!ex.length) return { error: 'Dodaj co najmniej jedno ćwiczenie.' };
+  const tbad = ex.find(e => e.tempo.err);
+  if (tbad) return { error: tbad.name + ': ' + tbad.tempo.err };
   if (ex.length > OWN_MAX) return { error: 'Najwyżej ' + OWN_MAX + ' ćwiczeń.' };
   if (ex.some(e => !(e.sets >= 1 && e.sets <= SETS_MAX) || !e.reps)) return { error: 'Serie 1–' + SETS_MAX + ' i powtórzenia przy każdym ćwiczeniu.' };
   const same = mine.filter(r => Number(r.tydzien) === week && !offPlan_(r)), blok = led ? '' : same.length ? String(same[0].blok || '') : String((mine.filter(r => !offPlan_(r)).pop() || {}).blok || '');
@@ -2448,7 +2455,7 @@ function ownRows_(clientId, u, plan, trainer) {
   return { rows: ex.map((e, i) => {
     const kg = e.kg === undefined || e.kg === null || String(e.kg).trim() === '' ? '' : (isFinite(Number(String(e.kg).replace(',', '.'))) ? Number(String(e.kg).replace(',', '.')) : String(e.kg).slice(0, 10));
     return { klient: clientId, tydzien: week, jednostka: day, tytul: title, data: date, nr: i + 1, cwiczenie: e.name, prio: 'A',
-      serie: e.sets, powt: e.reps, procent: '', kg: kg, rpe_max: '', uwagi: '', dod_serie: '', drop: '', grupa: '', zamienniki: '', blok: blok, zrodlo: led ? 'prowadzony' : trainer ? 'trener' : 'klient', obwod: e.circuit && !solo(e, i) ? e.circuit : '' };
+      serie: e.sets, powt: e.reps, procent: '', kg: kg, rpe_max: '', uwagi: '', dod_serie: '', drop: '', grupa: '', zamienniki: '', blok: blok, zrodlo: led ? 'prowadzony' : trainer ? 'trener' : 'klient', obwod: e.circuit && !solo(e, i) ? e.circuit : '', tempo: e.tempo.t || '' };
   }) };
 }
 

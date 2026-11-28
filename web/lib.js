@@ -357,7 +357,7 @@
     }) };
   };
   /** szablon trenera {name, ex: [{name, sets, reps, circuit}]} → lista do kreatora z kg z historii klienta */
-  L.tplUnit = (tpl, logs) => ({ title: tpl.name, list: (tpl.ex || []).map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), kg: L.histKg(logs, e.name), c: e.circuit || '' })) });
+  L.tplUnit = (tpl, logs) => ({ title: tpl.name, list: (tpl.ex || []).map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), kg: L.histKg(logs, e.name), c: e.circuit || '', tempo: e.tempo || '' })) });
   /** nowa jednostka w „Prowadź” = trening prowadzony P<n> (poza planem, numeracja ciągła u klienta, jak ledNextDay_ w Prowadzony.gs) */
   L.liveNextDay = plan => {
     const n = plan.map(r => (/^P(\d{1,3})$/.exec(String(r.day)) || [])[1]).filter(Boolean).map(Number);

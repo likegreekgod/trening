@@ -20,6 +20,7 @@ const num = v => { const x = typeof v === 'number' ? v : parseFloat(s(v).replace
  */
 const DAY_PL = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' });
 export const d10 = v => { const t = s(v); if (!/^\d{4}-\d\d-\d\dT\d/.test(t)) return t.slice(0, 10); const ms = Date.parse(t); return isNaN(ms) ? t.slice(0, 10) : DAY_PL.format(ms); };
+const TEMPO_D = 'tempo 4 znaki: w dół, pauza na dole, w górę, pauza na górze (s), np. „3010”, „31X1”; X = wybuchowo, tylko na 3. miejscu; myślniki wolno';
 const nz = o => { Object.keys(o).forEach(k => { const v = o[k]; if (v === '' || v === null || v === undefined || (Array.isArray(v) && !v.length)) delete o[k]; }); return o; };
 
 /** Światło z RPE (jak w aplikacji, lib `lightOf`): ≤ 7,5 🟢, 8–8,5 🟡, ≥ 9 🔴, FAIL ✖, puste = bez oceny. */
@@ -86,8 +87,17 @@ function doneSet(d) {
   (d.logs || []).forEach(l => { if (/^\d+$/.test(s(l.seria)) && s(l.seria) !== '0' && (s(l.wykonane) === 'TAK' || /FAIL/.test(s(l.typ)))) out[key(l.tydzien, l.jednostka)] = 1; });
   return out;
 }
+/** Tempo „3010” → „3-0-1-0”; czas pod napięciem serii z planu w sekundach (X = 1 s; zakres „6-8” = górna; „8/str” ×2; na czas = brak). */
+const tempoTxt = t => /^[0-9X]{4}$/.test(s(t)) ? s(t).split('').join('-') : '';
+export function tutS(t, reps) {
+  if (!/^[0-9X]{4}$/.test(s(t))) return '';
+  const sec = s(t).split('').reduce((a, c) => a + (c === 'X' ? 1 : +c), 0), r = s(reps);
+  if (/\d\s*s(ek)?\.?$/i.test(r)) return '';
+  const n = /\+/.test(r) ? r.split('+').reduce((a, x) => a + (parseInt(x, 10) || 0), 0) : Math.max(0, ...(r.match(/\d+/g) || ['0']).map(Number)) * (/\/\s*str/i.test(r) ? 2 : 1);
+  return n && sec ? sec * n : '';
+}
 const exRow = r => nz({ nr: r.order, cwiczenie: r.name, prio: r.prio, serie: r.sets, powt: r.reps, kg: r.kg, procent: r.pct !== null && r.pct !== undefined ? Math.round(r.pct * 1000) / 10 + '%' : '',
-  rpe_max: r.rpe, uwagi: r.note, sekcja: SEKCJA[r.section] || '', obwod: r.circuit, tryb: r.mode, od_trenera_na_zywo: r.coach || '', dodane_przez_klienta: r.added || '' });
+  rpe_max: r.rpe, tempo: tempoTxt(r.tempo), tut_s: tutS(r.tempo, r.reps), uwagi: r.note, sekcja: SEKCJA[r.section] || '', obwod: r.circuit, tryb: r.mode, od_trenera_na_zywo: r.coach || '', dodane_przez_klienta: r.added || '' });
 
 /** Wykonanie jednostki z Logu: ćwiczenia po numerze, serie w skrócie (bez rozgrzewki). */
 function doneEx(logs) {
@@ -96,7 +106,9 @@ function doneEx(logs) {
   return Object.keys(by).map(Number).sort((a, b) => a - b).map(n => {
     const ls = by[n].sort((a, b) => s(a.seria).localeCompare(s(b.seria), 'pl', { numeric: true })), f = ls[0];
     const any = k => (ls.find(l => s(l[k])) || {})[k];
+    const tw = ls.filter(l => /^[0-9X]{4}$/.test(s(l.tempo))).map(l => 'seria ' + s(l.seria) + ': ' + tempoTxt(l.tempo));
     return nz({ nr: n, cwiczenie: s(f.cwiczenie), serie: ls.map(setTxt).join(', '), zamiana: s(any('zamiana')), uwagi_klienta: s(any('uwagi')),
+      tempo_klient: ls.some(l => s(l.tempo) === '-') ? 'tempo nie wyszło' : tw.join('; '),
       komentarz_trenera: [s(any('komentarz_trenera')), s(any('komentarz_dysk'))].filter(Boolean).join(' | ') });
   });
 }
@@ -257,11 +269,12 @@ export const TOOLS = [
       kod: { type: 'string', description: 'kod jednostki w tygodniu docelowym, jeśli wolny (przy cofaniu przeniesienia: dawny kod, np. A zamiast A2)' } }, required: ['id', 'tydzien', 'jednostka', 'data'], additionalProperties: false },
     annotations: RW },
   { name: 'zmien_plan', title: 'Zmień plan jednostki',
-    description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): ćwiczenie (inna nazwa), serie, powt., kg, % maksa, RPE max, uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
+    description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): ćwiczenie (inna nazwa), serie, powt., kg, % maksa, RPE max, tempo, uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
       zmiany: { type: 'array', items: { type: 'object', properties: { nr: { type: 'integer' },
         cwiczenie: { type: 'string', description: 'inne ćwiczenie pod tym numerem (nazwa jak w bazie; sprawdź „cwiczenia”); grupa i zamienniki z planu się czyszczą' }, serie: { type: 'integer' }, powt: { type: 'string' }, kg: { type: 'string', description: 'liczba albo BW / guma' },
         procent: { type: 'number', description: '% maksa, np. 75' }, rpe_max: { type: 'number' }, uwagi: { type: 'string' },
+        tempo: { type: 'string', description: TEMPO_D + '; pusty = bez tempa' },
         sekcja: { type: 'string', enum: ['Rozgrzewka', 'Główne', 'Korekcyjne', ''], description: 'sekcja w jednostce (nagłówek grupy w aplikacji); pusta = bez sekcji' } }, required: ['nr'], additionalProperties: false } },
       notatka_do_jednostki: { type: 'string' }, kolejne_tygodnie: { type: 'boolean' } }, required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
     annotations: RW },
@@ -376,6 +389,7 @@ const CW = { type: 'object', properties: {
   uwagi: { type: 'string' }, grupa: { type: 'string', description: 'R / P / CR / CP / PS / I (boje), zwykle puste' },
   obwod: { type: 'string', description: 'litera A–Z: superseria / drabinka, ta sama litera przy sąsiednich ćwiczeniach' },
   sekcja: { type: 'string', enum: ['R', 'G', 'K'], description: 'R rozgrzewka (bez tonażu), G główne, K korekcyjne' },
+  tempo: { type: 'string', description: TEMPO_D },
   serie: { type: 'array', minItems: 1, maxItems: 40, items: SERIA, description: 'wykonane serie, każda z własnym powt (drabinka: 9, 8, … 1)' } },
   required: ['cwiczenie', 'serie'], additionalProperties: false };
 const P_DAY = { type: 'string', description: 'kod jednostki prowadzonej, np. „P2” (z „prowadzony_start”)' };
@@ -464,7 +478,7 @@ export function planTxt(r, zapis) {
 
 const sesLink = id => PANEL + '#k/' + encodeURIComponent(id) + '/sesje';
 /** Ćwiczenie z MCP → postać dla serwera (te same nazwy pól: serwer sprawdza i liczy). */
-const cwOut = c => nz({ nr: c.nr, cwiczenie: s(c.cwiczenie), uwagi: c.uwagi, grupa: c.grupa, obwod: c.obwod, sekcja: c.sekcja, prio: c.prio,
+const cwOut = c => nz({ nr: c.nr, cwiczenie: s(c.cwiczenie), uwagi: c.uwagi, grupa: c.grupa, obwod: c.obwod, sekcja: c.sekcja, prio: c.prio, tempo: c.tempo,
   serie: (c.serie || []).map(x => nz({ seria: x.seria, kg: x.kg === undefined ? '' : String(x.kg), powt: x.powt === undefined ? '' : String(x.powt), swiatlo: x.swiatlo, rpe: x.rpe, typ: x.typ })) });
 /** Odpowiedź serwera po zapisie ćwiczeń → krótko. */
 export const cwTxt = r => nz({ cwiczenia: r.cwiczenia || [], ostrzezenia: r.ostrzezenia || [], nie_w_bazie: (r.nie_w_bazie || []).filter(x => x.propozycje && x.propozycje.length) });
@@ -517,6 +531,7 @@ export async function run(name, a, api, o) {
         kg: z.kg === undefined ? '' : String(z.kg), pct: z.procent === undefined ? '' : String(z.procent), rpe: z.rpe_max === undefined ? '' : String(z.rpe_max) });
         if (z.uwagi !== undefined) x.note = String(z.uwagi);              // pusty tekst = wyczyść uwagi
         if (z.sekcja !== undefined) x.section = String(z.sekcja);          // pusty = bez sekcji
+        if (z.tempo !== undefined) x.tempo = String(z.tempo);              // pusty = bez tempa
         return x; });
       ex.forEach(x => { if (!x.order) throw new Error('Każda zmiana potrzebuje numeru ćwiczenia „nr”.'); });
       const e = { week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), ex };
