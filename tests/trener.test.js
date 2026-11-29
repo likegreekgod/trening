@@ -1227,36 +1227,38 @@ test('panel: odtwarzacz filmu (klatka, prędkość, pętla, powiększenie, pełn
 });
 
 test('panel: ta sama uwaga do kilku serii, „Jak w serii N” i ostatnie uwagi do ćwiczenia (29.11)', async () => {
-  // Ania ma dwa filmy przysiadu z tej samej jednostki (seria 3 i 1), bez komentarza
+  // Ania ma dwa filmy przysiadu z tej samej jednostki (seria 3 i 1), bez komentarza; od 761 px film otwiera się w oknie
   const calls = [], { ctx, p } = await page(calls, { loggedIn: true, vp: { width: 1180, height: 820 } });
-  await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('#kf-txt');
+  await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('[data-vk="film1|3"]');
+  await p.click('[data-vk="film1|3"]'); await p.waitForSelector('#kf-txt');
   assert.match(await p.textContent('#kf-same'), /Seria 3 · ten film/);
-  assert.equal(await p.getAttribute('[data-kfa]', 'aria-pressed'), 'true');               // seria 1 bez komentarza: zaznaczona od razu
+  assert.equal(await p.getAttribute('[data-kfa]', 'aria-pressed'), 'false');              // nic z góry: kolejnych filmów jeszcze nie widział
   assert.equal(await p.$('#kf-like'), null);                                               // nikt jeszcze nie skomentował tej jednostki
   await p.fill('#kf-txt', '0:01 Kolana na zewnątrz.\nŁokcie wysoko.');
-  assert.equal(await p.textContent('#kf-save'), 'Zapisz do 2 filmów');
-  await p.click('[data-kfa]');                                                              // odznaczona: tylko ten film
   assert.equal(await p.textContent('#kf-save'), 'Zapisz');
+  await p.click('[data-kfa]');                                                              // obejrzał serię 1: ten sam błąd
+  assert.equal(await p.textContent('#kf-save'), 'Zapisz do 2 filmów');
   assert.equal(await p.inputValue('#kf-txt'), '0:01 Kolana na zewnątrz.\nŁokcie wysoko.');  // tekst zostaje po przełączeniu
-  await p.click('[data-kfa]');
   await shot(p, 'trener-filmy-ta-sama-uwaga.png');
   await p.click('#kf-save'); await p.waitForSelector('#kfw .saved');
   const save = calls.filter(c => c.fn === 'trKomentarzFilm').pop();
   assert.deepEqual(save.args, ['ania', 12, 'T1', 1, 3, '0:01 Kolana na zewnątrz.\nŁokcie wysoko.', [{ week: 12, day: 'T1', order: 1, set: 1 }]]);
   assert.match(await p.textContent('#kfw .saved'), /przy seriach 1, 3/);
   assert.equal(await p.$$eval('.vi .new.done', a => a.length), 2);                          // oba filmy oznaczone jako skomentowane
-  // seria 1: ma już wspólną uwagę; „Jak w serii 3” i pigułka „ma komentarz”
-  await p.click('[data-vk="film2|1"]'); await p.waitForSelector('#kf-like');
+  // seria 1: ma już wspólną uwagę; „Jak w serii 3” w rzędzie przycisków i pigułka „ma komentarz”
+  await p.click('[data-vgo="1"]'); await p.waitForSelector('#kf-like');
   assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wysoko.');
   assert.match(await p.textContent('#kf-like'), /Jak w serii 3/);
   assert.match(await p.textContent('[data-kfa]'), /ma komentarz · dopisze/);
-  assert.equal(await p.getAttribute('[data-kfa]', 'aria-pressed'), 'false');
-  await p.fill('#kf-txt', '');
+  // pusty komentarz: duża karta „Seria 3 ma już uwagę” z jednym przyciskiem (zwykła kolejność: film po filmie)
+  await p.fill('#kf-txt', ''); await p.click('[data-vgo="-1"]'); await p.click('[data-vgo="1"]'); await p.waitForSelector('#kf-likebox');
+  assert.match(await p.textContent('#kf-likebox'), /Seria 3 ma już uwagę\s*Łokcie wysoko\./);
+  await shot(p, 'trener-filmy-jak-w-serii.png');
   await p.click('#kf-like');
   assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wysoko.');                            // bez linii z chwilą innego filmu
+  assert.equal(await p.$('#kf-likebox'), null);
   // ostatnie uwagi do ćwiczenia: z komentarzy z 14 dni, bez tych, które już są w polu
-  await p.fill('#kf-txt', '');
-  await p.click('[data-vk="film2|1"]');
+  await p.fill('#kf-txt', ''); await p.click('[data-vgo="-1"]'); await p.click('[data-vgo="1"]'); await p.waitForSelector('[data-kfq]');
   assert.deepEqual(await p.$$eval('[data-kfq]', a => a.map(b => b.textContent)), ['+ Łokcie wysoko.']);
   await p.click('[data-kfq="0"]');
   assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wysoko.');

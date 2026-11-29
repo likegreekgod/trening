@@ -584,18 +584,20 @@ function komFilmDraw(v, who){
   const k = vKey(v), st = KF[k] = KF[k] || {}, w = $('#kfw'); if (!w) return;
   const text = (st.text !== undefined ? st.text : v.komT) || '', dis = st.busy ? ' disabled' : '';
   const sibs = komSibs(v), like = komLike(v, sibs), recent = komRecent(v, text);
-  if (!st.also) st.also = sibs.filter(x => !x.kom).map(vKey);                     // serie bez komentarza zaznaczone od razu
+  if (!st.also) st.also = [];                                                     // nic z góry: zwykle kolejnych filmów jeszcze nie widziałeś
   const sel = sibs.filter(x => st.also.indexOf(vKey(x)) >= 0), shared = TL.komShared(text), n = shared ? sel.length : 0;
-  const sameBox = sibs.length ? '<div class="same" id="kf-same"><div class="t">Ta sama uwaga także do<small>' + esc(v.ex) + ' · tydz. ' + esc(v.week) + ' · ' + esc(v.day) + '</small></div><div class="sl" role="group" aria-label="Inne serie tego ćwiczenia z filmem">' +
+  const sameBox = sibs.length ? '<div class="same" id="kf-same"><div class="t">Zapisz też do innych serii<small>' + esc(v.ex) + ' · tydz. ' + esc(v.week) + ' · ' + esc(v.day) + '</small></div><div class="sl" role="group" aria-label="Inne serie tego ćwiczenia z filmem">' +
     '<button class="cur" type="button" disabled>Seria ' + esc(v.set) + ' · ten film</button>' +
     sibs.map(x => { const on = st.also.indexOf(vKey(x)) >= 0;
       return '<button type="button" data-kfa="' + esc(vKey(x)) + '" aria-pressed="' + on + '"' + dis + '>' + (on ? '✓ ' : '') + 'Seria ' + esc(x.set) + ' <small>' + (x.kom ? 'ma komentarz · dopisze' : 'bez komentarza') + '</small></button>'; }).join('') + '</div>' +
-    '<p class="hint">' + (sel.length && !shared && text.trim() ? 'Zostały same linie z chwilą filmu, więc zapiszą się tylko przy tym filmie.' : 'Linie z chwilą (np. „0:01,2 …”) zostają tylko przy tym filmie, bo w innym filmie ta chwila wypada gdzie indziej. Reszta trafi do zaznaczonych serii, a klient zobaczy ją raz, jako „serie ' + esc(TL.setsRange(setSort([v.set].concat(sel.map(x => x.set))))) + '”.') + '</p></div>' : '';
-  w.innerHTML = '<div class="eb" style="margin:14px 0 6px">Twój komentarz</div><textarea id="kf-txt" aria-label="Twój komentarz do filmu" placeholder="Np. 0:03,5 Łokcie wyżej przy wejściu pod sztangę."' + dis + '>' + esc(text) + '</textarea>' +
+    '<p class="hint">' + (!sel.length ? 'Gdy już obejrzałeś inne serie i błąd jest ten sam, zaznacz je: jeden zapis trafi do wszystkich. Inaczej przy następnym filmie wystarczy „↺ Jak w serii …”.' : !shared && text.trim() ? 'Zostały same linie z chwilą filmu, więc zapiszą się tylko przy tym filmie.' : 'Linie z chwilą (np. „0:01,2 …”) zostają tylko przy tym filmie, bo w innym filmie ta chwila wypada gdzie indziej. Reszta trafi do zaznaczonych serii, a klient zobaczy ją raz, jako „serie ' + esc(TL.setsRange(setSort([v.set].concat(sel.map(x => x.set))))) + '”.') + '</p></div>' : '';
+  const likeBig = like && !text.trim();
+  w.innerHTML = (likeBig ? '<div class="like" id="kf-likebox"><div class="t">Seria ' + esc(like.set) + ' ma już uwagę</div><p>' + esc(TL.komShared(like.komT) || like.komT) + '</p><button class="b p" type="button" id="kf-like"' + dis + '>↺ Ten sam błąd: wstaw tę uwagę</button></div>' : '') +
+    '<div class="eb" style="margin:14px 0 6px">Twój komentarz</div><textarea id="kf-txt" aria-label="Twój komentarz do filmu" placeholder="Np. 0:03,5 Łokcie wyżej przy wejściu pod sztangę."' + dis + '>' + esc(text) + '</textarea>' +
     (recent.length ? '<div class="kq" role="group" aria-label="Twoje ostatnie uwagi"><div class="eb">Twoje ostatnie uwagi do ' + esc(v.ex) + ' · dotknij, żeby dopisać</div>' + recent.map((t, i) => '<button type="button" data-kfq="' + i + '"' + dis + '>+ ' + esc(t) + '</button>').join('') + '</div>' : '') +
     sameBox +
     '<div class="row2"><button class="b" type="button" id="kf-ins"' + (FB[v.file] && FB[v.file].st === 'ok' ? '' : ' disabled') + '>⏱ Wstaw chwilę 0:00,0</button>' +
-    (like ? '<button class="b" type="button" id="kf-like"' + dis + ' title="' + esc(like.komT) + '">↺ Jak w serii ' + esc(like.set) + '</button>' : '') + '<span class="sp"></span>' +
+    (like && !likeBig ? '<button class="b" type="button" id="kf-like"' + dis + ' title="' + esc(like.komT) + '">↺ Jak w serii ' + esc(like.set) + '</button>' : '') + '<span class="sp"></span>' +
     (st.ok ? '<span class="saved" role="status">✓ Zapisano' + (st.okSets ? ' przy seriach ' + esc(st.okSets) : '') + '</span>' : '') + '<button class="b p" type="button" id="kf-save"' + dis + '>' + (st.busy ? 'Zapisuję…' : n ? 'Zapisz do ' + (n + 1) + ' filmów' : 'Zapisz') + '</button></div>' +
     (st.err ? '<p class="err" role="alert">' + esc(st.err) + '</p>' : '') + repBox(v.rep, v.repAt, v.name) +
     '<p class="hint" style="margin-top:8px">Klient zobaczy komentarz przy tej serii w zakładce Trener. Linia zaczynająca się od „0:03,5” (albo „0:03”) to chwila filmu z dokładnością do 1/10 s: w panelu pokazuje się jako kreska na pasku, którą możesz kliknąć.</p>';
@@ -617,7 +619,7 @@ function komFilmDraw(v, who){
     try { const r = await guard(api('trKomentarzFilm', v.id, v.week, v.day, v.order, v.set, st.text, ...(others.length ? [others.map(x => ({ week: x.week, day: x.day, order: x.order, set: x.set }))] : [])));
       v.komT = r.text; v.kom = [v.komD, v.komT].filter(Boolean).join('\n'); KEEP[k] = true;
       (r.also || []).forEach(a => { const x = others.find(o => String(o.set) === String(a.set)); if (!x) return; x.komT = a.text; x.kom = [x.komD, x.komT].filter(Boolean).join('\n'); KEEP[vKey(x)] = true; delete KF[vKey(x)]; });
-      KF[k] = { ok: true, okSets: others.length ? TL.setsRange(setSort([v.set].concat(others.map(x => x.set)))) : '', also: sibs.filter(x => !x.kom).map(vKey) }; }
+      KF[k] = { ok: true, okSets: others.length ? TL.setsRange(setSort([v.set].concat(others.map(x => x.set)))) : '', also: [] }; }
     catch (e) { st.busy = false; if (!e.auth) st.err = e.message; }
     if (location.hash.startsWith('#filmy') && VSEL === k) { komFilmDraw(v, who);
       [v].concat(others).forEach(x => document.querySelectorAll('[data-vk="' + CSS.escape(vKey(x)) + '"] b').forEach(b => { const n = b.querySelector('.new'); if (n && x.kom) { n.className = 'new done'; n.textContent = '✓ skomentowany'; } })); marks(); }
