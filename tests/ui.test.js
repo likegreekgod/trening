@@ -34,7 +34,7 @@ async function page(calls, offline, opt = {}) {
     const b = JSON.parse(r.request().postData() || '{}'); calls.push(b);
     await r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' },
       body: JSON.stringify(b.fn === 'getData' && opt.deny && opt.deny(b) ? { ok: false, error: 'Brak dostępu.' }
-        : { ok: true, result: b.fn === 'getData' ? data : (opt.api && opt.api(b)) || { ok: true } }) });
+        : { ok: true, result: b.fn === 'getData' ? (typeof data === 'function' ? data(b) : data) : (opt.api && opt.api(b)) || { ok: true } }) });
   });
   // podpowiedzi przy pierwszym użyciu zasłaniają część karty: domyślnie obejrzane, opt.tips je włącza
   if (!opt.tips) await ctx.addInitScript(() => { try { ['kabc', 'k0123456789a', 'kABCDEF01234'].forEach(k => localStorage.setItem('tip_' + k, '["seria","wiecej","kamera","dzien"]')); } catch (e) {} });
@@ -4093,6 +4093,80 @@ test('Prowadź na tablecie: lista ćwiczeń obok karty, światła od razu pod se
   await p.setViewportSize({ width: 1180, height: 820 });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
   assert.equal(await p.$('#tl'), null);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('Prowadź parę: dwie zakładki z osobnymi ramkami, przerwa klienta w tle widoczna na pasku, koniec przerwy miga i „Przełącz”; zamykanie i druga osoba z listy', async () => {
+  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
+  const D = name => ({ cfg: { name, pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
+    plan: name === 'Ania' ? [ex(1, 'Przysiad tylny', 'A', 85, '5', 4), ex(2, 'Plank', 'K', 'BW', '30 s')] : [ex(1, 'Wyciskanie leżąc', 'A', 60, '6'), ex(2, 'Wiosłowanie', 'B', 40, '10')],
+    logs: [], sessions: [] });
+  const NAMES = { ania: 'Ania', bartek: 'Bartek', cela: 'Cela' };
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const JWT = b64({ alg: 'none' }) + '.' + b64({ exp: Math.floor(Date.now() / 1000) + 3600, email: 't@example.com' }) + '.sig';
+  for (const scheme of ['light', 'dark']) {
+    const calls = [];
+    const { ctx, p } = await page(calls, false, { scheme, data: b => D(NAMES[b.as] || 'Ania'),
+      api: b => b.fn === 'trKlienci' ? [{ id: 'ania', name: 'Ania', on: true }, { id: 'cela', name: 'Cela', on: true, link: 'https://x/?k=ksecret' }, { id: 'dawid', name: 'Dawid', on: false }] : null });
+    await ctx.addInitScript(j => { try { localStorage.setItem('tr_tok', j); } catch (e) {} }, JWT);
+    await p.setViewportSize({ width: 1180, height: 820 });
+    await p.goto(base + 'para.html?a=ania&b=bartek&ja=13%7CT1&d=bartek');
+    await p.waitForFunction(() => /Ania/.test(document.querySelector('.pt[data-i="0"]').textContent) && /Bartek/.test(document.querySelector('.pt[data-i="1"]').textContent));
+    const fa = p.frame({ url: /prowadz=ania/ }), fb = p.frame({ url: /prowadz=bartek/ });
+    assert.ok(fa && fb, 'dwie ramki');
+    await fa.waitForSelector('#tl .tl-i'); await fb.waitForSelector('#tl .tl-i');   // układ tabletu działa w ramce, też w niewidocznej
+    assert.equal(await fa.evaluate(() => getComputedStyle(document.querySelector('#live-back')).display), 'none');   // wyjście jest na pasku pary
+    assert.equal(await p.getAttribute('#pf iframe:nth-child(2)', 'class'), 'off');
+    // seria Ani → przerwa z zegarem na jej zakładce, zapis jako Ania
+    await fa.click('.set[data-o="1"][data-s="1"] + .efp [data-q="S"]');
+    await p.waitForSelector('.pt[data-i="0"].rest .clk');
+    assert.match(await p.textContent('.pt[data-i="0"]'), /przerwa · Przysiad tylny\s*[12]:\d\d/);
+    assert.equal(calls.filter(c => c.fn === 'logSet').pop().as, 'ania');
+    // przełączenie na Bartka: jego ramka widoczna, Ani w tle z działającym zegarem
+    await p.click('.pt[data-i="1"]');
+    assert.equal(await p.getAttribute('#pf iframe:nth-child(1)', 'class'), 'off');
+    assert.equal(await p.isVisible('#pban'), false);
+    await fb.click('.set[data-o="1"][data-s="1"] + .efp [data-q="L"]');
+    await p.waitForFunction(() => /1\/4 serii|1\/3 serii/.test(document.querySelector('.pt[data-i="1"]').textContent) || document.querySelector('.pt[data-i="1"].rest'));
+    assert.equal(calls.filter(c => c.fn === 'logSet').pop().as, 'bartek');
+    // koniec przerwy Ani, gdy na ekranie jest Bartek: zakładka miga, dymek „Przełącz”
+    await fa.evaluate(() => { REST.end = Date.now() - 1; restTick(); });
+    await p.waitForSelector('.pt[data-i="0"].due');
+    assert.match(await p.textContent('#pban'), /Ania · koniec przerwy/);
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `prowadz-para-${scheme}.png`) }); }
+    await p.click('#pban [data-go]');
+    assert.equal(await p.getAttribute('#pf iframe:nth-child(1)', 'class'), '');
+    assert.equal(await p.isVisible('#pban'), false);
+    assert.equal(await p.$('.pt.due'), null);
+    // pion: pasek pary i ramka na całą szerokość
+    await p.setViewportSize({ width: 820, height: 1180 });
+    await fa.waitForFunction(() => document.querySelector('#rest').parentNode === document.body);
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    if (process.env.SCREENS !== '0' && scheme === 'light') await p.screenshot({ path: path.join(SCREENS, 'prowadz-para-pion-light.png') });
+    // zamknięcie Bartka: dwa dotknięcia; zostaje Ania i „+ Druga osoba”
+    await p.click('[data-x="1"]'); assert.match(await p.textContent('[data-x="1"]'), /Zamknąć\?/);
+    await p.click('[data-x="1"]');
+    assert.equal(await p.locator('#pf iframe').count(), 1);
+    assert.match(p.url(), /para\.html\?a=ania&d=bartek$/);
+    // druga osoba z listy: tylko aktywni, bez już prowadzonych
+    await p.click('#p-add'); await p.waitForSelector('#pick [data-pk]');
+    assert.deepEqual(await p.$$eval('#pick [data-pk]', b => b.map(x => x.dataset.pk)), ['cela']);
+    assert.equal(calls.filter(c => c.fn === 'trKlienci').pop().token, JWT);
+    await p.click('#pick [data-pk="cela"]');
+    await p.waitForFunction(() => document.querySelectorAll('#pf iframe').length === 2 && document.querySelector('.pt.on[data-i="1"]'));
+    assert.match(p.url(), /a=ania&b=cela/);
+    assert.equal(await p.evaluate(() => JSON.stringify(localStorage).includes('ksecret')), false);   // link z kluczem nie zostaje w pamięci
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+  // jeden klient w „Prowadź”: „⋯ → Prowadź parę” otwiera parę z tą jednostką
+  const { ctx, p } = await page([], false, { data: D('Ania') });
+  await ctx.addInitScript(j => { try { localStorage.setItem('tr_tok', j); } catch (e) {} }, JWT);
+  await p.goto(base + '?prowadz=ania&j=13%7CT1'); await p.waitForSelector('#umore');
+  await p.click('#umore'); await p.waitForSelector('#u-para');
+  assert.equal(await p.getAttribute('#u-para', 'href'), 'para.html?a=ania&ja=13%7CT1');
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
