@@ -3562,6 +3562,7 @@ function fxDraw(){
   const fa = $('#fx-add'); if (fa) fa.onclick = openAdd;
   const nb = $('#fx-next'); if (nb) nb.onclick = () => fxGo(FXI + 1, 0);
   tlDraw(steps, exs, done);
+  if (EMB && !tlOn()) tlLights();   // para obok siebie (pół ekranu = układ telefonu): światła też od razu pod serią
   if (EMB) { const rows = [...document.querySelectorAll('#main .card[data-card] .set')].filter(r => /^[px]$/.test(r.dataset.k || ''));
     embSay({ sets: [rows.filter(r => r.dataset.st).length, rows.length], ex: st ? (show.length > 1 ? title : (exs.find(ex => ex.order === show[0]) || {}).name || '') : 'Podsumowanie' }); }
 }

@@ -10,7 +10,11 @@ const ID = v => { v = String(v || '').trim().toLowerCase(); return /^[\w.-]{1,40
 const Q = new URLSearchParams(location.search);
 const TODAY = (Q.get('d') || '').split(',').map(ID).filter(Boolean);
 const P = [];          // [{id, j, name, rest, due, sets, ex, auth, f: ramka}]
-let ACT = 0, ASK = -1, CLI = null;   // ACT = widoczny klient, ASK = zakładka czekająca na drugie dotknięcie ✕, CLI = lista klientów do wyboru
+let ACT = 0, ASK = -1, CLI = null;
+/* „Obok siebie” (poziom, ≥ 1000 px, dwie osoby): obie ramki naraz, każda w połowie ekranu (układ jak na telefonie); wybór w localStorage para_obok */
+const SIDE_MQ = matchMedia('(min-width: 1000px)');
+let SIDE_ON = (() => { try { return localStorage.getItem('para_obok') !== '0'; } catch (e) { return true; } })();
+const side = () => SIDE_ON && SIDE_MQ.matches && P.length === 2;   // ACT = widoczny klient, ASK = zakładka czekająca na drugie dotknięcie ✕, CLI = lista klientów do wyboru
 
 /** bilet trenera z panelu (tr_tok), ważny jeszcze co najmniej minutę (jak liveTok w app.js) */
 function tok(){
@@ -44,7 +48,8 @@ function url(){
 }
 function show(i){
   ACT = i; ASK = -1;
-  P.forEach((p, k) => { const on = k === i; p.f.classList.toggle('off', !on); if (on) p.f.removeAttribute('inert'); else p.f.setAttribute('inert', ''); });
+  const sd = side(); document.body.classList.toggle('side', sd);
+  P.forEach((p, k) => { const on = sd || k === i; p.f.classList.toggle('off', !on); if (on) p.f.removeAttribute('inert'); else p.f.setAttribute('inert', ''); });
   if (P[i]) { P[i].due = false; try { P[i].f.focus(); } catch (e) {} }
   draw();
 }
@@ -58,10 +63,11 @@ function sub(p){
 function draw(){
   const bar = $('#pb');
   bar.innerHTML = P.map((p, i) => { const s = sub(p), rest = p.rest && p.rest.end > Date.now();
-    return `<div class="pt ${i === ACT ? 'on' : ''} ${rest ? 'rest' : ''} ${p.due ? 'due' : ''} ${ASK === i ? 'ask' : ''}" data-i="${i}" role="tab" tabindex="0" aria-selected="${i === ACT}">
+    return `<div class="pt ${i === ACT || side() ? 'on' : ''} ${rest ? 'rest' : ''} ${p.due ? 'due' : ''} ${ASK === i ? 'ask' : ''}" data-i="${i}" role="tab" tabindex="0" aria-selected="${i === ACT}">
       <span class="tx"><b>${esc(p.name || p.id)}</b><small>${esc(s.t)}</small></span>${s.c ? `<span class="clk">${esc(s.c)}</span>` : ''}
       ${P.length > 1 ? `<button type="button" class="x" data-x="${i}" aria-label="${ASK === i ? 'Potwierdź: zamknij' : 'Zamknij'} ${esc(p.name || p.id)}">${ASK === i ? 'Zamknąć?' : '✕'}</button>` : ''}</div>`; }).join('') +
     (P.length < 2 ? '<button type="button" class="pa" id="p-add">＋ <span>Druga osoba</span></button>' : '') +
+    (P.length === 2 && SIDE_MQ.matches ? `<button type="button" class="pq" id="p-side" aria-pressed="${SIDE_ON}">${SIDE_ON ? '▭ <span>Zakładki</span>' : '▥ <span>Obok siebie</span>'}</button>` : '') +
     '<a class="pq" id="p-out" href="trener.html#dzis" aria-label="Wyjdź z prowadzenia pary do panelu">✕ <span>Wyjdź</span></a>';
   bar.setAttribute('role', 'tablist');
   const due = P.findIndex((p, i) => p.due && i !== ACT), ban = $('#pban');
@@ -70,6 +76,7 @@ function draw(){
 }
 /* zegar zakładek liczy się z chwili końca przerwy podanej przez ramkę (bez taktów ramki) */
 setInterval(() => { if (P.some(p => p.rest)) draw(); }, 500);
+SIDE_MQ.addEventListener('change', () => show(ACT));
 
 document.addEventListener('click', e => {
   const x = e.target.closest('[data-x]');
@@ -77,6 +84,7 @@ document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g) return show(+g.dataset.go);
   const t = e.target.closest('.pt'); if (t) return show(+t.dataset.i);
   if (e.target.closest('#p-add')) return pick();
+  if (e.target.closest('#p-side')) { SIDE_ON = !SIDE_ON; try { localStorage.setItem('para_obok', SIDE_ON ? '1' : '0'); } catch (x) {} return show(ACT); }
 });
 document.addEventListener('keydown', e => { const t = e.target.closest && e.target.closest('.pt'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); show(+t.dataset.i); } });
 
@@ -86,7 +94,7 @@ window.addEventListener('message', e => {
   const p = P[i], d = e.data;
   if (typeof d.name === 'string' && d.name) { p.name = d.name; p.f.title = 'Prowadzisz · ' + d.name; }
   if ('rest' in d) { p.rest = d.rest && d.rest.end ? d.rest : null; if (p.rest) p.due = false; }
-  if (d.end && i !== ACT) p.due = true;
+  if (d.end && i !== ACT && !side()) p.due = true;   // obok siebie: koniec przerwy widać i słychać w jego połowie
   if (Array.isArray(d.sets)) p.sets = d.sets;
   if (typeof d.ex === 'string') p.ex = d.ex;
   if (d.auth === false) p.auth = false;
