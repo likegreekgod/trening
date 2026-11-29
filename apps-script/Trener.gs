@@ -31,6 +31,7 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trCwSprawdz,
   trCwSzukaj,
   trCwZmien,
+  trDopisz,
   trDysk,
   trFilm,
   trFilmSeria,
@@ -91,7 +92,7 @@ const TR_ODP_DNI = 14;                // odpowiedzi klientów na komentarze na p
  * Pośrednik woła te same TR_FNS z biletem trenera i dopisuje src: 'mcp'. Zapisy z tej listy trafiają do zakładki API
  * (jak akcje botów klientów), żeby było widać, co zmienił Claude. Odczyty nie są zapisywane.
  */
-const TR_MCP_ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
+const TR_MCP_ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trDopisz', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
 /** Czysta: zapytanie → wiersz dziennika API [klient, akcja, ok, opis] albo null (nie z Claude albo odczyt). */
 function mcpLogRow_(req, ok, why) {
   if (!req || req.src !== 'mcp' || TR_MCP_ZAPIS.indexOf(req.fn) < 0) return null;

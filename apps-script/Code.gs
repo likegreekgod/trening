@@ -232,7 +232,7 @@ function clientData_(client, t0) {
       extra: ix < 0 || r[ix] === '' || r[ix] === null ? null : (Number(r[ix]) || 0),
       drop: idr < 0 ? 0 : (Number(r[idr]) || 0),
       group: opt(r, 'grupa').toUpperCase() || dx.group || '', block: opt(r, 'blok'),
-      swaps: own.length ? own : dx.swaps, infos: dx.infos, fx: dx.fx || [], parts: dx.parts, own: src(r) === 'klient', added: src(r) === 'dodane', coach: src(r) === 'trener', led: src(r) === 'prowadzony',
+      swaps: own.length ? own : dx.swaps, infos: dx.infos, fx: dx.fx || [], parts: dx.parts, own: src(r) === 'klient', added: /^(dodane|dopisane)$/.test(src(r)), extra: src(r) === 'dopisane', coach: src(r) === 'trener', led: src(r) === 'prowadzony',
       mode: opt(r, 'tryb').toUpperCase(), cut: Number(opt(r, 'ciecie')) || null, setsMin: opt(r, 'serie_min') === '' ? null : Number(opt(r, 'serie_min')),
       circuit: circuit_(opt(r, 'obwod')), unote: opt(r, 'uwagi_jedn'), section: sekcja_(opt(r, 'sekcja')) || '',
       tempo: idx('tempo') < 0 ? '' : tempoOf_(r[idx('tempo')]), uskip: opt(r, 'pominieta'), win: opt(r, 'okno') !== ''
@@ -2221,7 +2221,7 @@ const own_ = r => String(r && r.zrodlo !== undefined && r.zrodlo !== null ? r.zr
  *   nie liczą się do wykonania planu ani zaległych; zrobione serie liczą się do objętości jak własny trening.
  */
 const zr_ = r => String(r && r.zrodlo !== undefined && r.zrodlo !== null ? r.zrodlo : '').trim().toLowerCase();
-const added_ = r => zr_(r) === 'dodane';
+const added_ = r => /^(dodane|dopisane)$/.test(zr_(r));   // „dopisane” = trener dopisał po fakcie ćwiczenie ponad plan (dopisz_wykonane, Prowadzony.gs)
 const removed_ = r => /^usuniete/.test(zr_(r));
 /**
  * Trening prowadzony (P1, P2… u klienta, Plan.zrodlo = „prowadzony”; 27.11.2026): trener prowadzi trening poza planem
@@ -2328,6 +2328,7 @@ function planEdit_(plan, ses, clientId, e) {
   }
   const hit = cur.find(x => Number(x.r.nr) === Number(e.order));
   if (!hit) return { error: 'Nie ma takiego ćwiczenia w jednostce.' };
+  if (zr_(hit.r) === 'dopisane' && !e.trainer) return { error: 'To ćwiczenie dopisał trener – zmienia je tylko trener.' };
   const name = lc(hit.r.cwiczenie);
   const same = w => w === week ? [hit] : mine.filter(x => inUnit(x, w) && lc(x.r.cwiczenie) === name);
   if (op === 'del') {

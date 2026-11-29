@@ -9,7 +9,7 @@ import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, UI_KAL, UI_PLAN, PANEL } from './u
 const ST_DZIS = { wait: 'czeka', live: 'w trakcie', done: 'zrobione' };
 const SEKCJA = { R: 'Rozgrzewka', G: 'Główne', K: 'Korekcyjne' };   // kolumna Planu `sekcja` (litera), jak SEKCJE w Code.gs
 const ST_KAL = { wait: 'zaplanowana', live: 'w trakcie', done: 'zrobiona', late: 'zaległa', skip: 'pominięta' };
-export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];
+export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trDopisz', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];
 
 const s = v => (v === undefined || v === null ? '' : String(v)).trim();
 const num = v => { const x = typeof v === 'number' ? v : parseFloat(s(v).replace(',', '.')); return isFinite(x) ? x : null; };
@@ -99,7 +99,7 @@ export function tutS(t, reps) {
   return n && sec ? sec * n : '';
 }
 const exRow = r => nz({ nr: r.order, cwiczenie: r.name, prio: r.prio, serie: r.sets, powt: r.reps, kg: r.kg, procent: r.pct !== null && r.pct !== undefined ? Math.round(r.pct * 1000) / 10 + '%' : '',
-  rpe_max: r.rpe, tempo: tempoTxt(r.tempo), tut_s: tutS(r.tempo, r.reps), uwagi: r.note, sekcja: SEKCJA[r.section] || '', obwod: r.circuit, tryb: r.mode, od_trenera_na_zywo: r.coach || '', dodane_przez_klienta: r.added || '' });
+  rpe_max: r.rpe, tempo: tempoTxt(r.tempo), tut_s: tutS(r.tempo, r.reps), uwagi: r.note, sekcja: SEKCJA[r.section] || '', obwod: r.circuit, tryb: r.mode, od_trenera_na_zywo: r.coach || '', dodane_przez_klienta: (r.added && !r.extra) || '', dopisane_poza_planem: r.extra || '' });
 
 /** Wykonanie jednostki z Logu: ćwiczenia po numerze, serie w skrócie (bez rozgrzewki). */
 function doneEx(logs) {
@@ -427,6 +427,19 @@ TOOLS.push(
         required: ['nr', 'seria'], additionalProperties: false } } },
       required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
     annotations: RW },
+  { name: 'dopisz_wykonane', title: 'Dopisz wykonane ćwiczenie do jednostki planu',
+    description: 'Dopisuje ćwiczenie (albo kilka) z wykonanymi seriami do jednostki planu (S1, T2…), która jest w trakcie albo już zrobiona: wiersz w Planie i serie w Logu (zrobione). Niezaczęta jednostka: „dodaj_cwiczenie”, trening prowadzony P…: „prowadzony_cwiczenie”. ' +
+      'tryb (zapytaj trenera, jeśli nie powiedział): „poprawka” = plan miał błąd (np. zła rozgrzewka), ćwiczenie staje się zwykłą częścią planu; „dodatek” = uzgodnione ponad plan, oznaczone „poza planem” (bez wykonania planu i „ciężaru ponad plan”). ' +
+      'sekcja R (rozgrzewka) nie liczy się do tonażu ani serii twardych. Domyślnie prio B. po_nr = za którym ćwiczeniem pokazać (0 = na początek): w zamkniętej jednostce numery ćwiczeń i serii zmieniają się razem, w niezamkniętej nowe stoją na końcu. ' +
+      'Ten sam nr (z odpowiedzi) i seria = poprawka serii. poprawka: usun_nr = ćwiczenia bez serii do usunięcia, kolejne_tygodnie = te same zmiany w niezrobionych tygodniach tej jednostki w bloku. Nazwa spoza bazy zapisze się, odpowiedź daje propozycje. ' + ZAP,
+    inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY, tryb: { type: 'string', enum: ['poprawka', 'dodatek'] },
+      cwiczenia: { type: 'array', maxItems: 30, items: Object.assign({}, CW, { properties: Object.assign({}, CW.properties, {
+        nr: { type: 'integer', description: 'tylko poprawka ćwiczenia dopisanego wcześniej (nr z odpowiedzi); nowe ćwiczenie bez nr' },
+        po_nr: { type: 'integer', minimum: 0, description: 'nr ćwiczenia, za którym pokazać; 0 = na początek; brak = na końcu' } }) }) },
+      usun_nr: { type: 'array', items: { type: 'integer' }, description: 'tylko tryb poprawka: ćwiczenia bez zapisanych serii, które znikają z jednostki' },
+      kolejne_tygodnie: { type: 'boolean', description: 'tylko tryb poprawka: te same zmiany (bez serii) w niezrobionych tygodniach tej jednostki w bloku' } },
+      required: ['id', 'tydzien', 'jednostka', 'tryb'], additionalProperties: false },
+    annotations: RW },
   { name: 'zakoncz_jednostke', title: 'Zakończ jednostkę',
     description: 'Zamyka jednostkę (prowadzoną P… albo planu): wpis w Sesjach jak „Zakończ i zapisz” w aplikacji, prowadził = trener. Pakiet: domyślnie zdejmuje 1 trening (zdejmij_z_pakietu: false = nie zdejmuj, np. trening gratis; ponowne zamknięcie z false oddaje trening). ' + ZAP,
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
@@ -734,6 +747,15 @@ export async function run(name, a, api, o) {
       if (!sets.length && !a.wszystkie_wg_planu) throw new Error('Podaj „serie” albo „wszystkie_wg_planu”.');
       const r = await api('trSerie', cid(a), { week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), sets, all: !!a.wszystkie_wg_planu });
       return { zapisano: true, serii: r.n, cwiczenia: r.cwiczenia };
+    }
+    case 'dopisz_wykonane': {
+      const ex = (a.cwiczenia || []).map(c => Object.assign(cwOut(c), nz({ po_nr: c.po_nr })));
+      const del = (a.usun_nr || []).map(Number);
+      if (!ex.length && !del.length) throw new Error('Podaj ćwiczenia z seriami („cwiczenia”).');
+      const r = await api('trDopisz', cid(a), nz({ week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), mode: s(need(a, 'tryb')), ex, del: del.length ? del : undefined, later: a.kolejne_tygodnie ? true : undefined }));
+      return Object.assign(nz({ zapisano: true, tryb: r.mode === 'dodatek' ? 'dodatek (poza planem)' : 'poprawka planu', tydzien: r.week, jednostka: r.day,
+        jednostka_po_zmianie: (r.unit || []).map(x => x.nr + '. ' + x.name), numery_zmienione: r.renum ? 'tak (serie w Logu razem z ćwiczeniami)' : undefined,
+        usunieto: r.removed || undefined, kolejne_tygodnie: (r.later || []).length ? r.later : undefined, pominiete_tygodnie: (r.skipped || []).length ? r.skipped : undefined }), cwTxt(r));
     }
     case 'zakoncz_jednostke': {
       const o = nz({ week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), samopoczucie: a.samopoczucie, rpe_sesji: a.rpe_sesji, czas_min: a.czas_min,

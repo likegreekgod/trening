@@ -3498,3 +3498,71 @@ test('okno tygodnia (Plan.okno): walidacja, sygnały, zaległe po niedzieli, mai
   assert.deepEqual(plain(C.trMove_(plan, done, 'ania', { week: 5, day: 'S2', date: '2026-12-03' })), { rows: [[2, '2026-12-03']], date: '2026-12-03', week: 5, day: 'S2', block: 'B1', from: '' });
   assert.deepEqual(plain(C.trMove_(plan, done, 'ania', { week: 5, day: 'S2', date: '2026-12-03', okno: true })), { rows: [[2, '2026-11-30']], date: '2026-11-30', week: 5, day: 'S2', block: 'B1', from: '', okno: 'T' });
 });
+
+test('dopisz_wykonane: poprawka i dodatek w zaczętej / zamkniętej jednostce planu, numery serii, kolejne tygodnie', () => {
+  const J = x => JSON.parse(JSON.stringify(x));
+  const ix = C.exIndex_([{ cwiczenie: 'Front Rack Rotation', aliasy: 'front rack z rotacją', partia: 'barki' }, { cwiczenie: 'Snatch', partia: '' }, { cwiczenie: 'Back Squat', partia: 'czworogłowe' }]);
+  const U = (w, extra) => [
+    { klient: 'damian', tydzien: w, jednostka: 'T1', tytul: 'Siła', data: '2026-11-2' + (w - 3), nr: 1, cwiczenie: 'Rozgrzewka barków', prio: 'K', serie: 2, powt: '10', kg: '', blok: 'B2', sekcja: 'R' },
+    { klient: 'damian', tydzien: w, jednostka: 'T1', tytul: 'Siła', data: '2026-11-2' + (w - 3), nr: 2, cwiczenie: 'Snatch', prio: 'A', serie: 3, powt: '2', kg: 60, blok: 'B2', obwod: '' },
+    { klient: 'damian', tydzien: w, jednostka: 'T1', tytul: 'Siła', data: '2026-11-2' + (w - 3), nr: 3, cwiczenie: 'Back Squat', prio: 'A', serie: 3, powt: '5', kg: 100, blok: 'B2' }].map(r => Object.assign(r, extra || {}));
+  const plan = U(12).concat(U(13)).concat([{ klient: 'ania', tydzien: 12, jednostka: 'T1', nr: 1, cwiczenie: 'X', serie: 1, powt: '5' }]);
+  const logs = [{ nr: 2 }, { nr: 2 }, { nr: 3 }];
+  const fr = { cwiczenie: 'front rack z rotacją', sekcja: 'R', po_nr: 0, serie: [{ powt: '10' }, { powt: '10' }] };
+  const run = (e, o) => J(C.dopisz_(o && o.plan || plan, o && o.done || {}, o && o.logged || { '12|2': 1, '12|3': 1 }, o && o.logs || logs, !!(o && o.closed), 'damian', Object.assign({ week: 12, day: 'T1' }, e), ix, false, () => [{ nazwa: 'Snatch' }]));
+  // tryb obowiązkowy; niezaczęta jednostka = dodaj_cwiczenie
+  assert.match(run({ ex: [fr] }).error, /tryb/);
+  assert.match(run({ mode: 'poprawka', ex: [fr] }, { logs: [] }).error, /dodaj_cwiczenie/);
+  // w trakcie (bez Sesji): numer następny, na końcu, bez zmiany numerów i z ostrzeżeniem
+  const a = run({ mode: 'poprawka', ex: [fr] });
+  assert.deepEqual(a.add.map(r => [r.nr, r.cwiczenie, r.zrodlo, r.prio, r.sekcja, r.blok, r.serie, r.powt, r.data]), [[4, 'Front Rack Rotation', 'trener', 'B', 'R', 'B2', 2, '10', '2026-11-29']]);
+  assert.equal(a.renum, false); assert.deepEqual(a.set, []); assert.match(a.warn.join(' '), /na końcu/);
+  assert.deepEqual(a.sets.map(s => s.order + '|' + s.set), ['4|1', '4|2']);
+  // zamknięta: po_nr 0 → numery od nowa, mapa dla Logu, serie nowego pod nr 1
+  const b = run({ mode: 'poprawka', ex: [fr] }, { closed: true });
+  assert.equal(b.renum, true);
+  assert.deepEqual(b.map, { 1: 2, 2: 3, 3: 4, 4: 1 });
+  assert.deepEqual(b.set.map(([i, o]) => [i, o.nr]), [[0, 2], [1, 3], [2, 4]]);
+  assert.deepEqual(b.add.map(r => r.nr), [1]);
+  assert.deepEqual(b.sets.map(s => s.order), [1, 1]);
+  assert.deepEqual(b.unit.map(u => u.nr + ' ' + u.name), ['1 Front Rack Rotation', '2 Rozgrzewka barków', '3 Snatch', '4 Back Squat']);
+  // dodatek: „dopisane”, nr od 51, na końcu bez zmiany numerów; usun_nr tylko w poprawce
+  const c = run({ mode: 'dodatek', ex: [{ cwiczenie: 'Przenoszenie sztangi', serie: [{ kg: '20', powt: '5' }] }] }, { closed: true });
+  assert.deepEqual(c.add.map(r => [r.nr, r.zrodlo, r.prio]), [[51, 'dopisane', 'B']]);
+  assert.equal(c.renum, false); assert.match(c.warn.join(' '), /nie ma w bazie.*Snatch/);
+  assert.equal(c.unknown[0].cwiczenie, 'Przenoszenie sztangi');
+  assert.match(run({ mode: 'dodatek', del: [1], ex: [fr] }).error, /poprawka/);
+  // usun_nr: ćwiczenie z seriami nie, bez serii tak (wiersz znika)
+  assert.match(run({ mode: 'poprawka', del: [2], ex: [fr] }).error, /ma zapisane serie/);
+  const d = run({ mode: 'poprawka', del: [1], ex: [Object.assign({}, fr, { po_nr: 0 })] }, { closed: true });
+  assert.deepEqual(d.del, [0]);
+  assert.deepEqual(d.unit.map(u => u.nr + ' ' + u.name), ['1 Front Rack Rotation', '2 Snatch', '3 Back Squat']);
+  assert.deepEqual(d.map, { 2: 2, 3: 3, 4: 1 });
+  // nr = poprawka tylko dopisanego; ćwiczenie z planu → błąd
+  assert.match(run({ mode: 'poprawka', ex: [Object.assign({}, fr, { nr: 2 })] }).error, /dopisane wcześniej/);
+  const plan2 = plan.concat([Object.assign({}, plan[0], { nr: 4, cwiczenie: 'Front Rack Rotation', zrodlo: 'trener', prio: 'B', serie: 2, powt: '10' })]);
+  const e = run({ mode: 'poprawka', ex: [{ nr: 4, cwiczenie: 'Front Rack Rotation', sekcja: 'R', serie: [{ powt: '12' }, { powt: '12' }] }] }, { plan: plan2, logs: logs.concat([{ nr: 4 }]) });
+  assert.deepEqual(e.add, []); assert.deepEqual(e.set.map(([i, o]) => [i, o.powt]), [[7, '12']]);
+  // ponowione wywołanie bez nr: bez duplikatu
+  const f = run({ mode: 'poprawka', ex: [{ cwiczenie: 'Front Rack Rotation', sekcja: 'R', serie: [{ powt: '10' }] }] }, { plan: plan2, logs: logs.concat([{ nr: 4 }]) });
+  assert.deepEqual(f.add, []); assert.match(f.warn.join(' '), /już było dopisane/);
+  // środek obwodu = błąd
+  const plan3 = plan.map(r => r.klient === 'damian' && r.tydzien === 12 && r.nr >= 2 ? Object.assign({}, r, { obwod: 'A' }) : r);
+  assert.match(run({ mode: 'poprawka', ex: [Object.assign({}, fr, { po_nr: 2 })] }, { plan: plan3, closed: true }).error, /środek obwodu/);
+  // kolejne tygodnie: tydz. 13 niezrobiony → przez trExOps_ (numery 1…n, nowe na początku, usunięte znika)
+  const g = run({ mode: 'poprawka', del: [1], later: true, ex: [fr] }, { closed: true });
+  assert.deepEqual(g.later, [13]);
+  const g13 = g.add.filter(r => r.tydzien === 13);
+  assert.deepEqual(g13.map(r => [r.nr, r.cwiczenie, r.sekcja, r.serie, r.powt]), [[1, 'Front Rack Rotation', 'R', 2, '10']]);
+  assert.deepEqual(g.del, [3, 0], 'malejąco: tydz. 13 nr 1 i tydz. 12 nr 1');
+  // zrobiony tydz. 13 → pominięty bez błędu
+  const h = run({ mode: 'poprawka', later: true, ex: [fr] }, { closed: true, done: { [C.doneKey_('damian', 13, 'T1')]: 1 } });
+  assert.deepEqual(h.later, []);
+  // dopisane: poza planem (offPlan_), poza „ciężar ponad plan”, sekcja R bez tonażu
+  assert.equal(C.offPlan_({ zrodlo: 'dopisane' }), true);
+  assert.equal(C.offPlan_({ zrodlo: 'trener' }), false);
+  assert.equal(C.warmEx_({ sekcja: 'R' }), true);
+  // klient nie usuwa ćwiczenia dopisanego przez trenera
+  const pe = C.planEdit_(plan2.concat([Object.assign({}, plan[0], { nr: 51, cwiczenie: 'Y', zrodlo: 'dopisane' })]), [], 'damian', { op: 'del', week: 12, day: 'T1', order: 51 });
+  assert.match(pe.error, /dopisał trener/);
+});
