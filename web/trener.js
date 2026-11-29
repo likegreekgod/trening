@@ -1565,7 +1565,7 @@ async function kwOpen(i){
   const x = o.querySelector('[data-kwx]'); if (x && !o.contains(document.activeElement)) x.focus();
 }
 function kwBody(u, d){
-  const key = uKey(u.week, u.day), rows = (d.plan || []).filter(r => uKey(r.week, r.day) === key).sort((a, b) => a.order - b.order);
+  const key = uKey(u.week, u.day), rows = (d.plan || []).filter(r => uKey(r.week, r.day) === key).sort(TL.byPos);
   const s = (d.sessions || []).find(x => uKey(x.tydzien, x.jednostka) === key), ex = setsOf(d, key);
   const P = {}; rows.forEach(r => { P[r.order] = r; });
   const c = PUL.clients.find(x => x.id === u.id);
@@ -1621,7 +1621,7 @@ const kKey = u => u.id + '|' + uKey(u.week, u.day);
 const kMovable = u => !u.own && !u.prow && (u.st === 'wait' || u.st === 'late');
 function keStart(u){
   const d = CK[u.id], key = uKey(u.week, u.day);
-  const rows = (d.plan || []).filter(r => uKey(r.week, r.day) === key).sort((a, b) => a.order - b.order);
+  const rows = (d.plan || []).filter(r => uKey(r.week, r.day) === key).sort(TL.byPos);
   const logged = {}; (d.logs || []).forEach(l => { if (uKey(l.tydzien, l.jednostka) === key) logged[Number(l.nr_cw)] = 1; });
   const items = rows.map(r => ({ uid: ++KE_UID, order: r.order, name: r.name, prio: String(r.prio || 'B').toUpperCase(), sets: peTxt(r, 'sets'), reps: peTxt(r, 'reps'), kg: peTxt(r, 'kg'),
     pct: peTxt(r, 'pct'), rpe: peTxt(r, 'rpe'), tempo: peTxt(r, 'tempo'), note: peTxt(r, 'note'), circuit: r.circuit || '', logged: !!logged[r.order], tag: r.extra ? 'dopisane przez Ciebie · poza planem' : r.added ? 'dodane przez klienta' : r.coach ? 'dodane przez Ciebie' : '' }));
@@ -1996,7 +1996,8 @@ function setsOf(d, u){
   (d.logs || []).filter(l => uKey(l.tydzien, l.jednostka) === u && logged(l)).forEach(l => {
     const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null, tempo: r.tempo || '', tmiss: false };
     e.sets.push(l); if (sv(l.tempo) === '-' && !/^R/i.test(sv(l.seria))) e.tmiss = true; if (!e.swap && sv(l.zamiana)) { e.swap = TL.parseSwap(l.zamiana); if (e.swap) e.name = e.swap.to; } });
-  return Object.keys(by).sort((a, b) => a - b).map(k => by[k]);
+  const pos = k => { const r = P[u + '|' + k]; return r && r.pos ? r.pos : +k; };   // kolejność wyświetlania (Plan „kolejnosc”), bez niej nr
+  return Object.keys(by).sort((a, b) => pos(a) - pos(b) || a - b).map(k => by[k]);
 }
 const setTxt = l => { const t = (nf(l.kg) > 0 ? pl(l.kg) + '×' : '') + esc(l.powt) + (l.ocena ? ' ' + esc(l.ocena) : nf(l.rpe) >= 0 ? ' @' + pl(l.rpe) : '') + (/FAIL/.test(l.typ || '') ? ' ✕' : '');
   return ticked(l) ? t + (l.film_link ? ' ▶' : '') : '<span class="nd" title="Seria nie odhaczona w aplikacji">' + (t || 's. ' + esc(sv(l.seria))) + (l.film_link ? ' ▶' : '') + '</span>'; };
@@ -2378,7 +2379,7 @@ function planUnits(d, dates){
   const done = TL.doneUnits(d.plan, d.sessions, d.logs);                     // Sesje albo seria A/B (jak unitsDone_ w Code.gs)
   const by = {};
   (d.plan || []).filter(r => !r.own && !r.led).forEach(r => { const u = uKey(r.week, r.day); (by[u] = by[u] || { u, week: r.week, day: r.day, title: r.title, block: r.block, date: dates[u] || r.date, rows: [] }).rows.push(r); });
-  return Object.values(by).map(x => Object.assign(x, { done: !!done[x.u], skip: (x.rows.find(r => r.uskip) || {}).uskip || '', rows: x.rows.sort((a, b) => a.order - b.order), unote: (x.rows.find(r => r.unote) || {}).unote || '' }))
+  return Object.values(by).map(x => Object.assign(x, { done: !!done[x.u], skip: (x.rows.find(r => r.uskip) || {}).uskip || '', rows: x.rows.sort(TL.byPos), unote: (x.rows.find(r => r.unote) || {}).unote || '' }))
     .sort((a, b) => a.week - b.week || String(a.date || '9').localeCompare(String(b.date || '9')) || String(a.day).localeCompare(String(b.day)));
 }
 // kolejne tygodnie tej samej jednostki w tym samym bloku, niezrobione (jak w trPlanEdit_)
@@ -2657,7 +2658,7 @@ function renderWgraj(who){
   const right = '<div class="card wgf"><h2>Do której serii</h2>' +
     '<div class="pw-f"><label>Osoba<select id="wg-who"' + (busy ? ' disabled' : '') + '>' + opt('', 'Wybierz…', !WG.id) + people.map(c => opt(c.id, c.name, c.id === WG.id)).join('') + '</select></label>' +
     (d ? '<label>Trening<select id="wg-u"' + (busy ? ' disabled' : '') + '>' + opt('', units.length ? 'Wybierz…' : 'Brak treningów', !x) + units.map(u => opt(u.u, (u.date ? dowDm(u.date) + ' · ' : '') + (TL.importDay(u.day) ? TL.dayLabel(u.day, u.title) : u.title || u.day) + ' · tydz. ' + u.week, u.u === WG.u)).join('') + '</select></label>' : '') +
-    (x ? '<label>Ćwiczenie<select id="wg-ex"' + (busy ? ' disabled' : '') + '>' + opt('', 'Wybierz…', !e) + Object.values(x.ex).sort((a, b) => a.order - b.order).map(q => opt(q.order, q.order + '. ' + q.name, q.order === WG.order)).join('') + '</select></label>' : '') + '</div>' +
+    (x ? '<label>Ćwiczenie<select id="wg-ex"' + (busy ? ' disabled' : '') + '>' + opt('', 'Wybierz…', !e) + Object.values(x.ex).sort(TL.byPos).map(q => opt(q.order, q.order + '. ' + q.name, q.order === WG.order)).join('') + '</select></label>' : '') + '</div>' +
     setBtns + nw + film +
     (pick ? '<div class="agta"><label for="wg-note">Wnioski (tylko Ty)</label><textarea id="wg-note" placeholder="np. pętla na wysokości bioder, za wczesne ugięcie ramion">' + esc(WG.note) + '</textarea></div>' +
       '<div class="agta"><label for="wg-fc">Dla klienta (zobaczy w aplikacji, opcjonalnie)</label><textarea id="wg-fc" placeholder="Zostaw puste, jeśli to tylko dla Ciebie.">' + esc(WG.fc) + '</textarea></div>' : '') +

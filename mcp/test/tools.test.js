@@ -592,21 +592,27 @@ test('dopisz_wykonane: tryb obowiązkowy, po_nr, usun_nr, kolejne tygodnie; dopi
   const calls = [];
   const api = async (fn, ...a) => { calls.push([fn, ...a]);
     return { week: 12, day: 'T1', name: 'Damian', mode: a[1].mode, cwiczenia: ['1 Front Rack Rotation: 10, 10'], ostrzezenia: [], nie_w_bazie: [{ cwiczenie: 'Przenoszenie', propozycje: [{ nazwa: 'Snatch' }] }],
-      unit: [{ nr: 1, name: 'Front Rack Rotation' }, { nr: 2, name: 'Snatch' }], renum: true, removed: 1, later: [13], skipped: [] }; };
+      unit: [{ nr: 4, name: 'Front Rack Rotation' }, { nr: 2, name: 'Snatch' }], moved: true, removed: 1, later: [13], skipped: [] }; };
   await assert.rejects(run('dopisz_wykonane', { id: 'damian', tydzien: 12, jednostka: 'T1', cwiczenia: [{ cwiczenie: 'X', serie: [{ powt: '5' }] }] }, api), /tryb/);
   await assert.rejects(run('dopisz_wykonane', { id: 'damian', tydzien: 12, jednostka: 'T1', tryb: 'poprawka' }, api), /cwiczenia/);
   const r = await run('dopisz_wykonane', { id: 'Damian', tydzien: 12, jednostka: 'T1', tryb: 'poprawka', usun_nr: [1], kolejne_tygodnie: true,
     cwiczenia: [{ cwiczenie: 'front rack z rotacją', sekcja: 'R', po_nr: 0, serie: [{ powt: 10 }, { powt: 10 }] }] }, api);
   assert.deepEqual(calls[0], ['trDopisz', 'damian', { week: 12, day: 'T1', mode: 'poprawka', ex: [{ cwiczenie: 'front rack z rotacją', sekcja: 'R', serie: [{ powt: '10' }, { powt: '10' }], po_nr: 0 }], del: [1], later: true }]);
-  assert.equal(r.tryb, 'poprawka planu'); assert.deepEqual(r.jednostka_po_zmianie, ['1. Front Rack Rotation', '2. Snatch']);
-  assert.match(r.numery_zmienione, /tak/); assert.deepEqual(r.kolejne_tygodnie, [13]); assert.equal(r.nie_w_bazie.length, 1);
+  assert.equal(r.tryb, 'poprawka planu'); assert.deepEqual(r.jednostka_po_zmianie, ['4. Front Rack Rotation', '2. Snatch']);
+  assert.match(r.kolejnosc_zmieniona, /nr i serie bez zmian/); assert.deepEqual(r.kolejne_tygodnie, [13]); assert.equal(r.nie_w_bazie.length, 1);
   const d = await run('dopisz_wykonane', { id: 'damian', tydzien: 12, jednostka: 'T1', tryb: 'dodatek', cwiczenia: [{ cwiczenie: 'Przenoszenie', serie: [{ kg: 20, powt: 5 }] }] }, api);
   assert.deepEqual(calls[1][2], { week: 12, day: 'T1', mode: 'dodatek', ex: [{ cwiczenie: 'Przenoszenie', serie: [{ kg: '20', powt: '5' }] }] });
   assert.match(d.tryb, /poza planem/);
+  // przeniesienie: nr + przed_nr, bez serii i nazwy
+  await run('dopisz_wykonane', { id: 'damian', tydzien: 12, jednostka: 'T1', tryb: 'poprawka', cwiczenia: [{ nr: 12, przed_nr: 1 }, { nr: 13, przed_nr: 1 }] }, api);
+  assert.deepEqual(calls[2][2].ex, [{ nr: 12, przed_nr: 1 }, { nr: 13, przed_nr: 1 }]);
   calls.forEach(c => assert.ok(ZAPIS.includes(c[0]), c[0]));
   const t = TOOLS.find(x => x.name === 'dopisz_wykonane'); assert.match(t.description, /wyraźną prośbę trenera/); assert.deepEqual(t.inputSchema.required, ['id', 'tydzien', 'jednostka', 'tryb']);
   const dd = { cfg: { id: 'damian', name: 'Damian' }, plan: [{ week: 12, day: 'T1', order: 51, name: 'Przenoszenie', sets: 1, reps: '5', added: true, extra: true }], logs: [], sessions: [] };
   assert.equal(JSON.stringify(jednostka(dd, 12, 'T1')).includes('dopisane_poza_planem'), true);
+  // kolejność wyświetlania: pos (Plan „kolejnosc”) przed nr
+  const dp = { cfg: dd.cfg, logs: [], sessions: [], plan: [1, 2, 12].map((o, k) => ({ week: 12, day: 'T1', order: o, pos: [2, 3, 1][k], name: 'E' + o, sets: 1, reps: '5' })) };
+  assert.deepEqual(JSON.stringify(jednostka(dp, 12, 'T1').plan.map(x => x.nr)), JSON.stringify([12, 1, 2]));
 });
 
 test('sufit podpowiedzi ciężaru (29.11): w planie jednostki i w zmien_plan', async () => {

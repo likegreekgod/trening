@@ -707,7 +707,7 @@ test('ownRows_: walidacja i wiersze Planu własnej jednostki', () => {
   assert.equal(C.ownRows_('anna', Object.assign({}, u, { day: 'W1' }), [{ klient: 'anna', tydzien: 2, jednostka: 'W1' }]).error, 'Ta jednostka jest w planie trenera.');
   assert.equal(C.ownRows_('anna', Object.assign({}, u, { exercises: Array(21).fill({ name: 'X', sets: 1, reps: 1 }) }), plan).error, 'Najwyżej 20 ćwiczeń.');
   assert.ok(C.API_FNS.addOwnUnit);
-  assert.deepEqual(Array.from(C.PLAN_HEADERS.slice(-12)), ['zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod', 'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta', 'okno', 'sufit']);   // nowe kolumny na końcu
+  assert.deepEqual(Array.from(C.PLAN_HEADERS.slice(-13)), ['zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod', 'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta', 'okno', 'sufit', 'kolejnosc']);   // nowe kolumny na końcu
 });
 
 test('unitsDone_: zrobiona = Sesje albo seria A/B z ✓ lub FAIL; korekcja K, rozgrzewka, pominięcie i wyzerowana seria się nie liczą', () => {
@@ -1030,7 +1030,7 @@ test('obwod: walidacja planu (litera, ≥ 2 ćwiczenia po sobie, bez EMOM) i wł
   assert.match(C.validatePlan_([R(1, { obwod: 'AB' }), R(2, { obwod: 'AB' })])[0], /jedna litera/);
   assert.match(C.validatePlan_([R(1, { obwod: 'A', tryb: 'EMOM' }), R(2, { obwod: 'A' })])[0], /EMOM/);
   assert.deepEqual(Array.from(C.validatePlan_([R(1, { obwod: 'A' }), R(2, { obwod: 'A' }), R(1, { jednostka: 'T2', obwod: 'A' }), R(2, { jednostka: 'T2', obwod: 'A' })])), []);   // litera liczy się w obrębie jednostki
-  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 8], 'obwod');                // nowe kolumny na końcu (potem uwagi_jedn, sekcja, z_pliku, tempo, pominieta, okno, sufit)
+  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 9], 'obwod');                // nowe kolumny na końcu (potem uwagi_jedn, sekcja, z_pliku, tempo, pominieta, okno, sufit, kolejnosc)
   assert.deepEqual(['a', 'B ', 'AB', '', null, 1].map(C.circuit_), ['A', 'B', '', '', '', '']);
   const E = (name, circuit) => ({ name, sets: 3, reps: '10', kg: '', circuit });
   const own = C.ownRows_('robert', { week: 1, day: 'W1', date: d(1, 0), exercises: [E('Pompki', 'A'), E('Wiosłowanie', 'a'), E('Plank', 'B'), E('Curl'), E('Dipy', 'x1')] }, []);
@@ -1536,7 +1536,8 @@ test('trUnitEdit_, trMove_: cała jednostka z okna kalendarza (kolejność, nowe
   assert.deepEqual(r.add.map(x => [x.tydzien, x.nr, x.cwiczenie]), [[9, 3, 'Pompki'], [10, 3, 'Pompki'], [11, 3, 'Pompki']]);
   assert.deepEqual(r.weeks, [9, 10, 11]);
   // wpis w Logu: ćwiczenie zostaje na swoim numerze i nie da się go usunąć
-  assert.match(ed({ week: 9, day: 'T2', items: [base[1], base[0], base[2]] }, { '9|1': 1 }).error, /Wyciskanie: ma zapisane serie, zostaje/);
+  r = ed({ week: 9, day: 'T2', items: [base[1], base[0], base[2]] }, { '9|1': 1 });   // przesunięte z wpisem: nr zostają, kolejność w kolumnie kolejnosc
+  assert.deepEqual(r.set, [[0, { kolejnosc: 2 }], [1, { kolejnosc: 1 }], [2, { kolejnosc: 3 }]]);
   assert.match(ed({ week: 9, day: 'T2', items: [base[0], base[1]] }, { '9|3': 1 }).error, /Face pull: ma zapisane serie, nie da/);
   r = ed({ week: 9, day: 'T2', items: [base[0], base[2], base[1]] }, { '9|1': 1 });
   assert.deepEqual(r.set, [[1, { nr: 3 }], [2, { nr: 2 }]]);
@@ -2382,7 +2383,9 @@ test('unitEdit_: kolejność i nazwy ćwiczeń jednostki (trener: każda, klient
   assert.equal(r.n, 4);
   assert.match(E({ week: 1, day: 'T1', seq: [2, 1, 3, 4] }).error, /Obwód A/);            // obwód rozdzielony
   assert.match(E({ week: 1, day: 'T1', seq: [4, 1, 2] }).error, /odśwież/);                // brakuje ćwiczenia
-  assert.match(E({ week: 1, day: 'T1', seq: [4, 1, 2, 3] }, { logged: { 1: 1 } }).error, /zapisane serie/);
+  r = E({ week: 1, day: 'T1', seq: [4, 1, 2, 3] }, { logged: { 1: 1 } });                   // zapisane przesunięte: nr zostają, kolejność w kolumnie kolejnosc
+  assert.deepEqual(r.set, [[0, { kolejnosc: 2 }], [1, { kolejnosc: 3 }], [2, { kolejnosc: 4 }], [3, { kolejnosc: 1 }]]);
+  assert.deepEqual(r.rows.find(x => x.order === 4), { order: 4, to: 4, name: 'Plnak', pos: 1 });
   r = E({ week: 1, day: 'T1', seq: [1, 3, 2, 4] }, { logged: { 1: 1, 4: 1 } });             // zapisane stoją, reszta się zamienia
   assert.deepEqual(r.set, [[1, { nr: 3 }], [2, { nr: 2 }]]);
   // nazwa: ta jednostka, a z next także kolejne niezrobione tygodnie (po starej nazwie, bez rozróżniania wielkości liter)
@@ -2821,7 +2824,7 @@ test('mcpLogRow_: zapisy z Claude (pośrednik MCP) do dziennika API, odczyty i p
 
 test('sekcja: walidacja planu (R/G/K), obwód w jednej sekcji, ostrzeżenia o pseudo-ćwiczeniach, Biblioteka bez „Rozgrzewki”', () => {
   const R = (nr, x) => Object.assign({ klient: 'robert', tydzien: 1, jednostka: 'T1', tytul: 'A', nr, cwiczenie: 'Ćw ' + nr, prio: 'B', serie: 3, powt: '10' }, x || {});
-  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 6], 'sekcja');               // nowa kolumna na końcu (potem z_pliku, tempo, pominieta, okno, sufit)
+  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 7], 'sekcja');               // nowa kolumna na końcu (potem z_pliku, tempo, pominieta, okno, sufit, kolejnosc)
   assert.deepEqual(['R', 'g', ' k ', 'rozgrzewka', 'Główne', 'korekcyjne', ''].map(C.sekcja_), ['R', 'G', 'K', 'R', 'G', 'K', '']);
   assert.equal(C.sekcja_('X'), null);
   assert.deepEqual(Array.from(C.validatePlan_([R(1, { sekcja: 'R', prio: 'K' }), R(2, { sekcja: 'G' }), R(3, { sekcja: 'k' }), R(4)])), []);   // ze sekcją i bez niej
@@ -3513,31 +3516,41 @@ test('dopisz_wykonane: poprawka i dodatek w zaczętej / zamkniętej jednostce pl
   // tryb obowiązkowy; niezaczęta jednostka = dodaj_cwiczenie
   assert.match(run({ ex: [fr] }).error, /tryb/);
   assert.match(run({ mode: 'poprawka', ex: [fr] }, { logs: [] }).error, /dodaj_cwiczenie/);
-  // w trakcie (bez Sesji): numer następny, na końcu, bez zmiany numerów i z ostrzeżeniem
+  // w trakcie (bez Sesji): numer następny, pozycja z po_nr 0 przez kolumnę kolejnosc (nr i Log bez zmian)
   const a = run({ mode: 'poprawka', ex: [fr] });
-  assert.deepEqual(a.add.map(r => [r.nr, r.cwiczenie, r.zrodlo, r.prio, r.sekcja, r.blok, r.serie, r.powt, r.data]), [[4, 'Front Rack Rotation', 'trener', 'B', 'R', 'B2', 2, '10', '2026-11-29']]);
-  assert.equal(a.renum, false); assert.deepEqual(a.set, []); assert.match(a.warn.join(' '), /na końcu/);
+  assert.deepEqual(a.add.map(r => [r.nr, r.cwiczenie, r.zrodlo, r.prio, r.sekcja, r.blok, r.serie, r.powt, r.data, r.kolejnosc]), [[4, 'Front Rack Rotation', 'trener', 'B', 'R', 'B2', 2, '10', '2026-11-29', 1]]);
+  assert.deepEqual(a.set, [[0, { kolejnosc: 2 }], [1, { kolejnosc: 3 }], [2, { kolejnosc: 4 }]]);
+  assert.equal(a.moved, true); assert.ok(!a.warn.some(w => /na końcu/.test(w)));
   assert.deepEqual(a.sets.map(s => s.order + '|' + s.set), ['4|1', '4|2']);
-  // zamknięta: po_nr 0 → numery od nowa, mapa dla Logu, serie nowego pod nr 1
+  assert.deepEqual(a.unit.map(u => u.nr + ' ' + u.name), ['4 Front Rack Rotation', '1 Rozgrzewka barków', '2 Snatch', '3 Back Squat']);
+  // zamknięta: to samo (bez przenumerowania)
   const b = run({ mode: 'poprawka', ex: [fr] }, { closed: true });
-  assert.equal(b.renum, true);
-  assert.deepEqual(b.map, { 1: 2, 2: 3, 3: 4, 4: 1 });
-  assert.deepEqual(b.set.map(([i, o]) => [i, o.nr]), [[0, 2], [1, 3], [2, 4]]);
-  assert.deepEqual(b.add.map(r => r.nr), [1]);
-  assert.deepEqual(b.sets.map(s => s.order), [1, 1]);
-  assert.deepEqual(b.unit.map(u => u.nr + ' ' + u.name), ['1 Front Rack Rotation', '2 Rozgrzewka barków', '3 Snatch', '4 Back Squat']);
-  // dodatek: „dopisane”, nr od 51, na końcu bez zmiany numerów; usun_nr tylko w poprawce
+  assert.deepEqual(b.set, a.set); assert.deepEqual(b.sets.map(s => s.order), [4, 4]);
+  // bez pozycji: sekcja R = koniec Rozgrzewki, inne = koniec jednostki
+  const nopos = Object.assign({}, fr); delete nopos.po_nr;
+  assert.deepEqual(run({ mode: 'poprawka', ex: [nopos] }).unit.map(u => u.nr), [1, 4, 2, 3]);
+  const noR = plan.map(r => Object.assign({}, r, { sekcja: '' }));
+  assert.deepEqual(run({ mode: 'poprawka', ex: [nopos] }, { plan: noR }).unit.map(u => u.nr), [4, 1, 2, 3], 'bez Rozgrzewki: na początek');
+  // kilka naraz: po_nr 0/1/2 i ten sam przed_nr = kolejność z listy
+  const X = (n, p) => Object.assign({ cwiczenie: n, serie: [{ powt: '5' }] }, p);
+  const t3 = run({ mode: 'dodatek', ex: [X('Y1', { po_nr: 0 }), X('Y2', { po_nr: 1 }), X('Y3', { po_nr: 2 })] });
+  assert.deepEqual(t3.unit.map(u => u.name), ['Y1', 'Y2', 'Y3', 'Rozgrzewka barków', 'Snatch', 'Back Squat']);
+  assert.deepEqual(t3.add.map(r => [r.nr, r.kolejnosc]), [[51, 1], [52, 2], [53, 3]]);
+  assert.deepEqual(run({ mode: 'dodatek', ex: [X('Y1', { przed_nr: 2 }), X('Y2', { przed_nr: 2 })] }).unit.map(u => u.nr), [1, 51, 52, 2, 3]);
+  assert.deepEqual(run({ mode: 'dodatek', ex: [X('Y1', { po_nr: 1 }), X('Y2', { po_nr: 1 })] }).unit.map(u => u.nr), [1, 51, 52, 2, 3]);
+  assert.match(run({ mode: 'dodatek', ex: [X('Y1', { po_nr: 1, przed_nr: 2 })] }).error, /nie oba/);
+  assert.match(run({ mode: 'dodatek', ex: [X('Y1', { przed_nr: 9 })] }).error, /przed_nr 9/);
+  // dodatek: „dopisane”, nr od 51, na końcu = kolejność wg nr (kolumna pusta); usun_nr tylko w poprawce
   const c = run({ mode: 'dodatek', ex: [{ cwiczenie: 'Przenoszenie sztangi', serie: [{ kg: '20', powt: '5' }] }] }, { closed: true });
-  assert.deepEqual(c.add.map(r => [r.nr, r.zrodlo, r.prio]), [[51, 'dopisane', 'B']]);
-  assert.equal(c.renum, false); assert.match(c.warn.join(' '), /nie ma w bazie.*Snatch/);
+  assert.deepEqual(c.add.map(r => [r.nr, r.zrodlo, r.prio, r.kolejnosc]), [[51, 'dopisane', 'B', '']]);
+  assert.deepEqual(c.set, []); assert.equal(c.moved, false); assert.match(c.warn.join(' '), /nie ma w bazie.*Snatch/);
   assert.equal(c.unknown[0].cwiczenie, 'Przenoszenie sztangi');
   assert.match(run({ mode: 'dodatek', del: [1], ex: [fr] }).error, /poprawka/);
   // usun_nr: ćwiczenie z seriami nie, bez serii tak (wiersz znika)
   assert.match(run({ mode: 'poprawka', del: [2], ex: [fr] }).error, /ma zapisane serie/);
   const d = run({ mode: 'poprawka', del: [1], ex: [Object.assign({}, fr, { po_nr: 0 })] }, { closed: true });
   assert.deepEqual(d.del, [0]);
-  assert.deepEqual(d.unit.map(u => u.nr + ' ' + u.name), ['1 Front Rack Rotation', '2 Snatch', '3 Back Squat']);
-  assert.deepEqual(d.map, { 2: 2, 3: 3, 4: 1 });
+  assert.deepEqual(d.unit.map(u => u.nr + ' ' + u.name), ['4 Front Rack Rotation', '2 Snatch', '3 Back Squat']);
   // nr = poprawka tylko dopisanego; ćwiczenie z planu → błąd
   assert.match(run({ mode: 'poprawka', ex: [Object.assign({}, fr, { nr: 2 })] }).error, /dopisane wcześniej/);
   const plan2 = plan.concat([Object.assign({}, plan[0], { nr: 4, cwiczenie: 'Front Rack Rotation', zrodlo: 'trener', prio: 'B', serie: 2, powt: '10' })]);
@@ -3546,9 +3559,25 @@ test('dopisz_wykonane: poprawka i dodatek w zaczętej / zamkniętej jednostce pl
   // ponowione wywołanie bez nr: bez duplikatu
   const f = run({ mode: 'poprawka', ex: [{ cwiczenie: 'Front Rack Rotation', sekcja: 'R', serie: [{ powt: '10' }] }] }, { plan: plan2, logs: logs.concat([{ nr: 4 }]) });
   assert.deepEqual(f.add, []); assert.match(f.warn.join(' '), /już było dopisane/);
-  // środek obwodu = błąd
+  // przeniesienie: nr + pozycja bez serii (Damian 29.11: nr 12–14 przed nr 1, w kolejności z listy), serie i nr bez zmian
+  const plan4 = plan.concat(['Front Rack ER', 'BTN Rack ER', 'Pass-Through'].map((n, k) => Object.assign({}, plan[0], { nr: 4 + k, cwiczenie: n, zrodlo: 'trener', prio: 'B' })));
+  const mv = run({ mode: 'poprawka', ex: [{ nr: 4, po_nr: 0 }, { nr: 5, po_nr: 1 }, { nr: 6, po_nr: 2 }] }, { plan: plan4, logs: logs.concat([{ nr: 4 }, { nr: 5 }, { nr: 6 }]) });
+  assert.deepEqual(mv.unit.map(u => u.nr + ' ' + u.name), ['4 Front Rack ER', '5 BTN Rack ER', '6 Pass-Through', '1 Rozgrzewka barków', '2 Snatch', '3 Back Squat']);
+  assert.deepEqual(mv.sets, []); assert.deepEqual(mv.add, []); assert.deepEqual(mv.del, []);
+  assert.ok(mv.set.every(([, o]) => Object.keys(o).join() === 'kolejnosc'));
+  const mv2 = run({ mode: 'poprawka', ex: [{ nr: 4, przed_nr: 1 }, { nr: 5, przed_nr: 1 }, { nr: 6, przed_nr: 1 }] }, { plan: plan4 });
+  assert.deepEqual(mv2.unit.map(u => u.nr), [4, 5, 6, 1, 2, 3]);
+  assert.deepEqual(run({ mode: 'poprawka', ex: [{ nr: 3, po_nr: 0 }] }).unit.map(u => u.nr), [3, 1, 2], 'ćwiczenie z planu też da się przenieść');
+  // getData / widoki: kolejność wg kolumny kolejnosc (puste = nr)
+  const sorted = plan4.filter(r => r.klient === 'damian' && r.tydzien === 12).map(r => Object.assign({}, r, (mv.set.find(([i]) => plan4[i] === r) || [0, {}])[1]))
+    .sort(C.planPos_).map(r => r.nr);
+  assert.deepEqual(sorted, [4, 5, 6, 1, 2, 3]);
+  assert.deepEqual([{ order: 2 }, { order: 51, pos: 1 }, { order: 1, pos: 2 }].sort(C.rowPos_).map(r => r.order), [51, 1, 2]);
+  // obwód: zwykłe ćwiczenie w środku = błąd, z tą samą literą = dołącza
   const plan3 = plan.map(r => r.klient === 'damian' && r.tydzien === 12 && r.nr >= 2 ? Object.assign({}, r, { obwod: 'A' }) : r);
-  assert.match(run({ mode: 'poprawka', ex: [Object.assign({}, fr, { po_nr: 2 })] }, { plan: plan3, closed: true }).error, /środek obwodu/);
+  assert.match(run({ mode: 'poprawka', ex: [Object.assign({}, fr, { po_nr: 2 })] }, { plan: plan3, closed: true }).error, /obwód \(superseria\) A/);
+  assert.deepEqual(run({ mode: 'poprawka', ex: [Object.assign({}, fr, { po_nr: 2, obwod: 'A' })] }, { plan: plan3, closed: true }).unit.map(u => u.nr), [1, 2, 4, 3]);
+  assert.match(run({ mode: 'poprawka', ex: [{ nr: 3, po_nr: 0 }] }, { plan: plan3.concat([Object.assign({}, plan[0], { nr: 4, cwiczenie: 'Z', obwod: 'A' })]) }).error, /obwód/);
   // kolejne tygodnie: tydz. 13 niezrobiony → przez trExOps_ (numery 1…n, nowe na początku, usunięte znika)
   const g = run({ mode: 'poprawka', del: [1], later: true, ex: [fr] }, { closed: true });
   assert.deepEqual(g.later, [13]);
@@ -3574,7 +3603,7 @@ test('sufit podpowiedzi ciężaru (29.11.2026): Klienci AA sufit_kg, Plan „suf
   const R = (nr, x) => Object.assign({ klient: 'ola', tydzien: 1, jednostka: 'A', data: '2026-12-01', nr, cwiczenie: 'Push Press', prio: 'A', serie: 4, powt: '6', kg: 95, blok: 'B1' }, x || {});
   assert.deepEqual(Array.from(C.validatePlan_([R(1, { sufit: 'plan' }), R(2, { sufit: '+5 kg', cwiczenie: 'Przysiad' })])), []);
   assert.match(C.validatePlan_([R(1, { sufit: 'dużo' })])[0], /wiersz 1: sufit: „plan” albo liczba kg/);
-  assert.ok(C.PLAN_HEADERS.indexOf('sufit') === C.PLAN_HEADERS.length - 1, 'nowa kolumna na końcu');
+  assert.ok(C.PLAN_HEADERS.indexOf('sufit') === C.PLAN_HEADERS.indexOf('okno') + 1, 'nowa kolumna na końcu (za nią tylko kolejnosc)');
   // odcisk z_pliku: puste „sufit” nie zmienia skrótu (stare odciski zostają ważne)
   assert.equal(C.planSigHash_([R(1)]), C.planSigHash_([R(1, { sufit: '' })]));
   assert.notEqual(C.planSigHash_([R(1)]), C.planSigHash_([R(1, { sufit: 'plan' })]));
