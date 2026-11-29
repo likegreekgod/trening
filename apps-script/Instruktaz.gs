@@ -138,6 +138,7 @@ function linkiWyzwalacz_() {
  * cwPropozycje_ = 3 najbliższe do ostrzeżeń przy zapisie (prowadzony, zmiana planu).
  * trCwAlias(nazwa, alias) → czysta cwAlias_: alias dopisany do kolumny aliasy; alias innego ćwiczenia = błąd.
  * trCwDodaj(f) → czysta cwDodaj_: nowy wiersz (albo wypełniona zaślepka z tą nazwą), bez zmiany kolumn zakładki.
+ * trCwZmien(f) → czysta cwZmien_: partie, grupa, film, usunięcie aliasu, nowa nazwa (stara zostaje aliasem) w istniejącym wierszu.
  */
 const CW_SKROTY = { ohp: 'overhead press', mc: 'martwy ciag', bp: 'bench press' };   // skróty w zapytaniu (po złożeniu znaków); DB, SL, RDL… z EX_ABBR
 const CW_SZUKAJ_MIN = 0.5;             // niższy wynik = nie pokazujemy
@@ -291,6 +292,56 @@ function cwDodaj_(rows, f) {
   return out;
 }
 
+/**
+ * Czysta: zmiana istniejącego ćwiczenia f = {nazwa, partie?: [], grupa?, film?, usun_aliasy?: [], nowa_nazwa?}
+ * → {i, set: {kolumna: wartość}, name, zmiany: [opis], warn: []}. Pole pominięte = bez zmian; partie [] / grupa '' / film '' czyszczą.
+ * nowa_nazwa: stara nazwa przechodzi do aliasów (plany i Log z dawną nazwą dalej trafiają w to ćwiczenie).
+ */
+function cwZmien_(rows, f) {
+  f = f || {};
+  const ix = exIndex_(rows), n = cwName_(f.nazwa, 'Nazwa ćwiczenia'), e = ix.k[exKey_(n)], warn = [], zm = [], set = {};
+  if (!e) { const p = cwPropozycje_(rows, n, 3); throw new Error('Nie ma ćwiczenia „' + n + '” w bazie.' + (p.length ? ' Najbliższe: ' + cwPropTxt_(p) + '.' : '')); }
+  const i = (rows || []).findIndex(r => exKey_(r.cwiczenie) === exKey_(e.name) && !exStr_(r.glowna).trim() && !cwEmpty_(r));
+  if (i < 0) throw new Error('Nie znalazłem wiersza „' + e.name + '” w zakładce Ćwiczenia.');
+  const r = rows[i];
+  let al = cwList_(r.aliasy), name = exStr_(r.cwiczenie).trim().replace(/\s+/g, ' ');
+  if (f.partie !== undefined) {
+    const known = {}; cwEntries_(rows).forEach(x => x.parts.forEach(p => { known[p] = 1; }));
+    const parts = [].concat(f.partie || []).join(';').split(/[;,]/).map(p => p.trim().toLowerCase()).filter((p, j, l) => p && l.indexOf(p) === j);
+    const odd = parts.filter(p => Object.keys(known).length && !known[p]);
+    if (odd.length) warn.push('Partie spoza bazy (literówka?): ' + odd.join(', ') + '. Znane: ' + Object.keys(known).sort().join(', ') + '.');
+    set.partia = parts.join('; '); zm.push('partie: ' + (exStr_(r.partia).trim() || '–') + ' → ' + (set.partia || '–'));
+  }
+  if (f.grupa !== undefined) {
+    const g = exStr_(f.grupa).trim().toUpperCase();
+    if (g && GROUPS.indexOf(g) < 0) throw new Error('Grupa: ' + GROUPS.join(' / ') + ' albo puste.');
+    set.grupa = g; zm.push('grupa: ' + (exStr_(r.grupa).trim() || '–') + ' → ' + (g || '– (z nazwy)'));
+  }
+  if (f.film !== undefined) {
+    const u = exStr_(f.film).trim();
+    if (u && !linkOk_(u)) throw new Error('Link do filmu musi zaczynać się od https:// (najwyżej ' + LINK_MAX + ' znaków).');
+    set.instruktaz = u; zm.push(u ? 'film: nowy link' : 'film: usunięty');
+  }
+  [].concat(f.usun_aliasy || []).forEach(v => {
+    const a = exStr_(v).replace(/\s+/g, ' ').trim(), j = al.map(exKey_).indexOf(exKey_(a));
+    if (j < 0) throw new Error('„' + a + '” nie jest aliasem „' + name + '” w kolumnie aliasy' + (ix.k[exKey_(a)] && ix.k[exKey_(a)].name !== e.name ? ' (wskazuje na „' + ix.k[exKey_(a)].name + '”)' : '') + '.');
+    zm.push('usunięty alias: ' + al[j]); al.splice(j, 1); set.aliasy = al.join('; ');
+  });
+  if (f.nowa_nazwa !== undefined) {
+    const nn = cwName_(f.nowa_nazwa, 'Nowa nazwa'), o = ix.k[exKey_(nn)];
+    if (o && o.name !== e.name) throw new Error('„' + nn + '” wskazuje już na inne ćwiczenie: „' + o.name + '”.');
+    if (nn !== name) {
+      al = al.filter(a => exKey_(a) !== exKey_(nn));
+      if (exKey_(nn) !== exKey_(name) && al.map(exKey_).indexOf(exKey_(name)) < 0) al.push(name);
+      zm.push('nazwa: ' + name + ' → ' + nn + (exKey_(nn) !== exKey_(name) ? ' (stara nazwa została aliasem)' : ''));
+      set.cwiczenie = nn; set.aliasy = al.join('; '); name = nn;
+      if ((rows || []).some(x => exKey_(x.glowna) === exKey_(e.name))) warn.push('Wiersze z „glowna” = „' + e.name + '” dalej trafiają w to ćwiczenie, bo stara nazwa jest aliasem.');
+    }
+  }
+  if (!zm.length) throw new Error('Nic do zmiany: podaj partie, grupa, film, usun_aliasy albo nowa_nazwa.');
+  return { i: i, set: set, name: name, zmiany: zm, warn: warn };
+}
+
 /** Claude: szukanie w bazie (tylko odczyt). */
 function trCwSzukaj(q, o) {
   return cwSzukaj_(cwRowsCached_(), q, o);
@@ -303,6 +354,19 @@ function trCwAlias(name, alias) {
     const sh = sheet_('Ćwiczenia', CW_HEADERS), w = cwAlias_(tableOf_('Ćwiczenia'), name, alias);
     if (!w.same) { sh.getRange(w.i + 2, CW_HEADERS.indexOf('aliasy') + 1).setValue(plain_(w.value)); cwCacheClear_(); }
     return { name: w.name, alias: w.alias, same: !!w.same, aliases: cwList_(w.value), note: w.note || '' };
+  } finally { lock.releaseLock(); }
+}
+
+/** Claude: zmiana istniejącego ćwiczenia (partie, grupa, film, aliasy, nazwa). */
+function trCwZmien(f) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = sheet_('Ćwiczenia', CW_HEADERS), w = cwZmien_(tableOf_('Ćwiczenia'), f);
+    const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(x => String(x).trim());
+    Object.keys(w.set).forEach(k => { const c = h.indexOf(k); if (c >= 0) sh.getRange(w.i + 2, c + 1).setValue(plain_(w.set[k])); });
+    cwCacheClear_();
+    const row = tableOf_('Ćwiczenia')[w.i] || {};
+    return { name: w.name, zmiany: w.zmiany, warn: w.warn, row: Object.fromEntries(CW_HEADERS.map(k => [k, exStr_(row[k])])) };
   } finally { lock.releaseLock(); }
 }
 

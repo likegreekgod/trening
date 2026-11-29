@@ -9,7 +9,7 @@ import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, UI_KAL, UI_PLAN, PANEL } from './u
 const ST_DZIS = { wait: 'czeka', live: 'w trakcie', done: 'zrobione' };
 const SEKCJA = { R: 'Rozgrzewka', G: 'Główne', K: 'Korekcyjne' };   // kolumna Planu `sekcja` (litera), jak SEKCJE w Code.gs
 const ST_KAL = { wait: 'zaplanowana', live: 'w trakcie', done: 'zrobiona', late: 'zaległa', skip: 'pominięta' };
-export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];
+export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];
 
 const s = v => (v === undefined || v === null ? '' : String(v)).trim();
 const num = v => { const x = typeof v === 'number' ? v : parseFloat(s(v).replace(',', '.')); return isFinite(x) ? x : null; };
@@ -754,6 +754,16 @@ export async function run(name, a, api, o) {
       const w = r.row || {};
       return nz({ zapisano: true, cwiczenie: r.name, aliasy: s(w.aliasy), grupa: s(w.grupa), partie: s(w.partia), film: s(w.instruktaz) ? 'tak' : 'nie', zaslepka_wypelniona: r.filled ? 'tak' : '', ostrzezenia: r.warn || [] });
     }
+    case 'cwiczenie_zmien': {
+      const f = { nazwa: s(need(a, 'nazwa')) };
+      if (a.partie !== undefined) f.partie = [].concat(a.partie || []).map(s).filter(Boolean);
+      if (a.grupa !== undefined) f.grupa = s(a.grupa).toUpperCase();
+      if (a.film !== undefined) f.film = s(a.film);
+      if (a.usun_aliasy !== undefined) f.usun_aliasy = [].concat(a.usun_aliasy || []).map(s).filter(Boolean);
+      if (a.nowa_nazwa !== undefined) f.nowa_nazwa = s(a.nowa_nazwa);
+      const r = await api('trCwZmien', f), w = r.row || {};
+      return nz({ zapisano: true, cwiczenie: r.name, zmiany: r.zmiany || [], aliasy: s(w.aliasy), grupa: s(w.grupa), partie: s(w.partia), film: s(w.instruktaz) ? 'tak' : 'nie', ostrzezenia: r.warn || [] });
+    }
     default: throw new Error('Nieznane narzędzie: ' + name);
   }
 }
@@ -852,6 +862,17 @@ TOOLS.push(
       film: { type: 'string', description: 'link https do filmu „Jak wykonać”' } },
       required: ['nazwa'], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } },
+  { name: 'cwiczenie_zmien', title: 'Popraw ćwiczenie w bazie',
+    description: 'Poprawia istniejące ćwiczenie w bazie (zakładka Ćwiczenia): partie (zastępują dotychczasowe; [] czyści), grupa ("" = z nazwy), film (link https; "" usuwa), usun_aliasy (z kolumny aliasy) i nowa_nazwa (stara nazwa zostaje aliasem, więc plany i historia dalej trafiają w to ćwiczenie). Pole pominięte = bez zmian. nazwa = nazwa w bazie albo jej alias (z „cwiczenia”). Nieznana partia = ostrzeżenie. ' + ZAP,
+    inputSchema: { type: 'object', properties: {
+      nazwa: { type: 'string', description: 'ćwiczenie z bazy' },
+      partie: { type: 'array', maxItems: 8, items: { type: 'string' }, description: 'nowa lista partii, np. ["dwugłowe uda", "pośladki"]' },
+      grupa: { type: 'string', enum: ['R', 'P', 'CR', 'CP', 'PS', 'I', ''] },
+      film: { type: 'string', description: 'link https do filmu „Jak wykonać”; "" usuwa' },
+      usun_aliasy: { type: 'array', maxItems: 10, items: { type: 'string' } },
+      nowa_nazwa: { type: 'string' } },
+      required: ['nazwa'], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } },
 );
 
 /** Wynik trCwSzukaj → bez pustych pól (puste partie i aliasy znikają). */
