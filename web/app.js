@@ -827,22 +827,64 @@ function refreshStats(){
   sekDraw();
 }
 /** karta „dziś” (lib todayInfo): przed startem ile ćwiczeń, serii i minut; w trakcie postęp i następne ćwiczenie; po serii rysowana od nowa */
+/* ---------- okno tygodnia (29.11, Plan.okno, lib winInfo): karta „Ten tydzień” zamiast „Dziś” ---------- */
+/** ostatni trening przed bieżącą jednostką: {at (ms), day, week, day} z Sesje.start albo zapisanych serii roboczych */
+function lastTraining(){
+  let best = null;
+  const put = (at, w, d) => { const t = Date.parse(at); if (!(t > 0) || t > Date.now() || (+w === cur.week && String(d) === String(cur.day))) return; if (!best || t > best.at) best = { at: t, week: +w, d: String(d) }; };
+  Object.values(SESS).forEach(x => { const id = String(x.id).split('|'); put(x.start, id[id.length - 2], id[id.length - 1]); });
+  ((DATA && DATA.logs) || []).forEach(l => { if (String(l.wykonane).toUpperCase() === 'TAK' && /^\d+$/.test(String(l.seria))) put(l.zapisano, l.tydzien, l.jednostka); });
+  return best ? Object.assign(best, { day: localDate(new Date(best.at)) }) : null;
+}
+const partsA = (w, d) => [...new Set(PLAN.filter(r => r.week === +w && r.day === d && String(r.prio).toUpperCase() === 'A').flatMap(r => r.parts || []))];
+/** stan okna dla bieżącej jednostki (niezrobionej z okna) albo null */
+function winCur(){
+  const list = unitList(), u = list.find(x => x.week === cur.week && x.day === cur.day);
+  if (!u || !u.win || u.done || u.skip) return null;
+  const today = localDate(), ref = mondayOf(today) === u.win ? today : u.win, past = addDays(u.win, 6) < today, L = lastTraining();
+  const info = TL.winInfo(list, ref, past ? {} : { last: L ? L.at : 0, lastDay: L ? L.day : '', now: Date.now(), partsLast: L ? partsA(L.week, L.d) : [], partsNext: partsA(u.week, u.day) });
+  return info ? { info, u, L, past } : null;
+}
+const trWord = n => plural(n, 'trening', 'treningi', 'treningów');
+function winHtml(W){
+  const I = W.info, L = W.L, nt = I.note, other = I.queue.filter(x => !(x.week === W.u.week && x.day === W.u.day));
+  const ago = L ? (L.day === localDate() ? 'dziś o ' : L.day === addDays(localDate(), -1) ? 'wczoraj o ' : weekday(L.day) + ' o ') + new Date(L.at).toTimeString().slice(0, 5) : '';
+  const msg = W.past ? `Ten tydzień już minął. Zrób trening teraz albo zapytaj trenera, czy go przenieść.`
+    : !nt ? '' : nt.k === 'back' ? `Ostatni trening był ${nt.d} dni temu. Po dłuższej przerwie zacznij lżej: pierwsze serie trochę poniżej planu.`
+    : nt.k === 'short' ? `Krótka przerwa: ostatni trening był ${ago}, ok. ${nt.h} h temu, i ćwiczył te same partie. Mięśnie potrzebują zwykle ok. 48 h. Jeśli możesz, zrób ten trening jutro${other.length ? ' albo wybierz inny' : ''}.`
+    : nt.k === 'few' ? (SIMPLE ? `Zostały ${nt.left} ${trWord(nt.left)}, a do niedzieli ${nt.days} ${plural(nt.days, 'dzień', 'dni', 'dni')}. Jeden dziennie i tydzień zaliczony.` : `Zostały ${nt.left} ${trWord(nt.left)} na ${nt.days} ${plural(nt.days, 'dzień', 'dni', 'dni')} do niedzieli.`)
+    : `Minęły ${nt.d} dni od ostatniego treningu. Zostały ${I.left} ${trWord(I.left)} do niedzieli: dziś dobry dzień.`;
+  return `<div class="okq" role="list" aria-label="Treningi tego tygodnia">${I.items.map(x => `<span role="listitem" class="${x.done ? 'ok-d' : x.week === W.u.week && x.day === W.u.day ? 'ok-n' : ''}">${esc(window.TL.dayLabel(x.day, x.title))}${x.done ? ' ✓' : x.week === W.u.week && x.day === W.u.day ? ' · teraz' : ''}<small>${x.done && x.date ? esc(weekday(x.date) + ' ' + ddmm(x.date)) : esc((x.title || '').replace(/^[A-Z]\s*·\s*/, ''))}</small></span>`).join('')}</div>` +
+    (msg ? `<div class="okw lv-${nt && (nt.k === 'short' || nt.k === 'back') ? 'warn' : 'none'}">${esc(msg)}</div>` : '') +
+    (other.length ? `<button type="button" class="okalt" id="ok-alt">Wolisz inny? <b>${other.length === 1 ? esc(window.TL.dayLabel(other[0].day, other[0].title) + ' · ' + (other[0].title || '')) : 'Wybierz z ' + other.length} ›</b></button>` : '');
+}
+/** „Wolisz inny?”: jedna jednostka = od razu, kilka = wybór */
+function winPick(W){
+  const other = W.info.queue.filter(x => !(x.week === W.u.week && x.day === W.u.day)); if (!other.length) return;
+  const go = u => { cur.week = u.week; cur.day = u.day; lastMove = null; render(); window.scrollTo(0, 0); };
+  if (other.length === 1) return go(other[0]);
+  openSheet(`<h2 id="sheet-t">Który trening dziś?</h2><div class="opts">${other.map((u, i) => `<button type="button" class="opt" data-i="${i}"><b>${esc(window.TL.dayLabel(u.day, u.title))}</b> ${esc(u.title || '')}</button>`).join('')}</div><button type="button" class="btn" data-close>Anuluj</button>`);
+  document.querySelectorAll('#sheet [data-i]').forEach(b => b.onclick = () => { closeSheet(); go(other[+b.dataset.i]); });
+}
 function todayDraw(){
   $('#main').classList.remove('slim');
   const box = $('#today'); if (!box) return;
   const exs = curExs(); if (!exs.length) return;
   const t = todayInfo(exs.map(ex => ({ order: ex.order, name: ex.name, prio: ex.prio, sets: ex.skip && !ex.sets ? 0 : ex.sets,
     done: document.querySelectorAll(`.set[data-o="${ex.order}"][data-k="p"]:not([data-st=""])`).length })), curDate(), localDate(), unitList().some(u => u.date === localDate()));
-  const d = weekday(curDate()) + ' ' + ddmm(curDate());
-  const eye = { today: 'Dziś · ' + d, late: 'Zaległy · ' + d, free: 'Dziś wolne · najbliższy: ' + d, plan: 'Zaplanowany · ' + d }[t.when];
+  const d = weekday(curDate()) + ' ' + ddmm(curDate()), W = winCur();
+  const eye = W ? `<span>Ten tydzień</span><em>${W.info.done} z ${W.info.n}</em>`
+    : { today: 'Dziś · ' + d, late: 'Zaległy · ' + d, free: 'Dziś wolne · najbliższy: ' + d, plan: 'Zaplanowany · ' + d }[t.when];
   const line = !t.next ? 'Wszystkie serie zrobione. Zostało podsumowanie.'
     : t.done ? `Zrobione <b>${t.done} z ${t.all}</b> ${plural(t.all, 'serii', 'serii', 'serii')} · zostało ok. <b>${t.min} min</b>`
     : `<b>${t.n}</b> ${plural(t.n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} · <b>${t.all}</b> ${plural(t.all, 'seria', 'serie', 'serii')} · ok. <b>${t.min} min</b>`;
-  box.innerHTML = `<div class="td-row"><div><div class="td-e">${eye}</div><div class="td-t">${esc(exs[0].title || cur.day)}</div><div class="td-s">${line}</div></div>
+  box.classList.toggle('okn', !!W);
+  box.innerHTML = `<div class="td-row"><div><div class="td-e">${eye}</div><div class="td-t">${esc(exs[0].title || cur.day)}</div><div class="td-s">${line}${W && !t.done ? ' · ' + (W.past ? 'tydzień minął ' + ddmm(W.info.to) : W.info.days === 1 ? 'ostatni dzień tygodnia' : 'dowolny dzień do nd ' + ddmm(W.info.to)) : ''}</div></div>
       <button type="button" class="btn p" id="td-go">${!t.next ? 'Zakończ' : t.done ? 'Dalej' : 'Zacznij'}</button></div>` +
     (t.done && t.next ? `<div class="td-pb" role="progressbar" aria-label="Zrobione serie" aria-valuemin="0" aria-valuemax="${t.all}" aria-valuenow="${t.done}"><i style="width:${Math.round(100 * t.done / t.all)}%"></i></div>
-      <div class="td-n">Następne: <b>${esc(t.next.name)}</b></div>` : '');
+      <div class="td-n">Następne: <b>${esc(t.next.name)}</b></div>` : '') + (W && !t.done ? winHtml(W) : '');
   box.hidden = false;
+  const alt = $('#ok-alt'); if (alt) alt.onclick = () => winPick(W);
   slimDraw(t);
   $('#td-go').onclick = () => {
     if (t.next) { sekOpen(t.next.order); setFold(t.next.order, false); }
@@ -1193,7 +1235,7 @@ function weekCards(sets, dates, today){
   const kv = (k, v, sm) => `<div class="kv"><span>${k}${sm ? `<small> · ${sm}</small>` : ''}</span><b>${v}</b></div>`;
   const ulist = w.units.list.map(u => esc(u.day) + (u.done ? ' ✓' : '')).join(' · ');
   if (w.empty) return nav + `<section class="card"><div class="cn">${mon > now ? 'Ten tydzień przed Tobą' : mon === now ? 'W tym tygodniu jeszcze nic' : 'Tydzień bez zapisów'}</div>
-    ${w.units.list.length ? `<div class="sub">W planie: ${w.units.list.map(u => esc(u.day) + ' · ' + weekday(u.date) + ' ' + ddmm(u.date)).join(', ')}.</div>` : '<div class="sub">Brak jednostek w planie na ten tydzień.</div>'}</section>`;
+    ${w.units.list.length ? `<div class="sub">W planie: ${w.units.list.map(u => esc(u.day) + ' · ' + (u.date ? weekday(u.date) + ' ' + ddmm(u.date) : 'dowolny dzień')).join(', ')}.</div>` : '<div class="sub">Brak jednostek w planie na ten tydzień.</div>'}</section>`;
   const h = Math.floor(w.min / 60), m = Math.round(w.min % 60);
   const diff = w.tonAvg ? Math.round(100 * (w.ton / w.tonAvg - 1)) : null;
   let out = nav + `<section class="card"><div class="cn">Wykonanie</div>
@@ -1480,14 +1522,17 @@ const WD = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'];
 function unitList(){
   const act = {};
   Object.values(SESS).forEach(x => { const id = String(x.id).split('|'); if (/T/.test(String(x.start || ''))) act[id.slice(-2).join('|')] = localDate(new Date(x.start)); });
-  return units(PLAN).map(u => { const done = sessDone(u.week, u.day);
+  return units(PLAN).map(u => { const done = sessDone(u.week, u.day), win = u.date && u.rows.some(r => r.win) ? mondayOf(u.date) : '';
     return { week: u.week, day: u.day, title: u.title, done, own: !!(u.rows[0] && u.rows[0].own), led: !!(u.rows[0] && u.rows[0].led), skip: (u.rows.find(r => r.uskip) || {}).uskip || '',
-      date: (done && act[u.week + '|' + u.day]) || u.date }; });
+      win, date: (done && act[u.week + '|' + u.day]) || (win && !done ? '' : u.date) }; });   // okno tygodnia: niezrobiona bez dnia (pasek „dowolny dzień”)
 }
-const curDate = () => { const u = unitList().find(x => x.week === cur.week && x.day === cur.day); return u ? u.date : localDate(); };
+/** dzień bieżącej jednostki; okno tygodnia bez zapisu = dziś, gdy dziś jest w oknie, inaczej poniedziałek okna */
+const curDate = () => { const u = unitList().find(x => x.week === cur.week && x.day === cur.day);
+  return !u ? localDate() : u.date || (u.win ? (mondayOf(localDate()) === u.win ? localDate() : u.win) : localDate()); };
+const inWk = (u, mon) => (u.date && u.date >= mon && u.date <= addDays(mon, 6)) || (!u.date && u.win === mon);
 const wkMon = () => WK || mondayOf(curDate() || localDate());
 function wkTitle(mon, list){
-  const inW = list.filter(u => u.date >= mon && u.date <= addDays(mon, 6) && !u.own && !u.led), first = inW[0];
+  const inW = list.filter(u => inWk(u, mon) && !u.own && !u.led), first = inW[0];
   const b = first ? blockInfo(PLAN, first.week) : null, end = addDays(mon, 6);
   const range = mon.slice(5, 7) === end.slice(5, 7) ? mon.slice(8, 10) + '–' + ddmm(end) : ddmm(mon) + '–' + ddmm(end);
   return { t: b ? 'Blok ' + b.block + ' · tydz. bloku ' + b.n : first ? 'Tydz. ' + first.week : 'Bez treningów w planie', range, week: first ? first.week : null };
@@ -1508,7 +1553,16 @@ function weekBar(mode){
       return `<button type="button" class="wk-d ${d.date === today ? 'now' : ''} ${d.items.length ? '' : 'free'} ${curIn ? 'cur' : ''}" data-date="${d.date}" aria-label="${esc(lbl)}" ${d.items.length ? '' : 'tabindex="-1"'}>
         <span class="wk-wd">${WD[i]}</span><span class="wk-dd">${d.date.slice(8, 10)}</span>
         ${d.items.map(it => `<span class="wk-u st-${it.st}">${esc(window.TL.dayLabel(it.day, it.title))}<i aria-hidden="true">${WK_MARK[it.st]}</i></span>`).join('')}</button>`; }).join('')}</div>
+    ${wkWin(list, mon, today, mode)}
     ${mode === 't' ? '' : '<p class="wk-hint">Dotknij dnia, aby otworzyć trening · przytrzymaj, aby zmienić dzień</p>'}${offer}</section>`;
+}
+/** okno tygodnia pod dniami paska: niezrobione jednostki „dowolny dzień” (Plan.okno), następna z kolejki obwiedziona */
+function wkWin(list, mon, today, mode){
+  const q = list.filter(u => u.win === mon && !u.done && !u.skip).sort(TL.dayCmp); if (!q.length) return '';
+  const end = addDays(mon, 6), past = end < today;
+  return `<div class="wk-ok"><span>${past ? 'Nie zrobione w tym tygodniu:' : 'Dowolny dzień do niedzieli:'}</span>${q.map((u, i) => {
+    const on = mode === 't' && u.week === cur.week && u.day === cur.day;
+    return `<button type="button" class="wk-u ${i || past ? '' : 'nx'} ${on ? 'cur' : ''}" data-wu="${u.week}|${esc(u.day)}" aria-label="${esc(window.TL.dayLabel(u.day, u.title) + ' ' + (u.title || '') + (i || past ? '' : ', następny'))}">${esc(window.TL.dayLabel(u.day, u.title))}</button>`; }).join('')}</div>`;
 }
 function bindWeekBar(){
   const bar = document.querySelector((TAB === 'plan' ? '#plan' : '#main') + ' .wk'); if (!bar) return;
@@ -1523,7 +1577,7 @@ function bindWeekBar(){
   };
   bar.querySelectorAll('[data-wkd]').forEach(b => b.onclick = () => {
     const d = +b.dataset.wkd;
-    if (!d) { WK = mondayOf(localDate()); if (mode === 't') { const u = pickUnit(unitList().filter(x => x.date >= WK && x.date <= addDays(WK, 6)), localDate()); if (u) { cur.week = u.week; cur.day = u.day; } } }
+    if (!d) { WK = mondayOf(localDate()); if (mode === 't') { const u = pickUnit(unitList().filter(x => inWk(x, WK)), localDate()); if (u) { cur.week = u.week; cur.day = u.day; } } }
     else WK = addDays(wkMon(), 7 * d);
     lastMove = null; render();
   });
@@ -1544,6 +1598,7 @@ function bindWeekBar(){
     if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
     if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) { WK = addDays(wkMon(), dx < 0 ? 7 : -7); lastMove = null; render(); }
   });
+  bar.querySelectorAll('[data-wu]').forEach(b => b.onclick = () => { const u = list.find(x => x.week + '|' + x.day === b.dataset.wu); if (u) go(u); });
   const sh = bar.querySelector('[data-shift]'); if (sh) sh.onclick = shiftRest;
   const ns = bar.querySelector('[data-noshift]'); if (ns) ns.onclick = () => { lastMove = null; render(); };
 }
@@ -1566,20 +1621,21 @@ function openMove(u){
 function renderPlan(){
   const light = lightWeeks(PLAN), today = localDate(), list = unitList(), mon = wkMon(), t = wkTitle(mon, list);
   head(NAME ? 'Plan · ' + NAME : 'Plan', t.t, t.week !== null && light.has(t.week) ? '<span class="tag">tydzień lżejszy</span>' : '');
-  const us = list.filter(u => u.date >= mon && u.date <= addDays(mon, 6)), byKey = {};
+  const us = list.filter(u => inWk(u, mon)), byKey = {};
   units(PLAN).forEach(u => { byKey[u.week + '|' + u.day] = u; });
   const state = u => u.done ? 'done' : u.skip ? 'skip' : u.date === today ? 'today' : '';
   let h = weekBar('p');
   if (!us.length) h += `<p class="empty">W tym tygodniu nie ma treningów. ${list.some(u => u.date > addDays(mon, 6)) ? 'Następne: ▶' : ''}</p>`;
   us.forEach(u => {
     const k = u.week + '|' + u.day, exs = byKey[k].rows.slice().sort((a, b) => a.order - b.order);
-    h += `<section class="unit ${state(u)}" id="u-${u.week}-${esc(u.day)}">
-      <div class="uh"><div class="dd"><b>${u.date.slice(8, 10)}</b><small>${weekday(u.date)} · ${monthShort(u.date)}</small></div>
-        <div class="ut"><strong>${esc(window.TL.dayLabel(u.day, u.title))}</strong> ${esc(u.title)}${u.own ? ' <span class="tag">własny</span>' : u.led ? ' <span class="tag">' + TL.LED_TAG + '</span>' : u.skip && !u.done ? ' <span class="tag">pominięta</span>' : ''}<small>${exs.length} ${plural(exs.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} · ${u.done ? 'zrobiona ✓' : u.skip ? 'trener ją pominął: ' + esc(u.skip) : u.date === today ? 'dziś' : u.date < today ? 'zaległa' : 'zaplanowana'}</small></div>
+    const fl = !u.date && u.win;                       // okno tygodnia: dowolny dzień do niedzieli
+    h += `<section class="unit ${fl ? 'okno ' + (u === us.find(x => !x.date && x.win && !x.done && !x.skip) && addDays(u.win, 6) >= today ? 'today' : '') : state(u)}" id="u-${u.week}-${esc(u.day)}">
+      <div class="uh"><div class="dd">${fl ? '<b>—</b><small>do nd ' + ddmm(addDays(u.win, 6)) + '</small>' : `<b>${u.date.slice(8, 10)}</b><small>${weekday(u.date)} · ${monthShort(u.date)}</small>`}</div>
+        <div class="ut"><strong>${esc(window.TL.dayLabel(u.day, u.title))}</strong> ${esc(u.title)}${u.own ? ' <span class="tag">własny</span>' : u.led ? ' <span class="tag">' + TL.LED_TAG + '</span>' : u.skip && !u.done ? ' <span class="tag">pominięta</span>' : ''}<small>${exs.length} ${plural(exs.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} · ${u.done ? 'zrobiona ✓' : u.skip ? 'trener ją pominął: ' + esc(u.skip) : fl ? (addDays(u.win, 6) < today ? 'nie zrobiona w tym tygodniu' : 'dowolny dzień') : u.date === today ? 'dziś' : u.date < today ? 'zaległa' : 'zaplanowana'}</small></div>
         ${calOk(u) && !u.skip ? `<button type="button" class="btn cal" data-cal="${k}" title="Dodaj do kalendarza" aria-label="Dodaj do kalendarza: ${esc(u.day)}">${CAL_ADD_SVG}</button>` : ''}</div>
       <details><summary>Ćwiczenia</summary><ol>${exs.map(ex => `<li><b>${esc(ex.name)}</b><span>${SIMPLE ? rxSimple(ex) : rxPro(ex)}</span></li>`).join('')}</ol></details>
       <div class="uact"><button class="btn go" data-go="${k}">Przejdź do treningu</button>
-        ${u.done ? '<span class="sub">Zrobiona — dnia nie zmienisz.</span>' : u.led && !LIVE ? '<span class="sub">Trening z trenerem.</span>' : u.skip ? '<span class="sub">Pominięta przez trenera.</span>' : `<button type="button" class="btn" data-mv="${k}">Zmień dzień</button>`}
+        ${u.done ? '<span class="sub">Zrobiona — dnia nie zmienisz.</span>' : u.led && !LIVE ? '<span class="sub">Trening z trenerem.</span>' : u.skip ? '<span class="sub">Pominięta przez trenera.</span>' : fl ? '<span class="sub">Zrób w dowolny dzień tego tygodnia.</span>' : `<button type="button" class="btn" data-mv="${k}">Zmień dzień</button>`}
 </div></section>`;
   });
   if (ownOn()) h += `<button type="button" class="ghost own-new" id="own-new">${LIVE ? '+ nowa jednostka' : '+ własny trening'}</button>`;
@@ -2404,7 +2460,7 @@ function renderTrening(){
   }
   const s0 = exs[0], skipU = !sessDone(cur.week, cur.day) && exs.some(x => x.uskip) ? (exs.find(x => x.uskip) || {}).uskip : '';
   const ro = (!!s0.led || !!skipU) && !LIVE;                          // trening z trenerem (P…) albo pominięty przez trenera: klient tylko ogląda
-  head(weekLabel(cur.week) + ' · ' + window.TL.dayLabel(cur.day, s0.title) + ' · ' + weekday(s0.date) + ' ' + ddmm(s0.date) + (sessDone(cur.week, cur.day) ? ' · zrobiona ✓' : ''),
+  head(weekLabel(cur.week) + ' · ' + window.TL.dayLabel(cur.day, s0.title) + (!s0.win ? ' · ' + weekday(s0.date) + ' ' + ddmm(s0.date) : sessDone(cur.week, cur.day) ? ' · ' + weekday(curDate()) + ' ' + ddmm(curDate()) : '') + (sessDone(cur.week, cur.day) ? ' · zrobiona ✓' : ''),
     s0.title || cur.day,
     `<span>Czas <b class="clock">${clockText()}</b></span><span>Serie <b id="st-sets"></b></span><span>Tonaż <b id="st-ton"></b> kg</span>`,
     (SIMPLE ? '' : `<span class="sc" role="group" aria-label="Skala">${['RPE', 'RIR'].map(s => `<button type="button" data-sc="${s}" aria-pressed="${SCALE === s}">${s}</button>`).join('')}</span>`) +

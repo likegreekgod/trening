@@ -707,7 +707,7 @@ test('ownRows_: walidacja i wiersze Planu własnej jednostki', () => {
   assert.equal(C.ownRows_('anna', Object.assign({}, u, { day: 'W1' }), [{ klient: 'anna', tydzien: 2, jednostka: 'W1' }]).error, 'Ta jednostka jest w planie trenera.');
   assert.equal(C.ownRows_('anna', Object.assign({}, u, { exercises: Array(21).fill({ name: 'X', sets: 1, reps: 1 }) }), plan).error, 'Najwyżej 20 ćwiczeń.');
   assert.ok(C.API_FNS.addOwnUnit);
-  assert.deepEqual(Array.from(C.PLAN_HEADERS.slice(-10)), ['zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod', 'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta']);   // nowe kolumny na końcu
+  assert.deepEqual(Array.from(C.PLAN_HEADERS.slice(-11)), ['zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod', 'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta', 'okno']);   // nowe kolumny na końcu
 });
 
 test('unitsDone_: zrobiona = Sesje albo seria A/B z ✓ lub FAIL; korekcja K, rozgrzewka, pominięcie i wyzerowana seria się nie liczą', () => {
@@ -1030,7 +1030,7 @@ test('obwod: walidacja planu (litera, ≥ 2 ćwiczenia po sobie, bez EMOM) i wł
   assert.match(C.validatePlan_([R(1, { obwod: 'AB' }), R(2, { obwod: 'AB' })])[0], /jedna litera/);
   assert.match(C.validatePlan_([R(1, { obwod: 'A', tryb: 'EMOM' }), R(2, { obwod: 'A' })])[0], /EMOM/);
   assert.deepEqual(Array.from(C.validatePlan_([R(1, { obwod: 'A' }), R(2, { obwod: 'A' }), R(1, { jednostka: 'T2', obwod: 'A' }), R(2, { jednostka: 'T2', obwod: 'A' })])), []);   // litera liczy się w obrębie jednostki
-  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 6], 'obwod');                // nowe kolumny na końcu (potem uwagi_jedn, sekcja, z_pliku, tempo, pominieta)
+  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 7], 'obwod');                // nowe kolumny na końcu (potem uwagi_jedn, sekcja, z_pliku, tempo, pominieta, okno)
   assert.deepEqual(['a', 'B ', 'AB', '', null, 1].map(C.circuit_), ['A', 'B', '', '', '', '']);
   const E = (name, circuit) => ({ name, sets: 3, reps: '10', kg: '', circuit });
   const own = C.ownRows_('robert', { week: 1, day: 'W1', date: d(1, 0), exercises: [E('Pompki', 'A'), E('Wiosłowanie', 'a'), E('Plank', 'B'), E('Curl'), E('Dipy', 'x1')] }, []);
@@ -1252,7 +1252,7 @@ test('trKalendarz_: jednostki wszystkich klientów w zakresie dat (dzień faktyc
     ['2026-11-19', 'Ania', '4T3', 'wait', 1, 3, 0, '2026-11-19', false, false, null]]);
   assert.equal(r.units[1].title, 'Góra'); assert.equal(r.units[1].block, 'B1'); assert.equal(r.units[4].title, 'Własny trening');
   assert.deepEqual(plain(r.undated.map(u => [u.name, u.week + u.day])), [['Ania', '5T1']]);
-  assert.deepEqual(plain(C.trKalendarz_(kl, [], [], [], '2026-11-15', '2026-11-21', today, d10)), { from: '2026-11-15', to: '2026-11-21', today, units: [], undated: [] });
+  assert.deepEqual(plain(C.trKalendarz_(kl, [], [], [], '2026-11-15', '2026-11-21', today, d10)), { from: '2026-11-15', to: '2026-11-21', today, units: [], undated: [], okno: [] });
 });
 
 test('doGet: stary link dostaje zwykły tekst (bez strony HtmlService, więc bez google.script.run)', () => {
@@ -2821,7 +2821,7 @@ test('mcpLogRow_: zapisy z Claude (pośrednik MCP) do dziennika API, odczyty i p
 
 test('sekcja: walidacja planu (R/G/K), obwód w jednej sekcji, ostrzeżenia o pseudo-ćwiczeniach, Biblioteka bez „Rozgrzewki”', () => {
   const R = (nr, x) => Object.assign({ klient: 'robert', tydzien: 1, jednostka: 'T1', tytul: 'A', nr, cwiczenie: 'Ćw ' + nr, prio: 'B', serie: 3, powt: '10' }, x || {});
-  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 4], 'sekcja');               // nowa kolumna na końcu (potem z_pliku, tempo, pominieta)
+  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 5], 'sekcja');               // nowa kolumna na końcu (potem z_pliku, tempo, pominieta, okno)
   assert.deepEqual(['R', 'g', ' k ', 'rozgrzewka', 'Główne', 'korekcyjne', ''].map(C.sekcja_), ['R', 'G', 'K', 'R', 'G', 'K', '']);
   assert.equal(C.sekcja_('X'), null);
   assert.deepEqual(Array.from(C.validatePlan_([R(1, { sekcja: 'R', prio: 'K' }), R(2, { sekcja: 'G' }), R(3, { sekcja: 'k' }), R(4)])), []);   // ze sekcją i bez niej
@@ -3447,4 +3447,54 @@ test('trKomentarzFilm z „also”: pełny tekst przy tej serii, wspólna częś
   assert.throws(() => S.trKomentarzFilm('bartek', 4, 'T2', 1, 2, '0:02 tylko chwila', also), /nie ma czego dopisać/);
   assert.deepEqual(Array.from(S.trKomentarzFilm('bartek', 4, 'T2', 1, 2, 'Sam ten.').also), []);   // bez also jak dotąd
   assert.equal(F.formulas().length, 0);
+});
+
+test('okno tygodnia (Plan.okno): walidacja, sygnały, zaległe po niedzieli, mail w poniedziałek, kalendarz, przesunięcie, „Dziś trenują”', () => {
+  // plan: tydz. 5 (30.11–6.12) S1–S3 w oknie (data = poniedziałek), S1 zrobiona we wtorek
+  const R = (day, nr, x) => Object.assign({ klient: 'ania', tydzien: 5, jednostka: day, tytul: day + ' trening', data: '2026-11-30', nr, cwiczenie: 'Ćw ' + day + nr, prio: 'A', serie: 3, powt: '5', blok: 'B1', okno: 'T' }, x || {});
+  const plan = [R('S1', 1), R('S1', 2), R('S2', 1), R('S3', 1)];
+  // walidacja
+  assert.deepEqual(Array.from(C.validatePlan_(plan)), []);
+  assert.match(C.validatePlan_([R('S1', 1, { okno: 'X' })]).join(), /okno tylko „T”/);
+  assert.match(C.validatePlan_([R('S1', 1, { data: '' })]).join(), /wymaga daty/);
+  assert.match(C.validatePlan_([R('S1', 1), R('S1', 2, { okno: '' })]).join(), /okno różne w jednej jednostce/);
+  assert.deepEqual(plain(C.winRange_('2026-12-03')), { from: '2026-11-30', to: '2026-12-06' });
+  // sygnały okna: 3 treningi, próg przerwy 7/3 + 1 = 4 dni
+  const U = (done) => ({ date: '2026-11-30', win: true, done });
+  assert.equal(C.winSignals_([{ date: '2026-11-30', done: false }], '2026-12-02', ''), null);                 // bez okna
+  let w = C.winSignals_([U(true), U(false), U(false)], '2026-12-05', '2026-12-01');
+  assert.deepEqual([w.n, w.done, w.left, w.days, w.limit, w.few, w.gap], [3, 1, 2, 2, 4, true, 0]);            // sobota: 2 treningi na 2 dni
+  w = C.winSignals_([U(true), U(false), U(false)], '2026-12-02', '2026-12-01');
+  assert.deepEqual([w.few, w.gap], [false, 0]);
+  w = C.winSignals_([U(false), U(false), U(false)], '2026-12-02', '2026-11-26');
+  assert.deepEqual([w.few, w.gap], [false, 6]);                                                                // 6 dni > 4
+  // Przegląd: sygnał okna, zaległe dopiero po niedzieli
+  const kl = [{ klient_id: 'ania', imie: 'Ania', aktywny: 'TAK' }], ses = [{ klient: 'ania', tydzien: 5, jednostka: 'S1', data: '2026-11-30', start: '2026-12-01T18:00:00' }];
+  const ov = today => C.computeOverview_(plan, [], ses, kl, [], [], { today, localDay: s => s.slice(0, 10) })[0][3];
+  assert.doesNotMatch(ov('2026-12-03'), /zaległe/);                    // środa: S2, S3 w oknie, nie zaległe (dawniej: data z planu = poniedziałek)
+  assert.match(ov('2026-12-05'), /okno tygodnia: 2 treningi na 2 dni/);
+  assert.match(ov('2026-12-07'), /zaległe: S2 \(tydz\. od 30\.11\), S3 \(tydz\. od 30\.11\)/);
+  // poranny mail: okno tylko w poniedziałek, jako „W tym tygodniu”
+  const d10 = v => String(v).slice(0, 10);
+  assert.equal(C.rannyUnits_('ania', plan, '2026-12-01', d10).length, 0);
+  const mon = C.rannyUnits_('ania', plan, '2026-11-30', d10);
+  assert.deepEqual(mon.map(u => u[0].jednostka), ['S1', 'S2', 'S3']);
+  const c = { id: 'ania', name: 'Ania', simple: false, scale: 'RPE' }, units = mon.map(u => C.rannyUnit_(u, plan));
+  assert.equal(units[0].win, true);
+  const m = C.rannyMail_(c, units, { day: '2026-11-30' });
+  assert.equal(m.subject, 'W tym tygodniu: 3 treningi w dowolne dni');
+  assert.match(m.body, /W tym tygodniu · do niedziela 6\.12/);
+  assert.doesNotMatch(m.body, /Dziś ·/);
+  // kalendarz panelu: niezaczęte w oknie bez dnia, zrobiona w swoim dniu
+  const kal = C.trKalendarz_(kl, plan, [], ses, '2026-11-30', '2026-12-06', '2026-12-02', d10);
+  assert.deepEqual(kal.units.map(u => [u.day, u.date, u.st]), [['S1', '2026-12-01', 'done']]);
+  assert.deepEqual(plain(kal.okno).map(x => [x.id, x.from, x.to, x.n, x.done, x.units.map(u => u.day)]), [['ania', '2026-11-30', '2026-12-06', 3, 1, ['S2', 'S3']]]);
+  assert.deepEqual(kal.undated, []);
+  assert.equal(C.trKalendarz_(kl, plan, [], ses, '2026-12-07', '2026-12-13', '2026-12-08', d10).okno.length, 0);
+  // „Dziś trenują”: okno w poniedziałek nie wisi jako „czeka”
+  assert.equal(C.trDzis_(kl, plan, [], [], '2026-11-30', d10).length, 0);
+  // przesunięcie: na dzień zdejmuje okno, okno: true = poniedziałek
+  const done = {};
+  assert.deepEqual(plain(C.trMove_(plan, done, 'ania', { week: 5, day: 'S2', date: '2026-12-03' })), { rows: [[2, '2026-12-03']], date: '2026-12-03', week: 5, day: 'S2', block: 'B1', from: '' });
+  assert.deepEqual(plain(C.trMove_(plan, done, 'ania', { week: 5, day: 'S2', date: '2026-12-03', okno: true })), { rows: [[2, '2026-11-30']], date: '2026-11-30', week: 5, day: 'S2', block: 'B1', from: '', okno: 'T' });
 });

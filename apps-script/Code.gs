@@ -235,7 +235,7 @@ function clientData_(client, t0) {
       swaps: own.length ? own : dx.swaps, infos: dx.infos, fx: dx.fx || [], parts: dx.parts, own: src(r) === 'klient', added: src(r) === 'dodane', coach: src(r) === 'trener', led: src(r) === 'prowadzony',
       mode: opt(r, 'tryb').toUpperCase(), cut: Number(opt(r, 'ciecie')) || null, setsMin: opt(r, 'serie_min') === '' ? null : Number(opt(r, 'serie_min')),
       circuit: circuit_(opt(r, 'obwod')), unote: opt(r, 'uwagi_jedn'), section: sekcja_(opt(r, 'sekcja')) || '',
-      tempo: idx('tempo') < 0 ? '' : tempoOf_(r[idx('tempo')]), uskip: opt(r, 'pominieta')
+      tempo: idx('tempo') < 0 ? '' : tempoOf_(r[idx('tempo')]), uskip: opt(r, 'pominieta'), win: opt(r, 'okno') !== ''
     }; });
   lap('wiersze');
   const sessions = readRows_('Sesje', SES_HEADERS, client.id), logs = readRows_('Log', LOG_HEADERS, client.id); lap('log');
@@ -2136,7 +2136,7 @@ function computeOverview_(plan, log, ses, klienci, dys, sumRows, opts) {
     const c = lc(k.klient_id), red = [], amb = [];
     // jednostki z planu: data z planu, czy zrobiona, faktyczny dzień
     const U = {};
-    plan.forEach(r => { if (lc(r.klient) !== c || offPlan_(r)) return; const u = key(c, r.tydzien, r.jednostka); if (!U[u]) U[u] = { name: String(r.jednostka), date: planDay(r.data), done: false, act: '' }; });
+    plan.forEach(r => { if (lc(r.klient) !== c || offPlan_(r)) return; const u = key(c, r.tydzien, r.jednostka); if (!U[u]) U[u] = { name: String(r.jednostka), date: planDay(r.data), done: false, act: '', win: win_(r) }; });
     const mine = ses.filter(s => lc(s.klient) === c).map(s => { const u = key(c, s.tydzien, s.jednostka); return { s, u, act: AD[u] || planDay(s.data) }; });
     mine.forEach(m => { if (U[m.u]) { U[m.u].done = true; U[m.u].act = m.act; } });
     const units = Object.values(U);
@@ -2183,8 +2183,13 @@ function computeOverview_(plan, log, ses, klienci, dys, sumRows, opts) {
     // ten tydzień, zaległe, koniec planu
     const inWeek = d => d && d >= ws && diff(d, ws) < 7;
     const wk = units.filter(u => inWeek(u.done ? u.act : u.date));
-    const late = units.filter(u => !u.done && u.date && diff(today, u.date) >= PRZ.late && diff(today, u.date) <= PRZ.lateMax).sort((a, b) => a.date.localeCompare(b.date));
-    if (late.length) amb.push('zaległe: ' + late.map(u => u.name + ' ' + dm(u.date)).join(', '));
+    // okno tygodnia: termin = niedziela okna, zaległa od poniedziałku po nim (PRZ.late nie dotyczy)
+    const due = u => u.win ? winRange_(u.date).to : u.date, lateOk = u => u.win ? diff(today, due(u)) >= 1 : diff(today, u.date) >= PRZ.late;
+    const late = units.filter(u => !u.done && u.date && lateOk(u) && diff(today, due(u)) <= PRZ.lateMax).sort((a, b) => a.date.localeCompare(b.date));
+    if (late.length) amb.push('zaległe: ' + late.map(u => u.name + (u.win ? ' (tydz. od ' + dm(u.date) + ')' : ' ' + dm(u.date))).join(', '));
+    const ws_ = winSignals_(units, today, last);
+    if (ws_ && ws_.few) amb.push('okno tygodnia: ' + ws_.left + ' ' + (ws_.left < 5 ? 'treningi' : 'treningów') + ' na ' + ws_.days + ' ' + (ws_.days === 1 ? 'dzień' : 'dni'));
+    else if (ws_ && ws_.gap) amb.push(ws_.gap + ' dni bez treningu (okno ' + ws_.done + ' z ' + ws_.n + ')');
     const end = units.map(u => u.date).filter(Boolean).sort().pop() || '', left = end ? diff(end, today) : '';
     if (!units.length) amb.push('brak planu');
     else if (left !== '' && left < 0 && !units.some(u => !u.done)) amb.push('plan skończony');
@@ -2236,6 +2241,32 @@ function ledGuard_(day) {
  * Klient jej nie robi (aplikacja tylko do odczytu); trener przywraca ją jednym ruchem (trPomin z undo). Import pliku jej nie rusza.
  */
 const skip_ = r => !!r && r.pominieta !== undefined && r.pominieta !== null && String(r.pominieta).trim() !== '';
+
+/**
+ * Okno tygodnia (29.11.2026, docs/zmiany/2026-11-29-okno-tygodnia.md): Plan.okno niepuste (zwykle „T”) = trening w dowolny dzień tygodnia.
+ * Plan.data = dowolny dzień tego tygodnia (zwykle poniedziałek), okno = poniedziałek–niedziela. Klient robi treningi w dowolne dni,
+ * faktyczny dzień = Sesje.start. Zaległa dopiero po niedzieli; poranny mail tylko w poniedziałek (cały tydzień); sygnały `winSignals_`.
+ */
+const win_ = r => !!r && r.okno !== undefined && r.okno !== null && String(r.okno).trim() !== '';
+const WIN = { gapPlus: 1, backDays: 14 };
+/** data z planu → {from: poniedziałek, to: niedziela} (RRRR-MM-DD) albo null */
+function winRange_(d) {
+  const from = weekOf_(d); if (!from) return null;
+  const x = day_(from); x.setUTCDate(x.getUTCDate() + 6);
+  return { from, to: iso_(x) };
+}
+/**
+ * Czysta: sygnały okna tygodnia klienta. units: [{date (data z planu), done, win}] (bez offPlan), today, last = dzień ostatniego treningu ('' = brak).
+ * → {n, done, left, days, few (za mało dni na resztę), gap (dni bez treningu ponad próg 7/n + 1), limit} dla okna z dzisiejszym dniem; null bez okna.
+ */
+function winSignals_(units, today, last) {
+  const w = (units || []).filter(u => u.win && u.date && weekOf_(u.date) === weekOf_(today));
+  if (!w.length) return null;
+  const r = winRange_(today), n = w.length, done = w.filter(u => u.done).length, left = n - done;
+  const days = Math.round((day_(r.to) - day_(today)) / 864e5) + 1;
+  const limit = Math.ceil(7 / n) + WIN.gapPlus, ago = last ? Math.round((day_(today) - day_(last)) / 864e5) : null;
+  return { n, done, left, days, limit, few: left > 1 && left >= days, gap: left > 0 && ago !== null && ago > limit ? ago : 0 };
+}
 const offPlan_ = r => own_(r) || led_(r) || added_(r) || removed_(r) || skip_(r);
 const EDIT_NR = 50;      // ćwiczenia dodane przez klienta mają nr od 51, żeby nie zderzyć się z numerami z planu trenera
 const EDIT_MAX = 10;     // najwięcej dodanych ćwiczeń w jednostce
@@ -2877,7 +2908,7 @@ function przeglad() {
  */
 const PLAN_HEADERS = ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', 'cwiczenie', 'prio', 'serie', 'powt',
   'procent', 'kg', 'rpe_max', 'uwagi', 'dod_serie', 'drop', 'grupa', 'zamienniki', 'blok', 'zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod',
-  'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta'];
+  'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta', 'okno'];
 /**
  * Ochrona zmian przy ponownym wczytaniu planu (28.11.2026, wariant B): każda jednostka z pliku dostaje w kolumnie `z_pliku`
  * odcisk „tydzień|jednostka|data|skrót treści” (`planSig_`, ten sam we wszystkich wierszach jednostki). Przy kolejnym imporcie
@@ -3097,7 +3128,7 @@ function importPlanFile_(f, dir) {
 function validatePlan_(rows) {
   const e = [];
   if (!Array.isArray(rows) || !rows.length) return ['Plik nie zawiera listy wierszy planu'];
-  const seen = {}, zast = {}, units = {}, unote = {};
+  const seen = {}, zast = {}, units = {}, unote = {}, wins = {};
   rows.forEach((r, i) => {
     const w = 'wiersz ' + (i + 1) + ': ';
     const uk = [String(r.klient).toLowerCase(), r.tydzien, r.jednostka].join('|');
@@ -3123,6 +3154,11 @@ function validatePlan_(rows) {
       if (zast[k] === undefined) zast[k] = z;
       else if (zast[k] !== z) e.push(w + 'zastepuje „' + z + '” ≠ „' + zast[k] + '” — jeden blok do zamknięcia na klienta');
     }
+    if (!blank_(r.okno) && String(r.okno).trim().toUpperCase() !== 'T') e.push(w + 'okno tylko „T” (trening w dowolny dzień tygodnia) albo puste');
+    if (!blank_(r.okno) && blank_(r.data)) e.push(w + 'okno „T” wymaga daty: dowolny dzień tygodnia, zwykle poniedziałek');
+    const wk = blank_(r.okno) ? '' : 'T';
+    if (wins[uk] !== undefined && wins[uk] !== wk) e.push(w + 'okno różne w jednej jednostce (' + r.jednostka + ' tyg. ' + r.tydzien + '): „T” we wszystkich wierszach albo w żadnym');
+    wins[uk] = wk;
     if (!blank_(r.uwagi_jedn)) {
       const t = String(r.uwagi_jedn).trim();
       if (unote[uk] !== undefined && unote[uk] !== t) e.push(w + 'uwagi_jedn różne w jednej jednostce (' + r.jednostka + ' tyg. ' + r.tydzien + '): wpisz notatkę w jednym wierszu');

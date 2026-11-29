@@ -188,7 +188,7 @@ function trPulpit() {
   const log = pgTable_('Log', ['klient', 'zapisano', 'tydzien', 'jednostka', 'nr_cw', 'cwiczenie', 'seria', 'kg', 'powt', 'rpe', 'film_link',
     'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana']);
   const ses = pgTable_('Sesje', ['klient', 'tydzien', 'jednostka', 'start', 'czas_min', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at']);
-  const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'cwiczenie', 'serie', 'zrodlo', 'pominieta']);
+  const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'cwiczenie', 'serie', 'zrodlo', 'pominieta', 'okno']);
   const pk = pkgAll_(tableOf_('Pakiety'));
   const out = trPulpit_({ prz: tableOf_('Przegląd'), sum: tableOf_('Podsumowanie'), bloki: tableOf_('Bloki'), klienci: tableOf_('Klienci'), log: log, ses: ses, plan: plan },
     { today: today_(), localDay: localDay, at: PropertiesService.getScriptProperties().getProperty('PODSUM_AT') || '' });
@@ -326,7 +326,7 @@ function trDzis_(klienci, plan, log, ses, today, d10) {
   const unit = r => { const k = key(r); return U[k] = U[k] || { id: lc(r.klient), week: Number(r.tydzien), day: String(r.jednostka).trim(), title: '', own: false, names: {}, sets: 0, done: 0, today: false, ses: null }; };
   const P = {};
   (plan || []).forEach(r => { if (names[lc(r.klient)] === undefined || blank_(r.jednostka) || removed_(r) || added_(r)) return; (P[key(r)] = P[key(r)] || []).push(r); });
-  Object.keys(P).forEach(k => { if (P[k].some(r => !own_(r) && !skip_(r) && !blank_(r.data) && d10(r.data) === today)) unit(P[k][0]).today = true; });   // pominięta: nie trenuje
+  Object.keys(P).forEach(k => { if (P[k].some(r => !own_(r) && !skip_(r) && !win_(r) && !blank_(r.data) && d10(r.data) === today)) unit(P[k][0]).today = true; });   // pominięta: nie trenuje; okno tygodnia: dopiero gdy zacznie
   (log || []).forEach(l => { if (names[lc(l.klient)] !== undefined && !blank_(l.zapisano) && d10(l.zapisano) === today) unit(l).today = true; });
   (ses || []).forEach(x => { if (names[lc(x.klient)] === undefined) return; const k = key(x);
     if (!blank_(x.start) && d10(x.start) === today) unit(x).today = true;
@@ -356,12 +356,13 @@ function trKalendarz_(klienci, plan, log, ses, from, to, today, d10) {
   (klienci || []).forEach(k => { if (!blank_(k.klient_id) && String(k.aktywny || '').trim().toUpperCase() !== 'NIE') names[lc(k.klient_id)] = String(k.imie || k.klient_id).trim(); });
   const key = r => lc(r.klient) + '|' + Number(r.tydzien) + '|' + String(r.jednostka === undefined || r.jednostka === null ? '' : r.jednostka).trim();
   const U = {}, unit = r => { const k = key(r); return U[k] = U[k] || { id: lc(r.klient), week: Number(r.tydzien), day: String(r.jednostka).trim(), title: '', block: '', own: false, prow: false,
-    names: {}, sets: 0, done: 0, first: '', plan: '', rows: 0, ses: null, skip: '' }; };
+    names: {}, sets: 0, done: 0, first: '', plan: '', rows: 0, ses: null, skip: '', win: false }; };
   (plan || []).forEach(r => {
     if (names[lc(r.klient)] === undefined || blank_(r.jednostka) || removed_(r) || added_(r)) return;
     const u = unit(r); u.rows++;
     u.title = u.title || String(r.tytul || '').trim(); u.block = u.block || String(r.blok || '').trim(); u.own = u.own || own_(r); u.prow = u.prow || led_(r);
     if (skip_(r)) u.skip = u.skip || String(r.pominieta).trim();
+    if (win_(r)) u.win = true;
     if (!blank_(r.cwiczenie)) u.names[String(r.cwiczenie).trim()] = 1;
     u.sets += Number(r.serie) || 0;
     if (!blank_(r.data) && (!u.plan || d10(r.data) < u.plan)) u.plan = d10(r.data);
@@ -374,17 +375,26 @@ function trKalendarz_(klienci, plan, log, ses, from, to, today, d10) {
   (ses || []).forEach(x => { if (U[key(x)]) U[key(x)].ses = x; });
   const num = v => { const x = blank_(v) ? NaN : n_(v); return isFinite(x) ? x : null; };
   const all = Object.keys(U).map(k => {
-    const u = U[k], s = u.ses, date = s && !blank_(s.start) ? d10(s.start) : u.first || u.plan;
-    const st = s || (u.done && date && date < today) ? 'done' : u.done ? 'live' : u.skip ? 'skip' : u.plan && u.plan < today ? 'late' : 'wait';
+    const u = U[k], s = u.ses, wr = u.win && u.plan ? winRange_(u.plan) : null;
+    const date = s && !blank_(s.start) ? d10(s.start) : u.first || (wr ? '' : u.plan);       // okno tygodnia: dzień dopiero po pierwszej serii
+    const st = s || (u.done && date && date < today) ? 'done' : u.done ? 'live' : u.skip ? 'skip' : (wr ? wr.to : u.plan) && (wr ? wr.to : u.plan) < today ? 'late' : 'wait';
     return { id: u.id, name: names[u.id], week: u.week, day: u.day, title: u.title || (u.own ? 'Własny trening' : 'Trening ' + u.day), block: u.block, date: date || '', plan: u.plan,
+      win: wr ? wr.from : '',
       own: u.own, prow: u.prow, led: !!(s && lc(s.prowadzil) === 'trener'), ex: Object.keys(u.names).length, sets: u.sets, done: u.done, st, skip: u.skip,
       rpe: s ? num(s.rpe_sesji) : null, min: s ? num(s.czas_min) : null };
   });
   const order = (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'pl') || a.week - b.week || a.day.localeCompare(b.day);
   const units = all.filter(u => u.date && u.date >= from && u.date <= to && !(u.own && u.st === 'wait')).sort(order);
   const low = {}; all.forEach(u => { if (!u.date && !u.own && !u.prow && u.st !== 'skip' && u.week > 0 && (low[u.id] === undefined || u.week < low[u.id])) low[u.id] = u.week; });
-  const undated = all.filter(u => !u.date && !u.own && u.st !== 'skip' && u.week === low[u.id]).sort(order);
-  return { from, to, today, units, undated };
+  const undated = all.filter(u => !u.date && !u.own && !u.win && u.st !== 'skip' && u.week === low[u.id]).sort(order);
+  // okno tygodnia: klient × tydzień z oknem nachodzącym na zakres; jednostki niezaczęte (zrobione są też w `units` w swoim dniu)
+  const W = {};
+  all.filter(u => u.win && u.st !== 'skip').forEach(u => { const r = winRange_(u.win); if (r.to < from || r.from > to) return;
+    const k = u.id + '|' + r.from, w = W[k] = W[k] || { id: u.id, name: u.name, from: r.from, to: r.to, n: 0, done: 0, units: [] };
+    w.n++; if (u.st === 'done') w.done++; else if (!u.date) w.units.push(u); });
+  const okno = Object.values(W).sort((a, b) => a.from.localeCompare(b.from) || a.name.localeCompare(b.name, 'pl'));
+  okno.forEach(w => w.units.sort((a, b) => a.week - b.week || a.day.localeCompare(b.day, 'pl', { numeric: true })));
+  return { from, to, today, units, undated, okno };
 }
 function trKalendarz(from, to) {
   const ok = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
@@ -392,7 +402,7 @@ function trKalendarz(from, to) {
   if ((day_(to) - day_(from)) / 864e5 > TR_KAL_DNI) throw new Error('Za długi zakres kalendarza (najwyżej ' + TR_KAL_DNI + ' dni).');
   const tz = Session.getScriptTimeZone(), localDay = t => Utilities.formatDate(new Date(t), tz, 'yyyy-MM-dd');
   const d10 = v => blank_(v) ? '' : v instanceof Date ? localDay(v.toISOString()) : /T/.test(String(v)) ? localDay(String(v)) : String(v).slice(0, 10);
-  return trKalendarz_(tableOf_('Klienci'), pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'cwiczenie', 'serie', 'zrodlo', 'blok', 'pominieta']),
+  return trKalendarz_(tableOf_('Klienci'), pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'cwiczenie', 'serie', 'zrodlo', 'blok', 'pominieta', 'okno']),
     pgTable_('Log', ['klient', 'tydzien', 'jednostka', 'seria', 'zapisano', 'wykonane', 'kg', 'powt', 'film_link', 'typ']),
     pgTable_('Sesje', ['klient', 'tydzien', 'jednostka', 'start', 'czas_min', 'rpe_sesji', 'prowadzil']), from, to, today_(), d10);
 }
@@ -1551,8 +1561,9 @@ function trMailProba(id) {
   const c = clientOf_(row), plan = tableOf_('Plan'), dayOf = mailDayOf_(), today = today_();
   const lc = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase();
   const started = unitsDone_(plan, pgTable_('Sesje', ['klient', 'tydzien', 'jednostka']), pgTable_('Log', DONE_LOG_COLS));
-  const days = plan.filter(r => lc(r.klient) === c.id && !offPlan_(r) && r.data && dayOf(r.data) >= today && !started[doneKey_(c.id, r.tydzien, r.jednostka)])
-    .map(r => dayOf(r.data)).sort();
+  const days = plan.filter(r => lc(r.klient) === c.id && !offPlan_(r) && r.data && !started[doneKey_(c.id, r.tydzien, r.jednostka)])
+    .map(r => win_(r) ? (winRange_(dayOf(r.data)).to >= today ? weekOf_(dayOf(r.data)) : '') : dayOf(r.data) >= today ? dayOf(r.data) : '')   // okno tygodnia: mail z poniedziałku
+    .filter(Boolean).sort();
   if (!days.length) throw new Error('Klient nie ma w planie treningu z datą od dziś, więc nie ma czego wysłać.');
   const units = rannyUnits_(c.id, plan, days[0], dayOf).filter(u => !started[doneKey_(c.id, u[0].tydzien, u[0].jednostka)]).map(u => rannyUnit_(u, plan));
   const base = linkBase_();
@@ -1980,7 +1991,8 @@ function weekForDate_(mine, date, ref) {
  */
 function trMove_(plan, done, clientId, m, logged) {
   m = m || {};
-  const week = Number(m.week), day = String(m.day === undefined || m.day === null ? '' : m.day).trim(), date = String(m.date === undefined || m.date === null ? '' : m.date).trim();
+  const week = Number(m.week), day = String(m.day === undefined || m.day === null ? '' : m.day).trim();
+  let date = String(m.date === undefined || m.date === null ? '' : m.date).trim();
   const lc = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase();
   const mine = (plan || []).map((r, i) => [r, i]).filter(([r]) => lc(r.klient) === clientId);
   const rows = mine.filter(([r]) => Number(r.tydzien) === week && String(r.jednostka).trim() === day);
@@ -1989,10 +2001,12 @@ function trMove_(plan, done, clientId, m, logged) {
   if (rows.some(([r]) => led_(r))) return { error: 'To trening prowadzony (poza planem) – zostaje w dniu, w którym się odbył.' };
   if (done[doneKey_(clientId, week, day)]) return { error: 'Ta jednostka jest już zrobiona – dzień bierze się z jej zapisu.' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Zła data.' };
+  if (m.okno) date = weekOf_(date);                    // okno tygodnia (29.11): data = poniedziałek, klient wybiera dzień
+  const okno = m.okno ? 'T' : '', ow = m.okno ? { okno } : {};   // przesunięcie na konkretny dzień zdejmuje okno (trPrzesun czyści kolumnę)
   const r0 = (rows.find(([r]) => !added_(r)) || rows[0])[0], cur = isoDay_(r0.data);
   const toWeek = weekForDate_(mine.map(x => x[0]).filter(r => !(Number(r.tydzien) === week && String(r.jednostka).trim() === day)), date, { week, date: /^\d{4}-\d{2}-\d{2}$/.test(cur) ? cur : '' });
   const idx = rows.map(([, i]) => i);
-  if (toWeek === null || toWeek === week) return { rows: idx.map(i => [i, date]), date, week, day, block: String(r0.blok || '').trim(), from: '' };
+  if (toWeek === null || toWeek === week) return { rows: idx.map(i => [i, date]), date, week, day, block: String(r0.blok || '').trim(), from: '', ...ow };
   if (!(toWeek >= 1 && toWeek <= 200)) return { error: 'Ten dzień wypada przed pierwszym tygodniem planu.' };
   if ((logged || {})[doneKey_(clientId, week, day)]) return { error: 'Jednostka ma już zapisane serie, więc zostaje w tygodniu ' + week + ' (id serii ma numer tygodnia). Przenieś ją na dzień tego tygodnia.' };
   const taken = {}; mine.filter(([r]) => Number(r.tydzien) === toWeek).forEach(([r]) => { taken[String(r.jednostka).trim()] = 1; });
@@ -2000,8 +2014,8 @@ function trMove_(plan, done, clientId, m, logged) {
   const toDay = as && !taken[as] && /^(?![PWH]\d)[A-Za-z][A-Za-z0-9]{0,5}$/.test(as) ? as : freeDay_(taken, day);
   const inW = mine.map(x => x[0]).filter(r => Number(r.tydzien) === toWeek && !offPlan_(r));
   const block = inW.length ? String(inW[0].blok === undefined || inW[0].blok === null ? '' : inW[0].blok).trim() : String(r0.blok || '').trim();
-  if (!m.confirm) return { ask: { week, day, toWeek, toDay, block, fromBlock: String(r0.blok || '').trim(), date } };
-  return { rows: idx.map(i => [i, date]), date, week: toWeek, day: toDay, block, from: week + '|' + day };
+  if (!m.confirm) return { ask: { week, day, toWeek, toDay, block, fromBlock: String(r0.blok || '').trim(), date, ...ow } };
+  return { rows: idx.map(i => [i, date]), date, week: toWeek, day: toDay, block, from: week + '|' + day, ...ow };
 }
 
 /** Przesunięcie niezrobionej jednostki klienta na inny dzień (kalendarz, siatka, Claude). Bez confirm przy zmianie tygodnia → {ask}. */
@@ -2018,12 +2032,14 @@ function trPrzesun(id, m) {
     if (res.ask) return { ask: res.ask };
     const sh = SpreadsheetApp.getActive().getSheetByName('Plan'), h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(x => String(x).trim());
     planTextCols_();
+    if (h.indexOf('okno') < 0 && res.okno) { sh.getRange(1, h.length + 1).setValue(plain_('okno')); h.push('okno'); }
     const col = k => h.indexOf(k) + 1;
     res.rows.forEach(([i, d]) => {
       sh.getRange(i + 2, col('data')).setValue(plain_(d));
+      if (col('okno')) sh.getRange(i + 2, col('okno')).setValue(plain_(res.okno || ''));
       if (res.from) { sh.getRange(i + 2, col('tydzien')).setValue(plain_(res.week)); sh.getRange(i + 2, col('jednostka')).setValue(plain_(res.day)); sh.getRange(i + 2, col('blok')).setValue(plain_(res.block)); }
     });
-    return { date: res.date, n: res.rows.length, week: res.week, day: res.day, block: res.block, from: res.from };
+    return { date: res.date, n: res.rows.length, week: res.week, day: res.day, block: res.block, from: res.from, okno: !!res.okno };
   } finally { lock.releaseLock(); }
 }
 

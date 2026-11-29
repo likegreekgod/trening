@@ -92,7 +92,9 @@ function kalendarz(from, to, skip) {
     U('darek', 'Darek', 3, 'T2', 'Siła góra', addDays(MON, 5), 'wait'));
   if (skip) units.forEach(u => { if (u.id === 'ania' && u.st === 'wait' && u.title === 'Góra') Object.assign(u, { st: 'skip', skip: 'regeneracja · przeniesiono do tyg. 12 T1' }); });
   return { from, to, today: TODAY, units: units.filter(u => u.date >= from && u.date <= to).sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'pl')),
-    undated: [U('darek', 'Darek', 3, 'T3', 'Mobilność', '', 'wait', { plan: '', ex: 5, sets: 10 })] };
+    undated: [U('darek', 'Darek', 3, 'T3', 'Mobilność', '', 'wait', { plan: '', ex: 5, sets: 10 })],
+    okno: [{ id: 'darek', name: 'Darek', from: MON, to: addDays(MON, 6), n: 3, done: 1,     // okno tygodnia: treningi bez stałego dnia
+      units: [U('darek', 'Darek', 3, 'S2', 'Góra', '', 'wait', { plan: MON, win: MON }), U('darek', 'Darek', 3, 'S3', 'Całe ciało', '', 'wait', { plan: MON, win: MON })] }] };
 }
 
 const KL1 = { scale: 'RPE', pain: false, masters: false, extra: 0, oly: 5, own: true, edit: false, email: '', mail: false, mailKom: false, seen: '', devs: 0, body: false, snatch: '', cj: '', start: '' };
@@ -678,6 +680,8 @@ test('panel: Kalendarz (tydzień, miesiąc, filtr klienta, kolory) i okno jednos
     assert.equal(await p.getAttribute((vp ? '#bnav' : '#nav') + ' a[data-v="kalendarz"]', 'aria-current'), 'page');
     assert.equal(await p.locator('.kal .ku').count(), 8);
     assert.equal(await p.locator('.kund .ku').count(), 1, 'bez daty: najbliższy tydzień planu bez dnia');
+    assert.equal(await p.locator('.okc .ku').count(), 2, 'okno tygodnia: niezaczęte treningi bez dnia');
+    assert.match(await p.textContent('.okc .okr'), /Darek.*1 z 3/s);
     assert.match(await p.textContent('.kd.t'), /dziś/);
     assert.match(await p.textContent('.ku:has-text("Celina"):has-text("Góra")'), /w trakcie.*3 z 12 serii/s);
     assert.match(await p.textContent('.ku:has-text("Darek"):has-text("Siła dół")'), /zaległa/);

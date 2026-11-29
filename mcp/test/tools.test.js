@@ -1,7 +1,7 @@
 // Testy pośrednika MCP (czyste funkcje, dane syntetyczne): node --test mcp/test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TOOLS, run, d10, dzis, klient, jednostka, tutS, kalendarz, kalZakres, kalWidok, planBloku, cwLine, setTxt, light, ZAPIS, klientNowy, karta, e1rm, filmy, filmRef, refParse, tor } from '../src/tools.js';
+import { TOOLS, run, d10, dzis, klient, jednostka, tutS, kalendarz, kalZakres, kalWidok, planBloku, cwLine, setTxt, light, ZAPIS, klientNowy, karta, e1rm, filmy, filmRef, refParse, tor, przesunTxt } from '../src/tools.js';
 import { handle, handleBody, VERSIONS, rec } from '../src/mcp.js';
 import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, UI_KAL, UI_PLAN, KLIENT_HTML, FILM_HTML, TOR_HTML, KAL_HTML, PLAN_HTML } from '../src/ui.js';
 
@@ -576,4 +576,14 @@ test('pomin_jednostke (i cofnij), usun_cwiczenie, dodaj_cwiczenie (z_jednostki, 
   assert.equal(jednostka(D, 12, 'T2').pominieta, 'regeneracja');
   const pb = planBloku(D, 'B3', '2026-11-30');
   assert.match(JSON.stringify(pb), /"stan":"pominięta"/);
+});
+
+test('okno tygodnia: kalendarz pokazuje treningi bez stałego dnia, przesun z okno', () => {
+  const U = (day, title) => ({ id: 'ania', name: 'Ania', week: 5, day, title, date: '', plan: '2026-11-30', win: '2026-11-30', st: 'wait', ex: 4, done: 0, sets: 12 });
+  const k = kalendarz({ from: '2026-11-30', to: '2026-12-06', today: '2026-12-02', units: [], undated: [],
+    okno: [{ id: 'ania', name: 'Ania', from: '2026-11-30', to: '2026-12-06', n: 3, done: 1, units: [U('S2', 'Góra'), U('S3', 'Całe ciało')] }] });
+  assert.deepEqual(k.okno_tygodnia, [{ klient: 'Ania', id: 'ania', od: '2026-11-30', do: '2026-12-06', zrobione: '1/3',
+    do_zrobienia: [{ tydzien: 5, jednostka: 'S2', tytul: 'Góra', stan: 'zaplanowana' }, { tydzien: 5, jednostka: 'S3', tytul: 'Całe ciało', stan: 'zaplanowana' }] }]);
+  assert.deepEqual(przesunTxt({ date: '2026-11-30', week: 5, day: 'S2', block: 'B1', from: '', n: 4, okno: true }),
+    { zapisano: true, okno_tygodnia: 'dowolny dzień tygodnia od 2026-11-30', tydzien: 5, jednostka: 'S2', blok: 'B1', wierszy: 4 });
 });

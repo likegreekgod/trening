@@ -74,7 +74,9 @@ export function kalendarz(k, o) {
   const u = x => nz({ data: x.date, klient: x.name, id: x.id, tydzien: x.week, jednostka: x.day, tytul: x.title, blok: x.block, stan: ST_KAL[x.st] || x.st,
     wlasny: x.own || '', rodzaj: x.prow ? 'prowadzony (poza planem)' : '', prowadzona: x.led || '', cwiczenia: x.ex, serie: x.done + '/' + x.sets, rpe_sesji: x.rpe, min: x.min,
     pominieta: x.skip || '', przesun: (x.st === 'wait' || x.st === 'late') && !x.own && !x.prow || '', plan: cw[s(x.id) + '|' + key(x.week, x.day)] || '' });
-  return nz({ widok: o.widok || '', data: o.data || '', od: k.from, do: k.to, dzis: k.today, jednostki: (k.units || []).map(u), bez_daty: (k.undated || []).map(u) });
+  const okno = (k.okno || []).map(w => nz({ klient: w.name, id: w.id, od: w.from, do: w.to, zrobione: w.done + '/' + w.n,
+    do_zrobienia: w.units.map(x => nz({ tydzien: x.week, jednostka: x.day, tytul: x.title, stan: ST_KAL[x.st] || x.st, plan: cw[s(x.id) + '|' + key(x.week, x.day)] || '' })) }));
+  return nz({ widok: o.widok || '', data: o.data || '', od: k.from, do: k.to, dzis: k.today, jednostki: (k.units || []).map(u), bez_daty: (k.undated || []).map(u), okno_tygodnia: okno });
 }
 
 const key = (w, d) => Number(w) + '|' + s(d);
@@ -250,7 +252,7 @@ export const TOOLS = [
     inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: RO },
   { name: 'kalendarz', title: 'Kalendarz',
     description: 'Kalendarz jednostek wszystkich aktywnych klientów jako karta z widokiem Dzień / Tydzień / Miesiąc (jak w Outlooku): dzień, stan (zaplanowana / w trakcie / zrobiona / zaległa), serie, najbliższe jednostki bez daty; w widoku dnia też ćwiczenia („plan”). '
-      + 'Domyślnie bieżący tydzień. „co mam w czwartek?” = widok dzien z datą, „pokaż grudzień” = miesiac. Trener przeciąga jednostki w karcie (to samo co „przesun”), więc nie przepisuj karty: podsumuj w 1–2 zdaniach, co ważne (zaległe, bez daty).',
+      + 'Domyślnie bieżący tydzień. „co mam w czwartek?” = widok dzien z datą, „pokaż grudzień” = miesiac. Trener przeciąga jednostki w karcie (to samo co „przesun”), więc nie przepisuj karty: podsumuj w 1–2 zdaniach, co ważne (zaległe, bez daty, okno tygodnia: treningi bez stałego dnia, ile zrobione).',
     inputSchema: { type: 'object', properties: { widok: { type: 'string', enum: ['dzien', 'tydzien', 'miesiac'], description: 'domyślnie tydzien' },
       data: { type: 'string', description: 'RRRR-MM-DD: dzień w widoku (dzień, tydzień, miesiąc, który pokazać); domyślnie dziś' },
       od: { type: 'string', description: 'RRRR-MM-DD, zamiast widoku: własny zakres (z „do”, najwyżej 62 dni)' }, do: { type: 'string', description: 'RRRR-MM-DD' } }, additionalProperties: false },
@@ -263,10 +265,12 @@ export const TOOLS = [
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY }, required: ['id', 'tydzien', 'jednostka'], additionalProperties: false }, annotations: RO },
   { name: 'przesun', title: 'Przesuń trening',
     description: 'Przenosi niezrobioną jednostkę trenera na inny dzień (to samo co przeciągnięcie w kalendarzu panelu). Zrobionej, własnego treningu klienta i prowadzonej (P…) nie da się przesunąć. '
-      + 'Dzień w innym tygodniu kalendarza zmienia też numer tygodnia planu (tydzień wynika z daty; zajęty kod → np. A2, blok z tygodnia docelowego) i wymaga potwierdz: true: bez niego narzędzie nic nie zapisuje i zwraca „wymaga_potwierdzenia” z opisem; pokaż go trenerowi. Jednostka z zapisanymi seriami zostaje w swoim tygodniu.',
+      + 'Dzień w innym tygodniu kalendarza zmienia też numer tygodnia planu (tydzień wynika z daty; zajęty kod → np. A2, blok z tygodnia docelowego) i wymaga potwierdz: true: bez niego narzędzie nic nie zapisuje i zwraca „wymaga_potwierdzenia” z opisem; pokaż go trenerowi. Jednostka z zapisanymi seriami zostaje w swoim tygodniu. '
+      + 'okno: true = okno tygodnia (klient robi ją w dowolny dzień tygodnia z data, data zapisze się jako poniedziałek); przesunięcie bez okno na konkretny dzień zdejmuje okno.',
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY, data: { type: 'string', description: 'nowy dzień RRRR-MM-DD' },
       potwierdz: { type: 'boolean', description: 'true = trener zgodził się na zmianę tygodnia planu' },
-      kod: { type: 'string', description: 'kod jednostki w tygodniu docelowym, jeśli wolny (przy cofaniu przeniesienia: dawny kod, np. A zamiast A2)' } }, required: ['id', 'tydzien', 'jednostka', 'data'], additionalProperties: false },
+      kod: { type: 'string', description: 'kod jednostki w tygodniu docelowym, jeśli wolny (przy cofaniu przeniesienia: dawny kod, np. A zamiast A2)' },
+      okno: { type: 'boolean', description: 'true = okno tygodnia: dowolny dzień tygodnia z data (klient wybiera)' } }, required: ['id', 'tydzien', 'jednostka', 'data'], additionalProperties: false },
     annotations: RW },
   { name: 'zmien_plan', title: 'Zmień plan jednostki',
     description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): ćwiczenie (inna nazwa), serie, powt., kg, % maksa, RPE max, tempo, uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu), obwod (superseria); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. '
@@ -498,7 +502,7 @@ TOOLS.push(
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } },
   { name: 'wczytaj_plan', title: 'Wczytaj plan do arkusza',
     description: 'Wczytuje plan (blok albo poprawkę) prosto do zakładki Plan, tym samym importem co plik JSON w „Trening – Klienci/_plany/” (plik i tak zostaje w „_plany/wczytane”, wynik w zakładce Import). '
-      + 'wiersze = ta sama lista co w pliku planu: klient, tydzien, jednostka, tytul, data (RRRR-MM-DD), nr, cwiczenie, prio (A/B/K), serie, powt (tekst), procent (ułamek), kg, rpe_max, uwagi, dod_serie, drop, grupa, zamienniki, blok, tryb, ciecie, serie_min, obwod, uwagi_jedn, sekcja; opcjonalnie zastepuje (blok do zamknięcia) i nadpisz. '
+      + 'wiersze = ta sama lista co w pliku planu: klient, tydzien, jednostka, tytul, data (RRRR-MM-DD), nr, cwiczenie, prio (A/B/K), serie, powt (tekst), procent (ułamek), kg, rpe_max, uwagi, dod_serie, drop, grupa, zamienniki, blok, tryb, ciecie, serie_min, obwod, uwagi_jedn, sekcja, tempo, okno („T” = okno tygodnia: dowolny dzień tygodnia z data, zwykle poniedziałek; we wszystkich wierszach jednostki); opcjonalnie zastepuje (blok do zamknięcia) i nadpisz. '
       + 'Plik podmienia tylko swoje bloki; zrobione jednostki, własne treningi klienta i prowadzone (P…) zostają. Jednostki zmienione po wczytaniu (panel, Claude, przesunięte do innego tygodnia, kopie, od trenera) też zostają z uwagą; nadpisz: true w wierszu klienta zastępuje je jak dawniej. '
       + 'Tygodnie numeruj ciągle między blokami; nie używaj jednostek P1, P2… Najpierw zawsze zapisz: false (podgląd: błędy, uwagi, co zniknie), pokaż trenerowi wynik, a zapisz: true dopiero na jego wyraźne „wczytaj”. Po zapisie powiedz, co wczytano i jakie były uwagi.',
     inputSchema: { type: 'object', properties: {
@@ -514,7 +518,7 @@ export function przesunTxt(r) {
     return { zapisano: false, wymaga_potwierdzenia: 'Dzień ' + q.date + ' jest w innym tygodniu: jednostka ' + q.day + ' z tyg. ' + q.week + ' przejdzie do tyg. ' + q.toWeek
       + (q.toDay !== q.day ? ' jako ' + q.toDay + ' (kod ' + q.day + ' jest tam zajęty)' : '') + (q.block !== q.fromBlock ? ', blok ' + (q.fromBlock || '–') + ' → ' + (q.block || '–') : '') + '. Wywołaj ponownie z potwierdz: true.',
       tydzien_docelowy: q.toWeek, jednostka_docelowa: q.toDay, blok: q.block }; }
-  return nz({ zapisano: true, nowa_data: r.date, tydzien: r.week, jednostka: r.day, blok: r.block, z: r.from ? 'tyg. ' + r.from.replace('|', ' ') : '', wierszy: r.n });
+  return nz({ zapisano: true, nowa_data: r.okno ? '' : r.date, okno_tygodnia: r.okno ? 'dowolny dzień tygodnia od ' + r.date : '', tydzien: r.week, jednostka: r.day, blok: r.block, z: r.from ? 'tyg. ' + r.from.replace('|', ' ') : '', wierszy: r.n });
 }
 
 /** Podgląd albo wynik wczytania planu → krótko. */
@@ -594,7 +598,7 @@ export async function run(name, a, api, o) {
     case 'klient': return klient(await api('trKlient', cid(a)), { today: o.today });
     case 'jednostka': return jednostka(await api('trKlient', cid(a)), Number(need(a, 'tydzien')), s(need(a, 'jednostka')));
     case 'przesun': {
-      const r = await api('trPrzesun', cid(a), Object.assign({ week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), date: s(need(a, 'data')) }, a.potwierdz === true ? { confirm: true } : {}, s(a.kod) ? { as: s(a.kod) } : {}));
+      const r = await api('trPrzesun', cid(a), Object.assign({ week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), date: s(need(a, 'data')) }, a.potwierdz === true ? { confirm: true } : {}, s(a.kod) ? { as: s(a.kod) } : {}, a.okno === true ? { okno: true } : {}));
       return przesunTxt(r);
     }
     case 'zmien_plan': {

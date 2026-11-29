@@ -544,6 +544,12 @@
   .ku.st-done{opacity:.82}.ku.st-late{background:color-mix(in srgb,var(--bad) 9%,var(--surface-2))}.ku.st-skip{opacity:.62;background:transparent;outline:1px dashed var(--line);outline-offset:-1px}.ku.st-skip .kn{text-decoration:line-through}
   i.sk{color:var(--muted);font-style:normal}.kwskf{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:10px}.kwskf .pc{flex:1 1 240px}.kwskf input{min-height:44px;width:100%}.kwskf[hidden]{display:none}.pskip{opacity:.75}
   i.ok{color:var(--ok);font-style:normal}i.lv{color:var(--accent);font-style:normal}i.la{color:var(--bad);font-style:normal}i.td{color:var(--ink);font-style:normal}
+  /* okno tygodnia (Plan.okno): treningi bez stałego dnia, klient × tydzień */
+  .okc{margin-bottom:var(--gap)}.okc h2{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.okc h2 small{font:500 13px/1.3 var(--f-body);color:var(--muted);text-transform:none;letter-spacing:0}
+  .okr{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.okr:first-of-type{border-top:0}
+  .okr .nm{display:flex;flex-direction:column;gap:2px}.okr .nm b{font-size:14px}.okr .nm small{color:var(--muted);font-size:12.5px}.okr .nm .w{color:var(--warn);font-weight:600}
+  .okl{display:flex;flex-wrap:wrap;gap:8px}.okl .ku{width:auto;min-width:170px;flex:0 1 220px;outline:1px dashed var(--line);outline-offset:-1px}
+  @media (max-width:760px){.okr{grid-template-columns:1fr}.okl .ku{flex:1 1 100%}}
   .kund{margin-top:var(--gap)}.kund .kul{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
   .kleg{display:flex;gap:16px;flex-wrap:wrap;justify-content:flex-end;margin-top:10px}
   .kalm{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}

@@ -1082,7 +1082,7 @@
   L.weekSummary = (mon, d) => {
     const end = L.addDays(mon, 6), inW = x => !!x && x >= mon && x <= end, D = d.dates || {};
     const ud = (w, j, fb) => D[w + '|' + j] || String(fb || '').slice(0, 10);
-    const us = (d.units || []).filter(u => inW(u.date)), plan = us.filter(u => !u.own && !u.led && !(u.skip && !u.done));   // pominięta przez trenera: poza wykonaniem
+    const us = (d.units || []).filter(u => inW(u.date || (u.win && !u.done ? u.win : ''))), plan = us.filter(u => !u.own && !u.led && !(u.skip && !u.done));   // pominięta przez trenera: poza wykonaniem
     const pk = {}; plan.forEach(u => { pk[u.week + '|' + u.day] = 1; });
     const planSets = (d.plan || []).reduce((n, r) => n + (pk[r.week + '|' + r.day] ? Number(r.sets) || 0 : 0), 0);
     const sets = (d.sets || []).filter(x => inW(x.date)), tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 ? x.kg * x.reps : 0), 0));
@@ -1455,10 +1455,50 @@
     return { date, items: (list || []).filter(u => u.date === date)
       .map(u => ({ week: u.week, day: u.day, title: u.title, st: u.done ? 'done' : u.skip ? 'skip' : date < today ? 'late' : date === today ? 'today' : 'plan', skip: u.done ? '' : u.skip || '' })) };
   });
-  /** domyślna jednostka: dzisiejsza niezrobiona, potem najbliższa następna niezrobiona, potem ostatnia (pominięte przez trenera tylko na końcu) */
+  /**
+   * domyślna jednostka: dzisiejsza niezrobiona, potem pierwsza niezrobiona z okna tygodnia z dzisiejszym dniem, potem najbliższa następna
+   * niezrobiona, potem ostatnia (pominięte przez trenera tylko na końcu). Okno tygodnia: u.win = poniedziałek okna, u.date = '' do zrobienia.
+   */
   L.pickUnit = (list, today) => {
-    const s = (list || []).slice().sort((a, b) => a.date.localeCompare(b.date)), a = s.filter(u => !u.skip);
-    return a.find(u => u.date === today && !u.done) || a.find(u => u.date >= today && !u.done) || a.find(u => u.date >= today) || a[a.length - 1] || s[s.length - 1] || null;
+    const dk = u => u.date || u.win || '';
+    const s = (list || []).slice().sort((a, b) => dk(a).localeCompare(dk(b)) || L.dayCmp(a, b)), a = s.filter(u => !u.skip);
+    const wq = L.winQueue(a, today);
+    return a.find(u => u.date === today && !u.done) || wq[0] || a.find(u => dk(u) >= today && !u.done) || a.find(u => dk(u) >= today) || a[a.length - 1] || s[s.length - 1] || null;
+  };
+
+  /* ---------- okno tygodnia (29.11.2026, Plan.okno): treningi w dowolne dni tygodnia, klient bierze następny z kolejki ---------- */
+  L.WIN_GAP_H = 48;          // krótka przerwa: < 48 h przy tych samych partiach (ACSM 2009, ta sama grupa mięśni)
+  L.WIN_BACK_D = 14;         // powrót po dłuższej przerwie: od 14 dni bez treningu dopisek „zacznij lżej”
+  /** kolejność jednostek w tygodniu: tydzień, potem kod dnia z liczbami po kolei (S2 przed S10) */
+  L.dayCmp = (a, b) => (a.week - b.week) || String(a.day).localeCompare(String(b.day), 'pl', { numeric: true });
+  /** {from: poniedziałek, to: niedziela} tygodnia z dniem d */
+  L.winRange = d => { const from = L.mondayOf(d); return { from, to: L.addDays(from, 6) }; };
+  /** niezrobione, niepominięte jednostki okna z dniem today, w kolejności planu */
+  L.winQueue = (list, today) => { const mon = L.mondayOf(today);
+    return (list || []).filter(u => u.win === mon && !u.done && !u.skip).sort(L.dayCmp); };
+  /**
+   * Stan okna tygodnia dla karty „Ten tydzień”. list: [{week, day, title, date, done, skip, win}], today, o = {last (ms ostatniego treningu),
+   * lastDay (jego dzień RRRR-MM-DD), now (ms), partsLast [partie ćwiczeń A ostatniego treningu], partsNext [partie ćwiczeń A następnego]}.
+   * → null bez okna; {from, to, n, done, left, days, queue, next, items: [{week, day, title, date, done, next}], note: {k, ...} | null}
+   * note.k: back (≥ 14 dni przerwy), short (< 48 h i te same partie), few (zostało ≥ tyle co dni, co najmniej 2), gap (dni bez treningu > 7/n + 1).
+   */
+  L.winInfo = (list, today, o) => {
+    o = o || {};
+    const mon = L.mondayOf(today), all = (list || []).filter(u => u.win === mon && !u.skip).sort(L.dayCmp);
+    if (!all.length) return null;
+    const r = L.winRange(today), queue = all.filter(u => !u.done), n = all.length, done = n - queue.length, left = queue.length;
+    const days = Math.round((utc(r.to) - utc(today)) / 864e5) + 1, next = queue[0] || null;
+    const items = all.map(u => ({ week: u.week, day: u.day, title: u.title, date: u.done ? u.date : '', done: !!u.done, next: !!next && u === next }));
+    let note = null;
+    if (left && o.last > 0 && o.now >= o.last) {
+      const h = (o.now - o.last) / 36e5, d = o.lastDay ? Math.round((utc(today) - utc(o.lastDay)) / 864e5) : 0;
+      const lim = Math.ceil(7 / n) + 1, same = (o.partsLast || []).some(p => (o.partsNext || []).indexOf(p) >= 0);
+      if (d >= L.WIN_BACK_D) note = { k: 'back', d };
+      else if (h < L.WIN_GAP_H && same) note = { k: 'short', h: Math.round(h) };
+      else if (left > 1 && left >= days) note = { k: 'few', left, days };
+      else if (d > lim) note = { k: 'gap', d };
+    } else if (left > 1 && left >= days) note = { k: 'few', left, days };
+    return { from: r.from, to: r.to, n, done, left, days, queue, next, items, note };
   };
   /**
    * Ostatnio otwarta jednostka po ponownym uruchomieniu aplikacji (system zamknął ją w tle).

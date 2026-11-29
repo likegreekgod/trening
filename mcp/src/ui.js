@@ -784,6 +784,10 @@ function draw(){
   if (nd.length && D.widok !== 'dzien') { app.appendChild(el('h3', '', 'Bez daty' + (PH ? ' (dotknij, żeby dać dzień)' : ' (przeciągnij na dzień)')));
     var w = el('div', 'chips'); nd.forEach(function(u){ var c = chip(u, u.klient + ' · ' + u.jednostka + (u.tytul ? ' ' + u.tytul : ''), 'tydz. ' + u.tydzien + ' · ' + (u.serie || '').split('/')[1] + ' serii'); c.style.width = 'auto'; c.style.minWidth = '150px'; w.appendChild(c); });
     app.appendChild(w); }
+  var ok = (D.okno_tygodnia || []).filter(function(w){ return !FIL[w.id]; });
+  if (ok.length && D.widok !== 'dzien') { app.appendChild(el('h3', '', 'Okno tygodnia (klient wybiera dzień)'));
+    var ow = el('div', 'chips'); ok.forEach(function(w){ var c = el('div', 'hint', w.klient + ' · ' + w.zrobione + ' · ' + w.od.slice(8) + '.' + w.od.slice(5, 7) + '–' + w.do.slice(8) + '.' + w.do.slice(5, 7) + (w.do_zrobienia && w.do_zrobienia.length ? ': ' + w.do_zrobienia.map(function(x){ return x.jednostka + (x.tytul ? ' ' + x.tytul : ''); }).join(', ') : ' ✓')); ow.appendChild(c); });
+    app.appendChild(ow); }
   if (SEL && D.widok !== 'dzien') { var s0 = all().filter(function(u){ return ukey(u) === ukey(SEL); })[0]; if (s0) app.appendChild(detBox(s0, s0.plan || LN[ukey(s0)] || null)); else SEL = null; }
   var mb = msgBox(); if (mb) app.appendChild(mb);
   app.appendChild(el('div', 'hint', PH ? 'Dotknij treningu, żeby go przenieść albo skopiować. Zrobionych, własnych treningów klienta i prowadzonych nie da się przesunąć.'
