@@ -235,7 +235,7 @@ function clientData_(client, t0) {
       swaps: own.length ? own : dx.swaps, infos: dx.infos, fx: dx.fx || [], parts: dx.parts, own: src(r) === 'klient', added: /^(dodane|dopisane)$/.test(src(r)), extra: src(r) === 'dopisane', coach: src(r) === 'trener', led: src(r) === 'prowadzony',
       mode: opt(r, 'tryb').toUpperCase(), cut: Number(opt(r, 'ciecie')) || null, setsMin: opt(r, 'serie_min') === '' ? null : Number(opt(r, 'serie_min')),
       circuit: circuit_(opt(r, 'obwod')), unote: opt(r, 'uwagi_jedn'), section: sekcja_(opt(r, 'sekcja')) || '',
-      tempo: idx('tempo') < 0 ? '' : tempoOf_(r[idx('tempo')]), uskip: opt(r, 'pominieta'), win: opt(r, 'okno') !== ''
+      tempo: idx('tempo') < 0 ? '' : tempoOf_(r[idx('tempo')]), uskip: opt(r, 'pominieta'), win: opt(r, 'okno') !== '', ceil: sufitPlan_(opt(r, 'sufit')).v || ''
     }; });
   lap('wiersze');
   const sessions = readRows_('Sesje', SES_HEADERS, client.id), logs = readRows_('Log', LOG_HEADERS, client.id); lap('log');
@@ -243,7 +243,7 @@ function clientData_(client, t0) {
   rows.forEach(r => r.swaps.forEach(dxOf));
   fillDates_(rows, sessions, today_());
   return { cfg: { name: client.name, pain: client.pain, simple: client.simple, extra: client.extra,
-      swap: client.swap, scale: client.scale, olyCeil: client.olyCeil, own: client.own, edit: client.edit, body: !!client.body },
+      swap: client.swap, scale: client.scale, olyCeil: client.olyCeil, ceilKg: client.ceilKg === undefined ? null : client.ceilKg, own: client.own, edit: client.edit, body: !!client.body },
     plan: rows, removed: removed, logs: logs, sessions: sessions,
     readiness: readRows_('Dyspozycja', DYS_HEADERS, client.id), stan: readRows_('Stan', STAN_HEADERS, client.id), blockNotes: blockNotes_(tableOf_('Bloki'), client.id),
     cialo: client.body ? readRows_('Ciało', CIALO_HEADERS, client.id) : [],
@@ -749,7 +749,16 @@ function clientOf_(r) {
     extra: Number(String(r[7] === undefined ? '' : r[7]).replace(',', '.')) || 0,
     swap: swapMode_(cell(9)),
     scale: cell(10) === 'RIR' ? 'RIR' : 'RPE',
-    olyCeil: olyCeil_(r[11]), own: cell(12) !== 'NIE', edit: cell(13) === 'TAK', body: cell(22) === 'TAK' };
+    olyCeil: olyCeil_(r[11]), own: cell(12) !== 'NIE', edit: cell(13) === 'TAK', body: cell(22) === 'TAK', ceilKg: ceilKg_(r[26]) };
+}
+
+/** Klienci AA „sufit_kg” (29.11.2026): kg ponad plan, o ile podpowiedź ciężaru może pójść w górę (ma pierwszeństwo przed sufit_oly); puste / błędne = null, 0 = bez dokładania. */
+const CEIL_KG_MAX = 20;
+function ceilKg_(v) {
+  const t = String(v === undefined || v === null ? '' : v).trim().replace(',', '.').replace(/\s*kg$/i, '');
+  if (!t) return null;
+  const n = Number(t);
+  return isFinite(n) && n >= 0 && n <= CEIL_KG_MAX ? Math.round(n * 2) / 2 : null;
 }
 
 /** Klienci J „zamiana”: TAK / TRENER → zamienniki z planu i bazy, DOWOLNA → cała baza i własna nazwa, inne → brak (false). */
@@ -2909,7 +2918,7 @@ function przeglad() {
  */
 const PLAN_HEADERS = ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', 'cwiczenie', 'prio', 'serie', 'powt',
   'procent', 'kg', 'rpe_max', 'uwagi', 'dod_serie', 'drop', 'grupa', 'zamienniki', 'blok', 'zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod',
-  'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta', 'okno'];
+  'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta', 'okno', 'sufit'];
 /**
  * Ochrona zmian przy ponownym wczytaniu planu (28.11.2026, wariant B): każda jednostka z pliku dostaje w kolumnie `z_pliku`
  * odcisk „tydzień|jednostka|data|skrót treści” (`planSig_`, ten sam we wszystkich wierszach jednostki). Przy kolejnym imporcie
@@ -2921,7 +2930,20 @@ const PLAN_HEADERS = ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', '
  */
 const SIG_SKIP = ['klient', 'tydzien', 'jednostka', 'data', 'zrodlo', 'z_pliku', 'pominieta'];   // pominieta: osobny powód niżej, przywrócona = ta sama treść
 /** kolumny dopisane po 28.11: puste nie wchodzą do skrótu, więc odciski sprzed ich dodania zostają ważne (inaczej każda jednostka byłaby „zmieniona”) */
-const SIG_OPT = ['tempo'];
+const SIG_OPT = ['tempo', 'sufit'];
+/**
+ * Plan „sufit” (29.11.2026; = lib sufitNorm): '' = sufit klienta (sufit_kg albo sufit_oly), „plan” (albo 0) = podpowiedź bez dokładania ponad kg z planu
+ * (np. lżejszy tydzień), liczba = plan + n kg tylko w tym ćwiczeniu. Dopuszcza „+5”, „5 kg”, „2,5”. → {v} albo {err}.
+ */
+const SUFIT_MAX = 20;
+function sufitPlan_(v) {
+  const t = String(v === undefined || v === null ? '' : v).trim().toLowerCase().replace(/\s*kg$/, '').replace(/^\+\s*/, '').replace(',', '.');
+  if (!t) return { v: '' };
+  if (t === 'plan' || t === 'p') return { v: 'plan' };
+  const x = Number(t);
+  if (!isFinite(x) || x < 0 || x > SUFIT_MAX) return { err: 'sufit: „plan” albo liczba kg 0–' + SUFIT_MAX + ' ponad plan' };
+  return { v: x === 0 ? 'plan' : Math.round(x * 2) / 2 };
+}
 /** Wartość do odcisku: tekst bez odstępów, liczba (także „2,5”) w jednej postaci, data jako RRRR-MM-DD. */
 function sigVal_(v) {
   if (v === undefined || v === null) return '';
@@ -3107,6 +3129,7 @@ function importPlanFile_(f, dir) {
   }
   const tw = tempoWarnings_(rows);
   rows.forEach(r => { if (r && !blank_(r.tempo)) r.tempo = tempoOf_(r.tempo); });   // „6-0-1-0” → „6010” przed odciskiem i zapisem
+  rows.forEach(r => { if (r && !blank_(r.sufit)) r.sufit = sufitPlan_(r.sufit).v; });  // „+5 kg” → 5, „0” → „plan”
   const log = pgTable_('Log', DONE_LOG_COLS);   // tylko kolumny do „zrobionej” jednostki: Log jest duży
   const m = mergePlan_(tableOf_('Plan'), rows, tableOf_('Sesje'), log);
   if (m.errors.length) {
@@ -3137,6 +3160,7 @@ function validatePlan_(rows) {
     if (!blank_(r.obwod) && !circuit_(r.obwod)) e.push(w + 'obwod jako jedna litera A–Z (albo puste)');
     if (!blank_(r.sekcja) && !sekcja_(r.sekcja)) e.push(w + 'sekcja tylko R (rozgrzewka) / G (główne) / K (korekcyjne) albo puste');
     if (!blank_(r.tempo) && tempoNorm_(r.tempo).err) e.push(w + tempoNorm_(r.tempo).err + ' (jest „' + r.tempo + '”)');
+    if (!blank_(r.sufit) && sufitPlan_(r.sufit).err) e.push(w + sufitPlan_(r.sufit).err + ' (jest „' + r.sufit + '”)');
     if (!blank_(r.obwod) && !blank_(r.tryb)) e.push(w + 'obwod i tryb EMOM nie łączą się w jednym ćwiczeniu');
     PLAN_REQUIRED.forEach(k => { if (r[k] === undefined || r[k] === null || r[k] === '') e.push(w + 'brak „' + k + '”'); });
     if (r.data && !/^\d{4}-\d{2}-\d{2}$/.test(String(r.data))) e.push(w + 'data nie w formacie RRRR-MM-DD');

@@ -588,6 +588,38 @@
     if (!(pct > 0) || !(planKg > 0)) return weak && planKg > 0 ? planKg : null;
     return weak ? planKg : L.floor25(planKg / pct * (pct + (ceil >= 0 ? ceil : 0.05)));
   };
+  /**
+   * Plan „sufit” (29.11.2026, jak sufitPlan_ w Code.gs): '' = sufit klienta, „plan” (albo 0) = bez dokładania ponad plan, liczba = plan + n kg.
+   * Dopuszcza „+5”, „5 kg”, „2,5”. → {v: '' | 'plan' | liczba} albo {err}.
+   */
+  L.SUFIT_MAX = 20;
+  L.sufitNorm = v => {
+    const t = String(v === undefined || v === null ? '' : v).trim().toLowerCase().replace(/\s*kg$/, '').replace(/^\+\s*/, '').replace(',', '.');
+    if (!t) return { v: '' };
+    if (t === 'plan' || t === 'p') return { v: 'plan' };
+    const x = Number(t);
+    if (!isFinite(x) || x < 0 || x > L.SUFIT_MAX) return { err: 'sufit: „plan” albo liczba kg 0–' + L.SUFIT_MAX + ' ponad plan' };
+    return { v: x === 0 ? 'plan' : Math.round(x * 2) / 2 };
+  };
+  /**
+   * Sufit ciężaru na dziś, liczony zawsze od kg z planu, nigdy od poprzedniej serii (29.11.2026).
+   * o = {pct, row: Plan „sufit” ('' | 'plan' | kg), kg: Klienci „sufit_kg” (liczba albo null), frac: Klienci „sufit_oly” (ułamek), weak: słaba dyspozycja dnia}.
+   * Kolejność: słaba dyspozycja albo „plan” → plan; liczba w Planie → plan + n; sufit_kg → plan + n; % w planie → 1RM × (% + sufit_oly);
+   * bez % → plan × (1 + sufit_oly); wszystko w dół do 2,5 kg, nie niżej niż plan.
+   * → {cap, kg: sufit w kg (każde 🟢 dokłada do sufitu), plan: bez dokładania} albo null (plan bez liczby kg).
+   */
+  L.ceilOf = (planKg, o = {}) => {
+    if (!(planKg > 0)) return null;
+    const row = L.sufitNorm(o.row).v || '', frac = o.frac >= 0 ? Number(o.frac) : 0.05, keep = c => Math.max(planKg, L.floor25(c + 1e-9));
+    if (o.weak) return { cap: planKg, kg: false, plan: false, weak: true };
+    if (row === 'plan') return { cap: planKg, kg: false, plan: true };
+    if (typeof row === 'number') return { cap: keep(planKg + row), kg: true, plan: false };
+    if (o.kg !== null && o.kg !== undefined && o.kg !== '' && Number(o.kg) >= 0) return { cap: keep(planKg + Number(o.kg)), kg: true, plan: Number(o.kg) === 0 };
+    if (o.pct > 0) return { cap: keep(planKg / o.pct * (o.pct + frac)), kg: false, plan: false };
+    return { cap: keep(planKg * (1 + frac)), kg: false, plan: false };
+  };
+  /** czy dotychczasowe serie robocze ćwiczenia blokują dokładanie: jest 🟡 / 🔴 albo nieudana (RPE ≥ 8 albo FAIL; tylko zrobione z oceną) */
+  L.ceilLocked = rows => (rows || []).some(x => x && x.done && (x.fail || (L.isNum(x.rpe) && x.rpe >= 8)));
   /** sufit dnia zablokowany: jest już zaliczone podejście robocze 🟡 / 🔴 / ✖ (Średnio, Walka, Spalone) → od teraz sufit = kg z planu */
   L.olyLocked = rows => (rows || []).some(x => x && x.done && /^[SWX]$/.test(x.rate || ''));
   /** kolor oceny do komunikatu: Średnio 🟡, Walka i Spalone 🔴 */
@@ -595,7 +627,9 @@
   /**
    * Propozycja pod ostatnio ocenionym podejściem.
    * rows: podejścia robocze (bez rozgrzewki i drop setów) w kolejności [{kg, rate, done, rpe}], i: indeks ocenionego;
-   * o: {cap, one, weak, why, plan (kg z planu), simple (PROSTY: zwykłe Łatwo otwiera sufit)} → {lvl: up|stay|down|drop, kg, txt, lock?, drop?} albo null.
+   * o: {cap, one, weak, why, plan (kg z planu), simple (PROSTY: zwykłe Łatwo otwiera sufit), kgMode (sufit w kg: zwykłe Łatwo też otwiera, 29.11.2026),
+   *     noUp (Plan „sufit” = plan: bez dokładania)} → {lvl: up|stay|down|drop, kg, txt, lock?, drop?} albo null.
+   * Sufit (o.cap) liczy L.ceilOf od kg z planu; propozycja nigdy go nie przekracza, a podejście ponad sufitem dostaje „wróć do sufitu”.
    * Zejście (18.11.2026): pierwsze 🟡 / 🔴 / ✖ blokuje „max dziś”; kolejne serie wracają do kg z planu
    * (poniżej planu dalej działają zejścia po drugiej walce i dwóch spalonych). 🔴 / ✖ na ostatniej serii → „+ drop set” −10%.
    */
@@ -611,14 +645,20 @@
     const prev = rows.slice(0, i).reverse().find(x => x.done);
     const base = () => {
       if (r.rate === 'L') {
-        // wariant b (22.11.2026): w PRO „max dziś” otwiera tylko Łatwo z RPE ≤ 6,5 (Dokładniej); zwykłe Łatwo (7) dokłada do planu
-        const easy = o.simple || !plan || L.isNum(r.rpe) && r.rpe <= L.EASY_RPE;
+        const has = cap !== null && cap !== undefined;
+        if (has && kg > cap && !L.olyLocked(rows.slice(0, i + 1)))                // ponad sufit (np. wpisane ręcznie): wróć do sufitu, nie +2,5 od tej serii
+          return { lvl: 'down', kg: cap, txt: o.noUp ? `Dziś bez dokładania: wróć do planu (${f(cap)}).` : `Ponad sufit dnia: wróć do ${f(cap)}.` };
+        // wariant b (22.11.2026): w PRO „max dziś” otwiera tylko Łatwo z RPE ≤ 6,5 (Dokładniej); zwykłe Łatwo (7) dokłada do planu.
+        // Sufit w kg (Klienci „sufit_kg” albo liczba w Planie „sufit”, 29.11.2026): każde Łatwo dokłada do sufitu.
+        const easy = o.simple || o.kgMode || !plan || L.isNum(r.rpe) && r.rpe <= L.EASY_RPE;
         if (!easy && cap > plan && kg + 2.5 > plan && kg + 2.5 <= cap && !L.olyLocked(rows.slice(0, i + 1)))     // po blokadzie: niżej
           return kg < plan ? { lvl: 'up', kg: plan, txt: `Łatwo: możesz wrócić do planu (${f(plan)}). Wyżej (do ${f(cap)}) tylko po bardzo łatwym: Dokładniej, RPE ≤ 6,5.` }
             : { lvl: 'stay', kg, txt: `Łatwo: zostań przy ${f(kg)}. Do ${f(cap)} dokładasz tylko po bardzo łatwym: Dokładniej, RPE ≤ 6,5.` };
-        if (cap === null || cap === undefined || kg + 2.5 <= cap)
+        if (!has || kg + 2.5 <= cap)
           return { lvl: 'up', kg: kg + 2.5, txt: 'Łatwo: możesz dołożyć 2,5 kg.' + (cap ? ' Sufit dziś ' + f(cap) + '.' : '') };
-        return { lvl: 'stay', kg, txt: o.weak ? `Łatwo, ale dyspozycja dnia: ${o.why || 'uwaga'}. Zostań przy ${f(kg)}.` : `Łatwo, ale to sufit dnia (${f(cap)}). Zostań.` };
+        if (kg < cap) return { lvl: 'up', kg: cap, txt: `Łatwo: możesz dojść do ${f(cap)}. To sufit dnia.` };
+        return { lvl: 'stay', kg, txt: o.weak ? `Łatwo, ale dyspozycja dnia: ${o.why || 'uwaga'}. Zostań przy ${f(kg)}.`
+          : o.noUp ? `Łatwo, ale dziś bez dokładania: zostań przy ${f(kg)}.` : `Łatwo, ale to sufit dnia (${f(cap)}). Zostań.` };
       }
       if (r.rate === 'S') return { lvl: 'stay', kg, txt: `Średnio: zostań przy ${f(kg)}.` };
       if (r.rate === 'W') {
@@ -903,17 +943,19 @@
   // seria bez RPE (puste pole) liczy się jak RPE 10: ostrożnie, najniższe szacowane maks. (ustalenie 17.11); RPE < 5 dalej pomijane
   /**
    * PRO, kalkulator ciężaru z RPE (28.11.2026): po zapisanej serii z liczbą RPE e1RM tej serii → kg na kolejną serię przy RPE z planu
-   * (powt. z planu), w dół do 2,5 kg; najwyżej kg z planu + RPE_CALC_UP (5%), też w dół do 2,5. Bez RPE (puste) nic: puste = brak danych.
+   * (powt. z planu), w dół do 2,5 kg; najwyżej sufit dnia `cap` (L.ceilOf, 29.11.2026; bez niego kg z planu + RPE_CALC_UP = 5%, też w dół do 2,5).
+   * Bez RPE (puste) nic: puste = brak danych.
    * Zwraca {kg, up} (up: true = ciężej niż dziś, false = lżej) albo null, gdy różnica < 2,5 kg albo brak danych.
    */
   L.RPE_CALC_UP = 0.05;
-  L.rpeCalc = (kg, reps, rpe, target, planReps, planKg) => {
+  L.rpeCalc = (kg, reps, rpe, target, planReps, planKg, cap) => {
     const r = Number(rpe), t = Number(target), n = Number(planReps) || Number(reps);
     if (rpe === '' || rpe === null || !(r >= 6 && r <= 10) || !(t >= 6 && t <= 10) || !(kg > 0 && reps > 0 && n > 0)) return null;
     const e = L.e1rm(kg, reps, r);
     if (!(e > 0)) return null;
     let next = L.floor25(e / (1 + (n + 10 - t) / 30));
-    if (planKg > 0) next = Math.min(next, L.floor25(planKg * (1 + L.RPE_CALC_UP)));
+    if (L.isNum(cap) && cap > 0) next = Math.min(next, cap);                    // sufit dnia (L.ceilOf, 29.11.2026)
+    else if (planKg > 0) next = Math.min(next, L.floor25(planKg * (1 + L.RPE_CALC_UP)));
     if (!(next > 0) || Math.abs(next - kg) < 2.5) return null;
     return { kg: next, up: next > kg };
   };

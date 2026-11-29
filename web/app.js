@@ -29,6 +29,7 @@ let EXTRA_DEF = 0;     // Klienci H „dod_serie”; Plan „dod_serie” nadpis
 let NAME = '';
 let SCALE = 'RPE';     // Klienci K „skala” (RPE/RIR); przełącznik w nagłówku zapamiętany w telefonie (sc_<klucz>)
 let OLY_CEIL = 0.05;   // Klienci L „sufit_oly”: ułamek 1RM ponad plan dla bojów
+let CEIL_KG = null;    // Klienci AA „sufit_kg”: kg ponad plan (ma pierwszeństwo przed sufit_oly; null = brak), lib ceilOf
 let EDIT = false;    // Klienci N „edycja” = TAK: dodawanie, usuwanie i zamiana na stałe w jednostce trenera
 let SWAP = '';         // Klienci J „zamiana”: TRENER (dawne TAK) = zamienniki z planu i bazy, DOWOLNA = cała baza + własna nazwa, '' = brak
 function applyCfg(c){
@@ -38,6 +39,7 @@ function applyCfg(c){
   let own = null; try { own = localStorage.getItem('sc_' + KEY); } catch (e) {}
   SCALE = own || (c.scale === 'RIR' ? 'RIR' : 'RPE');
   OLY_CEIL = c.olyCeil >= 0 ? Number(c.olyCeil) : 0.05;
+  CEIL_KG = c.ceilKg === null || c.ceilKg === undefined || c.ceilKg === '' ? null : Number(c.ceilKg);
   SWAP = c.swap === true ? 'TRENER' : c.swap === 'TRENER' || c.swap === 'DOWOLNA' ? c.swap : '';
 }
 let DATA = null, PLAN = [], LOGS = {}, SESS = {}, cur = {week: 1, day: null};
@@ -54,7 +56,7 @@ const $ = s => document.querySelector(s);
 const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, localDate,
   addDays, dayDiff, ddmm, weekday, monthShort, units, lightWeeks, blockInfo, unitStats,
   RIR_OPTS, rirOfRpe, rpeOfRir, rirMin, plateZone, lastTop, exHistory, planEdit, restSec, fmtClock, plates,
-  isOly, RATE, rateOf, olyCap, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap,
+  isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
   doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
@@ -2541,7 +2543,7 @@ function rxPro(ex){
          (ex.pct !== null ? ` <span class="badge">${z ? `<i class="zone ${z}" aria-hidden="true"></i>` : ''}${Math.round(ex.pct * 1000) / 10}%</span>` : '') +
          (isOly(ex) ? maxToday(ex) : ex.rpe === '' ? '' : SCALE === 'RIR' ? ` · RIR ≥${rirMin(ex.rpe)}` : ` · RPE ≤${esc(fmtKg(ex.rpe))}`);
 }
-/* ---------- boje: sufit dnia (plan + sufit_oly × 1RM; słaba dyspozycja dnia → plan) ---------- */
+/* ---------- sufit dnia od kg z planu (lib ceilOf, 29.11.2026): Plan „sufit”, Klienci „sufit_kg”, % z sufit_oly; w bojach słaba dyspozycja dnia → plan ---------- */
 const dayOf = v => /T/.test(String(v)) ? localDate(new Date(v)) : String(v || '').slice(0, 10);
 /** dzisiejsza dyspozycja „Uwaga” / „Zmęczenie” → tekst do propozycji; inaczej '' */
 function weakToday(){
@@ -2549,11 +2551,13 @@ function weakToday(){
   return r && /uwaga|zmęcz/i.test(r.werdykt || '') ? String(r.werdykt).toLowerCase() : '';
 }
 function capOf(ex){
-  const why = weakToday(), kg = isNum(ex.kg) ? ex.kg : NaN;
-  return { cap: olyCap(kg, ex.pct, OLY_CEIL, !!why), one: kg > 0 && ex.pct > 0 ? kg / ex.pct : 0, weak: !!why, why };
+  const why = isOly(ex) ? weakToday() : '', kg = isNum(ex.kg) ? ex.kg : NaN;
+  const c = ceilOf(kg, { pct: ex.pct, row: ex.ceil, kg: CEIL_KG, frac: OLY_CEIL, weak: !!why });
+  return { cap: c ? c.cap : null, kgMode: !!(c && c.kg), noUp: !!(c && c.plan), one: kg > 0 && ex.pct > 0 ? kg / ex.pct : 0, weak: !!why, why };
 }
-/** „max dziś” w recepcie; po pierwszym 🟡 / 🔴 / ✖ szare z dopiskiem „zablokowane” (updateSug przełącza klasę lock) */
-const maxToday = ex => { const c = capOf(ex).cap; return c ? `<span class="mxd" data-mx="${ex.order}"> · max dziś <b>${fmtKg(c)} kg</b><small> · zablokowane</small></span>` : ''; };
+/** „max dziś” w recepcie (sufit od kg z planu); „bez dokładania”, gdy sufit = plan; po pierwszym 🟡 / 🔴 / ✖ szare z dopiskiem „zablokowane” (updateSug przełącza klasę lock) */
+const maxToday = ex => { const c = capOf(ex); return !c.cap ? '' : c.noUp && !c.weak ? `<span class="mxd" data-mx="${ex.order}"> · bez dokładania</span>`
+  : `<span class="mxd" data-mx="${ex.order}"> · max dziś <b>${fmtKg(c.cap)} kg</b><small> · zablokowane</small></span>`; };
 const lightsHtml = q => `<span class="lights" aria-hidden="true">${[...(RATE[q] ? RATE[q].lights : 'ooo')].map(c => `<i class="${c}"></i>`).join('')}</span>`;
 const RATE_HINT = { L: '3 białe', S: '2 białe, 1 czerwone', W: '1 białe, 2 czerwone', X: '3 czerwone' };
 const rateHtml = (cur, rpe) => `<div class="rate" role="group" aria-label="Ocena podejścia">` +
@@ -2585,7 +2589,10 @@ function rpeSugHtml(ex){
   let i = -1; rows.forEach((r, j) => { if (r.dataset.st === 'ok' && isNum(num(r.dataset.rpe))) i = j; });
   if (i < 0 || !todo.length) return null;
   const r = rows[i], kg = num(fv(r.querySelector('.kg'))), reps = num(fv(r.querySelector('.reps'))), rpe = num(r.dataset.rpe);
-  const s = rpeCalc(kg, reps, rpe, ex.rpe, repsDefault(ex.reps), isNum(ex.kg) ? ex.kg : 0);
+  // sufit dnia od kg z planu; po serii 🟡 / 🔴 / ✖ (RPE ≥ 8 albo nieudana) wyżej niż plan już nie (29.11.2026)
+  const plan = isNum(ex.kg) && ex.kg > 0 ? ex.kg : 0, c = capOf(ex);
+  const lock = plan && ceilLocked(rows.map(x => ({ done: !!x.dataset.st, fail: x.dataset.st === 'x', rpe: num(x.dataset.rpe) })));
+  const s = rpeCalc(kg, reps, rpe, ex.rpe, repsDefault(ex.reps), plan, lock ? plan : c.cap);
   if (!s) return null;
   const sc = v => SCALE === 'RIR' ? 'RIR ' + fmtKg(rirOfRpe(v)) : 'RPE ' + fmtKg(v);
   const txt = `${sc(rpe)} przy ${fmtKg(kg)} kg → na ${sc(ex.rpe)}: ${fmtKg(s.kg)} kg${s.up && isNum(ex.kg) && s.kg > ex.kg ? ' (ponad plan)' : ''}`;

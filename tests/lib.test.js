@@ -1327,3 +1327,49 @@ test('okno tygodnia: pickUnit, winQueue, winInfo (kolejka, za mało dni, krótka
   assert.deepEqual(L.winInfo(list.map(u => u.win === W ? Object.assign({}, u, { done: false, date: '' }) : u), '2026-12-03', o('2026-11-26T18:00', '2026-12-03T18:00')).note, { k: 'gap', d: 7 });
   assert.deepEqual(L.winInfo(list, '2026-12-02', o('2026-11-15T18:00', '2026-12-02T18:00')).note, { k: 'back', d: 17 });
 });
+
+// Sufit podpowiedzi ciężaru od kg z planu (29.11.2026): zgłoszenie Damiana, Push Press tyg. 12 T1 (plan 95 kg bez %, podpowiedź 95 → 97,5 → 100 → 102,5).
+// Test odgrywa serie po kolei i sprawdza, co aplikacja proponuje po każdej ocenie.
+const sugSeq = (sets, o) => sets.map((x, i) => {
+  const rows = sets.slice(0, i + 1).map(([kg, rate, rpe]) => ({ kg, rate, done: true, rpe: rpe === undefined ? L.RATE[rate].rpe : rpe })).concat([{ kg: '', rate: '', done: false }]);
+  const s = L.sugOly(rows, i, o); return s && s.kg;
+});
+const capO = (plan, c, x) => Object.assign({ cap: c.cap, kgMode: c.kg, noUp: c.plan, plan }, x || {});
+test('sufitNorm i ceilOf: sufit zawsze od kg z planu', () => {
+  assert.deepEqual(['', 'plan', 'P', '0', '+5', '5 kg', '2,5', 7.3, '25', 'abc', -1].map(v => L.sufitNorm(v).v === undefined ? 'err' : L.sufitNorm(v).v), ['', 'plan', 'plan', 'plan', 5, 5, 2.5, 7.5, 'err', 'err', 'err']);
+  assert.deepEqual(L.ceilOf(95, { kg: 5, frac: 0.05 }), { cap: 100, kg: true, plan: false });            // sufit_kg ma pierwszeństwo
+  assert.deepEqual(L.ceilOf(95, { frac: 0.05 }), { cap: 97.5, kg: false, plan: false });                // bez % i bez sufit_kg: plan × 1,05 (dawniej bez limitu)
+  assert.equal(L.ceilOf(70, { pct: 0.7, frac: 0.05 }).cap, L.olyCap(70, 0.7, 0.05));                    // z %: jak dotąd
+  assert.deepEqual(L.ceilOf(95, { kg: 5, row: 'plan' }), { cap: 95, kg: false, plan: true });           // Plan „sufit” = plan: bez dokładania
+  assert.deepEqual(L.ceilOf(95, { kg: 5, row: '2,5' }), { cap: 97.5, kg: true, plan: false });          // liczba w Planie: tylko to ćwiczenie
+  assert.equal(L.ceilOf(95, { kg: 5, weak: true }).cap, 95);                                            // słaba dyspozycja = plan
+  assert.equal(L.ceilOf('BW', { kg: 5 }), null);
+});
+test('sugOly z sufitem: odtworzenie 29.11 i 19.11, klient z 5% bez zmian', () => {
+  // 29.11, sufit_kg 5: po 95🟢 i 97,5🟢 +2,5, po 100🟢 dalej 100 (nie 102,5), seria ponad sufitem wraca do 100
+  const c = L.ceilOf(95, { kg: 5, frac: 0.05 });
+  assert.deepEqual(sugSeq([[95, 'L'], [97.5, 'L'], [100, 'L'], [102.5, 'L']], capO(95, c)), [97.5, 100, 100, 100]);
+  // 19.11 (plan 92,5, sufit 97,5): 100🟢 ponad sufit → 97,5; po 105🟡 → plan 92,5
+  const c2 = L.ceilOf(92.5, { kg: 5 });
+  assert.deepEqual(sugSeq([[100, 'L'], [102.5, 'L'], [105, 'S']], capO(92.5, c2)), [97.5, 97.5, 92.5]);
+  // bez sufit_kg i bez % (PRO, wariant b): zwykłe 🟢 zostaje na planie, dalej najwyżej 97,5
+  const c0 = L.ceilOf(95, { frac: 0.05 });
+  assert.deepEqual(sugSeq([[95, 'L'], [95, 'L', 6.5], [97.5, 'L', 6.5]], capO(95, c0)), [95, 97.5, 97.5]);
+  // Plan „sufit” = plan: 🟢 nie dokłada
+  const cp = L.ceilOf(95, { kg: 5, row: 'plan' });
+  const s = L.sugOly([{ kg: 95, rate: 'L', done: true, rpe: 7 }, { kg: '', done: false }], 0, capO(95, cp));
+  assert.equal(s.kg, 95); assert.match(s.txt, /bez dokładania/);
+  // klient z sufit_oly 5% i % w planie (bez sufit_kg): jak przed zmianą
+  const co = L.ceilOf(70, { pct: 0.7, frac: 0.05 });
+  assert.deepEqual(sugSeq([[70, 'L', 6.5], [72.5, 'L', 6.5], [75, 'L', 6.5]], capO(70, co)), [72.5, 75, 75]);
+  assert.deepEqual(sugSeq([[70, 'L', 6.5], [72.5, 'L', 6.5], [75, 'L', 6.5]], { cap: L.olyCap(70, 0.7, 0.05), plan: 70 }), [72.5, 75, 75]);
+});
+test('rpeCalc z sufitem dnia i ceilLocked', () => {
+  assert.deepEqual(L.rpeCalc(100, 5, 6, 8, 5, 100, 102.5), { kg: 102.5, up: true });     // 107,7 → najwyżej sufit 102,5
+  assert.equal(L.rpeCalc(100, 5, 6, 8, 5, 100, 100), null);                               // sufit = plan (po 🟡 albo „plan”): bez podpowiedzi w górę
+  assert.deepEqual(L.rpeCalc(100, 5, 6, 8, 5, 100), { kg: 105, up: true });               // bez sufitu: dawne plan + 5%
+  assert.equal(L.ceilLocked([{ done: true, rpe: 7 }, { done: true, rpe: 7 }]), false);
+  assert.equal(L.ceilLocked([{ done: true, rpe: 7 }, { done: true, rpe: 8 }]), true);
+  assert.equal(L.ceilLocked([{ done: true, fail: true, rpe: '' }]), true);
+  assert.equal(L.ceilLocked([{ done: false, rpe: 9 }]), false);
+});
