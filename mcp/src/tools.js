@@ -20,6 +20,7 @@ const num = v => { const x = typeof v === 'number' ? v : parseFloat(s(v).replace
  */
 const DAY_PL = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' });
 export const d10 = v => { const t = s(v); if (!/^\d{4}-\d\d-\d\dT\d/.test(t)) return t.slice(0, 10); const ms = Date.parse(t); return isNaN(ms) ? t.slice(0, 10) : DAY_PL.format(ms); };
+const SUFIT_D = 'sufit podpowiedzi ciężaru w aplikacji: „plan” = bez dokładania ponad kg z planu (np. lżejszy tydzień), liczba = do plan + tyle kg (np. „5”), pusty = jak w ustawieniach klienta';
 const TEMPO_D = 'tempo 4 znaki: w dół, pauza na dole, w górę, pauza na górze (s), np. „3010”, „31X1”; X = wybuchowo, tylko na 3. miejscu; myślniki wolno';
 const nz = o => { Object.keys(o).forEach(k => { const v = o[k]; if (v === '' || v === null || v === undefined || (Array.isArray(v) && !v.length)) delete o[k]; }); return o; };
 
@@ -99,7 +100,7 @@ export function tutS(t, reps) {
   return n && sec ? sec * n : '';
 }
 const exRow = r => nz({ nr: r.order, cwiczenie: r.name, prio: r.prio, serie: r.sets, powt: r.reps, kg: r.kg, procent: r.pct !== null && r.pct !== undefined ? Math.round(r.pct * 1000) / 10 + '%' : '',
-  rpe_max: r.rpe, tempo: tempoTxt(r.tempo), tut_s: tutS(r.tempo, r.reps), uwagi: r.note, sekcja: SEKCJA[r.section] || '', obwod: r.circuit, tryb: r.mode, od_trenera_na_zywo: r.coach || '', dodane_przez_klienta: (r.added && !r.extra) || '', dopisane_poza_planem: r.extra || '' });
+  rpe_max: r.rpe, tempo: tempoTxt(r.tempo), tut_s: tutS(r.tempo, r.reps), sufit: r.ceil === 'plan' ? 'plan (bez dokładania)' : r.ceil ? '+' + r.ceil + ' kg' : '', uwagi: r.note, sekcja: SEKCJA[r.section] || '', obwod: r.circuit, tryb: r.mode, od_trenera_na_zywo: r.coach || '', dodane_przez_klienta: (r.added && !r.extra) || '', dopisane_poza_planem: r.extra || '' });
 
 /** Wykonanie jednostki z Logu: ćwiczenia po numerze, serie w skrócie (bez rozgrzewki). */
 function doneEx(logs) {
@@ -273,13 +274,14 @@ export const TOOLS = [
       okno: { type: 'boolean', description: 'true = okno tygodnia: dowolny dzień tygodnia z data (klient wybiera)' } }, required: ['id', 'tydzien', 'jednostka', 'data'], additionalProperties: false },
     annotations: RW },
   { name: 'zmien_plan', title: 'Zmień plan jednostki',
-    description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): ćwiczenie (inna nazwa), serie, powt., kg, % maksa, RPE max, tempo, uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu), obwod (superseria); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. '
+    description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): ćwiczenie (inna nazwa), serie, powt., kg, % maksa, RPE max, tempo, sufit (podpowiedź ciężaru: „plan” = bez dokładania, liczba = plan + n kg), uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu), obwod (superseria); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. '
       + 'W jednostce zrobionej albo w trakcie i we własnym treningu klienta (W…) można zmienić tylko obwod i uwagi. Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
       zmiany: { type: 'array', items: { type: 'object', properties: { nr: { type: 'integer' },
         cwiczenie: { type: 'string', description: 'inne ćwiczenie pod tym numerem (nazwa jak w bazie; sprawdź „cwiczenia”); grupa i zamienniki z planu się czyszczą' }, serie: { type: 'integer' }, powt: { type: 'string' }, kg: { type: 'string', description: 'liczba albo BW / guma' },
         procent: { type: 'number', description: '% maksa, np. 75' }, rpe_max: { type: 'number' }, uwagi: { type: 'string' },
         tempo: { type: 'string', description: TEMPO_D + '; pusty = bez tempa' },
+        sufit: { type: 'string', description: SUFIT_D },
         sekcja: { type: 'string', enum: ['Rozgrzewka', 'Główne', 'Korekcyjne', ''], description: 'sekcja w jednostce (nagłówek grupy w aplikacji); pusta = bez sekcji' },
         obwod: { type: 'string', description: 'litera A–Z = superseria / obwód z sąsiednimi ćwiczeniami o tej samej literze (podaj wszystkie w jednym wywołaniu), "" = rozłącz; litera bez sąsiada z tą samą literą sama się czyści. Prościej: narzędzie „polacz”' } }, required: ['nr'], additionalProperties: false } },
       notatka_do_jednostki: { type: 'string' }, kolejne_tygodnie: { type: 'boolean' } }, required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
@@ -515,7 +517,7 @@ TOOLS.push(
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } },
   { name: 'wczytaj_plan', title: 'Wczytaj plan do arkusza',
     description: 'Wczytuje plan (blok albo poprawkę) prosto do zakładki Plan, tym samym importem co plik JSON w „Trening – Klienci/_plany/” (plik i tak zostaje w „_plany/wczytane”, wynik w zakładce Import). '
-      + 'wiersze = ta sama lista co w pliku planu: klient, tydzien, jednostka, tytul, data (RRRR-MM-DD), nr, cwiczenie, prio (A/B/K), serie, powt (tekst), procent (ułamek), kg, rpe_max, uwagi, dod_serie, drop, grupa, zamienniki, blok, tryb, ciecie, serie_min, obwod, uwagi_jedn, sekcja, tempo, okno („T” = okno tygodnia: dowolny dzień tygodnia z data, zwykle poniedziałek; we wszystkich wierszach jednostki); opcjonalnie zastepuje (blok do zamknięcia) i nadpisz. '
+      + 'wiersze = ta sama lista co w pliku planu: klient, tydzien, jednostka, tytul, data (RRRR-MM-DD), nr, cwiczenie, prio (A/B/K), serie, powt (tekst), procent (ułamek), kg, rpe_max, uwagi, dod_serie, drop, grupa, zamienniki, blok, tryb, ciecie, serie_min, obwod, uwagi_jedn, sekcja, tempo, sufit („plan” = bez dokładania ponad kg z planu, liczba = plan + n kg; puste = jak u klienta), okno („T” = okno tygodnia: dowolny dzień tygodnia z data, zwykle poniedziałek; we wszystkich wierszach jednostki); opcjonalnie zastepuje (blok do zamknięcia) i nadpisz. '
       + 'Plik podmienia tylko swoje bloki; zrobione jednostki, własne treningi klienta i prowadzone (P…) zostają. Jednostki zmienione po wczytaniu (panel, Claude, przesunięte do innego tygodnia, kopie, od trenera) też zostają z uwagą; nadpisz: true w wierszu klienta zastępuje je jak dawniej. '
       + 'Tygodnie numeruj ciągle między blokami; nie używaj jednostek P1, P2… Najpierw zawsze zapisz: false (podgląd: błędy, uwagi, co zniknie), pokaż trenerowi wynik, a zapisz: true dopiero na jego wyraźne „wczytaj”. Po zapisie powiedz, co wczytano i jakie były uwagi.',
     inputSchema: { type: 'object', properties: {
@@ -620,6 +622,7 @@ export async function run(name, a, api, o) {
         if (z.uwagi !== undefined) x.note = String(z.uwagi);              // pusty tekst = wyczyść uwagi
         if (z.sekcja !== undefined) x.section = String(z.sekcja);          // pusty = bez sekcji
         if (z.tempo !== undefined) x.tempo = String(z.tempo);              // pusty = bez tempa
+        if (z.sufit !== undefined) x.ceil = String(z.sufit);               // pusty = sufit klienta
         if (z.obwod !== undefined) x.circuit = s(z.obwod).toUpperCase();     // pusty = rozłącz
         return x; });
       ex.forEach(x => { if (!x.order) throw new Error('Każda zmiana potrzebuje numeru ćwiczenia „nr”.'); });

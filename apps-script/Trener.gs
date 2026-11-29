@@ -1370,6 +1370,7 @@ const KL_HEAD = ['klucz', 'klient_id', 'imie', 'aktywny', 'link', 'bol', 'tryb',
 const KL_KOM = 19;                     // T mail_kom: panel zapisuje A–P i T; U „otwarta” i V „urzadzenia” pisze tylko seen_ (Code.gs)
 const KL_CIALO = 22;                   // W cialo (TAK = pomiary ciała): panel zapisuje też W
 const KL_SUFIT_MAX = 20;               // sufit w bojach: najwyżej 20% maksa ponad plan
+const KL_SUFIT_KG = 26;                // AA sufit_kg (29.11.2026): kg ponad plan dla podpowiedzi ciężaru; panel zapisuje, gdy przysłał pole ceilKg
 const KL_MAX_KG = 400;                 // Q max_rwanie, R max_podrzut: najwyżej 400 kg
 
 /** Czysta: wiersz Klienci → ustawienia dla panelu; base = adres aplikacji (link liczony z klucza, bo kolumna E bywa nieaktualna). */
@@ -1379,7 +1380,7 @@ function trKlientOf_(r, base) {
     pain: c.pain, masters: up(8) === 'TAK', extra: c.extra, oly: Math.round(c.olyCeil * 1000) / 10, own: c.own, edit: c.edit,
     link: base && c.key ? base + '?k=' + c.key : String(r[4] || '').trim(), email: String(r[14] === undefined || r[14] === null ? '' : r[14]).trim(), mail: up(15) === 'TAK',
     mailKom: up(KL_KOM) === 'TAK', seen: r[20] instanceof Date ? r[20].toISOString() : String(r[20] === undefined || r[20] === null ? '' : r[20]).trim(), devs: devsOf_(r[21]), body: up(KL_CIALO) === 'TAK',
-    snatch: klKg_(r[16]), cj: klKg_(r[17]), start: dayStr_(r[18]) || '',
+    snatch: klKg_(r[16]), cj: klKg_(r[17]), start: dayStr_(r[18]) || '', ceilKg: c.ceilKg === null ? '' : c.ceilKg,
     ai: agUst_(r[AG_COL.ust], /^[0-9a-f]{64}$/.test(String(r[AG_COL.hash] || '').trim())).on };   // asystent AI: tylko z kluczem i włączony (Agent.gs)
 }
 /** Czysta: maks z kolumny Q / R → liczba kg albo '' (pusto, zero i tekst = brak). */
@@ -1411,6 +1412,11 @@ function trKlientVals_(f) {
     if (st && !(/^\d{4}-\d{2}-\d{2}$/.test(st) && !isNaN(new Date(st + 'T00:00:00Z')) && new Date(st + 'T00:00:00Z').toISOString().slice(0, 10) === st)) return { error: 'Start: data RRRR-MM-DD albo puste.' };
     q[16] = sn; q[17] = cj; q[18] = st;
   }
+  if ('ceilKg' in f) {                                              // starszy panel bez pola nie czyści AA
+    const t = String(f.ceilKg === undefined || f.ceilKg === null ? '' : f.ceilKg).trim().replace(',', '.'), v = Number(t);
+    if (t && !(isFinite(v) && v >= 0 && v <= CEIL_KG_MAX)) return { error: 'Sufit w kg: liczba 0–' + CEIL_KG_MAX + ' albo puste (wtedy sufit w %).' };
+    q[KL_SUFIT_KG] = t ? Math.round(v * 2) / 2 : '';
+  }
   return { vals: Object.assign(q, { 3: f.on === false ? 'NIE' : 'TAK', 5: f.pain ? 'TAK' : '', 6: mode, 7: extra, 8: f.masters ? 'TAK' : '', 9: swap, 10: scale,
     11: Math.round(oly * 10) / 1000, 12: f.own === false ? 'NIE' : 'TAK', 13: f.edit ? 'TAK' : '',
     14: email, 15: f.mail ? 'TAK' : '', [KL_KOM]: f.mailKom ? 'TAK' : '', [KL_CIALO]: f.body ? 'TAK' : '' }) };
@@ -1425,7 +1431,7 @@ const KL_DOMYSLNE = { on: true, mode: 'PRO', scale: 'RPE', swap: 'NIE', pain: fa
  * T mail_kom (TAK = wieczorny mail po komentarzu, zapisuje panel), U otwarta (ostatnie otwarcie aplikacji), V urzadzenia (JSON, seen_),
  * W cialo (TAK = pomiary ciała, zapisuje panel).
  */
-const KL_EXTRA = ['max_rwanie', 'max_podrzut', 'start', 'mail_kom', 'otwarta', 'urzadzenia', 'cialo', 'api_klucz', 'api_ustawienia', 'ograniczenia_ai'];   // X–Z: Agent.gs
+const KL_EXTRA = ['max_rwanie', 'max_podrzut', 'start', 'mail_kom', 'otwarta', 'urzadzenia', 'cialo', 'api_klucz', 'api_ustawienia', 'ograniczenia_ai', 'sufit_kg'];   // X–Z: Agent.gs; AA sufit_kg (KL_SUFIT_KG)
 
 /** Arkusz Klienci; brakujące nagłówki (puste komórki A1–Z1) dopisuje, istniejących nie zmienia. Kolumna „start” jako tekst. */
 function klSheet_() {
@@ -1451,7 +1457,7 @@ function trKlienci() {
   return klRows_(sh).filter(r => String(r[1]).trim()).map(r => trKlientOf_(r, base));
 }
 
-/** Zapisuje ustawienia klienta (D, F–P, T, W, Q–S) i odświeża link w kolumnie E. */
+/** Zapisuje ustawienia klienta (D, F–P, T, W, Q–S, AA) i odświeża link w kolumnie E. */
 function trKlientUstaw(id, f) {
   id = String(id || '').trim().toLowerCase();
   const v = trKlientVals_(f);
@@ -1468,6 +1474,7 @@ function trKlientUstaw(id, f) {
     sh.getRange(i + 2, 4, 1, KL_HEAD.length - 3).setValues(plainRows_([r.slice(3, KL_HEAD.length)]));
     sh.getRange(i + 2, KL_KOM + 1).setValues(plainRows_([[v.vals[KL_KOM]]]));
     sh.getRange(i + 2, KL_CIALO + 1).setValues(plainRows_([[v.vals[KL_CIALO]]]));
+    if (KL_SUFIT_KG in v.vals) sh.getRange(i + 2, KL_SUFIT_KG + 1).setValues(plainRows_([[v.vals[KL_SUFIT_KG]]]));   // AA sufit_kg
     if (16 in v.vals) {                                           // Q–S: maksy i start (start jako tekst, przed zapisem)
       sh.getRange(i + 2, 19).setNumberFormat('@');
       sh.getRange(i + 2, 17, 1, 3).setValues(plainRows_([[v.vals[16], v.vals[17], v.vals[18]]]));
@@ -1577,7 +1584,7 @@ function trMailProba(id) {
  * next = także kolejne tygodnie tej jednostki w tym samym bloku, niezrobione (ćwiczenie po nazwie):
  * kg i % o tę samą różnicę (gdy obie wartości są liczbami), pozostałe pola tak samo. Notatka do jednostki tylko w tym tygodniu.
  */
-const TR_PLAN_F = { name: 'cwiczenie', sets: 'serie', reps: 'powt', kg: 'kg', pct: 'procent', rpe: 'rpe_max', note: 'uwagi', prio: 'prio', circuit: 'obwod', section: 'sekcja', tempo: 'tempo' };
+const TR_PLAN_F = { name: 'cwiczenie', sets: 'serie', reps: 'powt', kg: 'kg', pct: 'procent', rpe: 'rpe_max', note: 'uwagi', prio: 'prio', circuit: 'obwod', section: 'sekcja', tempo: 'tempo', ceil: 'sufit' };
 const TR_UNOTE_MAX = 500;
 
 /** Czysta funkcja: wartość z panelu → {v: do arkusza, c: do wiersza planu w panelu} albo {error}. */
@@ -1595,6 +1602,7 @@ function trPlanVal_(f, raw) {
   if (f === 'prio') return /^[ABK]$/i.test(t) ? { v: t.toUpperCase(), c: t.toUpperCase() } : { error: 'Priorytet: A, B albo K.' };
   if (f === 'section') { const x = sekcja_(t); return x === null ? { error: 'Sekcja: Rozgrzewka, Główne, Korekcyjne albo puste.' } : { v: x, c: x }; }
   if (f === 'tempo') { if (!t || t === '-') return { v: '', c: '' }; const x = tempoNorm_(t); return x.err ? { error: x.err } : { v: x.t, c: x.t }; }
+  if (f === 'ceil') { const x = sufitPlan_(t); return x.err ? { error: 'Sufit: „plan” (bez dokładania) albo kg ponad plan 0–' + SUFIT_MAX + ', puste = jak u klienta.' } : { v: x.v, c: x.v }; }
   if (f === 'circuit') return !t || /^[A-Z]$/i.test(t) ? { v: t.toUpperCase(), c: t.toUpperCase() } : { error: 'Obwód: jedna litera A–Z albo puste.' };
   return { error: 'Nieznane pole: ' + f };
 }
@@ -2128,7 +2136,7 @@ function trPomin(id, m) {
   } finally { lock.releaseLock(); }
 }
 
-const TR_COPY_COLS = ['dod_serie', 'drop', 'grupa', 'zamienniki', 'tryb', 'ciecie', 'serie_min', 'sekcja', 'tempo'];   // kopiowane z ćwiczenia źródłowego poza polami trUnitEdit_
+const TR_COPY_COLS = ['dod_serie', 'drop', 'grupa', 'zamienniki', 'tryb', 'ciecie', 'serie_min', 'sekcja', 'tempo', 'sufit'];   // kopiowane z ćwiczenia źródłowego poza polami trUnitEdit_
 /**
  * Czysta funkcja: e = {week, day, del: [nr], add: [{after (nr, za którym wstawić; 0 = na początek; brak = na koniec), name, prio, sets, reps, kg, pct (% jak w panelu, np. 75),
  * rpe, note, section, tempo, from: {week, day, order} (kopia ćwiczenia z innej jednostki)}], next};

@@ -608,3 +608,15 @@ test('dopisz_wykonane: tryb obowiązkowy, po_nr, usun_nr, kolejne tygodnie; dopi
   const dd = { cfg: { id: 'damian', name: 'Damian' }, plan: [{ week: 12, day: 'T1', order: 51, name: 'Przenoszenie', sets: 1, reps: '5', added: true, extra: true }], logs: [], sessions: [] };
   assert.equal(JSON.stringify(jednostka(dd, 12, 'T1')).includes('dopisane_poza_planem'), true);
 });
+
+test('sufit podpowiedzi ciężaru (29.11): w planie jednostki i w zmien_plan', async () => {
+  const d = JSON.parse(JSON.stringify(KLIENT));
+  d.plan.find(r => r.week === 3 && r.day === 'A').ceil = 'plan';
+  assert.equal(jednostka(d, 3, 'A').plan[0].sufit, 'plan (bez dokładania)');
+  d.plan.find(r => r.week === 3 && r.day === 'A').ceil = 5;
+  assert.equal(jednostka(d, 3, 'A').plan[0].sufit, '+5 kg');
+  assert.equal(jednostka(KLIENT, 3, 'B').plan[0].sufit, undefined, 'bez sufitu: pole pomijane');
+  const calls = [], api = async (fn, ...args) => { calls.push([fn, ...args]); return { n: 1, weeks: [3] }; };
+  await run('zmien_plan', { id: 'ania', tydzien: 3, jednostka: 'B', zmiany: [{ nr: 1, sufit: 'plan' }, { nr: 2, sufit: '' }] }, api);
+  assert.deepEqual(calls[0][2].ex, [{ order: 1, ceil: 'plan' }, { order: 2, ceil: '' }]);
+});

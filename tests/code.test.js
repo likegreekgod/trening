@@ -273,7 +273,7 @@ test('trKlientOf_ i trKlientVals_: klienci w panelu trenera (ustawienia ↔ wier
   const row = ['kabc', 'Ania', 'Ania', '', 'stary-link', 'tak', 'PROSTY', 2, 'TAK', 'TAK', 'RIR', 0.075, '', 'TAK'];
   const k = C.trKlientOf_(row, 'https://x.github.io/trening/');
   assert.deepEqual(JSON.parse(JSON.stringify(k)), { id: 'ania', name: 'Ania', on: true, mode: 'PROSTY', scale: 'RIR', swap: 'TRENER', pain: true, masters: true,
-    extra: 2, oly: 7.5, own: true, edit: true, link: 'https://x.github.io/trening/?k=kabc', email: '', mail: false, mailKom: false, seen: '', devs: 0, body: false, snatch: '', cj: '', start: '', ai: false });
+    extra: 2, oly: 7.5, own: true, edit: true, link: 'https://x.github.io/trening/?k=kabc', email: '', mail: false, mailKom: false, seen: '', devs: 0, body: false, snatch: '', cj: '', start: '', ceilKg: '', ai: false });
   // znacznik AI na liście: tylko klucz (hash w X) i włączony w Y; same ustawienia bez klucza = brak
   const ag = (h, u) => C.trKlientOf_(row.concat(Array(23 - row.length).fill(''), [h, u]), '').ai;
   assert.equal(ag('a'.repeat(64), JSON.stringify({ on: true })), true);
@@ -707,7 +707,7 @@ test('ownRows_: walidacja i wiersze Planu własnej jednostki', () => {
   assert.equal(C.ownRows_('anna', Object.assign({}, u, { day: 'W1' }), [{ klient: 'anna', tydzien: 2, jednostka: 'W1' }]).error, 'Ta jednostka jest w planie trenera.');
   assert.equal(C.ownRows_('anna', Object.assign({}, u, { exercises: Array(21).fill({ name: 'X', sets: 1, reps: 1 }) }), plan).error, 'Najwyżej 20 ćwiczeń.');
   assert.ok(C.API_FNS.addOwnUnit);
-  assert.deepEqual(Array.from(C.PLAN_HEADERS.slice(-11)), ['zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod', 'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta', 'okno']);   // nowe kolumny na końcu
+  assert.deepEqual(Array.from(C.PLAN_HEADERS.slice(-12)), ['zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod', 'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta', 'okno', 'sufit']);   // nowe kolumny na końcu
 });
 
 test('unitsDone_: zrobiona = Sesje albo seria A/B z ✓ lub FAIL; korekcja K, rozgrzewka, pominięcie i wyzerowana seria się nie liczą', () => {
@@ -1030,7 +1030,7 @@ test('obwod: walidacja planu (litera, ≥ 2 ćwiczenia po sobie, bez EMOM) i wł
   assert.match(C.validatePlan_([R(1, { obwod: 'AB' }), R(2, { obwod: 'AB' })])[0], /jedna litera/);
   assert.match(C.validatePlan_([R(1, { obwod: 'A', tryb: 'EMOM' }), R(2, { obwod: 'A' })])[0], /EMOM/);
   assert.deepEqual(Array.from(C.validatePlan_([R(1, { obwod: 'A' }), R(2, { obwod: 'A' }), R(1, { jednostka: 'T2', obwod: 'A' }), R(2, { jednostka: 'T2', obwod: 'A' })])), []);   // litera liczy się w obrębie jednostki
-  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 7], 'obwod');                // nowe kolumny na końcu (potem uwagi_jedn, sekcja, z_pliku, tempo, pominieta, okno)
+  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 8], 'obwod');                // nowe kolumny na końcu (potem uwagi_jedn, sekcja, z_pliku, tempo, pominieta, okno, sufit)
   assert.deepEqual(['a', 'B ', 'AB', '', null, 1].map(C.circuit_), ['A', 'B', '', '', '', '']);
   const E = (name, circuit) => ({ name, sets: 3, reps: '10', kg: '', circuit });
   const own = C.ownRows_('robert', { week: 1, day: 'W1', date: d(1, 0), exercises: [E('Pompki', 'A'), E('Wiosłowanie', 'a'), E('Plank', 'B'), E('Curl'), E('Dipy', 'x1')] }, []);
@@ -2363,7 +2363,7 @@ test('wieczorny mail po komentarzu (komNowe_, komMail_, komPierwsze_) i „ostat
   assert.deepEqual([k.mailKom, k.seen, k.devs], [true, '2026-11-23T10:00:00.000Z', 2]);
   assert.equal(C.trKlientVals_(Object.assign({}, C.KL_DOMYSLNE, { email: 'a@b.pl', mailKom: true })).vals[19], 'TAK');
   assert.match(C.trKlientVals_(Object.assign({}, C.KL_DOMYSLNE, { mailKom: true })).error, /Mail po komentarzu/);
-  assert.deepEqual(C.KL_HEAD.concat(C.KL_EXTRA).slice(15), ['mail_rano', 'max_rwanie', 'max_podrzut', 'start', 'mail_kom', 'otwarta', 'urzadzenia', 'cialo', 'api_klucz', 'api_ustawienia', 'ograniczenia_ai']);
+  assert.deepEqual(C.KL_HEAD.concat(C.KL_EXTRA).slice(15), ['mail_rano', 'max_rwanie', 'max_podrzut', 'start', 'mail_kom', 'otwarta', 'urzadzenia', 'cialo', 'api_klucz', 'api_ustawienia', 'ograniczenia_ai', 'sufit_kg']);
   // „Sprawdź arkusz”: mail po komentarzu bez wyzwalacza = błąd
   const dg = C.diagnose_({ pwaUrl: 'x', triggers: ['podsumowanie', 'wczytajPlany', 'kopiaArkusza'], klienci: [{ klucz: 'kaaaaaaaaaa1', klient_id: 'ania', imie: 'Ania', aktywny: 'TAK', mail_kom: 'TAK', email: 'a@b.pl' }], plan: [], log: [] });
   assert.ok(dg.some(x => /wieczornyMail/.test(x[1])), JSON.stringify(dg));
@@ -2821,7 +2821,7 @@ test('mcpLogRow_: zapisy z Claude (pośrednik MCP) do dziennika API, odczyty i p
 
 test('sekcja: walidacja planu (R/G/K), obwód w jednej sekcji, ostrzeżenia o pseudo-ćwiczeniach, Biblioteka bez „Rozgrzewki”', () => {
   const R = (nr, x) => Object.assign({ klient: 'robert', tydzien: 1, jednostka: 'T1', tytul: 'A', nr, cwiczenie: 'Ćw ' + nr, prio: 'B', serie: 3, powt: '10' }, x || {});
-  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 5], 'sekcja');               // nowa kolumna na końcu (potem z_pliku, tempo, pominieta, okno)
+  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 6], 'sekcja');               // nowa kolumna na końcu (potem z_pliku, tempo, pominieta, okno, sufit)
   assert.deepEqual(['R', 'g', ' k ', 'rozgrzewka', 'Główne', 'korekcyjne', ''].map(C.sekcja_), ['R', 'G', 'K', 'R', 'G', 'K', '']);
   assert.equal(C.sekcja_('X'), null);
   assert.deepEqual(Array.from(C.validatePlan_([R(1, { sekcja: 'R', prio: 'K' }), R(2, { sekcja: 'G' }), R(3, { sekcja: 'k' }), R(4)])), []);   // ze sekcją i bez niej
@@ -3248,7 +3248,7 @@ test('tempo 4-cyfrowe: normalizacja jak w aplikacji, walidacja i ostrzeżenia pl
   assert.match(w[0], /dopisano 0/); assert.match(w[1], /boju/); assert.match(w[2], /na czas/); assert.match(w[3], /EMOM/); assert.match(w[4], /tempo w nazwie/);
   // odcisk z_pliku: puste tempo nie zmienia skrótu (odciski sprzed kolumny zostają ważne), wpisane tempo zmienia
   const unit = [R(1), R(2, { cwiczenie: 'Wiosło' })];
-  const legacy = rows => { const H = Array.from(C.PLAN_HEADERS).filter(h => Array.from(C.SIG_SKIP).indexOf(h) < 0 && h !== 'tempo');
+  const legacy = rows => { const H = Array.from(C.PLAN_HEADERS).filter(h => Array.from(C.SIG_SKIP).indexOf(h) < 0 && h !== 'tempo' && h !== 'sufit');
     const txt = rows.map(r => H.map(h => C.sigVal_(r[h])).join('\u0001')).join('\u0002'); let h = 0x811c9dc5;
     for (let i = 0; i < txt.length; i++) { h ^= txt.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return ('0000000' + h.toString(16)).slice(-8); };
   assert.equal(C.planSigHash_(unit), legacy(unit));
@@ -3565,4 +3565,35 @@ test('dopisz_wykonane: poprawka i dodatek w zaczętej / zamkniętej jednostce pl
   // klient nie usuwa ćwiczenia dopisanego przez trenera
   const pe = C.planEdit_(plan2.concat([Object.assign({}, plan[0], { nr: 51, cwiczenie: 'Y', zrodlo: 'dopisane' })]), [], 'damian', { op: 'del', week: 12, day: 'T1', order: 51 });
   assert.match(pe.error, /dopisał trener/);
+});
+
+test('sufit podpowiedzi ciężaru (29.11.2026): Klienci AA sufit_kg, Plan „sufit”, walidacja, panel, asystent', () => {
+  const L = require('../web/lib.js');
+  // Plan „sufit”: ta sama normalizacja na serwerze i w telefonie
+  ['', 'plan', 'P', '0', '+5', '5 kg', '2,5', 7.3, '25', 'abc', -1, null].forEach(v => assert.deepEqual(plain(C.sufitPlan_(v)), plain(L.sufitNorm(v)), String(v)));
+  const R = (nr, x) => Object.assign({ klient: 'ola', tydzien: 1, jednostka: 'A', data: '2026-12-01', nr, cwiczenie: 'Push Press', prio: 'A', serie: 4, powt: '6', kg: 95, blok: 'B1' }, x || {});
+  assert.deepEqual(Array.from(C.validatePlan_([R(1, { sufit: 'plan' }), R(2, { sufit: '+5 kg', cwiczenie: 'Przysiad' })])), []);
+  assert.match(C.validatePlan_([R(1, { sufit: 'dużo' })])[0], /wiersz 1: sufit: „plan” albo liczba kg/);
+  assert.ok(C.PLAN_HEADERS.indexOf('sufit') === C.PLAN_HEADERS.length - 1, 'nowa kolumna na końcu');
+  // odcisk z_pliku: puste „sufit” nie zmienia skrótu (stare odciski zostają ważne)
+  assert.equal(C.planSigHash_([R(1)]), C.planSigHash_([R(1, { sufit: '' })]));
+  assert.notEqual(C.planSigHash_([R(1)]), C.planSigHash_([R(1, { sufit: 'plan' })]));
+  // Klienci AA: liczba kg albo null (puste / błędne)
+  assert.deepEqual([5, '2,5', '5 kg', 0, '', 'x', 25, -1].map(C.ceilKg_), [5, 2.5, 5, 0, null, null, null, null]);
+  const row = ['k1', 'ola', 'Ola']; row[26] = 5;
+  assert.equal(C.clientOf_(row).ceilKg, 5);
+  assert.equal(C.clientOf_(['k1', 'ola', 'Ola']).ceilKg, null);
+  assert.equal(C.trKlientOf_(row, '').ceilKg, 5);
+  // panel: pole „Sufit w kg” → AA; bez pola starszy panel nie czyści AA
+  const base = Object.assign({}, C.KL_DOMYSLNE);
+  assert.equal(C.trKlientVals_(Object.assign({}, base, { ceilKg: '5' })).vals[26], 5);
+  assert.equal(C.trKlientVals_(Object.assign({}, base, { ceilKg: '' })).vals[26], '');
+  assert.ok(!(26 in C.trKlientVals_(base).vals));
+  assert.match(C.trKlientVals_(Object.assign({}, base, { ceilKg: '30' })).error, /Sufit w kg/);
+  // panel Edytuj / Claude zmien_plan: pole ceil → kolumna sufit
+  assert.equal(C.TR_PLAN_F.ceil, 'sufit');
+  assert.deepEqual(plain(C.trPlanVal_('ceil', '+5')), { v: 5, c: 5 });
+  assert.deepEqual(plain(C.trPlanVal_('ceil', '0')), { v: 'plan', c: 'plan' });
+  assert.deepEqual(plain(C.trPlanVal_('ceil', '')), { v: '', c: '' });
+  assert.match(C.trPlanVal_('ceil', 'abc').error, /Sufit/);
 });

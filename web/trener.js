@@ -1087,11 +1087,11 @@ let MS = null, MT = { id: '', busy: false, ok: '', err: '' };   // poranny mail:
 const mailAt = iso => { const d = new Date(iso); return isNaN(d) ? '' : DOW[d.getDay()] + ' ' + d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0') + ', ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const mailHour = () => MS ? MS.hour : 6;
 const slug = s => String(s || '').replace(/[łŁ]/g, 'l').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-const KL_F = ['on', 'mode', 'scale', 'swap', 'pain', 'masters', 'extra', 'oly', 'own', 'edit', 'email', 'mail', 'mailKom', 'body', 'snatch', 'cj', 'start'];
+const KL_F = ['on', 'mode', 'scale', 'swap', 'pain', 'masters', 'extra', 'oly', 'own', 'edit', 'email', 'mail', 'mailKom', 'body', 'snatch', 'cj', 'start', 'ceilKg'];
 const klLink = 'style="display:inline-flex;align-items:center;text-decoration:none"';
 const klFlags = k => [k.mode === 'PROSTY' ? 'Prosty' : 'PRO', k.mode === 'PRO' && k.scale === 'RIR' ? 'RIR' : '', k.swap === 'DOWOLNA' ? 'zamiana dowolna' : k.swap === 'TRENER' ? 'zamiana od trenera' : '',
   k.edit ? 'zmiany w treningu' : '', k.masters ? 'masters' : '', k.pain ? 'ból zawsze' : '', k.extra ? '+' + k.extra + (k.extra === 1 ? ' seria' : ' serie') : '', k.own ? '' : 'bez własnych',
-  k.oly !== 5 ? 'sufit ' + pl(k.oly) + '%' : '', k.mail ? 'mail rano' : '', k.mailKom ? 'mail po komentarzu' : '', k.body ? 'pomiary ciała' : '', k.start ? 'start ' + dm(k.start) : ''].filter(Boolean).join(' · ');
+  k.ceilKg !== '' && k.ceilKg !== undefined ? 'sufit +' + pl(k.ceilKg) + ' kg' : k.oly !== 5 ? 'sufit ' + pl(k.oly) + '%' : '', k.mail ? 'mail rano' : '', k.mailKom ? 'mail po komentarzu' : '', k.body ? 'pomiary ciała' : '', k.start ? 'start ' + dm(k.start) : ''].filter(Boolean).join(' · ');
 /** „ostatnio otwarta” (Klienci U/V, punkt 13 przeglądu v80): kiedy klient otworzył aplikację i na ilu telefonach (60 dni); 3+ = uwaga */
 function seenTxt(k){
   if (!k.seen) return '<span class="muted">aplikacja: brak danych o otwarciu</span>';
@@ -1186,7 +1186,7 @@ function mailTestH(k, ch){   // „Wyślij próbny do mnie” (zapisany adres, b
 /** ustawienia klienta = zakładka karty klienta (#k/<id>/ustawienia/<sekcja>); sekcje formularza (aplikacja, zmiany, maile) mają wspólny szkic KLD i jeden zapis */
 const UST = [['aplikacja', 'Aplikacja klienta', 'Klient'], ['zmiany', 'Co klient może zmieniać', 'Klient'], ['maile', 'Maile', 'Klient'], ['link', 'Link i telefony', 'Klient'],
   ['asystent', 'Asystent AI', 'Zaawansowane'], ['import', 'Historia z innej aplikacji', 'Zaawansowane'], ['rodo', 'Dane klienta (RODO)', 'Zaawansowane']];
-const UST_FORM = { aplikacja: ['on', 'mode', 'scale', 'pain', 'body', 'masters', 'oly', 'snatch', 'cj', 'start'], zmiany: ['swap', 'edit', 'own', 'extra'], maile: ['email', 'mail', 'mailKom'] };
+const UST_FORM = { aplikacja: ['on', 'mode', 'scale', 'pain', 'body', 'masters', 'oly', 'ceilKg', 'snatch', 'cj', 'start'], zmiany: ['swap', 'edit', 'own', 'extra'], maile: ['email', 'mail', 'mailKom'] };
 const ustOn = id => location.hash.startsWith(kHref(id, 'ustawienia'));
 const ustSec = () => { const s = decodeURIComponent(location.hash.split('/')[3] || ''); return UST.some(u => u[0] === s) ? s : 'aplikacja'; };
 const ustSum = (k, s) => s === 'aplikacja' ? [k.on ? '' : 'nieaktywny', k.mode === 'PROSTY' ? 'Prosty' : 'PRO', k.mode === 'PRO' ? k.scale : ''].filter(Boolean).join(' · ')
@@ -1215,6 +1215,8 @@ async function renderKlientUst(id){
     '<div class="sec">Obciążenie</div>' +
     frH('Masters', 'Ostrzejsze progi „za dużo / uwaga” w podsumowaniu.', swH('masters', d.masters, 'Masters')) +
     frH('Sufit w bojach', 'O ile ponad plan (w % maksa) klient może pójść w rwaniu i podrzucie.', numH('oly', d.oly, 0, 20, 2.5, '%')) +
+    frH('Sufit w kg', 'O ile kg ponad plan podpowiedź ciężaru może pójść w górę, po samych zielonych seriach (każde ćwiczenie z kg w planie). Ma pierwszeństwo przed sufitem w %. 0 = bez dokładania, puste = sufit w %.',
+      kgInH('ceilKg', d.ceilKg, 'Sufit w kg ponad plan', dis)) +
     '<div class="sec">Ciężarowiec: maksy i zawody</div>' +
     frH('Max rwanie', 'kg. Z obu maksów arkusz liczy K-value w Podsumowanie_OLY. Puste = nie liczy.', kgInH('snatch', d.snatch, 'Max rwanie w kg', dis)) +
     frH('Max podrzut', 'kg (podrzut z dwoma ruchami, „clean &amp; jerk”).', kgInH('cj', d.cj, 'Max podrzut w kg', dis)) +
@@ -1659,7 +1661,7 @@ function keHtml(){
     const tag = pair ? c + cnt[c] : String(i + 1);
     const cell = f => { const v = x[f[0]], was = o ? o[f[0]] : '', chg = o && String(v).trim() !== String(was).trim(), bad = peBad(f[0], v);
       return '<label class="pc kc-' + f[0] + (chg ? ' chg' : '') + (bad ? ' bad' : '') + '"><i class="lb">' + f[1] + '</i><input data-kef="' + f[0] + '" value="' + esc(v) + '"' +
-        (f[0] === 'note' ? ' maxlength="300"' : ' inputmode="' + (f[0] === 'reps' || f[0] === 'kg' ? 'text' : 'decimal') + '"') + ' aria-label="' + esc(x.name + ': ' + f[1]) + '"' + (bad ? ' aria-invalid="true" title="' + esc(bad) + '"' : '') + dis + '>' +
+        (f[0] === 'note' ? ' maxlength="300"' : ' inputmode="' + (f[0] === 'reps' || f[0] === 'kg' || f[0] === 'ceil' ? 'text' : 'decimal') + '"') + ' aria-label="' + esc(x.name + ': ' + f[1]) + '"' + (bad ? ' aria-invalid="true" title="' + esc(bad) + '"' : '') + dis + '>' +
         '<small class="was">' + (chg ? 'było ' + esc(was || '–') : '') + '</small></label>'; };
     const nameChg = o && x.name.trim() !== o.name.trim();
     return (first && pair ? '<div class="kecg">⛓ Obwód ' + esc(c) + ' · na zmianę, przerwa po rundzie</div>' : '') +
@@ -2351,7 +2353,7 @@ document.addEventListener('click', async e => {
  * Tylko niezrobione jednostki trenera (bez wpisu w Sesjach i bez serii w Logu); własne treningi klienta pominięte.
  * Szkic zmian (PD) tylko w pamięci strony; po zapisie wiersze CUR.plan dostają wartości potwierdzone przez serwer. */
 const PD = {};                                  // klient|tydzień|jednostka → {edit, v: {nr: {pole: tekst}}, unote, next, busy, ok, err, all}
-const PE_F = [['sets', 'Serie'], ['reps', 'Powt.'], ['kg', 'kg'], ['pct', '%'], ['rpe', 'RPE max'], ['tempo', 'Tempo'], ['note', 'Uwagi']];
+const PE_F = [['sets', 'Serie'], ['reps', 'Powt.'], ['kg', 'kg'], ['pct', '%'], ['rpe', 'RPE max'], ['tempo', 'Tempo'], ['ceil', 'Sufit'], ['note', 'Uwagi']];
 const pdKey = u => CID + '|' + u;
 const PE_OLD = 14;                              // zaległe starsze niż 14 dni nie są już pokazywane
 const peTxt = (r, f) => { const v = r[f];
@@ -2369,6 +2371,7 @@ function peBad(f, v){
   if (f === 'rpe') return !v || (x >= 5 && x <= 10 && Math.round(x * 2) === x * 2) ? '' : 'RPE: 5–10 co 0,5 albo puste.';
   if (f === 'note') return v.length <= 300 ? '' : 'Uwagi: najwyżej 300 znaków.';
   if (f === 'tempo') return !v || v === '-' ? '' : TL.tempoNorm(v).err || '';
+  if (f === 'ceil') return TL.sufitNorm(v).err ? 'Sufit: „plan” (bez dokładania) albo kg ponad plan 0–20, puste = jak u klienta.' : '';
   return '';
 }
 function planUnits(d, dates){
@@ -2487,7 +2490,7 @@ function planList(d, dates, today){
 /** ćwiczenie w widoku (bez edycji): „3 × 5 · 47 kg · 75% · RPE ≤ 8” w jednej linii, uwagi pod spodem */
 function puLine(r){
   const t = f => peTxt(r, f), sr = [t('sets'), t('reps')].filter(Boolean).join(' × ');
-  const rx = [sr, t('kg') && t('kg') !== '0' ? t('kg') + (/^[\d,.]+$/.test(t('kg')) ? ' kg' : '') : '', t('pct') ? t('pct') + '%' : '', t('rpe') ? 'RPE ≤ ' + t('rpe') : '', r.tempo ? '⏱ ' + TL.tempoTxt(r.tempo) + tutPl(r) : ''].filter(Boolean).map(esc).join(' · ');
+  const rx = [sr, t('kg') && t('kg') !== '0' ? t('kg') + (/^[\d,.]+$/.test(t('kg')) ? ' kg' : '') : '', t('pct') ? t('pct') + '%' : '', t('rpe') ? 'RPE ≤ ' + t('rpe') : '', r.tempo ? '⏱ ' + TL.tempoTxt(r.tempo) + tutPl(r) : '', r.ceil === 'plan' ? 'bez dokładania' : r.ceil ? 'sufit +' + pl(r.ceil) + ' kg' : ''].filter(Boolean).map(esc).join(' · ');
   return '<div class="pxl"><span class="pp pp-' + esc(String(r.prio || '').toUpperCase()) + '">' + esc(r.prio || '') + '</span><div class="pxt"><b>' + esc(r.name) + (r.extra ? ' <span class="muted">· dopisane przez Ciebie · poza planem</span>' : r.added ? ' <span class="muted">· dodane przez klienta</span>' : '') + (r.coach ? ' <span class="muted">· dodane przez Ciebie</span>' : '') + '</b>' +
     '<span class="mono">' + (rx || '–') + '</span>' + (t('note') ? '<small>' + esc(t('note')) + '</small>' : '') + '</div></div>';
 }

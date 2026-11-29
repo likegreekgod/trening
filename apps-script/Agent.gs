@@ -165,8 +165,8 @@ function agNext_(units, done, today) {
  * Czysta: ciężar na dziś wg zasad (1.1–1.12). Dla każdego ćwiczenia jednostki z liczbą kg w planie:
  * poprzednie wykonanie tego ćwiczenia (najnowsza wcześniejsza jednostka z zaliczoną serią roboczą):
  * wszystkie serie ocenione i ≤ rpe_max, bez FAIL → kg z planu (reguła 1.9); inaczej powtórka poprzedniego ciężaru (nie więcej niż plan);
- * seria bez oceny → powtórka i prośba o RPE (1.7). Boje: sufit = plan + sufit_oly × maks (z %), przy „Uwaga” / „Zmęczenie” = plan (1.2);
- * pozostałe ćwiczenia: sufit = ciężar na dziś. o = {week, day, today, verdict, olyCeil}.
+ * seria bez oceny → powtórka i prośba o RPE (1.7). Boje: sufit = Plan „sufit” („plan” albo plan + n kg), inaczej plan + sufit_kg, inaczej plan + sufit_oly × maks (z %), przy „Uwaga” / „Zmęczenie” = plan (1.2);
+ * pozostałe ćwiczenia: sufit = ciężar na dziś. o = {week, day, today, verdict, olyCeil, ceilKg}.
  */
 function agCiezar_(d, o) {
   const units = agUnits_(d.plan), done = o.done || {};
@@ -201,7 +201,13 @@ function agCiezar_(d, o) {
         } else why = 'Ostatnio (' + p.date + ') wszystkie serie ≤ RPE ' + (p.rpeMax === null ? 'z planu' : p.rpeMax) + ': ciężar z planu (reguła 1.9).';
       }
       let cap = kg;
-      if (oly && !tired && kg === plan && r.pct > 0 && o.olyCeil > 0) cap = Math.floor((plan + o.olyCeil * plan / r.pct) / 2.5 + 1e-9) * 2.5;
+      // sufit od kg z planu (29.11.2026, jak lib ceilOf): Plan „sufit” → Klienci „sufit_kg” → sufit_oly × maks (z %)
+      const cr = sufitPlan_(r.ceil).v, fl = v => Math.max(plan, Math.floor(v / 2.5 + 1e-9) * 2.5);
+      if (oly && !tired && kg === plan) {
+        if (typeof cr === 'number') cap = fl(plan + cr);
+        else if (cr !== 'plan' && o.ceilKg !== null && o.ceilKg !== undefined) cap = fl(plan + o.ceilKg);
+        else if (cr !== 'plan' && r.pct > 0 && o.olyCeil > 0) cap = fl(plan + o.olyCeil * plan / r.pct);
+      }
       const capWhy = oly ? (tired ? ' Dyspozycja dnia: sufitem jest ciężar z planu (reguła 1.2).' : cap > kg ? ' Ponad plan po 2,5 kg, tylko po zielonej serii, do ' + cap + ' kg; po żółtej koniec dokładania (reguły 1.12, 1.4).' : ' Sufitem jest ciężar z planu (reguła 1.2).')
         : ' Bez dokładania ponad ten ciężar; RPE nie wyżej niż ' + (r.rpe === '' ? 'z planu' : r.rpe) + ' (reguła 1.1).';
       return Object.assign(base, { kg_dzis: kg, sufit: cap, powod: why + capWhy });
@@ -552,7 +558,7 @@ function agCtx_(row) {
 }
 
 const AGENT_FNS = {   // po jednej nazwie w linii, alfabetycznie; nazwy dla bota (OpenAPI: /exec/<nazwa>)
-  ciezarNaDzis: (x, a) => agCiezar_(x.d, { week: a.tydzien, day: a.jednostka, today: x.today, done: x.done, verdict: x.verdict, olyCeil: x.c.olyCeil }),
+  ciezarNaDzis: (x, a) => agCiezar_(x.d, { week: a.tydzien, day: a.jednostka, today: x.today, done: x.done, verdict: x.verdict, olyCeil: x.c.olyCeil, ceilKg: x.c.ceilKg }),
   cwiczenia: (x, a) => { const q = agTxt_(a.q || a.nazwa, 80); if (!q) throw new Error('Podaj nazwę (q).');
     const hit = x.find(q), f = agFold_(q), more = exNames_(cwRowsCached_()).filter(r => agFold_(r[0] + ' ' + r[3]).indexOf(f) >= 0).slice(0, 10).map(r => r[0]);
     return { pasuje: hit, podobne: more.filter(n => n !== hit) }; },
@@ -636,7 +642,7 @@ function agWrite_(fn, x, a, lim, dry) {
   }
   if (fn === 'zaproponuj') {
     const r = agProp_(a, x.d, { today: x.today, done: x.done, find: x.find, taper: x.taper, busy: x.busy, planDays: x.planDays, limity: lim,
-      ciezar: (w, dd) => agCiezar_(x.d, { week: w, day: dd, today: x.today, done: x.done, verdict: x.verdict, olyCeil: c.olyCeil }) });
+      ciezar: (w, dd) => agCiezar_(x.d, { week: w, day: dd, today: x.today, done: x.done, verdict: x.verdict, olyCeil: c.olyCeil, ceilKg: c.ceilKg }) });
     if (dry) return r.status === 'odrzucona' ? { error: 'Odrzucone: ' + r.uwaga } : { zapisano: PR, status: 'czekałaby na trenera', typ: r.typ, tresc: r.tresc };
     const id = c.id + '|p|' + Date.now();
     sheet_('Propozycje', PROP_HEADERS).appendRow(plainRow_([id, new Date(), c.id, 'api', r.typ, r.tydzien, r.jednostka, r.nr, r.cwiczenie, r.tresc, r.powod, r.status, r.uwaga, '', '']));
