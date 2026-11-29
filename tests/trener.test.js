@@ -423,17 +423,22 @@ test('panel: filmy bez komentarza i bloki do zamknięcia', async () => {
   const { ctx, p } = await page(calls, { loggedIn: true, filmSize: 87 * 1048576 });
   await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('.vi');
   assert.equal(await p.$$eval('.vi', a => a.length), 2);
+  assert.equal(await p.$('.pv'), null);                                             // komputer / tablet: lista, film dopiero w oknie po dotknięciu
+  assert.equal((p.st.drive || []).length, 0);                                       // nic nie pobrane przed otwarciem
+  await p.click('.vi:nth-child(1)'); await p.waitForSelector('.vwin .vwh');
   await p.waitForSelector('.pv[data-file="film1"] video');
   assert.match(await p.getAttribute('.pv video', 'src'), /^(blob:|film-strumien\/film1\?t=tok-film$)/);   // film z Dysku, nie okienko Dysku
   await p.waitForFunction(() => document.querySelector('#pvv').duration > 1);
   assert.match(await p.textContent('#main'), /plik 87 MB/);                          // rozmiar pliku z Dysku
   assert.match(await p.textContent('#main'), /Komentarz klienta\s*Ostatnie powtórzenie wolne/);
-  await p.click('.vi:nth-child(2)');
+  assert.match(await p.textContent('.vwh'), /Film 1 z 2/);
+  await p.click('.vwh [data-vgo="1"]');                                              // ‹ › w oknie
   await p.waitForSelector('.pv[data-file="film2"] video');
   const meta = p.st.drive.filter(d => d.alt !== 'media'), media = p.st.drive.filter(d => d.alt === 'media');
   assert.deepEqual(meta.map(d => [d.id, d.tok]), [['film1', 'tok-film'], ['film2', 'tok-film']]);   // przed filmem tylko pytanie o rozmiar
   assert.ok(media.some(d => d.id === 'film1') && media.every(d => d.tok === 'tok-film'));
   assert.equal(calls.filter(c => c.fn === 'trFilm').length, 1);                     // bilet pobrany raz na kilka filmów
+  await p.keyboard.press('Escape'); await p.waitForSelector('.vwin', { state: 'detached' });   // Esc zamyka okno
   await p.click('[data-vall="1"]');
   assert.equal(await p.$$eval('.vi', a => a.length), 4);
   await p.click('.vi:nth-child(3)');
@@ -443,6 +448,7 @@ test('panel: filmy bez komentarza i bloki do zamknięcia', async () => {
   assert.match(await p.textContent('#main'), /45 kg × 6 · RPE 9 · nieudana/);
   await shot(p, 'trener-filmy-jasny.png');
   // filmy jednego klienta
+  await p.click('.vwh [data-vx]'); await p.waitForSelector('.vwin', { state: 'detached' });   // ✕ zamyka okno
   await p.goto(base + 'trener.html#filmy/bartek'); await p.waitForSelector('.vi');
   assert.equal(await p.$$eval('.vi', a => a.length), 1);
   assert.match(await p.textContent('#main'), /60 kg × 1 · ocena S/);
@@ -483,6 +489,41 @@ test('panel: zrzuty w ciemnym motywie i na telefonie', async () => {
     assert.equal(await p.$$eval('#k-cialo svg', s => s.length), 1);
     assert.equal(await p.getAttribute('.kgo', 'href'), './?prowadz=ania');   // „▶ Prowadź trening” w karcie klienta: bez narzucania jednostki z planu
     if (vp) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'bez przewijania w bok na telefonie');
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
+
+test('panel na tablecie (iPad w pionie 820 px): wąskie menu z ikonami, „Dziś trenują” na całą szerokość, bez przewijania w bok', async () => {
+  for (const scheme of ['light', 'dark']) {
+    const { ctx, p } = await page([], { loggedIn: true, scheme, vp: { width: 820, height: 1180 } });
+    await p.goto(base + 'trener.html'); await p.waitForSelector('.dr');
+    const aw = await p.$eval('aside', a => a.getBoundingClientRect().width);
+    assert.ok(aw >= 90 && aw <= 100, 'wąskie menu: ' + aw);
+    assert.equal(await p.isVisible('#rail-kl'), false);                 // lista klientów tylko na ekranie Klienci
+    assert.equal(await p.isVisible('.bnav'), false);
+    assert.ok(await p.isVisible('#logout'));                            // całe menu mieści się na wysokości ekranu
+    // „Dziś trenują” na całą szerokość treści, nad Skrzynką; przycisk „Prowadź” w jednej linii
+    const tr = await p.$eval('.dz-tr', e => e.getBoundingClientRect()), main = await p.$eval('.dz', e => e.getBoundingClientRect());
+    assert.ok(tr.width > main.width - 4, 'Dziś trenują na całą szerokość');
+    assert.ok(tr.bottom <= await p.$eval('.todo', e => e.getBoundingClientRect().top) + 1, 'Dziś trenują nad Skrzynką');
+    const b = await p.$eval('.dz-tr .dr > :last-child', e => e.getBoundingClientRect());
+    assert.ok(b.height >= 44 && b.height < 70, 'Prowadź w jednej linii: ' + b.height);
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'bez przewijania w bok');
+    await shot(p, 'trener-tablet-pion-' + scheme + '.png');
+    // menu chowane jak w Claude: przycisk w menu, potem pływający; wybór zostaje po przeładowaniu
+    await p.click('#mtg'); assert.equal(await p.isVisible('aside'), false); assert.ok(await p.isVisible('#mopen'));
+    assert.ok(await p.$eval('.dz', e => e.getBoundingClientRect().left) < 40);
+    await p.reload(); await p.waitForSelector('.dr'); assert.equal(await p.isVisible('aside'), false);
+    await p.click('#mopen'); assert.ok(await p.isVisible('aside')); assert.equal(await p.isVisible('#mopen'), false);
+    // Filmy: film w oknie, w pionie komentarz pod filmem
+    await p.goto(base + 'trener.html#filmy'); await p.click('.vi'); await p.waitForSelector('.vwin .pv video');
+    const w = await p.$eval('.vwin', e => e.getBoundingClientRect()), pv = await p.$eval('.vwin .pv', e => e.getBoundingClientRect()), kf = await p.$eval('.vwin #kfw', e => e.getBoundingClientRect());
+    assert.ok(w.width > 760 && pv.width > 700 && kf.top > pv.bottom, 'okno filmu na całą szerokość, komentarz pod filmem');
+    await shot(p, 'trener-tablet-film-' + scheme + '.png');
+    await p.keyboard.press('Escape');
+    await p.goto(base + 'trener.html#kalendarz'); await p.waitForSelector('.kal');
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'Kalendarz bez przewijania w bok');
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }
@@ -1121,7 +1162,7 @@ test('panel: odtwarzacz filmu (klatka, prędkość, pętla, powiększenie, pełn
   await ctx.close();
   // komputer, jasny: lista, klawiatura; film, którego nie ma na Dysku = komunikat i link
   const c2 = [], s2 = await page(c2, { loggedIn: true });
-  await s2.p.goto(base + 'trener.html#filmy'); await s2.p.waitForSelector('.pv video');
+  await s2.p.goto(base + 'trener.html#filmy'); await s2.p.click('.vi'); await s2.p.waitForSelector('.pv video');
   await s2.p.waitForFunction(() => document.querySelector('#pvv').duration > 1);
   await s2.p.keyboard.press('ArrowRight'); await s2.p.keyboard.press('ArrowRight');
   assert.ok(Math.abs(await s2.p.$eval('#pvv', v => v.currentTime) - 2 / 30) < 0.005);
@@ -1138,7 +1179,7 @@ test('panel: odtwarzacz filmu (klatka, prędkość, pętla, powiększenie, pełn
   const c5 = [], s5 = await page(c5, { loggedIn: true });
   await s5.p.goto(base + 'trener.html#filmy'); await s5.p.evaluate(() => navigator.serviceWorker.ready);
   await s5.p.reload(); await s5.p.waitForFunction(() => !!navigator.serviceWorker.controller);
-  await s5.p.waitForSelector('.pv video');
+  await s5.p.click('.vi'); await s5.p.waitForSelector('.pv video');
   assert.match(await s5.p.getAttribute('.pv video', 'src'), /^film-strumien\/film1\?t=tok-film$/);
   await s5.p.waitForFunction(() => document.querySelector('#pvv').duration > 1);
   await s5.p.keyboard.press('ArrowRight'); await s5.p.keyboard.press('ArrowRight');
@@ -1152,7 +1193,7 @@ test('panel: odtwarzacz filmu (klatka, prędkość, pętla, powiększenie, pełn
   await s5.ctx.close();
   // bilet wygasł w trakcie oglądania: nowy bilet i film gra dalej, bez komunikatu
   const c4 = [], s4 = await page(c4, { loggedIn: true, mediaExpired: true });
-  await s4.p.goto(base + 'trener.html#filmy'); await s4.p.waitForSelector('.pv video');
+  await s4.p.goto(base + 'trener.html#filmy'); await s4.p.click('.vi'); await s4.p.waitForSelector('.pv video');
   await s4.p.waitForFunction(() => document.querySelector('#pvv') && document.querySelector('#pvv').duration > 1);
   assert.equal(c4.filter(c => c.fn === 'trFilm').length, 2);
   assert.equal(await s4.p.$('#pv-retry'), null);
@@ -1160,7 +1201,7 @@ test('panel: odtwarzacz filmu (klatka, prędkość, pętla, powiększenie, pełn
   await s4.ctx.close();
   // dźwięk bez obrazu (HEVC bez dekodera): komunikat z „Otwórz na Dysku”, bez „Spróbuj ponownie”
   const s6 = await page([], { loggedIn: true, noPic: true });
-  await s6.p.goto(base + 'trener.html#filmy'); await s6.p.waitForSelector('.pv .pmsg a');
+  await s6.p.goto(base + 'trener.html#filmy'); await s6.p.click('.vi'); await s6.p.waitForSelector('.pv .pmsg a');
   assert.match(await s6.p.textContent('.pv .pmsg'), /Słychać dźwięk, ale ta przeglądarka nie pokaże obrazu tego filmu\.Format: VP8\.Przeglądarka nie dekoduje obrazu tego filmu\.Przyspieszenie sprzętowe: w Edge.*Na Dysku film zagra/);
   assert.equal(await s6.p.$('#pv-retry'), null);
   assert.doesNotMatch(await s6.p.textContent('.pv .pmsg'), /Sklepu Microsoft/);   // podpowiedź o rozszerzeniu tylko w Edge
@@ -1171,13 +1212,13 @@ test('panel: odtwarzacz filmu (klatka, prędkość, pętla, powiększenie, pełn
   // Edge na Windows bez dekodera HEVC: podpowiedź o rozszerzeniu ze Sklepu Microsoft
   const s7 = await page([], { loggedIn: true, noPic: true, sniff: mp4Stsd('hvc1', 3840, 2160, 2, 18), ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0' });
   await s7.p.addInitScript(() => { if (window.MediaSource) MediaSource.isTypeSupported = t => !/hvc1/.test(t); });
-  await s7.p.goto(base + 'trener.html#filmy'); await s7.p.waitForSelector('.pv .pmsg a');
+  await s7.p.goto(base + 'trener.html#filmy'); await s7.p.click('.vi'); await s7.p.waitForSelector('.pv .pmsg a');
   await s7.p.screenshot({ path: path.join(SCREENS, 'trener-film-bez-obrazu.png') });
   assert.match(await s7.p.textContent('.pv .pmsg'), /Format: HEVC \(H\.265\), 3840×2160 \(4K\), 10 bitów, HDR \(HLG\)\.Ta przeglądarka nie obsługuje HEVC\. W Edge pomaga rozszerzenie „HEVC Video Extensions”.*Na Dysku film zagra.*wideo 1080p, bez „wydajnego wideo”/);
   assert.deepEqual(s7.p.errors, []);
   await s7.ctx.close();
   const s3 = await page([], { loggedIn: true, film404: true });
-  await s3.p.goto(base + 'trener.html#filmy'); await s3.p.waitForSelector('#pv-retry');
+  await s3.p.goto(base + 'trener.html#filmy'); await s3.p.click('.vi'); await s3.p.waitForSelector('#pv-retry');
   assert.match(await s3.p.textContent('.pv .pmsg'), /Filmu nie ma już na Dysku/);
   assert.equal(await s3.p.getAttribute('.pv .pmsg a', 'href'), 'https://drive.google.com/file/d/film1/view');
   assert.deepEqual(s3.p.errors, []);
