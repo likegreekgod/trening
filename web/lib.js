@@ -248,6 +248,8 @@
    * Puste: prio K → K, reszta → G; własny trening zawsze G. Obwód zostaje w sekcji pierwszego ćwiczenia (walidator i tak go pilnuje).
    */
   L.SECTION_NAMES = { R: 'Rozgrzewka', G: 'Główne', K: 'Korekcyjne' };
+  /** kolejność wyświetlania ćwiczeń jednostki: pos (Plan „kolejnosc”, 29.11.2026), bez niej order (nr); nr i id serii się nie zmieniają */
+  L.byPos = (a, b) => ((a.pos || a.order) - (b.pos || b.order)) || (a.order - b.order);
   L.sectionOf = ex => {
     if (!ex || ex.own) return 'G';
     const s = String(ex.section || '').toUpperCase();
@@ -368,7 +370,7 @@
     const U = {}; (logs || []).forEach(l => { const k = l.tydzien + '|' + l.jednostka; if (!workDone_(l) || own[k]) return; if (!U[k] || logAt_(l) > U[k]) U[k] = logAt_(l); });
     const k = Object.keys(U).sort((a, b) => U[b] < U[a] ? -1 : 1)[0]; if (!k) return null;
     const [w, ...d] = k.split('|'), week = +w, day = d.join('|');
-    const rows = (plan || []).filter(r => r.week === week && r.day === day && !r.own).sort((a, b) => a.order - b.order); if (!rows.length) return null;
+    const rows = (plan || []).filter(r => r.week === week && r.day === day && !r.own).sort(L.byPos); if (!rows.length) return null;
     const ls = (logs || []).filter(l => +l.tydzien === week && l.jednostka === day && workDone_(l));
     return { week, day, title: rows[0].title || day, date: U[k].slice(0, 10), list: rows.map(r => {
       const mine = ls.filter(l => +l.nr_cw === r.order), kgs = mine.map(l => parseFloat(String(l.kg).replace(',', '.'))).filter(x => x > 0);
@@ -1587,8 +1589,8 @@
     let need = live.reduce((a, ex) => a + sec(ex), 0);
     const goal = Math.max(0, minutes) * 60, start = need, cuts = [];
     const any = live.some(ex => ex.cut > 0);
-    const order = any ? live.filter(ex => ex.cut > 0).sort((a, b) => a.cut - b.cut || a.order - b.order)
-      : live.filter(ex => String(ex.prio).toUpperCase() === 'B').sort((a, b) => b.order - a.order);
+    const order = any ? live.filter(ex => ex.cut > 0).sort((a, b) => a.cut - b.cut || L.byPos(a, b))
+      : live.filter(ex => String(ex.prio).toUpperCase() === 'B').sort((a, b) => L.byPos(b, a));
     const per = ex => L.SET_SEC + L.restSec(ex.prio);
     order.forEach(ex => {
       if (need <= goal) return;

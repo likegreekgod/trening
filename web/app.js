@@ -60,7 +60,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
   doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
-  isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc } = window.TL;
+  isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
 
 /* ---------- kolejka offline ---------- */
 const QK = 'q_' + KEY;
@@ -1629,7 +1629,7 @@ function renderPlan(){
   let h = weekBar('p');
   if (!us.length) h += `<p class="empty">W tym tygodniu nie ma treningów. ${list.some(u => u.date > addDays(mon, 6)) ? 'Następne: ▶' : ''}</p>`;
   us.forEach(u => {
-    const k = u.week + '|' + u.day, exs = byKey[k].rows.slice().sort((a, b) => a.order - b.order);
+    const k = u.week + '|' + u.day, exs = byKey[k].rows.slice().sort(byPos);
     const fl = !u.date && u.win;                       // okno tygodnia: dowolny dzień do niedzieli
     h += `<section class="unit ${fl ? 'okno ' + (u === us.find(x => !x.date && x.win && !x.done && !x.skip) && addDays(u.win, 6) >= today ? 'today' : '') : state(u)}" id="u-${u.week}-${esc(u.day)}">
       <div class="uh"><div class="dd">${fl ? '<b>—</b><small>do nd ' + ddmm(addDays(u.win, 6)) + '</small>' : `<b>${u.date.slice(8, 10)}</b><small>${weekday(u.date)} · ${monthShort(u.date)}</small>`}</div>
@@ -1658,7 +1658,7 @@ const CAL_ALARM = [[0, 'Bez'], [30, '30 min'], [60, '1 h'], [120, '2 h']];
 const calOk = u => !!u && !u.done && u.date >= localDate();
 /** wydarzenie jednostki: tytuł, ćwiczenia z planu, notatka trenera, adres aplikacji bez klucza (wpis w kalendarzu może trafić do innych osób) */
 function calEvent(u, time, alarm){
-  const exs = ((units(PLAN).find(x => x.week === u.week && x.day === u.day) || {}).rows || []).slice().sort((a, b) => a.order - b.order);
+  const exs = ((units(PLAN).find(x => x.week === u.week && x.day === u.day) || {}).rows || []).slice().sort(byPos);
   const t = todayInfo(exs.map(ex => ({ order: ex.order, name: ex.name, prio: ex.prio, sets: ex.sets, done: 0 })), u.date, u.date, true);
   const rx = ex => ex.sets + '×' + ex.reps + (ex.kg !== '' ? ' · ' + fmtKg(ex.kg) + (typeof ex.kg === 'number' ? ' kg' : '') : '');
   const note = (exs.find(ex => String(ex.unote || '').trim()) || {}).unote;
@@ -2240,7 +2240,7 @@ function openNoPlan(auto){
     closeSheet(); openOwn(null, k === 'empty' ? null : k === 'last' ? { title: last.title, list: last.list } : tplUnit(tpls[+k.slice(1)], logs)); };
 }
 function openTplSave(s0){
-  const exs = PLAN.filter(r => r.week === cur.week && r.day === cur.day && !r.own).sort((a, b) => a.order - b.order);
+  const exs = PLAN.filter(r => r.week === cur.week && r.day === cur.day && !r.own).sort(byPos);
   const name0 = String(s0.title || '').slice(0, 40), have = ((DATA && DATA.templates) || []).map(t => t.name.toLowerCase());
   openSheet(`<h2 id="sheet-t">Zapisz jako szablon</h2><p class="sub">${esc(exs.map(e => e.name).join(' · '))}</p>
     <label class="fl">Nazwa szablonu<input id="tp-name" maxlength="40" value="${esc(name0)}"></label>
@@ -2263,7 +2263,7 @@ function openTplSave(s0){
 function openOwn(unit, preset){   // preset (trening bez planu): {title, list: [{name, sets, reps, kg, c}]} = gotowa lista do poprawki
   const kgS = v => v === '' || v === null || v === undefined ? '' : typeof v === 'number' ? String(fmtKg(v)) : String(v);
   OWN = unit ? { week: unit.week, day: unit.day, date: unit.date, title: String(unit.title || '').replace(/^Własny( · )?/, ''), edit: true,
-      list: unit.rows.slice().sort((a, b) => a.order - b.order).map(r => ({ name: r.name, sets: r.sets, reps: String(r.reps), kg: r.kg === '' ? '' : String(fmtKg(r.kg)), old: true, c: r.circuit || '', tempo: r.tempo || '' })) }
+      list: unit.rows.slice().sort(byPos).map(r => ({ name: r.name, sets: r.sets, reps: String(r.reps), kg: r.kg === '' ? '' : String(fmtKg(r.kg)), old: true, c: r.circuit || '', tempo: r.tempo || '' })) }
     : { date: localDate(), title: preset ? String(preset.title || '').slice(0, 40) : '', list: preset ? preset.list.map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), kg: kgS(e.kg), c: e.c || '', tempo: e.tempo || '' })) : [], edit: false };
   OWN.pick = -1; OWN.ren = -1; PK = pkNew({ cls: 'ow-add', who: LIVE ? NAME : '' });
   const lv = LIVE && !OWN.edit;                                  // trener: nowa jednostka w planie klienta (bieżący blok)
@@ -2441,10 +2441,10 @@ function grpAfter(ex){
     d.row.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, 350);
 }
-const curExs = () => PLAN.filter(r => r.week === cur.week && r.day === cur.day).sort((a, b) => a.order - b.order).map(withSwap).map(withSkip);
+const curExs = () => PLAN.filter(r => r.week === cur.week && r.day === cur.day).sort(byPos).map(withSwap).map(withSkip);
 /** notatka trenera do całej jednostki (Plan.uwagi_jedn, pierwszy wiersz z treścią) */
 function unoteCard(exs){
-  const r = exs.slice().sort((a, b) => a.order - b.order).find(x => String(x.unote || '').trim());
+  const r = exs.slice().sort(byPos).find(x => String(x.unote || '').trim());
   return r ? `<section class="unote" id="unote" aria-label="Notatka trenera do tego treningu"><h3>✎ Od trenera do tego treningu</h3><p>${esc(String(r.unote).trim())}</p></section>` : '';
 }
 function renderTrening(){
@@ -2888,10 +2888,10 @@ function openTPlan(order){
 let ORD = null;
 const ordOk = s0 => !!s0 && !!(LIVE || (s0.own && ownOn()));
 function openOrder(){
-  const exs = PLAN.filter(r => r.week === cur.week && r.day === cur.day).sort((a, b) => a.order - b.order);
+  const exs = PLAN.filter(r => r.week === cur.week && r.day === cur.day).sort(byPos);
   if (!exs.length) return;
   ORD = { list: exs.map(ex => ({ order: ex.order, name: ex.name, name0: ex.name, c: isEmom(ex) ? '' : ex.circuit || '', lock: Object.keys(exLogs(ex)).length > 0,
-    info: ex.sets + ' × ' + ex.reps + (ex.kg !== '' ? ' · ' + (typeof ex.kg === 'number' ? fmtKg(ex.kg) + ' kg' : ex.kg) : ''), sw: (withSwap(ex).swap || {}).to || '' })), ren: -1, pick: -1 };
+    info: ex.sets + ' × ' + ex.reps + (ex.kg !== '' ? ' · ' + (typeof ex.kg === 'number' ? fmtKg(ex.kg) + ' kg' : ex.kg) : ''), sw: (withSwap(ex).swap || {}).to || '' })), seq0: exs.map(ex => ex.order), ren: -1, pick: -1 };
   const nx = LIVE && !exs[0].own;
   openSheet(`<h2 id="sheet-t">Kolejność i nazwy</h2><p class="sub">${esc(exs[0].title || cur.day)} · ↑ ↓ przesuwa, ✎ poprawia nazwę</p>
     <div id="or-list"></div>
@@ -2917,7 +2917,7 @@ function ordApply(r){
   const rows = r.rows || [], mp = {};
   rows.forEach(x => { if (x.to !== x.order) mp[x.order] = x.to; });
   const unit = DATA.plan.filter(p => p.week === cur.week && p.day === cur.day);
-  rows.forEach(x => { const row = unit.find(p => p.order === x.order); if (row) { row._to = x.to; row.name = x.name; } });
+  rows.forEach(x => { const row = unit.find(p => p.order === x.order); if (row) { row._to = x.to; row.name = x.name; if ('pos' in x) { if (x.pos) row.pos = x.pos; else delete row.pos; } } });   // pos: kolejność z kolumny kolejnosc (nr zostają)
   unit.forEach(p => { if ('_to' in p) { p.order = p._to; delete p._to; } });
   if (Object.keys(mp).length) {
     const pre = cur.week + '|' + cur.day + '|', remap = m => { const out = {}; Object.keys(m).forEach(k => { const o = k.indexOf(pre) === 0 ? Number(k.slice(pre.length)) : NaN; out[o in mp ? pre + mp[o] : k] = m[k]; }); return out; };
@@ -2928,7 +2928,7 @@ function ordApply(r){
 }
 function ordSave(){
   const err = t => { const e = $('#or-err'); e.textContent = t; e.hidden = false; };
-  const L = ORD.list, orig = L.map(e => e.order).sort((x, y) => x - y), seq = L.map(e => e.order), moved = seq.some((o, k) => o !== orig[k]);
+  const L = ORD.list, orig = ORD.seq0, seq = L.map(e => e.order), moved = seq.some((o, k) => o !== orig[k]);
   L.forEach(e => { e.name = String(e.name).trim().replace(/\s+/g, ' ').slice(0, 80); });
   if (L.some(e => !e.name)) { ORD.ren = L.findIndex(e => !e.name); ordDraw(); return err('Wpisz nazwę ćwiczenia.'); }
   const names = L.filter(e => e.name !== e.name0).map(e => ({ order: e.order, name: e.name }));
@@ -3118,7 +3118,7 @@ function circOpt(ex){
 }
 /** obwody jednostki po połączeniu / rozłączeniu (lokalnie, też z kolejki); zwraca liczbę zmienionych ćwiczeń */
 function applyCirc(p, save){
-  const rows = PLAN.filter(r => r.week === p.week && r.day === p.day).sort((a, b) => a.order - b.order);
+  const rows = PLAN.filter(r => r.week === p.week && r.day === p.day).sort(byPos);
   const ch = circuitLink(rows, p.order, !!p.on);
   ch.forEach(c => rows.forEach(r => { if (r.order === c.order) r.circuit = c.circuit; }));
   if (save && ch.length) try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {}
@@ -3367,9 +3367,9 @@ const NU_EMO = { L: '🟢', S: '🟡', W: '🔴', X: '✖' };
 let NU = null;   // szkic: {week, day, title, date, exists, items}, tylko w pamięci strony
 function nextDraft(){
   if (!LIVE) return null;
-  const raw = PLAN.filter(r => r.week === cur.week && r.day === cur.day && !r.added).sort((a, b) => a.order - b.order);
+  const raw = PLAN.filter(r => r.week === cur.week && r.day === cur.day && !r.added).sort(byPos);
   if (!raw.length || raw.some(r => r.own)) return null;
-  const week = cur.week + 1, target = PLAN.filter(r => r.week === week && r.day === cur.day).sort((a, b) => a.order - b.order);
+  const week = cur.week + 1, target = PLAN.filter(r => r.week === week && r.day === cur.day).sort(byPos);
   if (target.some(r => r.own) || target.length && sessDone(week, cur.day)) return null;
   const exs = curExs(), done = {};
   raw.forEach(r => { const ex = exs.find(x => x.order === r.order); if (!ex) return; const L2 = exLogs(ex);

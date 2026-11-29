@@ -724,7 +724,7 @@ function trSzkicCtx_(d, week, day) {
       (oc ? ' (' + oc + ')' : rp ? ' @' + numTxt(rp) : '') + (/FAIL/.test(str(l.typ)) ? ' nieudana' : '') +
       (trTicked_(l) ? '' : str(l.kg) || str(l.powt) ? ' (nieodhaczona)' : 'seria ' + str(l.seria) + ' tylko z filmem, bez wpisu');
   };
-  const planOf = w => (d.plan || []).filter(r => r.week === w && r.day === D).sort((a, b) => a.order - b.order);
+  const planOf = w => (d.plan || []).filter(r => r.week === w && r.day === D).sort(rowPos_);
   const exOf = (w, full) => {
     const P = {}; planOf(w).forEach(r => { P[r.order] = r; });
     const by = {};
@@ -775,7 +775,7 @@ function trSzkicCtx_(d, week, day) {
   const next = (d.plan || []).filter(r => !r.own && !done[r.week + '|' + r.day] && str(r.date) && (!sd || str(r.date) > sd))
     .sort((a, b) => str(a.date).localeCompare(str(b.date)) || a.order - b.order)[0];
   if (next) {
-    const nx = (d.plan || []).filter(r => r.week === next.week && r.day === next.day).sort((a, b) => a.order - b.order);
+    const nx = (d.plan || []).filter(r => r.week === next.week && r.day === next.day).sort(rowPos_);
     out.push('', 'Następna jednostka: tydzień ' + next.week + ', ' + next.day + (next.title ? ' „' + next.title + '”' : '') + ', ' + next.date + ': ' +
       nx.map(r => r.name + ' ' + r.sets + '×' + str(r.reps) + (str(r.kg) ? ' ' + numTxt(r.kg) + (typeof r.kg === 'number' ? ' kg' : '') : '')).join(', ') + '.');
   }
@@ -1126,7 +1126,7 @@ function trPlanPrev_(d, blok) {
   const prev = {};
   Object.keys(days).forEach(k => {
     const u = days[k];
-    plan.filter(r => r.day === k && Number(r.week) === u.week).sort((a, b) => a.order - b.order).forEach(r => {
+    plan.filter(r => r.day === k && Number(r.week) === u.week).sort(rowPos_).forEach(r => {
       const ls = (d.logs || []).filter(l => Number(l.tydzien) === u.week && String(l.jednostka) === String(k) && Number(l.nr_cw) === Number(r.order) && planWork_(l))
         .sort((a, b) => Number(a.seria) - Number(b.seria));
       prev[k + '|' + r.name] = { sets: r.sets, reps: String(r.reps), kg: r.kg === null || r.kg === undefined ? '' : r.kg, lights: ls.map(trLight_).join('') };
@@ -1815,7 +1815,7 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
   const lc = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase();
   const norm = y => y === undefined || y === null || y instanceof Date ? '' : String(y).trim();
   const mine = []; (plan || []).forEach((r, i) => { if (lc(r.klient) === clientId) mine.push({ r, i }); });
-  const unitOf = w => mine.filter(x => Number(x.r.tydzien) === w && String(x.r.jednostka).trim() === day && !removed_(x.r)).sort((a, b) => Number(a.r.nr) - Number(b.r.nr));
+  const unitOf = w => mine.filter(x => Number(x.r.tydzien) === w && String(x.r.jednostka).trim() === day && !removed_(x.r)).sort((a, b) => planPos_(a.r, b.r));
   const cur = unitOf(week);
   if (!(week >= 1) || !day || !cur.length) return { error: 'Nie ma takiej jednostki w planie.' };
   if (cur.some(x => own_(x.r))) return { error: 'To własny trening klienta – nie zmienia się go w panelu.' };
@@ -1856,11 +1856,14 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
   const lg = (w, x) => !!logged[w + '|' + Number(x.r.nr)];
   const fixed = {}; cur.forEach(x => { if (lg(week, x)) fixed[Number(x.r.nr)] = 1; });
   for (const x of cur) if (lg(week, x) && !its.some(o => o.x === x)) return { error: String(x.r.cwiczenie).trim() + ': ma zapisane serie, nie da się go usunąć.' };
+  // (ćwiczenie z wpisem przesunięte przed wcześniejsze numery: nr zostaje, kolejność niesie kolumna kolejnosc)
   let c0 = 0;
   for (const o of its) {
-    if (o.x && lg(week, o.x)) { const nr = Number(o.x.r.nr); if (nr <= c0) return { error: String(o.x.r.cwiczenie).trim() + ': ma zapisane serie, zostaje na swoim miejscu.' }; o.nr = nr; c0 = nr; continue; }
+    if (o.x && lg(week, o.x)) { const nr = Number(o.x.r.nr); o.nr = nr; c0 = Math.max(c0, nr); continue; }
     c0++; while (fixed[c0]) c0++; o.nr = c0;
   }
+  const inNr = its.every((o, k) => !k || its[k - 1].nr < o.nr);
+  its.forEach((o, k) => { o.pos = inNr ? '' : k + 1; });
   const set = {}, add = [], del = [], weeks = {};
   let n = 0;
   const eq = (val, v) => { const o = norm(val); return typeof v === 'number' ? o !== '' && Number(o.replace(',', '.')) === v : o === String(v); };
@@ -1878,9 +1881,10 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
   };
   // ta jednostka
   for (const o of its) {
-    if (!o.x) { add.push(newRow(o, week, o.nr, b)); weeks[week] = 1; n++; continue; }
+    if (!o.x) { const r = newRow(o, week, o.nr, b); r.kolejnosc = o.pos; add.push(r); weeks[week] = 1; n++; continue; }
     let ch = false;
     ch = put(o.x, 'nr', o.nr) || ch;
+    ch = put(o.x, 'kolejnosc', o.pos) || ch;
     if (o.name !== String(o.x.r.cwiczenie).trim()) ch = put(o.x, 'cwiczenie', o.name) || ch;
     Object.keys(o.v).forEach(f => { ch = put(o.x, TR_PLAN_F[f], o.v[f]) || ch; });
     ch = put(o.x, 'obwod', o.c) || ch;
@@ -1937,7 +1941,7 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
       if (names.length === mineW.length && names.slice().sort().join('\n') === mineW.slice().sort().join('\n') && new Set(names).size === names.length && !left.some(y => lg(w, y))) {
         its.forEach((o, k) => {
           const y = left.find(z => lc(set[z.i] && set[z.i].cwiczenie !== undefined ? set[z.i].cwiczenie : z.r.cwiczenie) === lc(o.name));
-          if (y) put(y, 'nr', k + 1); else { const r = add.find(q => q.tydzien === w && lc(q.cwiczenie) === lc(o.name)); if (r) r.nr = k + 1; }
+          if (y) { put(y, 'nr', k + 1); put(y, 'kolejnosc', ''); } else { const r = add.find(q => q.tydzien === w && lc(q.cwiczenie) === lc(o.name)); if (r) r.nr = k + 1; }
         });
       }
     });
@@ -2147,7 +2151,7 @@ function trExOps_(plan, done, logged, clientId, e) {
   e = e || {}; logged = logged || {};
   const week = Number(e.week), day = trS_(e.day), lc = v => trS_(v).toLowerCase();
   const mine = []; (plan || []).forEach((r, i) => { if (lc(r.klient) === clientId) mine.push({ r, i }); });
-  const cur = mine.filter(x => Number(x.r.tydzien) === week && trS_(x.r.jednostka) === day && !removed_(x.r)).sort((a, b) => Number(a.r.nr) - Number(b.r.nr));
+  const cur = mine.filter(x => Number(x.r.tydzien) === week && trS_(x.r.jednostka) === day && !removed_(x.r)).sort((a, b) => planPos_(a.r, b.r));
   if (!(week >= 1) || !day || !cur.length) return { error: 'Nie ma takiej jednostki w planie.' };
   if (cur.some(x => own_(x.r))) return { error: 'To własny trening klienta – nie zmienia się go w panelu.' };
   if (cur.some(x => led_(x.r))) return { error: 'To trening prowadzony – ćwiczenia zmieniasz przez prowadzony_cwiczenie.' };
@@ -2190,13 +2194,14 @@ function trExOps_(plan, done, logged, clientId, e) {
   const res = trUnitEdit_(plan, done, logged, clientId, { week, day, items, next: !!e.next });
   if (res.error) return res;
   // nowe wiersze: kolumny spoza trUnitEdit_ (sekcja, tempo, z kopii: grupa, zamienniki, dod. serie…)
-  const mineW = res.add.filter(r => Number(r.tydzien) === week);
-  mineW.forEach((r, k) => Object.assign(r, fresh[k] ? fresh[k].ext : {}));
+  const mineW = res.add.filter(r => Number(r.tydzien) === week), newIn = list.filter(x => x.isNew);   // nowe wiersze w kolejności listy (po_nr może je przestawić)
+  mineW.forEach((r, k) => Object.assign(r, newIn[k] ? newIn[k].ext : {}));
   res.add.filter(r => Number(r.tydzien) !== week).forEach(r => { const f = fresh.find(x => lc(x.name) === lc(r.cwiczenie)); if (f) Object.assign(r, f.ext); });
   const sets = {}; res.set.forEach(([i, o]) => { sets[i] = o; });
   const gone = {}; res.del.forEach(i => { gone[i] = 1; });
-  const unit = cur.filter(x => !gone[x.i]).map(x => ({ nr: Number(sets[x.i] && sets[x.i].nr !== undefined ? sets[x.i].nr : x.r.nr), name: trS_(x.r.cwiczenie) }))
-    .concat(mineW.map(r => ({ nr: Number(r.nr), name: r.cwiczenie }))).sort((a, b) => a.nr - b.nr);
+  let nw = 0;                                                         // kolejność listy = kolejność wyświetlania
+  const unit = list.map(x => { if (x.isNew) { const r = mineW[nw++] || {}; return { nr: Number(r.nr), name: trS_(r.cwiczenie) }; }
+    const c = cur.find(y => Number(y.r.nr) === x.order); return { nr: Number(sets[c.i] && sets[c.i].nr !== undefined ? sets[c.i].nr : c.r.nr), name: trS_(c.r.cwiczenie) }; });
   return Object.assign(res, { unit, removed: cur.filter(x => gone[x.i]).map(x => trS_(x.r.cwiczenie)), added: mineW.map(r => ({ nr: Number(r.nr), name: r.cwiczenie })) });
 }
 /** Zapis wyniku trUnitEdit_ / trExOps_: komórki, nowe wiersze na końcu Planu, usunięte od dołu (pod blokadą). */

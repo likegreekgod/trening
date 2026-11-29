@@ -9,6 +9,8 @@ import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, UI_KAL, UI_PLAN, PANEL } from './u
 const ST_DZIS = { wait: 'czeka', live: 'w trakcie', done: 'zrobione' };
 const SEKCJA = { R: 'Rozgrzewka', G: 'Główne', K: 'Korekcyjne' };   // kolumna Planu `sekcja` (litera), jak SEKCJE w Code.gs
 const ST_KAL = { wait: 'zaplanowana', live: 'w trakcie', done: 'zrobiona', late: 'zaległa', skip: 'pominięta' };
+/** kolejność wyświetlania ćwiczeń jednostki (= lib byPos): Plan „kolejnosc” (pos), bez niej nr (order) */
+export const byPos = (a, b) => ((a.pos || a.order) - (b.pos || b.order)) || (a.order - b.order);
 export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trDopisz', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];
 
 const s = v => (v === undefined || v === null ? '' : String(v)).trim();
@@ -125,7 +127,7 @@ export function klient(d, o) {
   (d.plan || []).forEach(r => { const k = key(r.week, r.day); (U[k] = U[k] || []).push(r); });
   const from = o.today ? new Date(Date.parse(o.today) - 14 * 864e5).toISOString().slice(0, 10) : '';
   const next = Object.keys(U).filter(k => !done[k] && !U[k].some(r => r.own || r.led) && Number(U[k][0].week) > 0)
-    .map(k => U[k].sort((a, b) => a.order - b.order))
+    .map(k => U[k].sort(byPos))
     .filter(rs => !rs[0].date || rs[0].date >= from)
     .sort((a, b) => (a[0].date || '9999').localeCompare(b[0].date || '9999') || a[0].week - b[0].week || s(a[0].day).localeCompare(s(b[0].day)))
     .slice(0, o.units)
@@ -208,7 +210,7 @@ export function karta(d, today, next, done) {
 
 /** Jedna jednostka klienta: plan i (jeśli była) wykonanie z Logu i Sesji. */
 export function jednostka(d, week, day) {
-  const k = key(week, day), rows = (d.plan || []).filter(r => key(r.week, r.day) === k).sort((a, b) => a.order - b.order);
+  const k = key(week, day), rows = (d.plan || []).filter(r => key(r.week, r.day) === k).sort(byPos);
   const logs = (d.logs || []).filter(l => key(l.tydzien, l.jednostka) === k), x = (d.sessions || []).find(y => key(y.tydzien, y.jednostka) === k);
   if (!rows.length && !logs.length) return { blad: 'Nie ma jednostki tydz. ' + week + ' „' + day + '” u tego klienta.' };
   const r0 = rows[0] || {};
@@ -432,12 +434,16 @@ TOOLS.push(
   { name: 'dopisz_wykonane', title: 'Dopisz wykonane ćwiczenie do jednostki planu',
     description: 'Dopisuje ćwiczenie (albo kilka) z wykonanymi seriami do jednostki planu (S1, T2…), która jest w trakcie albo już zrobiona: wiersz w Planie i serie w Logu (zrobione). Niezaczęta jednostka: „dodaj_cwiczenie”, trening prowadzony P…: „prowadzony_cwiczenie”. ' +
       'tryb (zapytaj trenera, jeśli nie powiedział): „poprawka” = plan miał błąd (np. zła rozgrzewka), ćwiczenie staje się zwykłą częścią planu; „dodatek” = uzgodnione ponad plan, oznaczone „poza planem” (bez wykonania planu i „ciężaru ponad plan”). ' +
-      'sekcja R (rozgrzewka) nie liczy się do tonażu ani serii twardych. Domyślnie prio B. po_nr = za którym ćwiczeniem pokazać (0 = na początek): w zamkniętej jednostce numery ćwiczeń i serii zmieniają się razem, w niezamkniętej nowe stoją na końcu. ' +
+      'sekcja R (rozgrzewka) nie liczy się do tonażu ani serii twardych. Domyślnie prio B. Pozycja (w każdym stanie jednostki; numery ćwiczeń i serie się nie zmieniają, zmienia się tylko kolejność wyświetlania): ' +
+      'po_nr = za ćwiczeniem nr N (0 = na początek) albo przed_nr = przed nim, nie oba; kilka ćwiczeń z tym samym po_nr / przed_nr albo z kolejnymi po_nr 0, 1, 2… staje w kolejności z listy; ' +
+      'bez pozycji: sekcja R na końcu Rozgrzewki (bez niej na początku), reszta na końcu. Przeniesienie bez serii: nr + po_nr / przed_nr (bez cwiczenie i serie), działa dla każdego ćwiczenia jednostki. ' +
+      'Superseria (obwod) zostaje w jednym ciągu: żeby dołączyć ćwiczenie w jej środku, podaj tę samą literę obwod. ' +
       'Ten sam nr (z odpowiedzi) i seria = poprawka serii. poprawka: usun_nr = ćwiczenia bez serii do usunięcia, kolejne_tygodnie = te same zmiany w niezrobionych tygodniach tej jednostki w bloku. Nazwa spoza bazy zapisze się, odpowiedź daje propozycje. ' + ZAP,
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY, tryb: { type: 'string', enum: ['poprawka', 'dodatek'] },
       cwiczenia: { type: 'array', maxItems: 30, items: Object.assign({}, CW, { properties: Object.assign({}, CW.properties, {
-        nr: { type: 'integer', description: 'tylko poprawka ćwiczenia dopisanego wcześniej (nr z odpowiedzi); nowe ćwiczenie bez nr' },
-        po_nr: { type: 'integer', minimum: 0, description: 'nr ćwiczenia, za którym pokazać; 0 = na początek; brak = na końcu' } }) }) },
+        nr: { type: 'integer', description: 'poprawka ćwiczenia dopisanego wcześniej (nr z odpowiedzi) albo, z po_nr / przed_nr i bez serii, przeniesienie dowolnego ćwiczenia jednostki; nowe ćwiczenie bez nr' },
+        po_nr: { type: 'integer', minimum: 0, description: 'nr ćwiczenia, za którym pokazać; 0 = na początek; brak = na końcu (sekcja R: koniec Rozgrzewki)' },
+        przed_nr: { type: 'integer', minimum: 1, description: 'nr ćwiczenia, przed którym pokazać (zamiast po_nr)' } }), required: [] }) },
       usun_nr: { type: 'array', items: { type: 'integer' }, description: 'tylko tryb poprawka: ćwiczenia bez zapisanych serii, które znikają z jednostki' },
       kolejne_tygodnie: { type: 'boolean', description: 'tylko tryb poprawka: te same zmiany (bez serii) w niezrobionych tygodniach tej jednostki w bloku' } },
       required: ['id', 'tydzien', 'jednostka', 'tryb'], additionalProperties: false },
@@ -752,12 +758,12 @@ export async function run(name, a, api, o) {
       return { zapisano: true, serii: r.n, cwiczenia: r.cwiczenia };
     }
     case 'dopisz_wykonane': {
-      const ex = (a.cwiczenia || []).map(c => Object.assign(cwOut(c), nz({ po_nr: c.po_nr })));
+      const ex = (a.cwiczenia || []).map(c => Object.assign(cwOut(c), nz({ po_nr: c.po_nr, przed_nr: c.przed_nr })));
       const del = (a.usun_nr || []).map(Number);
-      if (!ex.length && !del.length) throw new Error('Podaj ćwiczenia z seriami („cwiczenia”).');
+      if (!ex.length && !del.length) throw new Error('Podaj ćwiczenia z seriami („cwiczenia”) albo nr z po_nr / przed_nr do przeniesienia.');
       const r = await api('trDopisz', cid(a), nz({ week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), mode: s(need(a, 'tryb')), ex, del: del.length ? del : undefined, later: a.kolejne_tygodnie ? true : undefined }));
       return Object.assign(nz({ zapisano: true, tryb: r.mode === 'dodatek' ? 'dodatek (poza planem)' : 'poprawka planu', tydzien: r.week, jednostka: r.day,
-        jednostka_po_zmianie: (r.unit || []).map(x => x.nr + '. ' + x.name), numery_zmienione: r.renum ? 'tak (serie w Logu razem z ćwiczeniami)' : undefined,
+        jednostka_po_zmianie: (r.unit || []).map(x => x.nr + '. ' + x.name), kolejnosc_zmieniona: r.moved ? 'tak (nr i serie bez zmian)' : undefined,
         usunieto: r.removed || undefined, kolejne_tygodnie: (r.later || []).length ? r.later : undefined, pominiete_tygodnie: (r.skipped || []).length ? r.skipped : undefined }), cwTxt(r));
     }
     case 'zakoncz_jednostke': {
@@ -810,7 +816,7 @@ export function cwLine(r) {
 }
 /** Linie ćwiczeń jednostki z danych trKlient. */
 export function cwLines(d, week, day) {
-  return (d.plan || []).filter(r => key(r.week, r.day) === key(week, day)).sort((a, b) => a.order - b.order).map(cwLine);
+  return (d.plan || []).filter(r => key(r.week, r.day) === key(week, day)).sort(byPos).map(cwLine);
 }
 
 const WIDOK = { dzien: 'dzien', 'dzień': 'dzien', tydzien: 'tydzien', 'tydzień': 'tydzien', miesiac: 'miesiac', 'miesiąc': 'miesiac' };
@@ -841,7 +847,7 @@ export function planBloku(d, blok, today) {
   (d.logs || []).forEach(l => { if (/^\d+$/.test(s(l.seria)) && s(l.seria) !== '0' && (s(l.wykonane) === 'TAK' || /FAIL/.test(s(l.typ)))) { const k = key(l.tydzien, l.jednostka); cnt[k] = (cnt[k] || 0) + 1; } });
   const cw = {};
   const units = Object.keys(U).map(k => {
-    const rs = U[k].sort((a, b) => a.order - b.order), r0 = rs.find(r => !r.added) || rs[0], date = s(r0.date), n = cnt[k] || 0, skip = s((rs.find(r => r.uskip) || {}).uskip);
+    const rs = U[k].sort(byPos), r0 = rs.find(r => !r.added) || rs[0], date = s(r0.date), n = cnt[k] || 0, skip = s((rs.find(r => r.uskip) || {}).uskip);
     const st = ses[k] || (n && date && date < today) ? 'zrobiona' : n ? 'w trakcie' : skip ? 'pominięta' : date && date < today ? 'zaległa' : 'zaplanowana';
     cw[k] = rs.map(cwLine);
     return { tydzien: Number(r0.week), jednostka: s(r0.day), tytul: s(r0.title), data: date, blok: s(r0.block), stan: st, ...(skip ? { pominieta: skip } : {}),

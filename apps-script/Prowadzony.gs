@@ -432,8 +432,8 @@ function trZPlanu(id, o) {
  *   tryb „poprawka” = plan miał błąd: wiersz jest zwykłą częścią planu (zrodlo = trener), opcje usun_nr (ćwiczenie bez serii znika)
  *     i kolejne_tygodnie (to samo w niezrobionych tygodniach tej jednostki w bloku, przez trExOps_);
  *   tryb „dodatek” = uzgodnione z trenerem ponad plan: zrodlo = „dopisane” (added_, poza wykonaniem planu i „ciężar ponad plan”), nr od 51.
- * Kolejność (po_nr): w zamkniętej jednostce (wpis w Sesjach) numery całej jednostki od nowa, a id serii w Logu za nimi (jak trZPlanu);
- * w niezamkniętej klient może mieć jednostkę otwartą w telefonie, więc nowe ćwiczenia stoją na końcu.
+ * Kolejność (po_nr / przed_nr, 29.11 wieczorem): kolumna Planu „kolejnosc” (posOf_) w każdym stanie jednostki; nr i id serii w Logu
+ * się nie zmieniają (docs/zmiany/2026-11-29-kolejnosc-wyswietlania.md).
  * Serie dostają chwilę ostatniej serii jednostki (albo końca sesji), żeby dopisanie po fakcie nie przenosiło treningu na dziś.
  */
 const DOPISZ_SRC = { poprawka: 'trener', dodatek: 'dopisane' };
@@ -441,15 +441,19 @@ const extra_ = r => zr_(r) === 'dopisane';
 
 /**
  * Czysta: plan = cała zakładka Plan; done = unitsDone_; logged = {'tydzień|nr'} wpisów w Logu dla tego kodu jednostki (trLoggedEx_);
- * logs = serie tej jednostki [{nr}]; closed = jest wpis w Sesjach; e = {week, day, mode, ex: [jak ledExOne_ + nr?, po_nr?], del: [nr], later}
- * → {error} albo {set, add, del (malejąco), map ({stary nr: nowy}), sets, out, warn, unknown, unit: [{nr, name}], renum, later: [tygodnie], skipped: [opisy]}.
+ * logs = serie tej jednostki [{nr}]; closed = jest wpis w Sesjach;
+ * e = {week, day, mode, ex: [jak ledExOne_ + nr?, po_nr?, przed_nr?], del: [nr], later}. Pozycja z „kolejnosc” (posOf_), nr i Log bez zmian.
+ * Pozycja: po_nr N = za ćwiczeniem nr N (0 = na początek), przed_nr N = przed nim; kilka z tym samym po_nr / przed_nr albo z kolejnymi
+ * po_nr (0, 1, 2…) = kolejność z listy; bez pozycji: sekcja R = koniec Rozgrzewki (bez niej początek), inne = koniec jednostki.
+ * Ćwiczenie z nr i pozycją, bez serii i nazwy = samo przeniesienie (każde ćwiczenie jednostki, serie zostają).
+ * → {error} albo {set, add, del (malejąco), sets, out, warn, unknown, unit: [{nr, name}] w kolejności wyświetlania, moved, later, skipped}.
  */
 function dopisz_(plan, done, logged, logs, closed, clientId, e, ix, simple, sug) {
   e = e || {}; logs = logs || [];
   const week = Number(e.week), day = trS_(e.day), lc = v => trS_(v).toLowerCase(), mode = lc(e.mode), src = DOPISZ_SRC[mode];
   if (!src) return { error: 'tryb: „poprawka” (plan miał błąd, ćwiczenie wchodzi do planu) albo „dodatek” (uzgodnione ponad plan, poza planem).' };
   const all = []; (plan || []).forEach((r, i) => { if (lc(r.klient) === clientId && Number(r.tydzien) === week && trS_(r.jednostka) === day) all.push({ r, i }); });
-  all.sort((a, b) => Number(a.r.nr) - Number(b.r.nr));
+  all.sort((a, b) => planPos_(a.r, b.r));
   const cur = all.filter(x => !removed_(x.r));
   if (!(week >= 1) || !day || !cur.length) return { error: 'Nie ma takiej jednostki w planie.' };
   if (cur.some(x => own_(x.r))) return { error: 'To własny trening klienta – ćwiczenia dopisuje klient.' };
@@ -468,14 +472,29 @@ function dopisz_(plan, done, logged, logs, closed, clientId, e, ix, simple, sug)
   const b = (cur.find(x => !added_(x.r)) || cur[0]).r;
   const base = { klient: clientId, tydzien: week, jednostka: day, tytul: b.tytul, data: isoDay_(b.data), blok: trS_(b.blok), okno: trS_(b.okno), uwagi_jedn: '', z_pliku: '', zrodlo: src };
   let next = Math.max(mode === 'dodatek' ? EDIT_NR : 0, ...all.map(x => Number(x.r.nr) || 0), ...logs.map(l => Number(l.nr) || 0));
-  const sets = [], warn = [], unknown = [], out = [], used = {}, fresh = [], upd = [];
+  const num = v => ledBlank_(v) ? null : Number(v);
+  const sets = [], warn = [], unknown = [], used = {}, place = [], upd = [];
+  // kolejność wyświetlania: wpisy {x (wiersz Planu) albo row (nowy), nr, live}
+  const seq = all.filter(x => del.indexOf(Number(x.r.nr)) < 0 || removed_(x.r)).map(x => ({ x: x, nr: Number(x.r.nr), live: !removed_(x.r) }));
   for (const ex of list) {
+    const after = num(ex.po_nr), bef = num(ex.przed_nr);
+    if (after !== null && bef !== null) return { error: trS_(ex.cwiczenie || ('nr ' + ex.nr)) + ': podaj po_nr albo przed_nr, nie oba.' };
+    for (const v of [after, bef]) if (v !== null && !(Number.isInteger(v) && v >= (v === bef ? 1 : 0))) return { error: trS_(ex.cwiczenie || ('nr ' + ex.nr)) + ': po_nr / przed_nr = numer ćwiczenia (po_nr 0 = na początek).' };
+    const pos = after !== null ? { po: after } : bef !== null ? { przed: bef } : null;
+    // samo przeniesienie: nr + pozycja, bez serii i nazwy
+    if (!ledBlank_(ex.nr) && pos && ledBlank_(ex.cwiczenie) && !(Array.isArray(ex.serie) && ex.serie.length)) {
+      const nr = Number(ex.nr), s = seq.find(z => z.x && z.live && z.nr === nr);
+      if (!s) return { error: 'nr ' + nr + ': nie ma takiego ćwiczenia w jednostce (albo je usuwasz).' };
+      if (used[nr]) return { error: 'nr ' + nr + ' podany dwa razy.' };
+      used[nr] = 1; place.push({ s: s, pos: pos, name: trS_(s.x.r.cwiczenie), move: true });
+      continue;
+    }
     const x = ledExOne_(ex, ix, simple, sug, warn, unknown);
     if (x.error) return x;
     let nr, hit = null;
     if (!ledBlank_(ex.nr)) {
       nr = Number(ex.nr); hit = cur.find(y => Number(y.r.nr) === nr) || null;
-      if (!hit || !/^(trener|dopisane)$/.test(zr_(hit.r))) return { error: 'nr ' + nr + ': poprawiasz tak tylko ćwiczenie dopisane wcześniej; nowe ćwiczenie podaj bez nr (serie ćwiczeń z planu: zapisz_serie).' };
+      if (!hit || !/^(trener|dopisane)$/.test(zr_(hit.r))) return { error: 'nr ' + nr + ': poprawiasz tak tylko ćwiczenie dopisane wcześniej; nowe ćwiczenie podaj bez nr (serie ćwiczeń z planu: zapisz_serie; samo przeniesienie: nr + po_nr / przed_nr bez serii).' };
       if (del.indexOf(nr) >= 0) return { error: 'nr ' + nr + ' jednocześnie poprawiasz i usuwasz.' };
     } else {
       hit = cur.find(y => zr_(y.r) === src && lc(y.r.cwiczenie) === lc(x.name)) || null;   // ponowione wywołanie: to samo ćwiczenie, bez duplikatu
@@ -485,70 +504,74 @@ function dopisz_(plan, done, logged, logs, closed, clientId, e, ix, simple, sug)
     if (used[nr]) return { error: 'nr ' + nr + ' (' + x.name + ') podany dwa razy.' };
     used[nr] = 1;
     const row = ledExRow_(hit ? hit.r : null, x, Object.assign({}, base, { nr: nr, prio: x.prio || (x.sek === 'K' ? 'K' : 'B') }));
-    if (hit) upd.push({ x: hit, row: row });
-    else {
-      const after = ledBlank_(ex.po_nr) ? null : Number(ex.po_nr);
-      if (after !== null && !(Number.isInteger(after) && after >= 0)) return { error: x.name + ': po_nr = numer ćwiczenia, za którym wstawić (0 = na początek).' };
-      fresh.push({ row: row, after: after, name: x.name });
-    }
+    if (hit) {
+      upd.push({ x: hit, row: row });
+      if (pos) place.push({ s: seq.find(z => z.x === hit), pos: pos, name: x.name, move: true });
+    } else place.push({ s: { row: row, nr: nr, live: true }, pos: pos, name: x.name, sek: x.sek });
     x.S.forEach(z => sets.push({ order: nr, name: x.name, set: z.set, kg: z.kg, reps: z.reps, rpe: z.rpe, typ: z.typ }));
   }
+  const fresh = place.filter(p => !p.move);
   if (cur.length - del.length + fresh.length > TR_UNIT_MAX) return { error: 'Najwyżej ' + TR_UNIT_MAX + ' ćwiczeń w jednostce.' };
-  // kolejność: istniejące wg nr (z usuniętymi przez klienta jako śladem), nowe za po_nr
-  const seq = all.filter(x => del.indexOf(Number(x.r.nr)) < 0 || removed_(x.r)).map(x => ({ x: x, nr: Number(x.r.nr), live: !removed_(x.r) }));
-  let moved = false;
-  for (const f of fresh) {
-    let j = seq.length;
-    if (f.after !== null) {
-      if (f.after !== 0 && !seq.some(s => s.x && s.live && s.nr === f.after)) return { error: f.name + ': po_nr ' + f.after + ' – nie ma takiego ćwiczenia w jednostce (albo je usuwasz).' };
-      j = f.after === 0 ? 0 : seq.findIndex(s => s.x && s.nr === f.after) + 1;
-      while (seq[j] && seq[j].f && seq[j].f.after === f.after) j++;
-      const p = seq.slice(0, j).reverse().find(s => s.live), q = seq.slice(j).find(s => s.live);
-      const cp = p && circuit_(p.x ? p.x.r.obwod : p.f.row.obwod), cq = q && circuit_(q.x ? q.x.r.obwod : q.f.row.obwod);
-      if (cp && cp === cq) return { error: f.name + ': wstawiasz w środek obwodu (superserii) ' + cp + ' – wybierz po_nr przed nim albo za nim.' };
-      if (seq.slice(j).some(s => s.x)) moved = true;
-    }
-    seq.splice(j, 0, { f: f, nr: Number(f.row.nr), live: true });
+  // obwody przed zmianą: litera w jednym ciągu (tylko te sprawdzamy po zmianie)
+  const cOf = s => circuit_(s.x ? (upd.find(u => u.x === s.x) || { row: s.x.r }).row.obwod : s.row.obwod);
+  const runs = () => { const o = {}; let prev = ''; seq.filter(s => s.live).forEach(s => { const c = cOf(s); if (c && c !== prev) o[c] = (o[c] || 0) + 1; prev = c; }); return o; };
+  const ok0 = runs();
+  let prevP = null;
+  for (const p of place) {
+    if (p.move) seq.splice(seq.indexOf(p.s), 1);
+    let j;
+    const anchor = nr => seq.findIndex(z => z.x && z.live && z.nr === nr);
+    if (p.pos && p.pos.po !== undefined && prevP && prevP.pos && prevP.pos.po !== undefined && p.pos.po === prevP.pos.po + 1 && prevP.pos.po !== p.pos.po) {
+      j = seq.indexOf(prevP.s) + 1;                                   // kolejne po_nr (0, 1, 2…) w jednym wywołaniu = za poprzednim z listy
+    } else if (p.pos && p.pos.po !== undefined) {
+      if (p.pos.po === 0) j = 0;
+      else { const a = anchor(p.pos.po); if (a < 0) return { error: p.name + ': po_nr ' + p.pos.po + ' – nie ma takiego ćwiczenia w jednostce (albo je usuwasz).' }; j = a + 1; }
+      while (seq[j] && seq[j].po === p.pos.po) j++;                   // ten sam po_nr: kolejność z listy
+    } else if (p.pos) {
+      j = anchor(p.pos.przed);
+      if (j < 0) return { error: p.name + ': przed_nr ' + p.pos.przed + ' – nie ma takiego ćwiczenia w jednostce (albo je usuwasz).' };
+    } else if (p.sek === 'R') {
+      const live = seq.map((z, k) => ({ z, k })).filter(o => o.z.live && sekcja_((o.z.x ? o.z.x.r : o.z.row).sekcja) === 'R');
+      j = live.length ? live[live.length - 1].k + 1 : 0;
+    } else j = seq.length;
+    if (p.pos && p.pos.po !== undefined) p.s.po = p.pos.po; else delete p.s.po;
+    seq.splice(j, 0, p.s);
+    prevP = p;
   }
-  const map = {};
-  let renum = false;
-  if (moved && !closed) {
-    warn.push('jednostka nie jest zamknięta (klient może mieć ją otwartą w telefonie), więc dopisane ćwiczenia stoją na końcu; kolejność zmienia się tylko w zamkniętej jednostce');
-    seq.sort((a, c) => (a.f ? 1 : 0) - (c.f ? 1 : 0));   // stabilnie: istniejące wg nr, nowe na końcu
-  } else if (moved) {
-    renum = true;
-    seq.forEach((s, k) => { map[s.nr] = k + 1; });
-    const known = {}; all.forEach(x => { known[Number(x.r.nr)] = 1; });
-    const lost = logs.map(l => Number(l.nr)).filter(n => !known[n] && !used[n] && Object.keys(map).some(o => map[o] === n));
-    if (lost.length) return { error: 'W Logu są serie ćwiczenia nr ' + lost[0] + ', którego nie ma w planie – nie zmienię numerów; dopisz bez po_nr.' };
-    seq.forEach(s => { if (s.f) s.f.row.nr = map[s.nr]; else if (upd.some(u => u.x === s.x)) upd.find(u => u.x === s.x).row.nr = map[s.nr]; });
-    sets.forEach(s => { s.order = map[s.order]; });
+  seq.forEach(s => { delete s.po; });
+  const ok1 = runs();
+  for (const c of Object.keys(ok1)) if (ok1[c] > 1 && !(ok0[c] > 1)) {
+    const who = (place.find(p => cOf(p.s) !== c) || place[0] || {}).name || '';
+    return { error: (who ? who + ': ' : '') + 'obwód (superseria) ' + c + ' musi zostać w jednym ciągu – wybierz miejsce przed nim albo za nim (albo podaj obwod ' + c + ', żeby do niego dołączyć).' };
   }
-  // zapis: komórki zmienione, nowe wiersze, usunięte
+  // kolejność: zgodna z nr = kolumna pusta, inaczej 1…n w całej jednostce
+  const byNr = seq.map(s => s.nr).slice().sort((a, c) => a - c).join(','), now = seq.map(s => s.nr).join(',');
+  const pos = {}; seq.forEach((s, k) => { pos[s.nr] = now === byNr ? '' : k + 1; });
   const set = {}, put = (i, k, v) => { (set[i] = set[i] || {})[k] = v; };
   const same = (a, c) => (a === undefined || a === null ? '' : a instanceof Date ? fmtDate_(a) : String(a).trim()) === (c === undefined || c === null ? '' : String(c).trim());
-  upd.forEach(u => PLAN_HEADERS.forEach(k => { if (k !== 'klient' && !same(u.x.r[k], u.row[k])) put(u.x.i, k, u.row[k]); }));
-  if (renum) seq.forEach(s => { if (s.x && map[s.nr] !== s.nr) put(s.x.i, 'nr', map[s.nr]); });
+  upd.forEach(u => { u.row.kolejnosc = pos[Number(u.row.nr)]; PLAN_HEADERS.forEach(k => { if (k !== 'klient' && !same(u.x.r[k], u.row[k])) put(u.x.i, k, u.row[k]); }); });
+  seq.forEach(s => { if (s.x && !upd.some(u => u.x === s.x) && !same(s.x.r.kolejnosc, pos[s.nr])) put(s.x.i, 'kolejnosc', pos[s.nr]); });
+  fresh.forEach(f => { f.s.row.kolejnosc = pos[f.s.nr]; });
   const dels = cur.filter(x => del.indexOf(Number(x.r.nr)) >= 0).map(x => x.i);
-  const res = { set: Object.keys(set).map(i => [Number(i), set[i]]), add: fresh.map(f => f.row), del: dels, map: renum ? map : {}, sets: sets, warn: warn, unknown: unknown, renum: renum, later: [], skipped: [] };
-  const byNr = {}; sets.forEach(s => { (byNr[s.order] = byNr[s.order] || { n: s.name, s: [] }).s.push(ledSetTxt_(s)); });
-  res.out = Object.keys(byNr).map(Number).sort((a, c) => a - c).map(n => n + ' ' + byNr[n].n + ': ' + byNr[n].s.join(', '));
-  res.unit = seq.filter(s => s.live).map(s => ({ nr: renum ? map[s.nr] : s.nr, name: trS_(s.f ? s.f.row.cwiczenie : (upd.find(u => u.x === s.x) || {}).row ? upd.find(u => u.x === s.x).row.cwiczenie : s.x.r.cwiczenie) }))
-    .sort((a, c) => a.nr - c.nr);
-  // kolejne tygodnie (poprawka): niezrobione tygodnie tej jednostki w tym samym bloku, po nazwie
+  const res = { set: Object.keys(set).map(i => [Number(i), set[i]]), add: fresh.map(f => f.s.row), del: dels, sets: sets, warn: warn, unknown: unknown, moved: now !== byNr, later: [], skipped: [] };
+  const bySet = {}; sets.forEach(s => { (bySet[s.order] = bySet[s.order] || { n: s.name, s: [] }).s.push(ledSetTxt_(s)); });
+  res.out = Object.keys(bySet).map(Number).sort((a, c) => a - c).map(n => n + ' ' + bySet[n].n + ': ' + bySet[n].s.join(', '));
+  const nameOf = s => trS_(s.row ? s.row.cwiczenie : (upd.find(u => u.x === s.x) || { row: s.x.r }).row.cwiczenie);
+  res.unit = seq.filter(s => s.live).map(s => ({ nr: s.nr, name: nameOf(s) }));
+  // kolejne tygodnie (poprawka): niezrobione tygodnie tej jednostki w tym samym bloku, po nazwie; nowe za tym samym ćwiczeniem co tutaj
   if (e.later) {
     const blok = lc(b.blok), gone = cur.filter(x => del.indexOf(Number(x.r.nr)) >= 0).map(x => lc(x.r.cwiczenie));
     const ws = [...new Set((plan || []).filter(r => lc(r.klient) === clientId && trS_(r.jednostka) === day && Number(r.tydzien) > week && lc(r.blok) === blok && !own_(r) && !led_(r))
       .map(r => Number(r.tydzien)))].sort((a, c) => a - c);
-    const nameAt = nr => { const s = seq.find(z => z.x && z.nr === nr); return s ? lc(s.x.r.cwiczenie) : null; };
+    const prevName = f => { const k = seq.indexOf(f.s); const p = seq.slice(0, k).reverse().find(z => z.live && z.x); return p ? lc(nameOf(p)) : ''; };
     ws.forEach(w => {
       if (done[doneKey_(clientId, w, day)]) return;
       const rows = (plan || []).filter(r => lc(r.klient) === clientId && Number(r.tydzien) === w && trS_(r.jednostka) === day && !removed_(r));
       const dn = rows.filter(r => gone.indexOf(lc(r.cwiczenie)) >= 0).map(r => Number(r.nr));
-      const ad = fresh.filter(f => !rows.some(r => lc(r.cwiczenie) === lc(f.row.cwiczenie))).map(f => {
-        let after = f.after === null || f.after === 0 ? f.after : null;
-        if (f.after) { const nm = nameAt(f.after), h = nm && rows.find(r => lc(r.cwiczenie) === nm && dn.indexOf(Number(r.nr)) < 0); if (h) after = Number(h.nr); }
-        return { name: f.row.cwiczenie, prio: f.row.prio, sets: f.row.serie, reps: String(f.row.powt), kg: f.row.kg, section: f.row.sekcja, tempo: f.row.tempo, after: after };
+      const ad = fresh.filter(f => !rows.some(r => lc(r.cwiczenie) === lc(f.s.row.cwiczenie))).map(f => {
+        const pn = prevName(f), h = pn ? rows.find(r => lc(r.cwiczenie) === pn && dn.indexOf(Number(r.nr)) < 0) : null;
+        return { name: f.s.row.cwiczenie, prio: f.s.row.prio, sets: f.s.row.serie, reps: String(f.s.row.powt), kg: f.s.row.kg, section: f.s.row.sekcja, tempo: f.s.row.tempo,
+          after: !pn ? 0 : h ? Number(h.nr) : null };
       });
       if (!dn.length && !ad.length) return;
       const ops = trExOps_(plan, done, logged, clientId, { week: w, day: day, del: dn, add: ad });
@@ -560,20 +583,6 @@ function dopisz_(plan, done, logged, logs, closed, clientId, e, ix, simple, sug)
   }
   res.del.sort((a, c) => c - a);
   return res;
-}
-
-/** Log: id i nr_cw serii jednostki wg map {stary nr: nowy} (jednym przebiegiem, więc zamiana 1↔2 nie gubi serii). */
-function logRenum_(clientId, week, day, map) {
-  if (!Object.keys(map).some(k => Number(map[k]) !== Number(k))) return;
-  const sh = sheet_('Log', LOG_HEADERS), n = sh.getLastRow(); if (n < 2) return;
-  const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(x => String(x).trim()), nc = h.indexOf('nr_cw') + 1, pre = [clientId, week, day].join('|') + '|';
-  sh.getRange(2, 1, n - 1, 1).getValues().forEach((r, i) => {
-    const v = String(r[0]); if (v.indexOf(pre) !== 0) return;
-    const p = v.slice(pre.length).split('|'), to = map[Number(p[0])];
-    if (to === undefined || Number(to) === Number(p[0])) return;
-    sh.getRange(i + 2, 1).setValue(plain_(pre + to + '|' + p.slice(1).join('|')));
-    if (nc > 0) sh.getRange(i + 2, nc).setValue(plain_(to));
-  });
 }
 
 /** Claude: wykonane ćwiczenia w jednostce planu w trakcie albo zrobionej. o = {week, day, mode, ex, del, later}. */
@@ -595,10 +604,9 @@ function trDopisz(id, o) {
     const sEnd = ses ? Date.parse(ses.koniec instanceof Date ? ses.koniec.toISOString() : String(ses.koniec || '')) : NaN;
     const at = new Date(ts.length ? Math.max(...ts) : isFinite(sEnd) ? sEnd : Date.now());
     trUnitWrite_(res);
-    logRenum_(c.id, week, day, res.map);
     const r0 = plan.find(r => ledLc_(r.klient) === c.id && Number(r.tydzien) === week && trS_(r.jednostka) === day) || {};
-    ledLogWrite_(c.id, week, day, isoDay_(r0.data) || today_(), res.sets, at);
+    if (res.sets.length) ledLogWrite_(c.id, week, day, isoDay_(r0.data) || today_(), res.sets, at);
     return { week: week, day: day, name: c.name, mode: o.mode, cwiczenia: res.out, ostrzezenia: res.warn, nie_w_bazie: res.unknown,
-      unit: res.unit, renum: res.renum, removed: [].concat(o.del || []).length, later: res.later, skipped: res.skipped };
+      unit: res.unit, moved: res.moved, removed: [].concat(o.del || []).length, later: res.later, skipped: res.skipped };
   } finally { lock.releaseLock(); }
 }
