@@ -1308,3 +1308,22 @@ test('rpeCalc: PRO, kg na kolejną serię z RPE ostatniej serii i RPE z planu', 
   assert.equal(L.rpeCalc(100, 5, 7, '', 5, 100), null);                            // plan bez RPE
   assert.deepEqual(L.rpeCalc(100, 5, 7, 8, 5, 0), { kg: 102.5, up: true });       // plan bez kg: bez sufitu
 });
+
+test('okno tygodnia: pickUnit, winQueue, winInfo (kolejka, za mało dni, krótka i długa przerwa, powrót)', () => {
+  const W = '2026-11-30', list = [{ week: 5, day: 'S1', title: 'A', date: '2026-12-01', done: true, win: W }, { week: 5, day: 'S3', title: 'C', date: '', win: W },
+    { week: 5, day: 'S2', title: 'B', date: '', win: W }, { week: 6, day: 'S1', title: 'A', date: '', win: '2026-12-07' }, { week: 6, day: 'T1', title: 'Z trenerem', date: '2026-12-09' }];
+  assert.deepEqual(L.winQueue(list, '2026-12-02').map(u => u.day), ['S2', 'S3']);                     // kolejność planu, nie wpisu
+  assert.equal(L.pickUnit(list, '2026-12-02').day, 'S2');                                             // pierwsza niezrobiona z okna
+  assert.deepEqual([L.pickUnit(list, '2026-12-08').week, L.pickUnit(list, '2026-12-08').day], [6, 'S1']);
+  assert.equal(L.pickUnit(list, '2026-12-09').day, 'T1');                                             // stały dzień ma pierwszeństwo
+  assert.deepEqual(L.winRange('2026-12-03'), { from: W, to: '2026-12-06' });
+  assert.equal(L.winInfo(list, '2026-12-14'), null);
+  const at = s => Date.parse(s), o = (last, now, a, b) => ({ last: at(last), lastDay: last.slice(0, 10), now: at(now), partsLast: a || [], partsNext: b || [] });
+  let i = L.winInfo(list, '2026-12-02', o('2026-12-01T19:00', '2026-12-02T17:00', ['uda'], ['barki']));
+  assert.deepEqual([i.n, i.done, i.left, i.days, i.next.day, i.items.map(x => x.day + (x.done ? '✓' : '') + (x.next ? '>' : ''))], [3, 1, 2, 5, 'S2', ['S1✓', 'S2>', 'S3']]);
+  assert.equal(i.note, null);                                                                        // inne partie: bez uwagi o przerwie
+  assert.deepEqual(L.winInfo(list, '2026-12-02', o('2026-12-01T19:00', '2026-12-02T17:00', ['uda'], ['uda', 'pośladki'])).note, { k: 'short', h: 22 });
+  assert.deepEqual(L.winInfo(list, '2026-12-05', o('2026-12-01T19:00', '2026-12-05T10:00')).note, { k: 'few', left: 2, days: 2 });
+  assert.deepEqual(L.winInfo(list.map(u => u.win === W ? Object.assign({}, u, { done: false, date: '' }) : u), '2026-12-03', o('2026-11-26T18:00', '2026-12-03T18:00')).note, { k: 'gap', d: 7 });
+  assert.deepEqual(L.winInfo(list, '2026-12-02', o('2026-11-15T18:00', '2026-12-02T18:00')).note, { k: 'back', d: 17 });
+});

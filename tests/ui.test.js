@@ -4200,3 +4200,33 @@ test('Prowadź parę: dwie zakładki z osobnymi ramkami, przerwa klienta w tle w
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
+
+test('okno tygodnia: karta „Ten tydzień”, kolejka w pasku, „Wolisz inny?”, Plan bez dnia (PRO i PROSTY)', async () => {
+  const EX = { S1: [['Przysiad tylny', 'A', 80, ['uda']], ['Dead bug', 'K', 'BW', []]], S2: [['Wyciskanie żołnierskie', 'A', 40, ['barki']], ['Face pull', 'B', 15, []]], S3: [['Martwy ciąg', 'A', 100, ['uda']], ['Hip thrust', 'B', 70, []]] };
+  const plan = [];
+  ['S1', 'S2', 'S3'].forEach(day => EX[day].forEach(([name, prio, kg, parts], i) => plan.push({ week: 5, day, title: day + ' · trening', date: '2026-11-30', win: true, order: i + 1, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B1', group: '', parts })));
+  const logs = [1, 2, 3].map(s => ({ id: 'ania|5|S1|1|' + s, tydzien: 5, jednostka: 'S1', data: '2026-11-30', nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: String(s), kg: 80, powt: 5, rpe: 8, wykonane: 'TAK', typ: '', zapisano: '2026-12-01T18:30:00.000Z' }));
+  const sessions = [{ id: 'ania|5|S1', tydzien: 5, jednostka: 'S1', data: '2026-11-30', start: '2026-12-01T18:00:00.000Z', czas_min: 50, rpe_sesji: 7, samopoczucie: 4 }];
+  for (const [simple, scheme, sfx] of [[false, 'light', 'pro-jasny'], [true, 'dark', 'prosty-ciemny']]) {
+    const { ctx, p } = await page([], false, { data: { cfg: { name: 'Ania', pain: true, simple, extra: 1 }, plan, logs, sessions, readiness: [], stan: [] }, scheme });
+    await p.clock.install({ time: new Date('2026-12-05T10:00:00') });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('#today.okn:not([hidden])');
+    assert.match(await p.textContent('#today .td-e'), /Ten tydzień\s*1 z 3/);
+    assert.match(await p.textContent('#today .td-t'), /S2/);                                         // następny z kolejki, nie „dziś” wg daty z planu
+    assert.match(await p.textContent('#today .td-s'), /dowolny dzień do nd 06\.12/);
+    assert.deepEqual(await p.$$eval('#today .okq span', a => a.map(e => e.className)), ['ok-d', 'ok-n', '']);
+    assert.match(await p.textContent('#today .okw'), /Zostały 2 treningi/);                          // sobota: 2 treningi na 2 dni
+    assert.deepEqual(await p.$$eval('#main .wk-ok [data-wu]', a => a.map(e => e.dataset.wu)), ['5|S2', '5|S3']);
+    assert.match(await p.textContent('#main .wk-d[data-date="2026-12-01"]'), /S1/);                  // zrobiona w swoim dniu
+    assert.equal(await p.locator('#main .wk-d[data-date="2026-11-30"] .wk-u').count(), 0);           // nie na poniedziałku z planu
+    await p.screenshot({ path: path.join(SCREENS, 'okno-tygodnia-' + sfx + '.png') });
+    await p.click('#ok-alt'); await p.waitForFunction(() => /S3/.test(document.querySelector('#today .td-t').textContent));
+    assert.match(await p.textContent('#today .okalt'), /S2/);
+    await p.click('#nav [data-tab="plan"]'); await p.waitForSelector('#plan .unit.okno');
+    assert.equal(await p.locator('#plan .unit.okno').count(), 2);
+    assert.match(await p.textContent('#plan .unit.okno'), /dowolny dzień/);
+    assert.equal(await p.locator('#plan .unit.okno [data-mv]').count(), 0);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});

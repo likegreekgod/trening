@@ -22,6 +22,7 @@ function plDay_(iso) {
 
 const mailEsc_ = s => String(s === undefined || s === null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const mailNum_ = v => { const n = Number(String(v === undefined || v === null ? '' : v).replace(',', '.')); return String(v).trim() !== '' && isFinite(n) ? n : null; };
+const mailTr_ = n => n === 1 ? 'trening' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'treningi' : 'treningów';
 const mailPl_ = n => String(Math.round(n * 10) / 10).replace('.', ',');
 
 /**
@@ -43,11 +44,15 @@ function rannyDo_(klienci, plan, log, ses, today, dayOf) {
   return out;
 }
 
-/** Czysta: jednostki klienta z planu z datą `day` (bez własnych, dodanych i usuniętych) → [[wiersze]] po kolei. */
+/**
+ * Czysta: jednostki klienta z planu z datą `day` (bez własnych, dodanych i usuniętych) → [[wiersze]] po kolei.
+ * Okno tygodnia (Plan.okno, win_): jednostka idzie w poniedziałek swojego tygodnia (`day` = poniedziałek), w mailu jako „W tym tygodniu”.
+ */
 function rannyUnits_(id, plan, day, dayOf) {
   const lc = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase(), by = {}, order = [];
+  const hit = r => win_(r) ? weekOf_(day) === day && weekOf_(dayOf(r.data)) === day : dayOf(r.data) === day;
   (plan || []).forEach(r => {
-    if (lc(r.klient) !== id || offPlan_(r) || !r.data || dayOf(r.data) !== day) return;
+    if (lc(r.klient) !== id || offPlan_(r) || !r.data || !hit(r)) return;
     const k = lc(r.tydzien) + '|' + lc(r.jednostka);
     if (!by[k]) { by[k] = []; order.push(k); }
     by[k].push(r);
@@ -78,7 +83,7 @@ function rannyUnit_(rows, planAll) {
   const n = ex.length, word = n === 1 ? 'ćwiczenie' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'ćwiczenia' : 'ćwiczeń';
   const note = rows.map(r => String(r.uwagi_jedn || '').trim()).find(Boolean) || '';
   return { title: String(r0.tytul || '').trim() || 'Trening ' + String(r0.jednostka || '').trim(),
-    meta: [blok ? 'Blok ' + blok : '', wk, n + ' ' + word, min ? 'ok. ' + min + ' min' : ''].filter(Boolean).join(' · '), note: note, ex: ex };
+    meta: [blok ? 'Blok ' + blok : '', wk, n + ' ' + word, min ? 'ok. ' + min + ' min' : ''].filter(Boolean).join(' · '), note: note, ex: ex, win: rows.some(win_) };
 }
 
 /**
@@ -90,6 +95,9 @@ function rannyMail_(c, units, o) {
   const C = MAIL_C, e = mailEsc_, day = plDay_(o.day);
   const effort = r => r === null ? '' : c.simple ? 'zapas ' + mailPl_(10 - r) + ' powt.' : c.scale === 'RIR' ? 'RIR ≥ ' + mailPl_(10 - r) : 'RPE ≤ ' + mailPl_(r);
   const kgTxt = k => { const n = mailNum_(k); return n !== null ? mailPl_(n) + ' kg' : k; };
+  const fixed = units.filter(u => !u.win), week = units.filter(u => u.win), sun = o.day ? winRange_(o.day).to : '';
+  const groups = [fixed.length ? { h: 'Dziś · ' + day, u: fixed } : null,
+    week.length ? { h: 'W tym tygodniu · do ' + plDay_(sun), sub: week.length + ' ' + mailTr_(week.length) + ' w dowolne dni. Zacznij od pierwszego, aplikacja podpowie kolejny.', u: week } : null].filter(Boolean);
   const line = x => [x.sets && x.reps ? x.sets + ' × ' + x.reps : x.sets ? x.sets + ' serie' : '', kgTxt(x.kg), !c.simple && x.pct !== null ? mailPl_(x.pct <= 1.5 ? x.pct * 100 : x.pct) + '%' : '', effort(x.rpe)].filter(Boolean).join(' · ');
   const unitHtml = u => '<div style="font:800 24px/1.15 Arial,sans-serif;color:' + C.ink + ';margin-top:2px">' + e(u.title) + '</div>' +
     '<div style="font:14px Arial,sans-serif;color:' + C.muted + ';margin-top:4px">' + e(u.meta) + '</div>' +
@@ -104,17 +112,19 @@ function rannyMail_(c, units, o) {
     '<tr><td style="background:' + C.brand + ';border-radius:12px 12px 0 0;padding:14px 18px;font:800 15px Arial,sans-serif;letter-spacing:.14em;color:#f3f1e8">SIŁA <span style="color:' + C.acc + '">Z</span> RUCHU</td></tr>' +
     '<tr><td style="background:' + C.card + ';border-radius:0 0 12px 12px;padding:18px 18px 20px">' +
     '<div style="font:15px Arial,sans-serif;color:' + C.ink + '">Cześć ' + e(c.name) + '!</div>' +
-    '<div style="font:700 13px Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:' + C.muted + ';margin-top:14px">Dziś · ' + e(day) + '</div>' +
-    units.map(unitHtml).join('<div style="height:22px"></div>') +
+    groups.map(g => '<div style="font:700 13px Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:' + C.muted + ';margin-top:14px">' + e(g.h) + '</div>' +
+      (g.sub ? '<div style="font:14px/1.4 Arial,sans-serif;color:' + C.ink + ';margin-top:4px">' + e(g.sub) + '</div>' : '') +
+      g.u.map(unitHtml).join('<div style="height:22px"></div>')).join('<div style="height:26px"></div>') +
     (o.url ? '<div style="text-align:center;margin:20px 0 6px"><a href="' + e(o.url) + '" style="display:inline-block;background:' + C.acc + ';color:' + C.brand + ';text-decoration:none;font:700 16px Arial,sans-serif;padding:14px 28px;border-radius:10px">Otwórz trening</a></div>' : '') +
-    '<div style="font:13px/1.4 Arial,sans-serif;color:' + C.muted + ';text-align:center">Inny dzień pasuje lepiej? W aplikacji przytrzymaj trening w pasku tygodnia i przesuń.</div>' +
+    '<div style="font:13px/1.4 Arial,sans-serif;color:' + C.muted + ';text-align:center">' + (fixed.length ? 'Inny dzień pasuje lepiej? W aplikacji przytrzymaj trening w pasku tygodnia i przesuń.' : 'Wybierz dni, które Ci pasują: aplikacja podpowie następny trening.') + '</div>' +
     '</td></tr>' +
     '<tr><td style="padding:14px 8px 0;font:12px/1.45 Arial,sans-serif;color:' + C.muted + ';text-align:center">Przycisk otwiera Twoją aplikację: nie przesyłaj tego maila dalej.<br>Nie chcesz porannych maili? Odpisz na tę wiadomość.</td></tr>' +
     '</table></div>';
-  const body = 'Cześć ' + c.name + '!\n\nDziś · ' + day + '\n' + units.map(u => '\n' + u.title + '\n' + u.meta + (u.note ? '\n\nOd trenera: ' + u.note : '') + '\n\n' +
-    u.ex.map(x => '[' + x.prio + '] ' + x.name + (line(x) ? ': ' + line(x) : '')).join('\n')).join('\n') +
+  const body = 'Cześć ' + c.name + '!\n' + groups.map(g => '\n' + g.h + (g.sub ? '\n' + g.sub : '') + '\n' + g.u.map(u => '\n' + u.title + '\n' + u.meta + (u.note ? '\n\nOd trenera: ' + u.note : '') + '\n\n' +
+    u.ex.map(x => '[' + x.prio + '] ' + x.name + (line(x) ? ': ' + line(x) : '')).join('\n')).join('\n')).join('\n') +
     (o.url ? '\n\nOtwórz trening: ' + o.url : '') + '\n\nLink otwiera Twoją aplikację: nie przesyłaj tego maila dalej. Nie chcesz porannych maili? Odpisz na tę wiadomość.';
-  const subject = (o.test ? '[Próba] ' : '') + 'Dziś trening: ' + units[0].title + (units.length > 1 ? ' (+' + (units.length - 1) + ')' : '');
+  const subject = (o.test ? '[Próba] ' : '') + (fixed.length ? 'Dziś trening: ' + fixed[0].title + (units.length > 1 ? ' (+' + (units.length - 1) + ')' : '')
+    : 'W tym tygodniu: ' + week.length + ' ' + mailTr_(week.length) + ' w dowolne dni');
   return { subject: subject, html: html, body: body };
 }
 

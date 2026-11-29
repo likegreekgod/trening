@@ -254,6 +254,23 @@
   .wkm button{min-width:44px;min-height:44px;border:0;background:transparent;color:var(--ink-2);font:700 18px var(--f-body);border-radius:var(--r)}
   .today{background:var(--surface);border:1px solid var(--line);border-radius:var(--rc);box-shadow:inset 5px 0 0 var(--accent),var(--shadow);margin-top:10px;padding:14px 16px 14px 20px}
   .td-row{display:flex;align-items:center;gap:12px}
+  /* okno tygodnia (Plan.okno): karta „Ten tydzień”, kolejka treningów, pasek „dowolny dzień” w tygodniu */
+  .okn .td-e{display:flex;justify-content:space-between;gap:8px}
+  .okn .td-e em{font-style:normal;color:var(--ink-2);white-space:nowrap}
+  .okq{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:6px;margin:12px 0 4px}
+  .okq span{display:flex;flex-direction:column;gap:2px;padding:7px 8px;border-radius:var(--r);background:var(--surface-2);font:600 12px/1.2 var(--f-mono);color:var(--ink-2);min-width:0}
+  .okq span small{font:500 12px/1.2 var(--f-body);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .okq .ok-d{background:var(--ok);color:var(--surface)} .okq .ok-d small{color:var(--surface);opacity:.85}
+  .okq .ok-n{box-shadow:inset 0 0 0 2px var(--accent);background:transparent;color:var(--ink)}
+  .okw{margin-top:10px;padding:10px 12px;border-radius:var(--r);background:var(--surface-2);color:var(--ink);font-size:14px;line-height:1.4}
+  .okw.lv-warn{box-shadow:inset 4px 0 0 var(--warn)}
+  .okalt{display:block;margin-top:6px;font-size:14px;color:var(--ink-2);background:none;border:0;padding:6px 0;min-height:44px;text-align:left;cursor:pointer}
+  .okalt b{color:var(--accent)}
+  .wk-ok{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:10px;padding:10px 4px 0;border-top:1px dashed var(--line);font-size:13px;color:var(--muted)}
+  .wk-ok .wk-u{font-size:12px;padding:0 12px;min-height:44px;border:0;cursor:pointer;max-width:none}
+  .wk-ok .wk-u.nx{box-shadow:inset 0 0 0 2px var(--accent);background:transparent;color:var(--ink)}
+  .wk-ok .wk-u.cur{outline:2px solid var(--ink-2);outline-offset:1px}
+  .unit.okno .dd b{font-size:20px}
   .td-row > div{flex:1;min-width:0}
   .td-row .btn.p{width:auto;flex:0 0 auto;padding:12px 18px;margin:0}
   .td-e{font:600 12px/1.2 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
