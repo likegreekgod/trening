@@ -22,6 +22,32 @@
   /** ćwiczenie na czas: „30 s”, „45 sek” → 's', „2 min” → 'min', inaczej '' (wtedy w polu serii zamiast powtórzeń wpisuje się czas) */
   L.timeUnit = v => { const m = /^\s*\d+(?:[.,]\d+)?\s*(sekund|sek|sec|s|min)(?![a-ząćęłńóśźż])/i.exec(String(v === undefined || v === null ? '' : v)); return !m ? '' : /^min/i.test(m[1]) ? 'min' : 's'; };
   L.repsLabel = v => ({ s: 'sek.', min: 'min' }[L.timeUnit(v)] || 'powt.');
+  /* ---------- stoper serii na czas (29.11): cel z planu, przygotowanie, odliczanie, dalej na plusie, strony L/P ---------- */
+  L.STW_PREP = 5;                                                       // s na przygotowanie przed startem (pomijalne)
+  /** cel stopera z planu: „45 s” → {sec: 45, sides: false}, „30 s/str” → {sec: 30, sides: true}; minuty, zakres i powtórzenia → null */
+  L.stwGoal = v => {
+    const t = String(v === undefined || v === null ? '' : v);
+    if (L.timeUnit(t) !== 's') return null;
+    const sec = Math.round(parseFloat(t.replace(',', '.')));
+    return sec > 0 ? { sec, sides: /\/\s*str|na\s+stron|każd/i.test(t) } : null;
+  };
+  /** stan stopera w chwili now (ms): s = {prep: koniec przygotowania (ms) | 0, t0: start biegu (ms) | 0, acc: sekundy sprzed pauzy, run: czy biegnie}
+   *  → {phase: 'prep' | 'run' | 'pause' | 'idle', prep: ile s przygotowania zostało, sec: sekundy biegu, left: do celu, over: ponad cel} */
+  L.stwAt = (s, goal, now) => {
+    if (!s) return { phase: 'idle', prep: 0, sec: 0, left: goal, over: 0 };
+    if (s.prep && now < s.prep) return { phase: 'prep', prep: (s.prep - now) / 1000, sec: 0, left: goal, over: 0 };
+    const t0 = s.t0 || s.prep || now;
+    const sec = (s.acc || 0) + (s.run ? Math.max(0, now - t0) / 1000 : 0);
+    return { phase: s.run ? 'run' : 'pause', prep: 0, sec, left: Math.max(0, goal - sec), over: Math.max(0, sec - goal) };
+  };
+  /** sygnały przekroczone między a i b (sekundy biegu): 'tick' 3, 2, 1 s przed celem, 'goal' na celu */
+  L.stwCues = (goal, a, b) => {
+    const out = [];
+    [[goal - 3, 'tick'], [goal - 2, 'tick'], [goal - 1, 'tick'], [goal, 'goal']].forEach(([t, k]) => { if (t > 0 && a < t && b >= t) out.push(k); });
+    return out;
+  };
+  /** wynik serii: pełne sekundy; strony L/P = krótsza (seria trwa tyle, ile słabsza strona) */
+  L.stwResult = times => { const xs = (times || []).filter(x => x > 0); return xs.length ? Math.round(Math.min.apply(null, xs)) : 0; };
   /** drop set: ~80% ostatniego ciężaru (albo z planu), w dół do 2,5 kg */
   L.dropDefault = (planKg, fromKg) => {
     const base = L.isNum(fromKg) ? fromKg : (L.isNum(planKg) ? planKg : null);

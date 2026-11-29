@@ -609,6 +609,34 @@ test('ownWeek, ownNextDay, exSearch: własny trening klienta', () => {
   assert.deepEqual([...L.lightWeeks([{ week: 1, sets: 3, reps: '5', kg: 100 }, { week: 2, sets: 3, reps: '5', kg: 100 }, { week: 2, sets: 9, reps: '10', kg: 50, own: true }])], []);
 });
 
+// --- 29.11: stoper serii na czas ---
+test('stoper: cel z planu, stan w czasie, sygnały, wynik ze stron', () => {
+  assert.deepEqual(L.stwGoal('45 s'), { sec: 45, sides: false });
+  assert.deepEqual(L.stwGoal('30 s/str'), { sec: 30, sides: true });
+  assert.deepEqual(L.stwGoal('20 sek'), { sec: 20, sides: false });
+  assert.equal(L.stwGoal('2 min'), null);                        // minuty: bez stopera (Log trzyma minuty)
+  assert.equal(L.stwGoal('8'), null);
+  assert.equal(L.stwGoal(''), null);
+  const T = 1e6;
+  assert.equal(L.stwAt(null, 45, T).phase, 'idle');
+  const prep = { prep: T + 5000, t0: 0, acc: 0, run: true };
+  assert.equal(L.stwAt(prep, 45, T + 1000).phase, 'prep');
+  assert.equal(Math.round(L.stwAt(prep, 45, T + 1000).prep), 4);
+  const r = L.stwAt(prep, 45, T + 5000 + 30000);                  // bieg liczy się od końca przygotowania
+  assert.equal(r.phase, 'run'); assert.equal(Math.round(r.sec), 30); assert.equal(Math.round(r.left), 15); assert.equal(r.over, 0);
+  const o = L.stwAt({ prep: 0, t0: T, acc: 40, run: true }, 45, T + 11000);   // po pauzie 40 s + 11 s
+  assert.equal(Math.round(o.sec), 51); assert.equal(Math.round(o.over), 6); assert.equal(o.left, 0);
+  const p = L.stwAt({ prep: 0, t0: 0, acc: 12.4, run: false }, 45, T + 99999);
+  assert.equal(p.phase, 'pause'); assert.equal(p.sec, 12.4);
+  assert.deepEqual(L.stwCues(45, 41.9, 42.1), ['tick']);
+  assert.deepEqual(L.stwCues(45, 41, 46), ['tick', 'tick', 'tick', 'goal']);    // aplikacja wróciła z tła: wszystko naraz
+  assert.deepEqual(L.stwCues(45, 45, 50), []);
+  assert.deepEqual(L.stwCues(2, 0, 3), ['tick', 'goal']);        // krótki cel: bez sygnałów przed zerem
+  assert.equal(L.stwResult([47.6]), 48);
+  assert.equal(L.stwResult([33.2, 29.7]), 30);                   // strony: krótsza
+  assert.equal(L.stwResult([]), 0);
+});
+
 // --- 17.10: EMOM, CMJ (rozrzut, klatkaż), pasek tygodnia, pominięcia, „Skróć trening” ---
 test('isEmom: kolumna tryb albo nazwa „EMOM …”', () => {
   assert.equal(L.isEmom({ name: 'EMOM Power Snatch from blocks' }), true);

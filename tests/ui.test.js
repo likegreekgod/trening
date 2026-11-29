@@ -4249,3 +4249,57 @@ test('okno tygodnia: karta „Ten tydzień”, kolejka w pasku, „Wolisz inny?�
     await ctx.close();
   }
 });
+
+// --- 29.11: stoper serii na czas ---
+test('Stoper: ▶ przy serii „45 s”, przygotowanie, odliczanie, dalej na plusie, Stop → ±1 s i światło zapisuje sekundy; strony L/P = krótsza; „Wpiszę ręcznie”', async () => {
+  const calls = [];
+  const R = (order, name, reps, sets) => ({ week: 1, day: 'T1', title: 'Core', date: '2026-10-06', order, name, prio: 'B', sets, reps, pct: null, kg: 'BW', rpe: '', note: '', extra: 0, drop: 0, block: 'B1', group: '', swaps: [], infos: [] });
+  const data = Object.assign({}, PRO, { plan: [R(1, 'Plank', '45 s', 2), R(2, 'Deska bokiem', '20 s/str', 1), R(3, 'Pompki', '10', 1)], logs: [], sessions: [] });
+  const { ctx, p } = await page(calls, false, { data });
+  await p.clock.install({ time: new Date('2026-10-06T16:00:00') });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"] .stw');
+  assert.equal(await p.isHidden('.set[data-o="1"][data-s="1"] .reps'), true);              // niezapisana seria na czas: zamiast pola ▶ z celem
+  assert.equal((await p.textContent('.set[data-o="1"][data-s="1"] .stw')).trim(), '▶45');
+  assert.equal(await p.$('.set[data-o="3"] .stw'), null);                                  // powtórzenia: bez stopera
+  await p.click('.set[data-o="1"][data-s="1"] .stw'); await p.waitForSelector('#stfs.prep');
+  assert.match(await p.textContent('#stfs .sw-l'), /Przygotuj się/);
+  await p.clock.runFor(5000 + 20000);
+  assert.match(await p.textContent('#stfs .sw-t'), /^0:2[56]$/);
+  await p.click('[data-sw="close"]');                                                       // zamknięty pełny ekran: stoper idzie dalej, przycisk pokazuje czas
+  assert.equal(await p.isHidden('#stfs'), true);
+  await p.clock.runFor(1000);
+  assert.match(await p.textContent('.set[data-o="1"][data-s="1"] .stw'), /0:2\d/);
+  await p.click('.set[data-o="1"][data-s="1"] .stw');
+  await p.clock.runFor(29000);                                                              // 50 s: 5 s ponad cel
+  assert.equal(await p.getAttribute('#stfs', 'class'), 'over');
+  assert.match(await p.textContent('#stfs .sw-t'), /^\+0:0[4-6]$/);
+  await p.click('[data-sw="stop"]'); await p.waitForSelector('#stfs.end');
+  const t50 = parseInt(await p.textContent('#stfs .sw-t'));
+  assert.ok(t50 >= 49 && t50 <= 51, String(t50));
+  await p.click('[data-sw="+1"]');
+  assert.equal(await p.textContent('#stfs .sw-t'), (t50 + 1) + ' s');
+  await p.click('[data-swq="S"]');
+  assert.equal(await p.$('#stfs'), null);
+  let s = calls.filter(c => c.fn === 'logSet').pop().args[0];
+  assert.deepEqual([s.order, s.set, s.reps, s.rpe, s.done], [1, 1, t50 + 1, 8, true]);
+  assert.equal(await p.isHidden('.set[data-o="1"][data-s="1"] .stw'), true);              // zapisana: zwykłe pole z sekundami
+  assert.equal(await p.inputValue('.set[data-o="1"][data-s="1"] .reps'), String(t50 + 1));
+  assert.equal(await p.isHidden('#rest'), false);                                          // po serii przerwa jak zwykle
+  // strony L/P: dwa odliczania, zapis krótszego, bez oceny = puste RPE
+  await p.click('.set[data-o="2"][data-s="1"] .stw');
+  assert.equal(await p.isHidden('#rest'), true);                                           // start stopera kończy przerwę
+  await p.click('[data-sw="go"]'); await p.clock.runFor(22000); await p.click('[data-sw="stop"]');
+  assert.match(await p.textContent('#stfs .ef-mn'), /Strona P/);
+  await p.clock.runFor(5000 + 18000); await p.click('[data-sw="stop"]');
+  const t18 = parseInt(await p.textContent('#stfs .sw-t'));
+  assert.ok(t18 >= 17 && t18 <= 19, String(t18));
+  assert.match(await p.textContent('#stfs .sw-lp'), /^L 2[1-3] s · P 1[7-9] s$/);
+  await p.click('[data-swq=""]');
+  s = calls.filter(c => c.fn === 'logSet').pop().args[0];
+  assert.deepEqual([s.order, s.reps, s.rpe, s.done], [2, t18, '', true]);
+  // „Wpiszę czas ręcznie”: pole sekund wraca
+  await p.click('.set[data-o="1"][data-s="2"] .stw'); await p.click('[data-sw="hand"]');
+  assert.equal(await p.isHidden('#stfs'), true);
+  assert.equal(await p.isVisible('.set[data-o="1"][data-s="2"] .reps'), true);
+  await ctx.close();
+});
