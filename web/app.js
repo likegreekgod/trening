@@ -59,7 +59,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
-  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
+  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
   isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc } = window.TL;
 
 /* ---------- kolejka offline ---------- */
@@ -424,6 +424,118 @@ function bindEmom(ex, s0, h){
   if (EMFS && EMFS.o === o && !$('#emfs')) EMFS = null;     // po przerysowaniu treningu pełny ekran nie wraca sam
   draw();
 }
+
+/* ---------- stoper serii na czas (29.11, docs/zmiany/2026-11-29-stoper.md): ▶ przy serii „45 s” → pełny ekran #stfs;
+   5 s przygotowania, odliczanie do celu z planu, sygnał 3-2-1 i na celu, potem dalej na plusie; „Stop” → czas ±1 s i światła = zapis serii.
+   „30 s/str”: dwa odliczania (L, P), zapis krótszego. Czas z różnicy zegara (lib stwAt), stan w stw_<klucz>, więc przeżywa tło i przeładowanie. ---------- */
+const STWK = 'stw_' + KEY;
+let STW = (() => { try { return JSON.parse(localStorage.getItem(STWK) || 'null'); } catch (e) { return null; } })();   // {k: tydz|jedn|nr|seria, name, goal, sides, prep, t0, acc, run, times, side, cue, end}
+let STWO = false;                                     // pełny ekran otwarty
+const stwSave = () => { try { if (STW) localStorage.setItem(STWK, JSON.stringify(STW)); else localStorage.removeItem(STWK); } catch (e) {} };
+const stwKey = (o, set) => cur.week + '|' + cur.day + '|' + o + '|' + set;
+const stwRow = () => { if (!STW) return null; const p = STW.k.split('|'); return cur.week + '|' + cur.day === p[0] + '|' + p[1] ? document.querySelector(`.set[data-o="${p[2]}"][data-s="${p[3]}"]`) : null; };
+const stwNow = () => STW ? stwAt(STW.run || STW.acc || STW.prep ? STW : null, STW.goal, Date.now()) : null;
+function stwOpen(ex, set){
+  const k = stwKey(ex.order, set), g = stwGoal(ex.reps); if (!g) return;
+  audioUnlock(); askNotify();
+  if (!STW || STW.k !== k) {
+    if (STW && !STW.end && (STW.run || STW.acc)) { toast('Najpierw skończ stoper: ' + STW.name + '.'); STWO = true; stwDraw(); return; }
+    STW = { k, name: ex.name, goal: g.sec, sides: g.sides, prep: Date.now() + STW_PREP * 1000, t0: 0, acc: 0, run: true, times: [], side: 0, cue: 0, end: 0 };
+    stopRest(); markStart(); wake(true); stwSave();
+  }
+  STWO = true; stwDraw();
+}
+function stwClose(){ STWO = false; const d = $('#stfs'); if (d) d.remove(); document.body.classList.remove('emfs-on'); stwBtn(); }
+function stwDrop(){ STW = null; stwSave(); stwClose(); }
+/** przycisk w wierszu: w trakcie pokazuje bieżący czas (pełny ekran zamknięty, stoper dalej idzie) */
+function stwBtn(){
+  document.querySelectorAll('.stw.on').forEach(b => { b.classList.remove('on'); b.querySelector('b').textContent = b.dataset.g || b.querySelector('b').textContent; });
+  const r = stwRow(), b = r && r.querySelector('.stw'), v = stwNow(); if (!b || !v) return;
+  if (!b.dataset.g) b.dataset.g = b.querySelector('b').textContent;
+  b.classList.add('on'); b.querySelector('b').textContent = STW.end ? STW.end + ' s' : v.phase === 'prep' ? '…' : fmtClock(v.sec);
+}
+function stwSide(){ return STW.sides && !STW.end ? (STW.side ? 'Strona P' : 'Strona L') + ' · ' : ''; }
+function stwDraw(){
+  if (!STW || !STWO) return;
+  let d = $('#stfs');
+  if (!d) { document.body.insertAdjacentHTML('beforeend', '<div id="stfs" role="dialog" aria-modal="true" aria-label="Stoper serii"></div>'); d = $('#stfs'); document.body.classList.add('emfs-on'); }
+  const p = STW.k.split('|'), v = stwNow();
+  const head = `<div class="ef-h"><b>${esc(STW.name)}</b><button type="button" class="ef-x" data-sw="close">✕ Zamknij</button></div>
+    <div class="ef-mn"><span>${stwSide()}Seria ${esc(p[3])}</span><b>cel ${STW.goal} s</b></div>`;
+  if (STW.end) {
+    const keys = ['L', 'S', 'W', 'X'];
+    d.className = 'end';
+    d.innerHTML = head + `<div class="ef-clk"><small>${STW.sides ? 'Krótsza strona' : 'Twój czas'}</small><b class="sw-t">${STW.end} s</b></div>
+      ${STW.sides && STW.times.length > 1 ? `<p class="ef-p sw-lp">L ${Math.round(STW.times[0])} s · P ${Math.round(STW.times[1])} s</p>` : ''}
+      <div class="ef-r"><button type="button" data-sw="-1" aria-label="Sekunda mniej">−1</button><div class="t">Popraw, jeśli trzeba<b>${STW.end} s</b></div><button type="button" data-sw="+1" aria-label="Sekunda więcej">+1</button></div>
+      <p class="ef-p">${SIMPLE ? 'Jak ciężko? Dotknij = zapisz serię.' : 'Ocena · dotknij = zapisz serię.'}</p>
+      <div class="ef-ev">${keys.map(k => `<button type="button" class="${EFF[k].c}" data-swq="${k}">${k === 'X' ? '✖ ' + (SIMPLE ? 'Nie wyszło' : 'Nieudana') : EFF[k].label + (SIMPLE ? '' : ' · ' + EFF[k].rpe)}</button>`).join('')}</div>
+      <button type="button" class="sw-z" data-swq="">✓ Zapisz bez oceny</button>
+      <button type="button" class="sw-z" data-sw="drop">Nie zapisuj</button>`;
+  } else {
+    const prep = v.phase === 'prep', over = v.over > 0, pause = v.phase === 'pause';
+    d.className = prep ? 'prep' : over ? 'over' : '';
+    d.innerHTML = head + `<div class="ef-clk" aria-live="off"><small class="sw-l"></small><b class="sw-t"></b></div>
+      <div class="ef-bar"><i class="sw-bar"></i></div>
+      ${prep ? `<button type="button" class="sw-go" data-sw="go">▶ Start teraz</button><button type="button" class="sw-z" data-sw="hand">Wpiszę czas ręcznie</button>`
+        : `<button type="button" class="sw-stop" data-sw="stop">■ Stop${STW.sides && !STW.side ? ' · strona L' : ''}</button>
+      <div class="sw-2"><button type="button" data-sw="pause">${pause ? '▶ Wznów' : 'Ⅱ Pauza'}</button><button type="button" data-sw="again">↺ Od nowa</button></div>`}
+      <p class="ef-p">Sygnał 3-2-1 przed celem i na ${STW.goal} s, potem liczę dalej. Ekran nie gaśnie.</p>`;
+  }
+  d.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => stwAct(b.dataset.sw));
+  d.querySelectorAll('[data-swq]').forEach(b => b.onclick = () => stwFin(b.dataset.swq));
+  stwTick(true);
+}
+function stwAct(a){
+  const now = Date.now(), v = stwNow();
+  if (a === 'close') return stwClose();
+  if (a === 'drop') return stwDrop();
+  if (a === 'hand') { const r = stwRow(); stwDrop(); if (r) { r.classList.add('man'); const i = r.querySelector('.reps'); if (i) i.focus(); } return; }
+  if (a === 'go') { STW.prep = now; STW.t0 = now; STW.go = 1; beep(1, 988, 0.25); vib(200); }
+  else if (a === 'pause') { if (STW.run) { STW.acc = v.sec; STW.run = false; STW.prep = 0; STW.t0 = 0; } else { STW.run = true; STW.t0 = now; } }
+  else if (a === 'again') Object.assign(STW, { prep: now + STW_PREP * 1000, t0: 0, acc: 0, run: true, cue: 0, go: 0 });
+  else if (a === 'stop') {
+    STW.times.push(v.sec);
+    if (STW.sides && STW.side === 0) Object.assign(STW, { side: 1, prep: now + STW_PREP * 1000, t0: 0, acc: 0, run: true, cue: 0, go: 0 });   // druga strona po 5 s
+    else { STW.end = stwResult(STW.times) || 1; STW.run = false; }
+  }
+  else if (a === '-1' || a === '+1') STW.end = Math.max(1, STW.end + +a);
+  stwSave(); stwDraw();
+}
+/** zapis: sekundy do pola serii, światło jak w wierszu (✖ = nieudana, puste = bez oceny) */
+function stwFin(q){
+  const r = stwRow(), sec = STW.end;
+  if (!r || !r._save) { toast('Tej serii nie ma na ekranie: otwórz jednostkę i dotknij ▶ jeszcze raz.'); return; }
+  const i = r.querySelector('.reps'); if (i) { i.value = String(sec); i.classList.remove('ph'); }
+  stwDrop();
+  if (q === 'X') r._save('x', '', '');
+  else r._save('ok', '', q ? EFF[q].rpe : '');
+  toast('Zapisano: ' + sec + ' s.');
+}
+function stwTick(draw){
+  if (!STW || STW.end) return;
+  const v = stwNow(); if (!v) return;
+  // sygnały: start po przygotowaniu, 3-2-1 przed celem, cel (też gdy aplikacja wróciła z tła: lib stwCues łapie przekroczenia)
+  if (v.phase === 'run' && !STW.go) { STW.go = 1; stwSave(); beep(1, 988, 0.25); vib(200); if (STWO && !draw) return stwDraw(); }
+  if (v.phase === 'run') {
+    const cues = stwCues(STW.goal, STW.cue || 0, v.sec);
+    if (cues.length) {
+      if (cues.includes('goal')) { beep(3); vib(END_VIB); flash(); notifyBg('Cel ' + STW.goal + ' s', STW.name + ': liczę dalej, dotknij Stop.'); }
+      else { beep(1, 660, 0.12); vib(80); }
+      STW.cue = v.sec; stwSave();
+      if (cues.includes('goal') && STWO) { stwDraw(); return; }
+    } else if (v.sec > (STW.cue || 0)) STW.cue = v.sec;
+  }
+  stwBtn();
+  const d = STWO && $('#stfs'); if (!d) return;
+  if ((v.phase === 'prep') !== d.classList.contains('prep') || (v.over > 0) !== d.classList.contains('over')) { if (!draw) return stwDraw(); }
+  const t = d.querySelector('.sw-t'), l = d.querySelector('.sw-l'), bar = d.querySelector('.sw-bar'); if (!t) return;
+  if (v.phase === 'prep') { l.textContent = 'Przygotuj się' + (STW.sides ? ' · ' + (STW.side ? 'strona P' : 'strona L') : ''); t.textContent = Math.ceil(v.prep); bar.style.width = Math.round((1 - v.prep / STW_PREP) * 100) + '%'; }
+  else if (v.over > 0) { l.textContent = `cel ${STW.goal} s ✓ · liczę dalej`; t.textContent = '+' + fmtClock(Math.floor(v.over)); bar.style.width = '100%'; }
+  else { l.textContent = v.phase === 'pause' ? 'Pauza · zostało' : 'Zostało'; t.textContent = fmtClock(v.left); bar.style.width = Math.round(v.sec / STW.goal * 100) + '%'; }
+}
+setInterval(() => stwTick(false), 200);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && STWO && $('#sheet').hidden) stwClose(); });
 
 /* ---------- ekran bez wygaszania: od pierwszego wpisu do „Zakończ” (Wake Lock) ---------- */
 let WAKE = null, WAKE_ON = false;
@@ -3044,6 +3156,9 @@ function rowHtml(ex, set, kind, def){
   const kgIn = `<input inputmode="decimal" class="kg${blank(kgP) ? '' : ' ph'}" value="${esc(fmtKg(kg))}"${phAttr(kgP, 'kg')} aria-label="kg">`;
   const rl = repsLabel(ex.reps);                                               // ćwiczenie na czas („30 s”): w polu sekundy zamiast powtórzeń
   const repsIn = `<input inputmode="decimal" class="reps${blank(repsP) ? '' : ' ph'}" value="${esc(fmtKg(reps))}"${phAttr(repsP, rl)} data-u="${rl}" aria-label="${rl === 'powt.' ? 'powtórzenia' : rl === 'min' ? 'minuty' : 'sekundy'}">`;
+  // seria na czas („45 s”): niezapisana = przycisk stopera ▶ (pole sekund schowane, „Wpiszę ręcznie” je pokazuje); zapisana = zwykłe pole
+  const goal = kind !== 'w' && !isOly(ex) ? stwGoal(ex.reps) : null;
+  const repsCell = !goal ? repsIn : `<div class="rw">${repsIn}<button type="button" class="stw" aria-label="Stoper: seria ${setLabel(set, kind)}, cel ${goal.sec} s${goal.sides ? ' na stronę' : ''}"><i aria-hidden="true">▶</i><b>${goal.sec}</b></button></div>`;
   const rpe0 = st === 'ok' && isNum(num(l.rpe)) ? num(l.rpe) : '';                    // światło = widok RPE z Logu; bez wpisu brak oceny
   const rpeCell = kind === 'w' ? `<div class="lbl">${SIMPLE ? 'rozgrzewka' : 'rozgrz.'}</div>` : effBtn(rpe0, st);
   const oly = isOly(ex) && kind !== 'w', q = oly ? rateOf(l) : '';
@@ -3065,7 +3180,7 @@ function rowHtml(ex, set, kind, def){
   return `<div class="set ${cls} k-${kind} ${fail ? 'fail' : ''} ${drop ? 't-d' : ''}" data-o="${ex.order}" data-s="${set}" data-k="${kind}" data-st="${st}" data-rpe="${esc(String(rpe0))}">
       <div class="n">${num0}</div>
       ${kgIn}
-      ${repsIn}
+      ${repsCell}
       ${rpeCell}
       <button class="ok ${queued(ex, set) ? 'pend' : ''}" aria-label="Seria ${STATE_TXT[st]}">${st === 'x' ? '✕' : '✓'}</button>
       ${camCell}
@@ -3831,6 +3946,7 @@ function bindRow(row, ex, s0){
     if (st && navigator.vibrate) navigator.vibrate(st === 'x' ? [30, 60, 30] : 30);
   };
   row._save = save;                                     // EMOM: ocena rundy na pełnym ekranie
+  const sw = row.querySelector('.stw'); if (sw) sw.onclick = () => stwOpen(ex, row.dataset.s);   // stoper serii na czas
   if (cam) cam.onclick = () => openCam(ex, row, s0);
   if (btn) btn.onclick = () => save(row.dataset.st === '' ? 'ok' : row.dataset.st === 'ok' ? 'x' : '');
   // boje: dotknięcie świateł → wybór oceny pod wierszem
