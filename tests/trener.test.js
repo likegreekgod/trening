@@ -488,6 +488,30 @@ test('panel: zrzuty w ciemnym motywie i na telefonie', async () => {
   }
 });
 
+test('panel na tablecie (iPad w pionie 820 px): wąskie menu z ikonami, „Dziś trenują” na całą szerokość, bez przewijania w bok', async () => {
+  for (const scheme of ['light', 'dark']) {
+    const { ctx, p } = await page([], { loggedIn: true, scheme, vp: { width: 820, height: 1180 } });
+    await p.goto(base + 'trener.html'); await p.waitForSelector('.dr');
+    const aw = await p.$eval('aside', a => a.getBoundingClientRect().width);
+    assert.ok(aw >= 90 && aw <= 100, 'wąskie menu: ' + aw);
+    assert.equal(await p.isVisible('#rail-kl'), false);                 // lista klientów tylko na ekranie Klienci
+    assert.equal(await p.isVisible('.bnav'), false);
+    assert.ok(await p.isVisible('#logout'));                            // całe menu mieści się na wysokości ekranu
+    // „Dziś trenują” na całą szerokość treści, nad Skrzynką; przycisk „Prowadź” w jednej linii
+    const tr = await p.$eval('.dz-tr', e => e.getBoundingClientRect()), main = await p.$eval('.dz', e => e.getBoundingClientRect());
+    assert.ok(tr.width > main.width - 4, 'Dziś trenują na całą szerokość');
+    assert.ok(tr.bottom <= await p.$eval('.todo', e => e.getBoundingClientRect().top) + 1, 'Dziś trenują nad Skrzynką');
+    const b = await p.$eval('.dz-tr .dr > :last-child', e => e.getBoundingClientRect());
+    assert.ok(b.height >= 44 && b.height < 70, 'Prowadź w jednej linii: ' + b.height);
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'bez przewijania w bok');
+    await shot(p, 'trener-tablet-pion-' + scheme + '.png');
+    await p.goto(base + 'trener.html#kalendarz'); await p.waitForSelector('.kal');
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'Kalendarz bez przewijania w bok');
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
+
 test('panel na telefonie: pasek u góry i menu na dole, „Więcej” z wylogowaniem, puste filmy bez powtórzonego komunikatu', async () => {
   const { ctx, p } = await page([], { loggedIn: true, vp: { width: 390, height: 844 }, scheme: 'dark' });
   await p.route('**/macros/**', r => r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' },

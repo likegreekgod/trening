@@ -434,6 +434,20 @@
     .hide-m{display:none}.kt .sigs{max-width:none}
     .vsw{display:flex}.vids .vlist{display:none}.pv .stage{height:min(58vh,520px)}
     .top,.pg{padding-left:16px;padding-right:16px}.tabs{padding:0 16px}.search{width:100%}}
+  /* tablet (761–1100 px, np. iPad w pionie 820 px; docs/zmiany/2026-11-29-panel-tablet.md): wąskie menu z ikonami nad podpisem, bez listy klientów
+     (klienci są na ekranie Klienci), „Dziś trenują” i Skrzynka w jednej kolumnie na całą szerokość */
+  @media (min-width:761px) and (max-width:1100px){
+    .app{grid-template-columns:96px minmax(0,1fr)}
+    aside{padding:14px 8px 12px;gap:2px}
+    aside .brand{font-size:16px;line-height:1.05;margin:0 4px 12px;text-align:center}
+    aside nav{gap:2px}
+    aside a,aside .lnk{position:relative;flex-direction:column;justify-content:center;gap:4px;min-height:54px;padding:5px 2px;font-size:12px;line-height:1.15;text-align:center}
+    aside .ico{width:22px;height:22px}
+    aside em{position:absolute;top:4px;right:12px;margin:0}
+    aside .rl,aside #rail-kl{display:none}
+    aside #nav2{margin-top:8px;padding-top:8px;border-top:1px solid var(--bar-line)}
+    aside .sy{flex-direction:column;justify-content:center;text-align:center;gap:0;padding:6px 0 0;font-size:0}aside .sy span,aside .sy button{font-size:11px}
+    .dz{grid-template-columns:minmax(0,1fr)}.dz .stack{display:contents}.dz-tr{order:1}.todo{order:2}.reps{order:3}.dz-l > .card:nth-child(2){order:4}.heatc{order:5}}
   .nb h3{margin:2px 0 6px;font-size:16px}
   .nbform{display:grid;grid-template-columns:110px 190px minmax(0,1fr);gap:10px;align-items:start}
   .nbform label{display:grid;gap:4px}.nbform input,.nbfix input{min-height:40px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);padding:0 10px;font-size:15px}
