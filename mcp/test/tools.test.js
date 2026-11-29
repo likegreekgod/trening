@@ -250,6 +250,11 @@ test('filmy: lista bez linków, karta filmu z biletem tylko dla karty, klatki ja
   // komentarz → trKomentarzFilm (zapis w dzienniku API)
   await handle({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'komentarz_filmu', arguments: { ref: 'ola|9|A|1|4', tekst: '0:05,0 kolano' } } }, ctx);
   assert.deepEqual(calls[calls.length - 1], ['trKomentarzFilm', 'ola', 9, 'A', 1, '4', '0:05,0 kolano']);
+  // ta sama uwaga do kilku filmów: refy → „also” (tylko ten sam klient)
+  await handle({ jsonrpc: '2.0', id: 71, method: 'tools/call', params: { name: 'komentarz_filmu', arguments: { ref: 'ola|9|A|1|2', tekst: 'łokcie wyżej', refy: ['ola|9|A|1|1', 'ola|9|A|1|3'] } } }, ctx);
+  assert.deepEqual(calls[calls.length - 1], ['trKomentarzFilm', 'ola', 9, 'A', 1, '2', 'łokcie wyżej', [{ week: 9, day: 'A', order: 1, set: '1' }, { week: 9, day: 'A', order: 1, set: '3' }]]);
+  const zly = await handle({ jsonrpc: '2.0', id: 72, method: 'tools/call', params: { name: 'komentarz_filmu', arguments: { ref: 'ola|9|A|1|2', tekst: 'x', refy: ['ala|9|A|1|1'] } } }, ctx);
+  assert.match(JSON.stringify(zly), /tego samego klienta/);
   assert.ok(ZAPIS.includes('trKomentarzFilm'));
   // narzędzia i karta
   const T = n => TOOLS.find(t => t.name === n);

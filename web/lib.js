@@ -1011,12 +1011,42 @@
    */
   /** chwila filmu z komentarza („0:23”, „0:23,5”, „1:02.4”) → sekundy; zła = -1 */
   L.filmSec = v => { const m = /^(\d{1,3}):(\d{2})(?:[,.](\d))?$/.exec(String(v || '').trim()); return m && +m[2] < 60 ? +m[1] * 60 + +m[2] + (m[3] ? +m[3] / 10 : 0) : -1; };
+  /** ta sama uwaga do kilku serii (29.11.2026): tekst bez linii z chwilą filmu (= komWspolna_ w Trener.gs) */
+  L.komShared = text => String(text || '').replace(/\r\n?/g, '\n').split('\n').filter(l => !/^\s*\d{1,3}:[0-5]\d(?:[.,]\d)?(?=\s|$)/.test(l)).join('\n').replace(/^\n+|\n+$/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  /** serie w skrócie: [1, 2, 3] → „1–3”, [1, 3, 'R1'] → „1, 3, R1” */
+  L.setsRange = sets => { const a = (sets || []).map(String), n = a.map(Number);
+    return a.length > 2 && n.every((x, i) => Number.isInteger(x) && (!i || x === n[i - 1] + 1)) ? a[0] + '–' + a[a.length - 1] : a.join(', '); };
+  /**
+   * komentarze z coachNotes scalone dla klienta: ta sama uwaga (bez linii z chwilą) przy kilku seriach jednego ćwiczenia
+   * w tej samej jednostce = jedna pozycja „Ćwiczenie · serie 1–3”: linie z chwilą każdej serii (z numerem serii i filmem tej
+   * serii), potem wspólny tekst; films = [{set, rk}] filmów do obejrzenia, keys = klucze „nowy” wszystkich scalonych,
+   * kind / id = pierwsza seria (tam idzie odpowiedź klienta). Reszta bez zmian, kolejność zachowana.
+   */
+  L.notesMerge = notes => {
+    const G = {}, out = [];
+    (notes || []).forEach(n => {
+      const sh = n.kind === 'L' ? L.komShared(n.lines.filter(l => !l.t).map(l => l.txt).join('\n')) : '';
+      const k = sh && [n.week, n.unit, n.ord[0], n.ex, sh].join('\u0001');
+      if (!k) return out.push(n);
+      if (!G[k]) { G[k] = []; out.push(G[k]); }
+      G[k].push(n);
+    });
+    return out.map(x => {
+      if (!Array.isArray(x)) return x;
+      if (x.length === 1) return x[0];
+      const sn = v => /^\d+$/.test(v) ? +v : 1e3; x = x.slice().sort((a, b) => sn(a.set) - sn(b.set) || String(a.set).localeCompare(String(b.set)));
+      const f = x[0], sets = x.map(n => n.set);
+      return Object.assign({}, f, { title: f.ex + ' · serie ' + L.setsRange(sets), merged: true, keys: x.map(n => n.key),
+        lines: x.flatMap(n => n.lines.filter(l => l.t).map(l => Object.assign({ set: n.set, rk: n.kind + '|' + n.id, video: n.video }, l))).concat(f.lines.filter(l => !l.t)),
+        films: x.filter(n => n.video).map(n => ({ set: n.set, rk: n.kind + '|' + n.id })), video: x.some(n => n.video) });
+    });
+  };
   L.coachNotes = (logs, sessions) => {
     const t = v => String(v === undefined || v === null ? '' : v).trim(), out = [];
     const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36); };
     const lines = txt => txt.split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => { const m = /^(\d{1,3}:[0-5]\d(?:[,.]\d)?)\s+(.*)$/.exec(x); return m ? { t: m[1], s: L.filmSec(m[1]), txt: m[2] } : { t: '', s: -1, txt: x }; });
     const add = (kind, r, title, txt, ord) => { if (txt) out.push({ key: kind + '|' + r.id + '|' + hash(txt), date: String(r.data || '').slice(0, 10), title, lines: lines(txt),
-      week: t(r.tydzien), unit: t(r.jednostka), ord, kind, id: t(r.id), rep: t(r.odpowiedz_klienta), repAt: t(r.odpowiedz_at).slice(0, 10), video: kind === 'L' && /^https:\/\/drive\.google\.com\//.test(t(r.film_link)) }); };
+      week: t(r.tydzien), unit: t(r.jednostka), ord, kind, id: t(r.id), ex: kind === 'L' ? t(r.cwiczenie) : '', set: kind === 'L' ? t(r.seria) : '', rep: t(r.odpowiedz_klienta), repAt: t(r.odpowiedz_at).slice(0, 10), video: kind === 'L' && /^https:\/\/drive\.google\.com\//.test(t(r.film_link)) }); };
     (logs || []).forEach(l => add('L', l, t(l.cwiczenie) + ' · seria ' + t(l.seria), [t(l.komentarz_trenera), t(l.komentarz_dysk)].filter(Boolean).join('\n'), [nf(l.nr_cw) || 0, t(l.seria)]));
     (sessions || []).forEach(s => add('S', s, 'Trening ' + t(s.jednostka), t(s.komentarz_trenera), [-1, '']));
     return out.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, 'pl'));

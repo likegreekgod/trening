@@ -176,9 +176,9 @@ function komHash_(s) {
   let h = 5381; s = String(s); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);
 }
-/** Czysta: pierwsze zdanie komentarza (bez znaczników czasu „1:05”), najwyżej 160 znaków. */
+/** Czysta: pierwsze zdanie komentarza (bez znaczników czasu „1:05” i „0:03,5”), najwyżej 160 znaków. */
 function komPierwsze_(t) {
-  const s = String(t || '').replace(/^\s*\d{1,2}:\d{2}\s*/gm, '').replace(/\s+/g, ' ').trim();
+  const s = String(t || '').replace(/^\s*\d{1,2}:\d{2}(?:[.,]\d)?\s*/gm, '').replace(/\s+/g, ' ').trim();
   const m = /^(.+?[.!?])(\s|$)/.exec(s), f = m ? m[1] : s;
   return f.length > 160 ? f.slice(0, 157).replace(/\s+\S*$/, '') + '…' : f;
 }

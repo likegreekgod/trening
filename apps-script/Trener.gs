@@ -490,22 +490,51 @@ function trFilm() {
 /** Id wiersza Logu dla serii (ten sam format co logSet). */
 const trLogId_ = (id, week, day, order, set) => [String(id || '').trim().toLowerCase(), Number(week), String(day), Number(order), String(set)].join('|');
 
-function trKomentarzFilm(id, week, day, order, set, text) {
+/* Ta sama uwaga do kilku serii (29.11.2026, docs/zmiany/2026-11-29-ta-sama-uwaga-filmy.md): linie z chwilą filmu („0:03,5 …”)
+ * zostają tylko przy bieżącym filmie, bo w innym filmie ta chwila wypada gdzie indziej; reszta tekstu („wspólna”) trafia do
+ * pozostałych serii: pusty komentarz = wspólna, inny = dopisana pod spodem, ta sama już jest = bez zmian. */
+const KOM_CHWILA = /^\s*\d{1,3}:[0-5]\d(?:[.,]\d)?(?=\s|$)/;
+/** Czysta: tekst bez linii z chwilą filmu (do pozostałych serii). */
+function komWspolna_(text) {
+  return String(text || '').replace(/\r\n?/g, '\n').split('\n').filter(l => !KOM_CHWILA.test(l)).join('\n').replace(/^\n+|\n+$/g, '').replace(/\n{3,}/g, '\n\n').trim();
+}
+/** Czysta: dotychczasowy komentarz serii + wspólna uwaga → nowy tekst (pusta wspólna albo już jest w tekście = bez zmian). */
+function komDopisz_(old, add) {
+  old = String(old || '').trim(); add = String(add || '').trim();
+  if (!add) return old;
+  if (!old) return add;
+  return old.indexOf(add) >= 0 ? old : old + '\n' + add;
+}
+
+/** also: [{week, day, order, set}] = inne serie tego klienta, do których idzie wspólna część tekstu (komWspolna_, komDopisz_). */
+function trKomentarzFilm(id, week, day, order, set, text, also) {
   id = String(id || '').trim().toLowerCase();
   text = String(text === undefined || text === null ? '' : text).replace(/\r\n?/g, '\n').trim();
   if (text.length > TR_KOM_MAX) throw new Error('Komentarz jest za długi (najwyżej ' + TR_KOM_MAX + ' znaków).');
+  also = Array.isArray(also) ? also : [];
+  if (also.length > 40) throw new Error('Najwyżej 40 serii naraz.');
+  const add = komWspolna_(text);
+  if (also.length && !add) throw new Error('Do innych serii nie ma czego dopisać: zostały same linie z chwilą filmu.');
   trRow_(id);
   const lid = trLogId_(id, week, day, order, set);
+  const others = also.map(a => ({ week: Number(a.week), day: String(a.day), order: Number(a.order), set: String(a.set), lid: trLogId_(id, a.week, a.day, a.order, a.set) }))
+    .filter((a, i, arr) => a.lid !== lid && arr.findIndex(b => b.lid === a.lid) === i);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
+  const out = [];
   try {
     const sh = sheet_('Log', LOG_HEADERS);
     const col = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].indexOf('komentarz_trenera') + 1;
-    const hit = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 1).createTextFinder(lid).matchEntireCell(true).findNext();
+    const find = l => sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 1).createTextFinder(l).matchEntireCell(true).findNext();
+    const hit = find(lid);
     if (!hit || col < 1) throw new Error('Nie ma tej serii w zakładce Log (' + lid + ').');
+    const rows = others.map(a => { const h = find(a.lid); if (!h) throw new Error('Nie ma tej serii w zakładce Log (' + a.lid + ').'); return h.getRow(); });
+    const news = rows.map(r => komDopisz_(sh.getRange(r, col).getValue(), add));
+    if (news.some(t => t.length > TR_KOM_MAX)) throw new Error('Komentarz w innej serii byłby za długi (najwyżej ' + TR_KOM_MAX + ' znaków).');
     sh.getRange(hit.getRow(), col).setValue(plain_(text));
+    rows.forEach((r, i) => { sh.getRange(r, col).setValue(plain_(news[i])); out.push({ week: others[i].week, day: others[i].day, order: others[i].order, set: others[i].set, text: news[i] }); });
   } finally { lock.releaseLock(); }
-  return { text: text, at: new Date().toISOString() };
+  return { text: text, at: new Date().toISOString(), also: out };
 }
 
 /* ---------- film z komputera do serii, tor sztangi i wnioski (panel → Filmy → Wgraj z komputera, 27.11.2026) ----------

@@ -463,6 +463,27 @@ test('notesByWeek: komentarze trenera tygodniami i jednostkami', () => {
   assert.deepEqual(L.notesByWeek([], {}), []);
 });
 
+test('notesMerge: ta sama uwaga przy kilku seriach = jedna pozycja „serie 1–3” (29.11)', () => {
+  const F = 'https://drive.google.com/file/d/', lg = (set, kom, x) => Object.assign({ id: 'b|4|T2|1|' + set, tydzien: 4, jednostka: 'T2', data: '2026-11-28', nr_cw: 1, cwiczenie: 'Hang Snatch', seria: set, film_link: F + set + '/view', komentarz_trenera: kom }, x || {});
+  assert.equal(L.komShared('0:01,2 Za wcześnie ręce.\nŁokcie wysoko.'), 'Łokcie wysoko.');
+  assert.equal(L.komShared('Ciężar 2:1'), 'Ciężar 2:1');
+  assert.deepEqual([[1, 2, 3], [1, 3], [1, 2], ['1', 'R1']].map(L.setsRange), ['1–3', '1, 3', '1, 2', '1, R1']);
+  const logs = [lg(3, 'Łokcie wysoko.'), lg(2, '0:01,2 Za wcześnie ręce.\nŁokcie wysoko.'), lg(1, 'Łokcie wysoko.'),
+    lg(4, 'Inna uwaga.'), lg(1, 'Łokcie wysoko.', { id: 'b|4|T2|2|1', nr_cw: 2, cwiczenie: 'Przysiad', film_link: '' })];
+  const all = L.coachNotes(logs, [{ id: 'b|4|T2', tydzien: 4, jednostka: 'T2', data: '2026-11-28', komentarz_trenera: 'Łokcie wysoko.' }]);
+  const u = L.notesByWeek(all, {})[0].units[0].notes, m = L.notesMerge(u);
+  assert.deepEqual(m.map(n => n.title), ['Trening T2', 'Hang Snatch · serie 1–3', 'Hang Snatch · seria 4', 'Przysiad · seria 1']);   // inne ćwiczenie i sesja osobno
+  const hs = m[1];
+  assert.equal(hs.id, 'b|4|T2|1|1'); assert.equal(hs.merged, true);                               // odpowiedź klienta idzie do serii 1
+  assert.deepEqual(hs.keys.length, 3);
+  assert.deepEqual(hs.lines.map(l => [l.set || '', l.t, l.txt, l.rk || '']), [['2', '0:01,2', 'Za wcześnie ręce.', 'L|b|4|T2|1|2'], ['', '', 'Łokcie wysoko.', '']]);   // chwila z filmem swojej serii
+  assert.deepEqual(hs.films.map(f => f.set), ['1', '2', '3']);
+  // inna jednostka albo różny tekst = bez scalania; pusta lista
+  assert.equal(L.notesMerge(L.coachNotes([lg(1, 'A.'), lg(2, 'B.')], [])).length, 2);
+  assert.equal(L.notesMerge(L.coachNotes([lg(1, 'A.'), lg(2, 'A.', { id: 'b|5|T2|1|2', tydzien: 5 })], [])).length, 2);
+  assert.deepEqual(L.notesMerge([]), []);
+});
+
 test('weekSummary: podsumowanie tygodnia w Postępie', () => {
   const S = (date, name, kg, reps, x) => Object.assign({ name, date, kg, reps, rpe: 8, prio: 'A', grp: '', fail: false }, x || {});
   const sets = [S('2026-10-06', 'Przysiad', 100, 5), S('2026-10-13', 'Przysiad', 100, 5),                 // poprzednie tygodnie: 500 i 500 kg

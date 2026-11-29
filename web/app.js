@@ -57,7 +57,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   isOly, RATE, rateOf, olyCap, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
-  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
+  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
   isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc } = window.TL;
 
 /* ---------- kolejka offline ---------- */
@@ -1921,9 +1921,15 @@ function cnMark(keys){ try { localStorage.setItem(CNK, JSON.stringify(cnSeen().c
 const vLogs = () => volLogs(PLAN, (DATA && DATA.logs) || []);
 const cnAll = () => coachNotes((DATA && DATA.logs) || [], (DATA && DATA.sessions) || []);
 /** chwila z komentarza: przy serii z filmem przycisk, który otwiera film od tej chwili (openFilm) */
-const cnTime = (n, l) => !l.t ? '' : n.video && l.s >= 0 ? `<button type="button" class="cn-t cn-tb" data-fv="${esc(rkOf(n))}" data-ft="${l.s}" aria-label="Film od ${esc(l.t)}">▶ ${esc(l.t)}</button> ` : `<b class="cn-t">${esc(l.t)}</b> `;
-const cnList = (notes, isNew, withDate = true) => '<ul class="cn-l">' + notes.map(n => `<li class="${isNew && isNew(n) ? 'new' : ''}"><div class="cn-hr"><span class="cn-h">${esc(n.title)}${withDate && n.date ? ' · ' + ddmm(n.date) : ''}${isNew && isNew(n) ? '<span class="cw-new">NOWE</span>' : ''}</span>` +
-  (n.video && !LIVE ? `<button type="button" class="btn sm cn-fb" data-fv="${esc(rkOf(n))}" aria-label="Obejrzyj film: ${esc(n.title)}">▶ Film</button>` : '') + '</div>' +
+const cnTime = (n, l) => { const sl = l.set ? 's.' + l.set + ' · ' : '';
+  return !l.t ? '' : (l.rk ? l.video : n.video) && l.s >= 0 ? `<button type="button" class="cn-t cn-tb" data-fv="${esc(l.rk || rkOf(n))}" data-ft="${l.s}" aria-label="Film${l.set ? ' serii ' + esc(l.set) : ''} od ${esc(l.t)}">▶ ${esc(sl + l.t)}</button> ` : `<b class="cn-t">${esc(sl + l.t)}</b> `; };
+/** przycisk filmu: jeden film = „▶ Film”, uwaga scalona z kilku serii (notesMerge) = „▶ 1”, „▶ 2”… */
+const cnFilms = n => LIVE || !n.video ? '' : n.films && n.films.length > 1
+  ? `<span class="cn-fs">${n.films.map(f => `<button type="button" class="btn sm cn-fb" data-fv="${esc(f.rk)}" aria-label="Obejrzyj film serii ${esc(f.set)}">▶ ${esc(f.set)}</button>`).join('')}</span>`
+  : `<button type="button" class="btn sm cn-fb" data-fv="${esc(n.films && n.films[0] ? n.films[0].rk : rkOf(n))}" aria-label="Obejrzyj film: ${esc(n.title)}">▶ Film</button>`;
+const cnNew = (n, isNew) => !!isNew && (n.keys || [n.key]).some(k => isNew({ key: k }));
+const cnList = (notes, isNew, withDate = true) => '<ul class="cn-l">' + notesMerge(notes).map(n => `<li class="${cnNew(n, isNew) ? 'new' : ''}"><div class="cn-hr"><span class="cn-h">${esc(n.title)}${withDate && n.date ? ' · ' + ddmm(n.date) : ''}${cnNew(n, isNew) ? '<span class="cw-new">NOWE</span>' : ''}</span>` +
+  cnFilms(n) + '</div>' +
   n.lines.map(l => `<p>${cnTime(n, l)}${esc(l.txt)}</p>`).join('') + repArea(n) + '</li>').join('') + '</ul>';
 /* ---------- odpowiedź klienta na komentarz trenera (Log / Sesje odpowiedz_klienta, akcja replyNote; offline przez kolejkę) ---------- */
 const REPLY_MAX = 600;
@@ -2053,7 +2059,8 @@ function pkgClient(){
 function renderTrener(){
   const all = cnAll(), seen = cnSeen();
   all.forEach(n => { if (seen.indexOf(n.key) < 0) CNEW.add(n.key); });
-  const isNew = n => CNEW.has(n.key), weeks = notesByWeek(all, unitDays()), fresh = all.filter(isNew).length;
+  const isNew = n => CNEW.has(n.key), weeks = notesByWeek(all, unitDays());
+  const fresh = weeks.reduce((s, w) => s + w.units.reduce((a, u) => a + notesMerge(u.notes).filter(n => cnNew(n, isNew)).length, 0), 0);   // uwaga do serii 1–3 liczy się raz
   head(NAME ? 'Komentarze trenera · ' + NAME : 'Komentarze trenera', 'Trener', fresh ? `<span><b>${fresh}</b> ${fresh === 1 ? 'nowy' : 'nowe'}</span>` : '');
   const range = w => w.from ? ddmm(w.from) + (w.to && w.to !== w.from ? '–' + ddmm(w.to) : '') : '';
   const unitHead = (w, u) => esc((PLAN.find(r => String(r.week) === w.week && String(r.day) === u.unit && r.title) || {}).title || 'Trening ' + u.unit) + (u.date ? ' · ' + weekday(u.date) + ' ' + ddmm(u.date) : '');
@@ -2062,7 +2069,7 @@ function renderTrener(){
   $('#trener').innerHTML = (dev ? '<a class="btn trp" href="trener.html">Panel trenera ›</a>' : '') + pkgClient() + (!all.length
     ? emptyCard('note', 'Jeszcze bez komentarzy', 'Tu pojawią się komentarze trenera do Twoich filmów i treningów.')
     : weeks.map((w, i) => {
-        const n = w.units.reduce((s, u) => s + u.notes.length, 0), nw = w.units.reduce((s, u) => s + u.notes.filter(isNew).length, 0);
+        const n = w.units.reduce((s, u) => s + notesMerge(u.notes).length, 0), nw = w.units.reduce((s, u) => s + notesMerge(u.notes).filter(x => cnNew(x, isNew)).length, 0);
         return `<details class="card cw ${i ? '' : 'first'}" ${!i || nw ? 'open' : ''}><summary><span><span class="cn">${esc(weekLabel(+w.week || w.week))}</span>
           <span class="sub">${range(w)}${range(w) ? ' · ' : ''}${n} ${n === 1 ? 'komentarz' : n < 5 ? 'komentarze' : 'komentarzy'}${nw ? ' · ' + nw + ' ' + (nw === 1 ? 'nowy' : 'nowe') : ''}</span></span></summary>
           ${w.units.map(u => `<div class="cw-u">${unitHead(w, u)}</div>${cnList(u.notes, isNew, false)}`).join('')}</details>`;
