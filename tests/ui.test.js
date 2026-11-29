@@ -4031,3 +4031,68 @@ for (const scheme of ['light', 'dark']) test(`PRO kalkulator kg z RPE i PROSTY D
   assert.deepEqual(s.p.errors, []);
   await s.ctx.close();
 });
+test('Prowadź na tablecie: lista ćwiczeń obok karty, światła od razu pod serią, przerwa i historia w prawej kolumnie; telefon i klient bez zmian', async () => {
+  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
+  const log = (w, d, s, kg, rpe) => ({ id: 'ania|' + w + '|T1|1|' + s, tydzien: w, jednostka: 'T1', data: day(d), nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: s, kg, powt: 5, rpe, wykonane: 'TAK', typ: '', zapisano: day(d) + 'T07:00:00.000Z' });
+  const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
+    plan: [ex(1, 'Przysiad tylny', 'A', 85, '5', 4), ex(2, 'Rumuński martwy ciąg', 'A', 70, '8'), ex(3, 'Plank', 'K', 'BW', '30 s')],
+    logs: [log(13, 0, 1, 85, 8), log(12, -7, 1, 82.5, 8), log(12, -7, 2, 82.5, 9)], sessions: [],
+    stan: [{ data: day(0), miejsce: 'Kolano', strona: 'L', ocena: 5, kontekst: 'w ćwiczeniu', cwiczenie: 'Przysiad tylny', notatka: '' }],
+    readiness: [{ data: day(0), werdykt: 'Uwaga', powody: 'sen słabszy' }] };
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const JWT = b64({ alg: 'none' }) + '.' + b64({ exp: Math.floor(Date.now() / 1000) + 3600, email: 't@example.com' }) + '.sig';
+  for (const scheme of ['light', 'dark']) {
+    const calls = []; const { ctx, p } = await page(calls, false, { data: LD, scheme });
+    await ctx.addInitScript(j => { try { localStorage.setItem('tr_tok', j); } catch (e) {} }, JWT);
+    await p.setViewportSize({ width: 1180, height: 820 });                // iPad Air 11" w poziomie
+    await p.goto(base + '?prowadz=ania&j=13%7CT1'); await p.waitForSelector('#tl .tl-i');
+    // lewa kolumna: kroki z postępem, bieżący zaznaczony; prawa: historia przysiadu i sygnały klienta z dziś
+    assert.equal(await p.locator('#tl .tl-i[data-tl]').count(), 4);       // 3 ćwiczenia + podsumowanie
+    assert.match(await p.textContent('#tl .tl-i.on'), /Przysiad tylny.*1\/4/s);
+    assert.match(await p.textContent('#tr'), /Przysiad tylny · ostatnio.*82,5 × 5 · 5/s);
+    assert.match(await p.textContent('#tr'), /Dyspozycja: Uwaga.*Kolano L 5\/10/s);
+    const box = n => p.$eval(n, e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; });
+    const [tl, card, tr] = [await box('#tl'), await box('.card[data-card="1"]'), await box('#tr')];
+    assert.ok(tl[1] < card[0] && card[1] < tr[0], 'trzy kolumny obok siebie: ' + JSON.stringify([tl, card, tr]));
+    // światła otwarte pod pierwszą niezapisaną serią: jedno dotknięcie = seria zapisana z RPE 8
+    assert.ok(await p.$('.set[data-o="1"][data-s="2"] + .efp.auto'), 'światła pod serią 2');
+    await p.click('.set[data-o="1"][data-s="2"] + .efp [data-q="S"]');
+    await p.waitForFunction(() => document.querySelector('.set[data-o="1"][data-s="2"]').dataset.st === 'ok');
+    const ls = calls.filter(c => c.fn === 'logSet').pop().args[0];
+    assert.equal(ls.set, 2); assert.equal(ls.rpe, 8); assert.equal(ls.done, true);
+    await p.waitForSelector('.set[data-o="1"][data-s="3"] + .efp.auto');   // od razu następna seria
+    assert.equal(await p.locator('.efp').count(), 1);
+    // przerwa w prawej kolumnie, nad historią
+    await p.waitForSelector('#tr > #rest:not([hidden])');
+    assert.match(await p.textContent('#tl .tl-i.on'), /2\/4/);
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `prowadz-tablet-poziom-${scheme}.png`) }); }
+    // dotknięcie kroku w lewej kolumnie przenosi do ćwiczenia
+    await p.click('#tl [data-tl="1"]');
+    await p.waitForFunction(() => document.querySelector('#tl .tl-i.on') && document.querySelector('#tl .tl-i.on').dataset.tl === '1');
+    assert.equal(await p.isVisible('.card[data-card="2"]'), true); assert.equal(await p.isVisible('.card[data-card="1"]'), false);
+    assert.match(await p.textContent('#tr'), /Rumuński martwy ciąg · ostatnio.*Pierwszy raz/s);
+    // pion: pasek ćwiczeń nad kartą, przerwa wraca na dół ekranu
+    await p.setViewportSize({ width: 820, height: 1180 });
+    await p.waitForFunction(() => document.querySelector('#rest').parentNode === document.body);
+    const [sb, cb] = [await p.$eval('#tl', e => e.getBoundingClientRect().bottom), await p.$eval('.card[data-card="2"]', e => e.getBoundingClientRect().top)];
+    assert.ok(sb < cb, 'pasek ćwiczeń nad kartą');
+    if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, `prowadz-tablet-pion-${scheme}.png`) });
+    // telefon: bez kolumn
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.waitForFunction(() => !document.querySelector('#tl') && !document.body.classList.contains('tl'));
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'bez przewijania w bok na telefonie');
+    // inna zakładka: kolumny znikają
+    await p.setViewportSize({ width: 1180, height: 820 }); await p.waitForSelector('#tl');
+    await p.click('#nav [data-tab="plan"]'); await p.waitForFunction(() => !document.querySelector('#tl'));
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+  // klient na tablecie: dotychczasowy widok (układ tylko w trybie prowadzenia)
+  const { ctx, p } = await page([], false, { data: Object.assign({}, LD, { cfg: Object.assign({}, LD.cfg, { live: false }) }) });
+  await p.setViewportSize({ width: 1180, height: 820 });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
+  assert.equal(await p.$('#tl'), null);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
