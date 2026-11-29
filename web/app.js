@@ -34,7 +34,7 @@ let SWAP = '';         // Klienci J „zamiana”: TRENER (dawne TAK) = zamienni
 function applyCfg(c){
   if (!c) return;
   PAIN = !!c.pain; SIMPLE = !!c.simple; EXTRA_DEF = Number(c.extra) || 0; EDIT = !!c.edit;
-  NAME = c.name || ''; document.title = 'Siła z Ruchu – ' + c.name;
+  NAME = c.name || ''; document.title = 'Siła z Ruchu – ' + c.name; embSay({ name: NAME });
   let own = null; try { own = localStorage.getItem('sc_' + KEY); } catch (e) {}
   SCALE = own || (c.scale === 'RIR' ? 'RIR' : 'RPE');
   OLY_CEIL = c.olyCeil >= 0 ? Number(c.olyCeil) : 0.05;
@@ -77,10 +77,17 @@ function liveTok(){
   try { const t = localStorage.getItem('tr_tok') || '', p = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
     return p.exp * 1000 > Date.now() + 60e3 ? t : ''; } catch (e) { return ''; }
 }
-const LIVE_LOGIN = 'trener.html#prowadz/' + encodeURIComponent(LIVE);
+/* para (docs/zmiany/2026-11-29-prowadz-para.md): aplikacja w ramce para.html z tej samej strony, jedna ramka na klienta;
+   ramka zgłasza stronie pary imię, przerwę, postęp i wygaśnięcie logowania (embSay), wyjście i logowanie idą do całego okna */
+const EMB = (() => { if (!LIVE || window.parent === window) return false;
+  try { return parent.location.origin === location.origin && /\/para\.html$/.test(parent.location.pathname); } catch (e) { return false; } })();
+function embSay(o){ if (EMB) try { parent.postMessage(Object.assign({ para: LIVE }, o), location.origin); } catch (e) {} }
+const embRest = end => embSay({ rest: REST ? { end: REST.end, total: REST.total, name: REST.name } : null, end: !!end });
+const LIVE_LOGIN = EMB ? 'trener.html#para/' + (() => { const q = new URLSearchParams(parent.location.search); return [q.get('a'), q.get('b')].filter(Boolean).map(encodeURIComponent).join('/'); })()
+  : 'trener.html#prowadz/' + encodeURIComponent(LIVE);
 /** bilet wygasł w trakcie treningu: zapisy czekają w kolejce, link do ponownego logowania wraca tu po zalogowaniu */
 function liveAuthLost(){
-  const a = $('#live-back'); if (a && !a.classList.contains('warn')) { a.textContent = 'Zaloguj się ›'; a.setAttribute('aria-label', 'Zaloguj się ponownie w panelu'); a.href = LIVE_LOGIN; a.classList.add('warn'); toast('Logowanie wygasło. Zapisy czekają w telefonie – zaloguj się ponownie w panelu.'); }
+  const a = $('#live-back'); if (a && !a.classList.contains('warn')) { a.textContent = 'Zaloguj się ›'; a.setAttribute('aria-label', 'Zaloguj się ponownie w panelu'); a.href = LIVE_LOGIN; if (EMB) a.target = '_top'; a.classList.add('warn'); embSay({ auth: false }); toast('Logowanie wygasło. Zapisy czekają w telefonie – zaloguj się ponownie w panelu.'); }
 }
 /** start bez ważnego biletu: najpierw logowanie w panelu (po nim panel wraca do tego treningu) */
 function liveLogin(){
@@ -239,13 +246,13 @@ function startRest(ex, sec, label){
   REST.to = setTimeout(restTick, total * 1000 + 30);                  // pojedynczy budzik: w tle mniej przycinany niż interwał
   $("#rest").hidden = false; document.body.classList.add("resting");
   wake(true);
-  restTick();
+  restTick(); embRest();
 }
-function stopRest(){ if (REST) clearTimeout(REST.to); REST = null; $("#rest").hidden = true; $("#rest").classList.remove("end"); document.body.classList.remove("resting"); }
+function stopRest(){ if (REST) clearTimeout(REST.to); REST = null; $("#rest").hidden = true; $("#rest").classList.remove("end"); document.body.classList.remove("resting"); embRest(); }
 function restTick(){
   if (!REST) return;
   const left = (REST.end - Date.now()) / 1000;
-  if (left <= 0) { stopRest(); restSignal(); toast("Koniec przerwy."); return; }
+  if (left <= 0) { stopRest(); embRest(true); restSignal(); toast("Koniec przerwy."); return; }
   if (SG.pre && !REST.pre && left <= 10 && REST.total > 15) { REST.pre = true; vib(150); beep(1, 660, 0.12); }
   const last = left <= REST_END;                                       // ostatnie 10 s: czerwone cyfry i pasek, „Zaraz koniec”
   if (REST.last !== last) { REST.last = last; $("#rest").classList.toggle("end", last); $("#rlbl").textContent = (last ? "Zaraz koniec · " : "Przerwa · ") + REST.name; }
@@ -260,7 +267,7 @@ document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => {
   REST.end += d * 1000; REST.total = Math.max(REST.total, (REST.end - Date.now()) / 1000);
   if ((REST.end - Date.now()) / 1000 > 10) REST.pre = false;
   clearTimeout(REST.to); REST.to = setTimeout(restTick, Math.max(0, REST.end - Date.now()) + 30);
-  restTick();
+  restTick(); embRest();
 });
 $("#r-set").onclick = openSignal;
 /** ustawienia sygnału przerwy i EMOM + „Sprawdź sygnał” */
@@ -2448,7 +2455,8 @@ function renderTrening(){
         ${ordOk(s0) ? '<button type="button" class="opt" id="u-ord"><i aria-hidden="true">⇅</i>Kolejność i nazwy<small>przesuń ćwiczenie, popraw nazwę</small></button>' : ''}
         ${LIVE ? '<button type="button" class="opt" id="u-new"><i aria-hidden="true">＋</i>Nowa jednostka<small>jak ostatnio, z szablonu albo pusta</small></button>' : ''}
         ${LIVE && exs.length && !exs[0].own ? '<button type="button" class="opt" id="u-tpl"><i aria-hidden="true">⧉</i>Zapisz jako szablon<small>ćwiczenia, serie, powt. (bez kg)</small></button>' : ''}
-        ${LIVE ? `<a class="opt" id="u-exit" href="${esc($('#live-back').href)}"><i aria-hidden="true">✕</i>Wyjdź z prowadzenia<small>wracasz do panelu, zapisy zostają</small></a>` : ''}
+        ${LIVE && !EMB ? `<a class="opt" id="u-para" href="para.html?a=${encodeURIComponent(LIVE)}&amp;ja=${encodeURIComponent(cur.week + '|' + cur.day)}"><i aria-hidden="true">⇆</i>Prowadź parę<small>drugi klient obok, przełączasz zakładką</small></a>` : ''}
+        ${LIVE && !EMB ? `<a class="opt" id="u-exit" href="${esc($('#live-back').href)}"><i aria-hidden="true">✕</i>Wyjdź z prowadzenia<small>wracasz do panelu, zapisy zostają</small></a>` : ''}
         <button type="button" class="opt" id="fx-sw"><i aria-hidden="true">${fx ? '☰' : '▣'}</i>${fx ? 'Cała lista' : 'Tryb skupienia'}<small>${fx ? 'wszystkie ćwiczenia' : 'jedno ćwiczenie na ekranie'}</small></button>
         ${open && unitEntries().length ? '<button type="button" class="opt warnopt" id="u-reset"><i aria-hidden="true">↺</i>Wyczyść trening<small>od zera</small></button>' : ''}
       </div>
@@ -2870,6 +2878,7 @@ if (LIVE) {
   document.body.classList.add('live');
   document.querySelectorAll('#nav [data-tab="dysp"], #nav [data-tab="trener"]').forEach(b => { b.hidden = true; });
   const lb = $('#live-back'); lb.hidden = false; lb.href = 'trener.html#k/' + encodeURIComponent(LIVE);
+  if (EMB) { document.body.classList.add('emb'); lb.target = '_top'; }
   $('#main').addEventListener('click', e => {
     const tp = e.target.closest('[data-tplan]'); if (tp) return openTPlan(+tp.dataset.tplan);
     const ts = e.target.closest('[data-tsets]'); if (ts) return liveSets(ts);
@@ -3553,6 +3562,9 @@ function fxDraw(){
   const fa = $('#fx-add'); if (fa) fa.onclick = openAdd;
   const nb = $('#fx-next'); if (nb) nb.onclick = () => fxGo(FXI + 1, 0);
   tlDraw(steps, exs, done);
+  if (EMB && !tlOn()) tlLights();   // para obok siebie (pół ekranu = układ telefonu): światła też od razu pod serią
+  if (EMB) { const rows = [...document.querySelectorAll('#main .card[data-card] .set')].filter(r => /^[px]$/.test(r.dataset.k || ''));
+    embSay({ sets: [rows.filter(r => r.dataset.st).length, rows.length], ex: st ? (show.length > 1 ? title : (exs.find(ex => ex.order === show[0]) || {}).name || '') : 'Podsumowanie' }); }
 }
 /* ---------- tablet w trybie „Prowadź” (szerokość ≥ 768 px, tryb skupienia; docs/zmiany/2026-11-29-prowadz-tablet.md):
    #tl = lista ćwiczeń jednostki (poziom: kolumna po lewej, pion: pasek nad kartą), #tr = przerwa (#rest przeniesiony, tylko ≥ 1000 px),

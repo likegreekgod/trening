@@ -63,6 +63,7 @@ function route(){
   document.body.classList.remove('pvfs');
   if ($('#kw')) { $('#kw').remove(); document.body.classList.remove('kwon'); } KW = null; KE = null; KMSG = null;   // okno jednostki (i szkic zmian) zamyka każda zmiana adresu
   let h = (location.hash || '#dzis').slice(1).split('/'), v = h[0];
+  if (v === 'para') { location.replace(paraHref(h.slice(1).filter(Boolean).map(decodeURIComponent))); return; }   // para po ponownym zalogowaniu
   if (v === 'prowadz' && h[1]) {   // powrót z aplikacji po ponownym zalogowaniu; z Claude także jednostka: #prowadz/<id>/<tydzień>|<jednostka>
     const j = decodeURIComponent(h[2] || '').split('|');
     location.replace(j.length === 2 && j[0] && j[1] ? liveHref(decodeURIComponent(h[1]), j[0], j[1]) : liveHref(decodeURIComponent(h[1]))); return;
@@ -155,6 +156,8 @@ const stLv = s => /dużo/.test(s) ? 'lv-bad' : /uwaga|lekko/.test(s) ? 'lv-warn'
 function frac(s){ const m = /^(\d+)\/(\d+)$/.exec(String(s || '')); return m ? [+m[1], +m[2]] : [0, 0]; }
 function head(eb, title, tools){ return '<div class="top"><div><div class="eb">' + eb + '</div><h1>' + esc(title) + '</h1></div><div class="tools">' + (tools || '') + '</div></div>'; }
 /** aplikacja klienta w trybie trenera („Prowadź trening”): ?prowadz=<klient_id>, opcjonalnie &j=<tydzień>|<jednostka> */
+/** para: ?a=<klient>&b=<klient> (bez nich wybór), d = klienci z „Dziś trenują” na górze wyboru */
+const paraHref = (ids, today) => './para.html?' + ['a', 'b'].map((k, i) => ids[i] ? k + '=' + encodeURIComponent(ids[i]) : '').concat(today && today.length ? ['d=' + today.map(encodeURIComponent).join(',')] : []).filter(Boolean).join('&');
 const liveHref = (id, week, day) => './?prowadz=' + encodeURIComponent(id) + (week ? '&j=' + encodeURIComponent(week + '|' + day) : '');
 const go = (href, t, cls) => '<a class="sb' + (cls ? ' ' + cls : '') + '" href="' + href + '">' + t + '</a>';
 const kHref = (id, tab) => '#k/' + encodeURIComponent(id) + (tab ? '/' + tab : '');
@@ -208,7 +211,8 @@ function renderDzis(){
     st(PUL.blocks.length ? 'lv-warn' : '', PUL.blocks.length, 'bloki do zamknięcia', '#bloki') +
     st(idle ? 'lv-warn' : '', idle, 'bez treningu 7+ dni', '', ' st5') + '</div>';
   const dz = PUL.dzis || [];
-  const today = '<div class="card dz-tr"><h2>Dziś trenują · ' + dz.length + '</h2>' + (dz.length ? '<div class="drs">' + dz.map(dzisRow).join('') + '</div>'
+  const dzIds = [...new Set(dz.filter(u => u.st !== 'done').map(u => u.id))];   // para: dwóch klientów naraz w jednym oknie (para.html)
+  const today = '<div class="card dz-tr"><div class="dz-h"><h2>Dziś trenują · ' + dz.length + '</h2>' + (dzIds.length > 1 ? '<a class="b dz-para" href="' + paraHref([], dzIds) + '">⇆ Prowadź parę</a>' : '') + '</div>' + (dz.length ? '<div class="drs">' + dz.map(dzisRow).join('') + '</div>'
     : '<p class="muted">Nikt nie ma dziś treningu w planie i nikt jeszcze nic nie zapisał.</p>') + '</div>';
   const td = todoItems(), nRep = (PUL.replies || []).length, f = SKF;
   const n = k => k === 'all' ? td.length + nRep : k === 'odp' ? nRep : td.filter(t => t.k === k).length;
