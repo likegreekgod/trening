@@ -11,6 +11,8 @@ const DOW = ['nd', 'pn', 'wt', 'śr', 'cz', 'pt', 'sb'];
 const dowDm = d => d ? DOW[new Date(d + 'T12:00:00Z').getUTCDay()] + ' ' + dm(d) : '';
 const TOKEN = 'tr_tok';
 let PUL = null, CUR = null, CID = '', VSEL = '', VALL = false;
+let VWIN = false;               // Filmy od 761 px: lista na całą szerokość, film w oknie nad nią (tylko w pamięci strony)
+const WIN_MQ = matchMedia('(min-width:761px)');
 const CK = {};                  // karty klientów pobrane w tej sesji (tylko w pamięci strony)
 
 /* ---------- logowanie: bilet Google (ID token) w localStorage do końca ważności ---------- */
@@ -119,6 +121,14 @@ document.addEventListener('click', e => {
 });
 async function recalc(){ try { PUL = await guard(api('trPrzelicz')); Object.keys(CK).forEach(k => delete CK[k]); Object.keys(KAL).forEach(k => delete KAL[k]); PKA = null; SZ = null; route(); } catch (e) { if (!e.auth) alertBox(e); } }
 function logout(){ tokenSet(''); try { google.accounts.id.disableAutoSelect(); } catch (e) {} PUL = null; login('Wylogowano.'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && VWIN && !document.querySelector('.pv.fs') && document.querySelector('.vids.open')) { const x = document.querySelector('.vwh [data-vx]'); if (x) x.click(); } });
+window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#filmy')) VWIN = false; });
+WIN_MQ.addEventListener('change', () => { if (location.hash.startsWith('#filmy')) route(); });
+// chowanie menu (jak w Claude): wybór tylko tego urządzenia, bez danych klientów
+const MZ = (() => { try { return localStorage.getItem('tr_menu') === '0'; } catch (e) { return false; } })();
+function menuSet(off){ document.body.classList.toggle('mz', off); try { localStorage.setItem('tr_menu', off ? '0' : '1'); } catch (e) {} (off ? $('#mopen') : $('#mtg')).focus(); }
+document.body.classList.toggle('mz', MZ);
+$('#mtg').onclick = () => menuSet(true); $('#mopen').onclick = () => menuSet(false);
 $('#recalc').onclick = recalc; $('#recalc-m').onclick = recalc; $('#logout').onclick = logout;
 function alertBox(e){ const d = document.createElement('div'); d.className = 'card err'; d.textContent = e.message; $('#main').prepend(d); setTimeout(() => d.remove(), 6000); }
 
@@ -224,7 +234,7 @@ function renderDzis(){
   $('#main').innerHTML = head(DOWL[d.getUTCDay()] + ' ' + dm(PUL.today) + ' · tydzień ' + dm(PUL.weeks[11]) + '–' + dm(TL.addDays(PUL.weeks[11], 6)), 'Dziś') +
     '<div class="pg">' + stats + '<div class="dz"><div class="stack dz-l">' + today + '</div><div class="stack dz-r">' + todo + (f === 'all' || f === 'sig' ? asyCard() : '') + (f === 'all' || f === 'odp' ? repliesCard() : '') + '</div></div></div>';
   document.querySelectorAll('[data-skf]').forEach(b => b.onclick = () => { SKF = b.dataset.skf; renderDzis(); });
-  document.querySelectorAll('[data-rvk]').forEach(a => a.onclick = () => { VALL = true; VSEL = a.dataset.rvk; });   // skomentowany film: lista „Wszystkie”, od razu ten film
+  document.querySelectorAll('[data-rvk]').forEach(a => a.onclick = () => { VALL = true; VSEL = a.dataset.rvk; VWIN = true; });   // skomentowany film: lista „Wszystkie”, od razu ten film
   document.querySelectorAll('[data-asygo]').forEach(b => b.onclick = () => { const c = document.getElementById('asy'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   asyBind();
 }
@@ -374,6 +384,7 @@ function renderFilmy(who){
   const badge = v => v.kom ? (KEEP[vKey(v)] ? '<span class="new done">✓ skomentowany</span>' : '') : '<span class="new">bez komentarza</span>';
   const items = list.map(v => '<button class="vi" type="button" data-vk="' + esc(vKey(v)) + '" aria-current="' + (vKey(v) === VSEL) + '"><b>' + esc(v.name) + ' · ' + esc(v.ex) + badge(v) + '</b>' +
     '<span class="d">' + esc(dowDm(v.at)) + ' · ' + esc(v.day) + ' · seria ' + esc(v.set) + ' · ' + what(v) + '</span></button>').join('');
+  const win = WIN_MQ.matches && !!items;
   const who1 = who ? (PUL.clients.find(c => c.id === who) || {}).name || who : '';
   const sw = cur && list.length > 1 ? '<div class="vsw"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t"><b>Film ' + (ix + 1) + ' z ' + list.length + (cur.kom ? '' : ' · bez komentarza') + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span></div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button></div>' : '';
   const view = cur ? '<div class="card">' + playerHtml(cur) +
@@ -387,13 +398,15 @@ function renderFilmy(who){
     '<p class="row2"><a class="b" style="display:inline-flex;align-items:center;text-decoration:none" target="_blank" rel="noopener" href="' + esc(cur.link) + '">Otwórz na Dysku</a> <a class="b" style="display:inline-flex;align-items:center;text-decoration:none" href="#k/' + encodeURIComponent(cur.id) + '/sesje">Karta klienta</a></p>' +
     '<p class="hint kbd">Klawiatura: spacja = start / pauza, ← → = klatka, 1 / 2 / 3 = ¼× ½× 1×, F = pełny ekran.</p></div>'
     : '<div class="card es"><b>' + (all.length ? 'Wszystkie filmy skomentowane' : 'Brak filmów z 14 dni') + '</b>' + (all.length ? 'Przełącz na „Wszystkie”, żeby obejrzeć skomentowane.' : '') + '</div>';
-  $('#main').innerHTML = head('Ostatnie 14 dni' + (who1 ? ' · ' + esc(who1) : ''), 'Filmy', '<div class="chips"><button class="chip" type="button" data-vall="0" aria-pressed="' + !VALL + '">Bez komentarza</button><button class="chip" type="button" data-vall="1" aria-pressed="' + VALL + '">Wszystkie</button>' + (who ? '<a class="chip" style="display:inline-flex;align-items:center;text-decoration:none" href="#filmy">Wszyscy klienci</a>' : '') + '<a class="chip wgb" style="display:inline-flex;align-items:center;text-decoration:none" href="#filmy/wgraj' + (who ? '/' + encodeURIComponent(who) : '') + '">⇪ Wgraj z komputera</a></div>') +
-    '<div class="pg">' + sw + '<div class="vids' + (items ? '' : ' one') + '">' + (items ? '<div class="vlist">' + items + '</div>' : '') + view + '</div></div>';
+  $('#main').innerHTML = head('Ostatnie 14 dni' + (who1 ? ' · ' + esc(who1) : ''), 'Filmy', '<div class="chips"><button class="chip" type="button" data-vall="0" aria-pressed="' + !VALL + '">Bez komentarza</button><button class="chip" type="button" data-vall="1" aria-pressed="' + VALL + '">Wszystkie</button>' + (who ? '<a class="chip" style="display:inline-flex;align-items:center;text-decoration:none" href="#filmy">Wszyscy klienci</a>' : '') + '<a class="chip wgb" style="display:inline-flex;align-items:center;text-decoration:none" href="#filmy/wgraj' + (who ? '/' + encodeURIComponent(who) : '') + '">⇪ Wgraj z komputera</a>' + '</div>') +
+    '<div class="pg">' + (win ? '' : sw) + '<div class="vids' + (items ? '' : ' one') + (win ? ' win' + (VWIN && cur ? ' open' : '') : '') + '">' + (items ? '<div class="vlist">' + items + '</div>' : '') +
+    (win && cur && !VWIN ? '' : win && cur ? '<div class="vbk" data-vx></div><div class="vwin" role="dialog" aria-modal="true" aria-label="Film"><div class="vwh"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t"><b>Film ' + (ix + 1) + ' z ' + list.length + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span></div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button><button class="ib vxb" type="button" data-vx aria-label="Zamknij film">✕</button></div>' + view + '</div>' : view) + '</div></div>';
   const redraw = () => { if (location.hash.startsWith('#filmy')) renderFilmy(who); };
-  document.querySelectorAll('[data-vk]').forEach(b => b.onclick = () => { VSEL = b.dataset.vk; redraw(); });
-  document.querySelectorAll('[data-vgo]').forEach(b => b.onclick = () => { const n = list[ix + Number(b.dataset.vgo)]; if (n) { VSEL = vKey(n); redraw(); window.scrollTo(0, 0); } });
+  document.querySelectorAll('[data-vk]').forEach(b => b.onclick = () => { VSEL = b.dataset.vk; VWIN = true; redraw(); });
+  document.querySelectorAll('[data-vx]').forEach(b => b.onclick = () => { VWIN = false; redraw(); const c = document.querySelector('.vi[aria-current="true"]'); if (c) c.focus(); });
+  document.querySelectorAll('[data-vgo]').forEach(b => b.onclick = () => { const n = list[ix + Number(b.dataset.vgo)]; if (n) { VSEL = vKey(n); redraw(); if (!win) window.scrollTo(0, 0); } });
   document.querySelectorAll('[data-vall]').forEach(b => b.onclick = () => { VALL = b.dataset.vall === '1'; redraw(); });
-  if (!cur) return;
+  if (!cur || (win && !VWIN)) return;               // zamknięte okno: filmu nie pobieramy
   const f = FB[cur.file];
   if (!f) filmLoad(cur.file, redraw);
   else if (f.st === 'ok') playerBind(cur, redraw);
