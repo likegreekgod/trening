@@ -3934,6 +3934,25 @@ for (const scheme of ['light', 'dark']) test(`Sekcje ${scheme}: nagłówki w kol
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
+test('Kolejność wyświetlania (Plan „kolejnosc” → pos, 29.11): dopisana rozgrzewka nr 6 na górze, nr i id serii bez zmian', async () => {
+  const calls = [];
+  const d = JSON.parse(JSON.stringify(SEK));
+  d.plan.forEach(r => { r.pos = r.order + 1; });
+  d.plan.push(Object.assign({}, d.plan[0], { order: 6, pos: 1, name: 'Front Rack Rotation', added: false, coach: true }));
+  const { ctx, p } = await page(calls, false, { data: d });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.sek-h');
+  assert.deepEqual(await p.$$eval('.card[data-card]', c => c.map(x => x.dataset.card)), ['6', '1', '2', '3', '4', '5']);
+  assert.deepEqual(await p.$$eval('.sek-h .sek-n', h => h.map(x => x.textContent)), ['Rozgrzewka', 'Główne', 'Korekcyjne']);
+  await p.click('.set[data-o="6"][data-s="1"] .ok'); await p.waitForTimeout(80);
+  const ls = calls.filter(c => c.fn === 'logSet');
+  assert.equal(ls[0].args[0].order, 6);                                                 // seria idzie pod nr ćwiczenia, nie pod pozycję
+  await p.click('#rest [data-r="0"]');
+  await p.evaluate(() => localStorage.setItem('fx_kabc', '1')); await p.reload(); await p.waitForSelector('#fx');
+  assert.match(await p.textContent('#fx'), /1 z 6/);
+  assert.equal(await p.isVisible('.card[data-card="6"]'), true);                        // tryb skupienia: pierwszy krok = pierwsza pozycja
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
 test('Sekcje: stary plan (wszystko w Głównych) bez nagłówków', async () => {
   const { ctx, p } = await page([], false, { data: CIRC });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');

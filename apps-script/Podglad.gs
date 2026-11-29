@@ -78,7 +78,7 @@ function podglad_(plan, log, ses, klienci, opts) {
     const byNr = {};
     u.plan.forEach(p => { byNr[s_(p.nr)] = { nr: s_(p.nr), p, l: [] }; });
     u.log.forEach(l => { const n = s_(l.nr_cw); (byNr[n] || (byNr[n] = { nr: n, p: null, l: [] })).l.push(l); });
-    Object.keys(byNr).map(n => byNr[n]).sort((a, b) => (n_(a.nr) - n_(b.nr)) || (a.nr > b.nr ? 1 : -1)).forEach(e => {
+    Object.keys(byNr).map(n => byNr[n]).sort((a, b) => ((a.p ? posOf_(a.p) : n_(a.nr)) - (b.p ? posOf_(b.p) : n_(b.nr))) || (n_(a.nr) - n_(b.nr)) || (a.nr > b.nr ? 1 : -1)).forEach(e => {
       const p = e.p || {}, notes = [];
       if (zr_(p) === 'dopisane') notes.push('dopisane przez trenera poza planem'); else if (added_(p)) notes.push('dodane przez klienta'); else if (removed_(p)) notes.push('usunięte przez klienta');
       const skip = e.l.filter(l => /SKIP/.test(String(l.typ || '')));

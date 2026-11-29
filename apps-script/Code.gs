@@ -237,6 +237,7 @@ function clientData_(client, t0) {
       circuit: circuit_(opt(r, 'obwod')), unote: opt(r, 'uwagi_jedn'), section: sekcja_(opt(r, 'sekcja')) || '',
       tempo: idx('tempo') < 0 ? '' : tempoOf_(r[idx('tempo')]), uskip: opt(r, 'pominieta'), win: opt(r, 'okno') !== '', ceil: sufitPlan_(opt(r, 'sufit')).v || ''
     }; });
+  if (idx('kolejnosc') >= 0) mineRows.filter(r => !/^usuniete/.test(src(r))).forEach((r, k) => { const v = Number(r[idx('kolejnosc')]); if (r[idx('kolejnosc')] !== '' && v > 0) rows[k].pos = v; });
   lap('wiersze');
   const sessions = readRows_('Sesje', SES_HEADERS, client.id), logs = readRows_('Log', LOG_HEADERS, client.id); lap('log');
   logs.forEach(l => dxOf(l.cwiczenie));
@@ -2379,7 +2380,8 @@ function editPlan(key, e) {
 /* ---------- kolejność i nazwy ćwiczeń w jednostce (26.11.2026) ----------
  * Trener w trybie „Prowadź”: dowolna jednostka klienta; klient: tylko własny trening (zrodlo = klient).
  * Kolejność = numery nr tych samych wierszy rozdane od nowa (te same liczby, inny porządek). Id serii w Logu zawiera nr,
- * więc ćwiczenie z zapisanym wpisem (seria, rozgrzewka, pominięcie) stoi w miejscu; obwód musi zostać razem (sąsiedzi).
+ * więc gdy przesuwa się ćwiczenie z zapisanym wpisem albo jednostka ma już kolumnę kolejnosc, nr zostają, a kolejność idzie
+ * do kolumny kolejnosc (rows[].pos); obwód musi zostać razem (sąsiedzi).
  * Nowa nazwa: Plan.cwiczenie, a w Logu cwiczenie zapisanych serii tego ćwiczenia (bez zamiany: tam cwiczenie = zamiennik).
  * next (tylko trener) = nowa nazwa także w kolejnych tygodniach tej jednostki w tym bloku, niezrobionych, po starej nazwie.
  */
@@ -2387,7 +2389,7 @@ const UNIT_NAME_MAX = 80;
 /**
  * Czysta funkcja: e = {week, day, seq?: [nr w nowej kolejności], names?: [{order, name}], next?}; done = unitsDone_,
  * logged = {nr: 1} ćwiczeń jednostki z wpisem w Logu → {error} albo {set: [[indeks wiersza Planu, {kolumna: wartość}]],
- * logRen: [{order, name}] (wiersze Logu tej jednostki), rows: [{order (stary nr), to (nowy nr), name}], n, weeks}.
+ * logRen: [{order, name}] (wiersze Logu tej jednostki), rows: [{order (stary nr), to (nowy nr), name, pos? (kolejnosc albo '')}], n, weeks}.
  */
 function unitEdit_(plan, done, logged, clientId, e, trainer) {
   e = e || {}; logged = logged || {}; done = done || {};
@@ -2408,10 +2410,14 @@ function unitEdit_(plan, done, logged, clientId, e, trainer) {
     // obwód: ćwiczenia z tą samą literą dalej obok siebie
     const seen = {}; let prev = '';
     for (const x of order) { const c = circuit_(x.r.obwod); if (c && c !== prev && seen[c]) return { error: 'Obwód ' + c + ' musi zostać razem.' }; if (c) seen[c] = 1; prev = c; }
-    for (let k = 0; k < order.length; k++) {
+    // jednostka z kolumną kolejnosc albo przesunięte ćwiczenie z wpisem w Logu: nr zostają, kolejność w kolumnie (posOf_)
+    const byPos = cur.some(x => !blank_(x.r.kolejnosc)) || order.some((x, k) => logged[Number(x.r.nr)] && Number(x.r.nr) !== slots[k]);
+    if (byPos) {
+      const inNr = order.every((x, k) => Number(x.r.nr) === slots[k]);
+      order.forEach((x, k) => { const v = inNr ? '' : k + 1; if (String(x.r.kolejnosc === undefined || x.r.kolejnosc === null ? '' : x.r.kolejnosc).trim() !== String(v)) { put(x, 'kolejnosc', v); n++; } row(x).pos = v; });
+    } else for (let k = 0; k < order.length; k++) {
       const x = order[k], to = slots[k];
       if (Number(x.r.nr) === to) continue;
-      if (logged[Number(x.r.nr)]) return { error: String(x.r.cwiczenie).trim() + ': ma zapisane serie, zostaje na swoim miejscu.' };
       put(x, 'nr', to); row(x).to = to; n++;
     }
   }
@@ -2918,7 +2924,7 @@ function przeglad() {
  */
 const PLAN_HEADERS = ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', 'cwiczenie', 'prio', 'serie', 'powt',
   'procent', 'kg', 'rpe_max', 'uwagi', 'dod_serie', 'drop', 'grupa', 'zamienniki', 'blok', 'zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod',
-  'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta', 'okno', 'sufit'];
+  'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta', 'okno', 'sufit', 'kolejnosc'];
 /**
  * Ochrona zmian przy ponownym wczytaniu planu (28.11.2026, wariant B): każda jednostka z pliku dostaje w kolumnie `z_pliku`
  * odcisk „tydzień|jednostka|data|skrót treści” (`planSig_`, ten sam we wszystkich wierszach jednostki). Przy kolejnym imporcie
@@ -2928,7 +2934,7 @@ const PLAN_HEADERS = ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', '
  * Wiersz pliku z `nadpisz: true` wyłącza ochronę dla tego klienta (jak przed 28.11). Jednostki bez odcisku (sprzed tej zmiany) dostają go
  * z wyzwalacza wczytajPlany (sigFill_, co 15 min); do tego czasu import traktuje je jak dawniej.
  */
-const SIG_SKIP = ['klient', 'tydzien', 'jednostka', 'data', 'zrodlo', 'z_pliku', 'pominieta'];   // pominieta: osobny powód niżej, przywrócona = ta sama treść
+const SIG_SKIP = ['klient', 'tydzien', 'jednostka', 'data', 'zrodlo', 'z_pliku', 'pominieta', 'kolejnosc'];   // pominieta: osobny powód niżej, przywrócona = ta sama treść
 /** kolumny dopisane po 28.11: puste nie wchodzą do skrótu, więc odciski sprzed ich dodania zostają ważne (inaczej każda jednostka byłaby „zmieniona”) */
 const SIG_OPT = ['tempo', 'sufit'];
 /**
@@ -2944,6 +2950,17 @@ function sufitPlan_(v) {
   if (!isFinite(x) || x < 0 || x > SUFIT_MAX) return { err: 'sufit: „plan” albo liczba kg 0–' + SUFIT_MAX + ' ponad plan' };
   return { v: x === 0 ? 'plan' : Math.round(x * 2) / 2 };
 }
+/**
+ * Plan „kolejnosc” (29.11.2026, docs/zmiany/2026-11-29-kolejnosc-wyswietlania.md): pozycja ćwiczenia w jednostce tylko do wyświetlania,
+ * bo nr jest częścią id serii w Logu. Puste = kolejność wg nr (wszystkie dotychczasowe plany). Ustawiona = 1…n w całej jednostce
+ * (dopisz_wykonane), a ćwiczenie dopisane później bez niej (nr > n) staje na końcu. Edycja całej jednostki (trUnitEdit_, unitEdit_)
+ * rozdaje nr od nowa i czyści ją, gdy nr wystarczają. getData: row.pos (tylko ustawiona); widoki sortują lib byPos.
+ */
+const posOf_ = r => { const k = Number(r && r.kolejnosc); return r && !blank_(r.kolejnosc) && k > 0 ? k : Number(r && r.nr); };
+/** sortowanie wierszy Planu w kolejności wyświetlania */
+const planPos_ = (a, b) => posOf_(a) - posOf_(b) || Number(a.nr) - Number(b.nr);
+/** to samo dla wierszy z getData (order = nr, pos = kolejnosc) */
+const rowPos_ = (a, b) => ((a.pos || a.order) - (b.pos || b.order)) || (a.order - b.order);
 /** Wartość do odcisku: tekst bez odstępów, liczba (także „2,5”) w jednej postaci, data jako RRRR-MM-DD. */
 function sigVal_(v) {
   if (v === undefined || v === null) return '';

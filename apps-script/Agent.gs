@@ -87,7 +87,7 @@ function agUnits_(plan) {
     if (r.unote && !u.unote) u.unote = r.unote;
     if (!u.date && r.date) u.date = r.date;
   });
-  out.forEach(u => u.rows.sort((a, b) => a.order - b.order));
+  out.forEach(u => u.rows.sort(rowPos_));
   return out.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.week - b.week || String(a.day).localeCompare(String(b.day)));
 }
 /** Czysta: zrobione jednostki klienta (ta sama reguła co unitsDone_) → zbiór „tydzień|jednostka”. */

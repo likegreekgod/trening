@@ -1401,3 +1401,10 @@ test('rpeCalc z sufitem dnia i ceilLocked', () => {
   assert.equal(L.ceilLocked([{ done: true, fail: true, rpe: '' }]), true);
   assert.equal(L.ceilLocked([{ done: false, rpe: 9 }]), false);
 });
+
+test('byPos (Plan „kolejnosc”, 29.11): pos przed order, bez pos = order; „Skróć trening” tnie B od końca wg pozycji', () => {
+  assert.deepEqual([{ order: 2 }, { order: 51, pos: 1 }, { order: 1, pos: 2 }, { order: 3 }].sort(L.byPos).map(r => r.order), [51, 1, 2, 3]);
+  const ex = (order, pos, prio) => ({ order, pos, prio, sets: 3, done: 0, reps: '10', name: 'E' + order });
+  const plan = L.cutPlan([ex(1, 2, 'B'), ex(2, 3, 'A'), ex(9, 1, 'B')], 1);
+  assert.equal(plan.cuts[0].order, 1, 'ostatnie B na ekranie (nr 1, pozycja 2) tnie się pierwsze');
+});

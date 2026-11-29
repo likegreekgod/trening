@@ -57,7 +57,7 @@ function rannyUnits_(id, plan, day, dayOf) {
     if (!by[k]) { by[k] = []; order.push(k); }
     by[k].push(r);
   });
-  return order.map(k => by[k].slice().sort((a, b) => (Number(a.nr) || 0) - (Number(b.nr) || 0)));
+  return order.map(k => by[k].slice().sort((a, b) => (posOf_(a) || 0) - (posOf_(b) || 0) || (Number(a.nr) || 0) - (Number(b.nr) || 0)));
 }
 
 const mailOk_ = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim());
