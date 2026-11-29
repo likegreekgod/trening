@@ -784,6 +784,7 @@ function render(){
     b.setAttribute('aria-current', b.dataset.tab === TAB ? 'page' : 'false');
     b.onclick = () => { if (b.dataset.tab === 'trener' && TAB !== 'trener') CNEW = new Set(); TAB = b.dataset.tab; WK = null; render(); window.scrollTo(0, 0); };
   });
+  if (TAB !== 'trening') tlDraw();
   $('#main').hidden = TAB !== 'trening'; $('#plan').hidden = TAB !== 'plan'; $('#dysp').hidden = TAB !== 'dysp'; $('#postep').hidden = TAB !== 'postep'; $('#trener').hidden = TAB !== 'trener';
   if (TAB === 'plan') renderPlan(); else if (TAB === 'dysp') renderDysp(); else if (TAB === 'postep') renderPostep(); else if (TAB === 'trener') renderTrener(); else renderTrening();
   navDot();
@@ -3387,12 +3388,13 @@ function placeStep(o){
   document.querySelectorAll(`.step[data-o="${o}"]`).forEach(x => x.remove());
   const row = workRows(o).find(r => !r.dataset.st), i = row && row.querySelector('.kg'), kg = i ? num(fv(i)) : NaN;
   if (!row || !isNum(kg)) return;                                             // BW, „max” itp.: bez paska
-  row.insertAdjacentHTML('afterend', `<div class="step" data-o="${o}" role="group" aria-label="Ciężar serii ${esc(row.dataset.s)} i kolejnych">
+  const at = row.nextElementSibling && row.nextElementSibling.classList.contains('efp') ? row.nextElementSibling : row;   // tablet: światła zostają tuż pod serią
+  at.insertAdjacentHTML('afterend', `<div class="step" data-o="${o}" role="group" aria-label="Ciężar serii ${esc(row.dataset.s)} i kolejnych">
     <button type="button" data-d="-5" aria-label="minus 5 kg">−5</button><button type="button" data-d="-2.5" data-f="-1" aria-label="minus 2,5 kg (przytrzymaj: minus 1 kg)">−2,5</button>
     <b>${esc(fmtKg(kg))} kg</b>
     <button type="button" data-d="2.5" data-f="1" aria-label="plus 2,5 kg (przytrzymaj: plus 1 kg)">+2,5</button><button type="button" data-d="5" aria-label="plus 5 kg">+5</button></div>`);
   let held = null, used = false;
-  row.nextElementSibling.querySelectorAll('button').forEach(b => {
+  at.nextElementSibling.querySelectorAll('button').forEach(b => {
     b.onpointerdown = () => { used = false; clearTimeout(held); if (b.dataset.f) held = setTimeout(() => { used = true; bump(o, +b.dataset.f); }, STEP_HOLD_MS); };
     b.onpointerup = b.onpointerleave = b.onpointercancel = () => clearTimeout(held);
     b.oncontextmenu = e => e.preventDefault();
@@ -3523,7 +3525,7 @@ function fxArc(o, z){
 }
 /** rysuje pasek i przyciski, pokazuje bieżący krok; wołane też po każdej serii (odcinki paska) */
 function fxDraw(){
-  const bar = $('#fx'); if (!bar) return;
+  const bar = $('#fx'); if (!bar) { tlDraw(); return; }
   const exs = curExs(), steps = focusSteps(exs, CIRC), u = cur.week + '|' + cur.day;
   const done = exs.filter(ex => cardDone(ex.order)).map(ex => ex.order);
   if (FXU !== u) FXM = false;
@@ -3550,6 +3552,62 @@ function fxDraw(){
   $('#fx-prev').onclick = () => fxGo(FXI - 1, 0);
   const fa = $('#fx-add'); if (fa) fa.onclick = openAdd;
   const nb = $('#fx-next'); if (nb) nb.onclick = () => fxGo(FXI + 1, 0);
+  tlDraw(steps, exs, done);
+}
+/* ---------- tablet w trybie „Prowadź” (szerokość ≥ 768 px, tryb skupienia; docs/zmiany/2026-11-29-prowadz-tablet.md):
+   #tl = lista ćwiczeń jednostki (poziom: kolumna po lewej, pion: pasek nad kartą), #tr = przerwa (#rest przeniesiony, tylko ≥ 1000 px),
+   historia bieżącego ćwiczenia i sygnały klienta z dziś; światła otwarte pod pierwszą niezapisaną serią (tlLights). Telefon bez zmian. ---------- */
+const TL_MQ = matchMedia('(min-width: 768px)'), TL_WIDE = matchMedia('(min-width: 1000px)');
+const tlOn = () => !!(LIVE && TL_MQ.matches && TAB === 'trening' && $('#fx'));
+function tlDraw(steps, exs, done){
+  const on = tlOn() && !!steps, rest = $('#rest');
+  document.body.classList.toggle('tl', on);
+  let l = $('#tl'), r = $('#tr');
+  if (!on) { if (l) l.remove(); if (r) r.remove(); if (rest.parentNode !== document.body) document.body.insertBefore(rest, $('#wel')); return; }
+  if (!l) { l = document.createElement('aside'); l.id = 'tl'; l.setAttribute('aria-label', 'Ćwiczenia jednostki'); $('#main').before(l); }
+  if (!r) { r = document.createElement('aside'); r.id = 'tr'; r.setAttribute('aria-label', 'Przerwa, historia i sygnały'); $('#main').after(r); }
+  document.body.style.setProperty('--hh', $('header').offsetHeight + 'px');
+  const byO = o => exs.find(ex => ex.order === o) || {}, kgT = v => typeof v === 'number' ? fmtKg(v) + ' kg' : esc(v);
+  const sub = ex => [ex.prio, (ex.sets || '') + ' × ' + esc(String(ex.reps)), ex.kg === '' || ex.kg === null || ex.kg === undefined ? '' : kgT(ex.kg)].filter(Boolean).join(' · ');
+  l.innerHTML = `<div class="tl-h">Jednostka · ${exs.length} ${plural(exs.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}</div>` + steps.map((st, i) => {
+    const xs = st.orders.map(byO), sd = unitStats(xs, exLogs), ok = st.orders.every(o => done.includes(o));
+    const name = st.grp ? (st.orders.length === 2 ? 'Superseria ' : 'Obwód ') + st.grp : xs[0].name;
+    return `<button type="button" class="tl-i ${i === FXI ? 'on' : ''} ${ok ? 'ok' : ''}" data-tl="${i}" ${i === FXI ? 'aria-current="step"' : ''}><i>${i + 1}</i>
+      <span><b>${esc(name)}</b><small>${st.grp ? xs.map(x => esc(x.name)).join(' + ') : sub(xs[0])}</small></span><em>${ok ? '✓' : sd.done + '/' + sd.all}</em></button>`;
+  }).join('') + `<button type="button" class="tl-i tl-end ${FXI >= steps.length ? 'on' : ''}" data-tl="${steps.length}"><i>✓</i><span><b>Podsumowanie</b><small>zakończ i zapisz</small></span><em></em></button>`;
+  l.querySelectorAll('[data-tl]').forEach(b => b.onclick = () => { const i = +b.dataset.tl; if (i !== FXI) fxGo(i, 0); });
+  // prawa kolumna: przerwa (poziom), historia ćwiczenia z kroku, sygnały klienta z dziś
+  if (TL_WIDE.matches) { if (rest.parentNode !== r) r.prepend(rest); } else if (rest.parentNode !== document.body) document.body.insertBefore(rest, $('#wel'));
+  const st = steps[FXI], ex = st ? byO(st.orders[0]) : null;
+  let hx = '';
+  if (ex && ex.name) {
+    const logs = (DATA && DATA.logs) || [], dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 3, dates), unit = timeUnit(ex.reps), nm = String(ex.name).trim().toLowerCase();
+    const all = unit ? [] : strengthSeries(doneSets(logs.filter(x => !(String(x.tydzien) === String(cur.week) && String(x.jednostka) === String(cur.day))), PLAN, dates)
+      .filter(x => x.name.trim().toLowerCase() === nm).map(x => Object.assign({}, x, { name: nm })), nm, false);
+    const best = all.reduce((m, x) => Math.max(m, x.v), 0);
+    hx = `<section class="tr-c"><div class="tr-h">${esc(ex.name)} · ostatnio</div>` + (hist.length ? hist.map(u => `<div class="tr-r"><span>${u.date ? weekday(u.date) + ' ' + ddmm(u.date) : esc(u.day)}</span>
+        <b>${u.runs.map(x => (typeof x.kg === 'number' ? fmtKg(x.kg) : esc(x.kg)) + ' × ' + x.reps.map(esc).join(' · ')).join(' · ')}${unit ? ' ' + unit : ''}</b>${u.top && effTxt(ex, u.top) ? `<small>najlepsza: ${esc(effTxt(ex, u.top))}</small>` : ''}</div>`).join('')
+        : '<p class="sub">Pierwszy raz w historii klienta.</p>') +
+      (best ? `<div class="tr-best"><span>${isOly(ex) ? 'najlepsze zaliczone' : 'szac. maks. (e1RM)'}</span><b>${fmtKg(Math.round(best * 2) / 2)} kg</b></div>` : '') +
+      (hist.length ? `<button type="button" class="tr-more" id="tr-hist">Cała historia ›</button>` : '') + '</section>';
+  }
+  const today = localDate(), rd = ((DATA && DATA.readiness) || []).filter(x => dayOf(x.data) === today).pop();
+  const pain = stanRecent((DATA && DATA.stan) || [], today, 3);
+  const sig = (rd && rd.werdykt ? `<div class="tr-s ${/uwaga|zmęcz/i.test(rd.werdykt) ? 'w' : ''}"><i></i>Dyspozycja: ${esc(rd.werdykt)}${rd.powody ? ' · ' + esc(rd.powody) : ''}</div>` : '') +
+    pain.map(p => `<div class="tr-s ${+p.ocena >= 4 ? 'b' : 'w'}"><i></i>${p.day === today ? 'dziś' : weekday(p.day) + ' ' + ddmm(p.day)} · ${esc(p.miejsce)}${p.strona ? ' ' + esc(p.strona) : ''} ${esc(String(p.ocena))}/10${p.kontekst ? ' · ' + esc(ctxTxt(p.kontekst, p.cwiczenie)) : ''}</div>`).join('');
+  const box = r.querySelector('.tr-dyn') || r.appendChild(Object.assign(document.createElement('div'), { className: 'tr-dyn' }));
+  box.innerHTML = hx + (sig ? `<section class="tr-c"><div class="tr-h">Od klienta · ostatnie 3 dni</div>${sig}</section>` : '');
+  const hb = $('#tr-hist'); if (hb) hb.onclick = () => openHist(ex);
+  tlLights();
+}
+[TL_MQ, TL_WIDE].forEach(m => m.addEventListener('change', () => { if (TAB === 'trening') fxDraw(); }));   // obrót tabletu, Split View
+/** tablet: cztery światła otwarte pod pierwszą niezapisaną serią bieżącego kroku; dotknięcie światła = seria zapisana z oceną (jedno dotknięcie) */
+function tlLights(){
+  document.querySelectorAll('.efp.auto').forEach(b => { let row = b.previousElementSibling; while (row && !row.classList.contains('set')) row = row.previousElementSibling;
+    if (row && row.dataset.st !== '') { b.remove(); const e = row.querySelector('.ef'); if (e) e.classList.remove('open'); } });
+  if (document.querySelector('#main .efp, #main .rate')) return;
+  const row = [...document.querySelectorAll('#main .card.fxc:not(.fx-off) .set[data-st=""]')].find(x => x.querySelector('.ef') && /^[pxd]$/.test(x.dataset.k));
+  if (row) row.querySelector('.ef').onclick(true);
 }
 // przesunięcie palcem w bok = poprzednie / następne ćwiczenie (tylko w trybie skupienia); kierunek ustala pierwsze 10 px ruchu,
 // w bok: karta idzie za palcem po łuku (obrót = dx / promień), spod spodu sąsiedni krok (fx-pk); przesunięcie zaczęte na przycisku go nie naciska
@@ -3706,7 +3764,7 @@ function bindRow(row, ex, s0){
   };
   // zwykłe ćwiczenia: dotknięcie „oceń” → cztery światła pod wierszem; wybór zapisuje serię z RPE (lib EFF)
   const ef = row.querySelector('.ef');
-  if (ef) ef.onclick = () => {
+  if (ef) ef.onclick = quiet => {                     // quiet === true: tablet otwiera światła sam (tlLights), bez przenoszenia fokusu
     const open = row.nextElementSibling && row.nextElementSibling.classList.contains('efp');
     document.querySelectorAll('.rate, .efp').forEach(x => x.remove());
     document.querySelectorAll('.ef.open').forEach(x => x.classList.remove('open'));
@@ -3716,7 +3774,7 @@ function bindRow(row, ex, s0){
     const box = row.nextElementSibling, done = () => { box.remove(); ef.classList.remove('open'); };
     box.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const k = b.dataset.q; done(); save(k === 'X' ? 'x' : 'ok', '', k && k !== 'X' ? EFF[k].rpe : ''); });
     box.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { done(); save('ok', '', +b.dataset.v); });
-    box.querySelector('button').focus();
+    if (quiet === true) box.classList.add('auto'); else box.querySelector('button').focus();
   };
   // typ serii pod numerem: zwykła → drop → nieudana → zwykła (niezapisana)
   if (nt) nt.onclick = () => {
