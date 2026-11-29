@@ -2345,6 +2345,7 @@ test('wieczorny mail po komentarzu (komNowe_, komMail_, komPierwsze_) i „ostat
   const r2 = plain(C.komNowe_(klienci, log2, ses, plan, r1.sig, today));
   assert.deepEqual(r2.send[0].units.map(u => [u.title, u.items]), [['T1', ['Dopisek do starego treningu']]]);
   assert.equal(C.komPierwsze_('1:05 Biodra wyżej! Potem łokcie.'), 'Biodra wyżej!');
+  assert.equal(C.komPierwsze_('0:03,5 Łokcie wyżej. Dalej.'), 'Łokcie wyżej.');   // chwila z dziesiątymi (v88) też znika
   assert.ok(C.komPierwsze_('x'.repeat(300)).length <= 160);
   const m = C.komMail_({ name: 'Ania' }, r1.send[0].units, { url: 'https://x.test/?k=kaaaaaaaaaa1&t=trener' });
   assert.equal(m.subject, 'Trener skomentował Twój trening');
@@ -3409,4 +3410,41 @@ test('pominięcie jednostki (trSkip_), dodanie / usunięcie ćwiczeń (trExOps_)
   assert.match(mg({ from: { week: 12, day: 'T2' }, to: { week: 12, day: 'T1' }, move: [2], why: '' }).error, /^Źródło.*powód/);
   assert.match(mg({ from: { week: 12, day: 'T2' }, to: { week: 12, day: 'T1' }, move: [2], why: 'x' }, {}, { 'damian|12|T2': 1 }).error, /^Źródło.*zapisane serie/);
   assert.match(mg({ from: { week: 12, day: 'T2' }, to: { week: 11, day: 'T1' }, move: [2], why: 'x' }).error, /^Cel.*zrobiona/);
+});
+
+test('ta sama uwaga do kilku serii: komWspolna_ bez linii z chwilą, komDopisz_ dopisuje raz', () => {
+  // linie „m:ss” / „m:ss,d” dotyczą jednego filmu, więc do innych serii idzie tylko reszta tekstu
+  assert.equal(C.komWspolna_('0:01,2 Za wcześnie ręce.\nŁokcie wysoko.'), 'Łokcie wysoko.');
+  assert.equal(C.komWspolna_('Start ok.\n0:03 tu kolano\n1:10.5 a tu biodro\nKoniec mocny.'), 'Start ok.\nKoniec mocny.');
+  assert.equal(C.komWspolna_('0:04 tylko chwila'), '');
+  assert.equal(C.komWspolna_('Ciężar 2:1 do poprzedniego'), 'Ciężar 2:1 do poprzedniego');   // „2:1” w środku zdania to nie chwila
+  assert.equal(C.komWspolna_('12:30 to godzina? nie, chwila'), '');                            // na początku linii zawsze chwila (jak w panelu)
+  // dopisywanie: pusty = wspólna, inny = pod spodem, ta sama już jest = bez zmian
+  assert.equal(C.komDopisz_('', 'Łokcie wysoko.'), 'Łokcie wysoko.');
+  assert.equal(C.komDopisz_('Dobra pozycja.', 'Łokcie wysoko.'), 'Dobra pozycja.\nŁokcie wysoko.');
+  assert.equal(C.komDopisz_('Dobra pozycja.\nŁokcie wysoko.', 'Łokcie wysoko.'), 'Dobra pozycja.\nŁokcie wysoko.');
+  assert.equal(C.komDopisz_('Dobra pozycja.', ''), 'Dobra pozycja.');
+});
+
+test('trKomentarzFilm z „also”: pełny tekst przy tej serii, wspólna część w innych (atrapa arkusza)', () => {
+  const S = require('./load-code')(), H = Array.from(S.LOG_HEADERS), ci = H.indexOf('komentarz_trenera');
+  const row = (set, kom) => { const r = H.map(() => ''); r[0] = 'bartek|4|T2|1|' + set; r[ci] = kom || ''; return r; };
+  const F = fakeSheets({ Klienci: [['klucz', 'klient_id', 'imie'], ['kabc', 'bartek', 'Bartek']], Log: [H, row(1), row(2), row(3), row(4, 'Dobra pozycja startowa.')] });
+  S.SpreadsheetApp = { getActive: () => F.ss };
+  S.LockService = { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) };
+  const kom = r => F.sheets.Log.grid[r][ci];
+  const also = [1, 3, 4].map(s => ({ week: 4, day: 'T2', order: 1, set: s }));
+  const r = S.trKomentarzFilm('bartek', 4, 'T2', 1, 2, '0:01,2 Za wcześnie ręce.\nŁokcie wysoko.', also);
+  assert.equal(kom(2), '0:01,2 Za wcześnie ręce.\nŁokcie wysoko.');          // ta seria: cały tekst z chwilą
+  assert.equal(kom(1), 'Łokcie wysoko.'); assert.equal(kom(3), 'Łokcie wysoko.');   // inne: bez linii z chwilą
+  assert.equal(kom(4), 'Dobra pozycja startowa.\nŁokcie wysoko.');            // z komentarzem: dopisane pod spodem
+  assert.deepEqual(Array.from(r.also, a => a.set + ':' + a.text), ['1:Łokcie wysoko.', '3:Łokcie wysoko.', '4:Dobra pozycja startowa.\nŁokcie wysoko.']);
+  S.trKomentarzFilm('bartek', 4, 'T2', 1, 2, 'Łokcie wysoko.', also);       // drugi raz: nic się nie dubluje
+  assert.equal(kom(4), 'Dobra pozycja startowa.\nŁokcie wysoko.');
+  // seria spoza Logu = błąd przed jakimkolwiek zapisem; same linie z chwilą = nie ma czego dopisać
+  assert.throws(() => S.trKomentarzFilm('bartek', 4, 'T2', 1, 2, 'Nowe.', [{ week: 4, day: 'T2', order: 1, set: 9 }]), /Nie ma tej serii/);
+  assert.equal(kom(2), 'Łokcie wysoko.');
+  assert.throws(() => S.trKomentarzFilm('bartek', 4, 'T2', 1, 2, '0:02 tylko chwila', also), /nie ma czego dopisać/);
+  assert.deepEqual(Array.from(S.trKomentarzFilm('bartek', 4, 'T2', 1, 2, 'Sam ten.').also), []);   // bez also jak dotąd
+  assert.equal(F.formulas().length, 0);
 });

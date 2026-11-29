@@ -1701,6 +1701,27 @@ test('Film z komentarza trenera: ▶ Film i chwile otwierają odtwarzacz (filmPa
   await ctx.close();
 });
 
+test('Ta sama uwaga trenera przy kilku seriach: jedna pozycja „serie 1–3”, filmy ▶ 1 / 2 / 3, chwila z numerem serii, odpowiedź do serii 1', async () => {
+  const D = '2026-11-28', F = n => 'https://drive.google.com/file/d/hs' + n + 'aaaaaaaaaaaaaaaaaaaa/view';
+  const lg = (s, kom) => ({ id: 'robert|5|T2|1|' + s, zapisano: D + 'T17:00:00.000Z', tydzien: 5, jednostka: 'T2', data: D, nr_cw: 1, cwiczenie: 'Hang Snatch', seria: s, kg: 50, powt: 2, rpe: 8, wykonane: 'TAK', film_link: F(s), komentarz_trenera: kom });
+  const data = Object.assign({}, DATA, { cfg: { name: 'Robert', pain: false, simple: false, extra: 1 },
+    plan: [{ week: 5, day: 'T2', title: 'Rwanie', date: D, order: 1, name: 'Hang Snatch', prio: 'A', sets: 3, reps: '2', kg: 50, rpe: 8, note: '', extra: 0, drop: 0 }],
+    logs: [lg(1, 'Łokcie wysoko.'), lg(2, '0:01,2 Za wcześnie ręce.\nŁokcie wysoko.'), lg(3, 'Łokcie wysoko.')], sessions: [] });
+  const calls = [], { ctx, p } = await page(calls, false, { data });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#nav');
+  await p.click('#nav [data-tab="trener"]'); await p.waitForSelector('#trener .cn-l');
+  assert.deepEqual(await p.$$eval('#trener .cn-h', a => a.map(e => e.firstChild.textContent)), ['Hang Snatch · serie 1–3']);   // raz zamiast trzy razy
+  assert.match(await p.textContent('#trener .sub'), /1 komentarz · 1 nowy/);
+  assert.deepEqual(await p.$$eval('#trener .cn-fb', a => a.map(b => [b.textContent, b.dataset.fv])), [1, 2, 3].map(n => ['▶ ' + n, 'L|robert|5|T2|1|' + n]));
+  assert.equal(await p.textContent('#trener .cn-tb'), '▶ s.2 · 0:01,2');
+  assert.equal(await p.getAttribute('#trener .cn-tb', 'data-fv'), 'L|robert|5|T2|1|2');   // chwila otwiera film swojej serii
+  assert.deepEqual(await p.$$eval('#trener .cn-l li p', a => a.map(e => e.textContent.trim())), ['▶ s.2 · 0:01,2 Za wcześnie ręce.', 'Łokcie wysoko.']);
+  assert.equal(await p.getAttribute('#trener .cn-rep', 'data-rk'), 'L|robert|5|T2|1|1');  // odpowiedź zapisze się przy serii 1
+  await p.screenshot({ path: path.join(SCREENS, 'trener-uwaga-serie.png') });
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 test('Odpowiedź na komentarz trenera: pisanie, wysyłka (replyNote), zmiana, usunięcie, bez sieci przez kolejkę', async () => {
   const data = Object.assign({}, PROG, { logs: PROG.logs.map((l, i) => i === 0 ? Object.assign({}, l, { komentarz_trenera: '0:15 Łokcie wyżej' }) : l),
     sessions: PROG.sessions.map((s, i) => i === 0 ? Object.assign({}, s, { komentarz_trenera: 'Dobry trening', odpowiedz_klienta: 'Dzięki <b>!</b>', odpowiedz_at: '2026-10-01T10:00:00.000Z' }) : s) });

@@ -552,26 +552,62 @@ function marks(){
   m.innerHTML = komTimes(t ? t.value : '').filter(s => s <= vid.duration).map(s => '<button type="button" style="left:' + (s / vid.duration * 100) + '%" data-seek="' + s + '" aria-label="Przejdź do ' + tFmt(s, true) + '" title="' + tFmt(s, true) + '"></button>').join('');
   m.querySelectorAll('[data-seek]').forEach(b => b.onclick = () => { vid.pause(); vid.currentTime = Number(b.dataset.seek); });
 }
+/* Ta sama uwaga do kilku serii (29.11.2026, docs/zmiany/2026-11-29-ta-sama-uwaga-filmy.md): inne serie tego ćwiczenia z filmem
+ * w tej jednostce (te same klient, tydzień, jednostka, numer ćwiczenia) jako pigułki; bez komentarza zaznaczone od razu.
+ * Zapis: trKomentarzFilm z „also”: ta seria cały tekst, inne bez linii z chwilą (TL.komShared), dopisane pod istniejącym. */
+const setN = s => /^\d+$/.test(s) ? +s : 1e3, setSort = a => a.slice().sort((x, y) => setN(x) - setN(y) || String(x).localeCompare(String(y)));
+const komSibs = v => PUL.videos.filter(x => x !== v && x.id === v.id && String(x.week) === String(v.week) && String(x.day) === String(v.day) && String(x.order) === String(v.order) && String(x.set) !== String(v.set))
+  .sort((a, b) => (/^\d+$/.test(a.set) ? +a.set : 1e3) - (/^\d+$/.test(b.set) ? +b.set : 1e3) || String(a.set).localeCompare(String(b.set)))
+  .filter((x, i, a) => a.findIndex(y => String(y.set) === String(x.set)) === i);
+/** „Jak w serii N”: komentarz najbliższej wcześniejszej serii (inaczej dowolnej) tego ćwiczenia w jednostce */
+const komLike = (v, sibs) => { const n = s => /^\d+$/.test(s) ? +s : 1e3, w = sibs.filter(x => x.komT);
+  return w.filter(x => n(x.set) < n(v.set)).pop() || w[0] || null; };
+/** ostatnie uwagi do tego ćwiczenia (Twoje komentarze z 14 dni, każdy klient, bez linii z chwilą), najnowsze pierwsze, do 6 */
+const komRecent = (v, text) => { const have = new Set(String(text || '').split('\n').map(l => l.trim())), out = [];
+  PUL.videos.filter(x => x !== v && x.komT && String(x.ex).toLowerCase() === String(v.ex).toLowerCase()).sort((a, b) => String(b.at).localeCompare(String(a.at)))
+    .forEach(x => TL.komShared(x.komT).split('\n').map(l => l.trim()).filter(Boolean).forEach(l => { if (!have.has(l) && out.indexOf(l) < 0) out.push(l); }));
+  return out.slice(0, 6); };
 function komFilmDraw(v, who){
-  const k = vKey(v), st = KF[k] || {}, w = $('#kfw'); if (!w) return;
-  const text = st.text !== undefined ? st.text : v.komT, dis = st.busy ? ' disabled' : '';
+  const k = vKey(v), st = KF[k] = KF[k] || {}, w = $('#kfw'); if (!w) return;
+  const text = (st.text !== undefined ? st.text : v.komT) || '', dis = st.busy ? ' disabled' : '';
+  const sibs = komSibs(v), like = komLike(v, sibs), recent = komRecent(v, text);
+  if (!st.also) st.also = sibs.filter(x => !x.kom).map(vKey);                     // serie bez komentarza zaznaczone od razu
+  const sel = sibs.filter(x => st.also.indexOf(vKey(x)) >= 0), shared = TL.komShared(text), n = shared ? sel.length : 0;
+  const sameBox = sibs.length ? '<div class="same" id="kf-same"><div class="t">Ta sama uwaga także do<small>' + esc(v.ex) + ' · tydz. ' + esc(v.week) + ' · ' + esc(v.day) + '</small></div><div class="sl" role="group" aria-label="Inne serie tego ćwiczenia z filmem">' +
+    '<button class="cur" type="button" disabled>Seria ' + esc(v.set) + ' · ten film</button>' +
+    sibs.map(x => { const on = st.also.indexOf(vKey(x)) >= 0;
+      return '<button type="button" data-kfa="' + esc(vKey(x)) + '" aria-pressed="' + on + '"' + dis + '>' + (on ? '✓ ' : '') + 'Seria ' + esc(x.set) + ' <small>' + (x.kom ? 'ma komentarz · dopisze' : 'bez komentarza') + '</small></button>'; }).join('') + '</div>' +
+    '<p class="hint">' + (sel.length && !shared && text.trim() ? 'Zostały same linie z chwilą filmu, więc zapiszą się tylko przy tym filmie.' : 'Linie z chwilą (np. „0:01,2 …”) zostają tylko przy tym filmie, bo w innym filmie ta chwila wypada gdzie indziej. Reszta trafi do zaznaczonych serii, a klient zobaczy ją raz, jako „serie ' + esc(TL.setsRange(setSort([v.set].concat(sel.map(x => x.set))))) + '”.') + '</p></div>' : '';
   w.innerHTML = '<div class="eb" style="margin:14px 0 6px">Twój komentarz</div><textarea id="kf-txt" aria-label="Twój komentarz do filmu" placeholder="Np. 0:03,5 Łokcie wyżej przy wejściu pod sztangę."' + dis + '>' + esc(text) + '</textarea>' +
-    '<div class="row2"><button class="b" type="button" id="kf-ins"' + (FB[v.file] && FB[v.file].st === 'ok' ? '' : ' disabled') + '>⏱ Wstaw chwilę 0:00,0</button><span class="sp"></span>' +
-    (st.ok ? '<span class="saved">✓ Zapisano</span>' : '') + '<button class="b p" type="button" id="kf-save"' + dis + '>' + (st.busy ? 'Zapisuję…' : 'Zapisz') + '</button></div>' +
+    (recent.length ? '<div class="kq" role="group" aria-label="Twoje ostatnie uwagi"><div class="eb">Twoje ostatnie uwagi do ' + esc(v.ex) + ' · dotknij, żeby dopisać</div>' + recent.map((t, i) => '<button type="button" data-kfq="' + i + '"' + dis + '>+ ' + esc(t) + '</button>').join('') + '</div>' : '') +
+    sameBox +
+    '<div class="row2"><button class="b" type="button" id="kf-ins"' + (FB[v.file] && FB[v.file].st === 'ok' ? '' : ' disabled') + '>⏱ Wstaw chwilę 0:00,0</button>' +
+    (like ? '<button class="b" type="button" id="kf-like"' + dis + ' title="' + esc(like.komT) + '">↺ Jak w serii ' + esc(like.set) + '</button>' : '') + '<span class="sp"></span>' +
+    (st.ok ? '<span class="saved" role="status">✓ Zapisano' + (st.okSets ? ' przy seriach ' + esc(st.okSets) : '') + '</span>' : '') + '<button class="b p" type="button" id="kf-save"' + dis + '>' + (st.busy ? 'Zapisuję…' : n ? 'Zapisz do ' + (n + 1) + ' filmów' : 'Zapisz') + '</button></div>' +
     (st.err ? '<p class="err" role="alert">' + esc(st.err) + '</p>' : '') + repBox(v.rep, v.repAt, v.name) +
     '<p class="hint" style="margin-top:8px">Klient zobaczy komentarz przy tej serii w zakładce Trener. Linia zaczynająca się od „0:03,5” (albo „0:03”) to chwila filmu z dokładnością do 1/10 s: w panelu pokazuje się jako kreska na pasku, którą możesz kliknąć.</p>';
   const ta = $('#kf-txt');
-  ta.oninput = () => { (KF[k] = KF[k] || {}).text = ta.value; KF[k].ok = false; marks(); };
+  const label = () => { const sv = $('#kf-save'), sh = TL.komShared(ta.value), m = sh ? sibs.filter(x => st.also.indexOf(vKey(x)) >= 0).length : 0; if (sv && !st.busy) sv.textContent = m ? 'Zapisz do ' + (m + 1) + ' filmów' : 'Zapisz'; };
+  ta.oninput = () => { st.text = ta.value; st.ok = false; marks(); label(); };
+  const addLine = t => { const cur = ta.value.replace(/\s+$/, ''); ta.value = cur ? cur + '\n' + t : t; ta.oninput(); komFilmDraw(v, who); const a = $('#kf-txt'); a.focus(); a.setSelectionRange(a.value.length, a.value.length); };
+  w.querySelectorAll('[data-kfq]').forEach(b => b.onclick = () => addLine(recent[+b.dataset.kfq]));
+  const lk = $('#kf-like'); if (lk) lk.onclick = () => addLine(TL.komShared(like.komT) || like.komT);
+  w.querySelectorAll('[data-kfa]').forEach(b => b.onclick = () => { const x = b.dataset.kfa, i = st.also.indexOf(x); if (i >= 0) st.also.splice(i, 1); else st.also.push(x); st.text = ta.value; komFilmDraw(v, who); });
   $('#kf-ins').onclick = () => { const vid = $('#pvv'); if (!vid) return; vid.pause();
     const tag = tFmt(vid.currentTime, true) + ' ', a = ta.selectionStart, pre = ta.value.slice(0, a), lineStart = pre.lastIndexOf('\n') + 1;
     const nl = pre.slice(lineStart).trim() ? '\n' : '';
     ta.value = pre + nl + tag + ta.value.slice(a); const pos = (pre + nl + tag).length; ta.focus(); ta.setSelectionRange(pos, pos); ta.oninput(); };
   $('#kf-save').onclick = async () => {
-    const s = KF[k] = KF[k] || {}; s.busy = true; s.err = ''; s.text = ta.value; komFilmDraw(v, who);
-    try { const r = await guard(api('trKomentarzFilm', v.id, v.week, v.day, v.order, v.set, s.text));
-      v.komT = r.text; v.kom = [v.komD, v.komT].filter(Boolean).join('\n'); KEEP[k] = true; KF[k] = { ok: true }; }
-    catch (e) { s.busy = false; if (!e.auth) s.err = e.message; }
-    if (location.hash.startsWith('#filmy') && VSEL === k) { komFilmDraw(v, who); document.querySelectorAll('[data-vk="' + CSS.escape(k) + '"] b').forEach(b => { const n = b.querySelector('.new'); if (n && v.kom) { n.className = 'new done'; n.textContent = '✓ skomentowany'; } }); marks(); }
+    st.busy = true; st.err = ''; st.text = ta.value;
+    const others = TL.komShared(st.text) ? sibs.filter(x => st.also.indexOf(vKey(x)) >= 0) : [];
+    komFilmDraw(v, who);
+    try { const r = await guard(api('trKomentarzFilm', v.id, v.week, v.day, v.order, v.set, st.text, ...(others.length ? [others.map(x => ({ week: x.week, day: x.day, order: x.order, set: x.set }))] : [])));
+      v.komT = r.text; v.kom = [v.komD, v.komT].filter(Boolean).join('\n'); KEEP[k] = true;
+      (r.also || []).forEach(a => { const x = others.find(o => String(o.set) === String(a.set)); if (!x) return; x.komT = a.text; x.kom = [x.komD, x.komT].filter(Boolean).join('\n'); KEEP[vKey(x)] = true; delete KF[vKey(x)]; });
+      KF[k] = { ok: true, okSets: others.length ? TL.setsRange(setSort([v.set].concat(others.map(x => x.set)))) : '', also: sibs.filter(x => !x.kom).map(vKey) }; }
+    catch (e) { st.busy = false; if (!e.auth) st.err = e.message; }
+    if (location.hash.startsWith('#filmy') && VSEL === k) { komFilmDraw(v, who);
+      [v].concat(others).forEach(x => document.querySelectorAll('[data-vk="' + CSS.escape(vKey(x)) + '"] b').forEach(b => { const n = b.querySelector('.new'); if (n && x.kom) { n.className = 'new done'; n.textContent = '✓ skomentowany'; } })); marks(); }
   };
   marks();
 }

@@ -316,8 +316,8 @@ TOOLS.push(
       required: ['ref', 'klatki'], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }, _meta: { ui: { visibility: ['app'] } } },
   { name: 'komentarz_filmu', title: 'Komentarz do filmu serii',
-    description: 'Zapisuje komentarz trenera do serii z filmem (klient zobaczy go w aplikacji przy filmie; „m:ss,d” na początku linii = chwila w filmie). Pusty tekst usuwa komentarz. Przed zapisem pokaż trenerowi tekst, jeśli sam go nie podyktował.',
-    inputSchema: { type: 'object', properties: { ref: { type: 'string' }, tekst: { type: 'string' } }, required: ['ref', 'tekst'], additionalProperties: false },
+    description: 'Zapisuje komentarz trenera do serii z filmem (klient zobaczy go w aplikacji przy filmie; „m:ss,d” na początku linii = chwila w filmie). Pusty tekst usuwa komentarz. Ta sama uwaga do kilku filmów tego klienta: „ref” = film, przy którym zostaje cały tekst, „refy” = pozostałe filmy; dostaną tekst bez linii z chwilą (chwila dotyczy jednego filmu), dopisany pod ich dotychczasowym komentarzem, a klient zobaczy jedną uwagę „serie 1–3”. Przed zapisem pokaż trenerowi tekst, jeśli sam go nie podyktował.',
+    inputSchema: { type: 'object', properties: { ref: { type: 'string' }, tekst: { type: 'string' }, refy: { type: 'array', maxItems: 40, items: { type: 'string' }, description: 'inne filmy tego samego klienta (ref z „filmy”), do których idzie ta sama uwaga' } }, required: ['ref', 'tekst'], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } },
 );
 
@@ -654,9 +654,11 @@ export async function run(name, a, api, o) {
       return { __content: content, __structured: head };
     }
     case 'komentarz_filmu': {
-      const r = refParse(need(a, 'ref'));
-      const x = await api('trKomentarzFilm', r.id, r.week, r.day, r.order, r.set, String(a.tekst === undefined ? '' : a.tekst));
-      return { zapisano: true, tekst: x && x.text };
+      const r = refParse(need(a, 'ref')), also = (Array.isArray(a.refy) ? a.refy : []).map(refParse);
+      if (also.some(o => o.id !== r.id)) throw new Error('„refy” muszą być filmami tego samego klienta co „ref”.');
+      const ar = also.map(o => ({ week: o.week, day: o.day, order: o.order, set: o.set }));
+      const x = await api('trKomentarzFilm', r.id, r.week, r.day, r.order, r.set, String(a.tekst === undefined ? '' : a.tekst), ...(ar.length ? [ar] : []));
+      return nz({ zapisano: true, tekst: x && x.text, takze: ar.length ? ((x && x.also) || []).map(o => ({ ref: [r.id, o.week, o.day, o.order, o.set].join('|'), tekst: o.text })) : undefined });
     }
     case 'kopiuj': {
       const us = (Array.isArray(a.jednostki) ? a.jednostki : []).map(u => ({ week: Number(u.tydzien), day: s(u.jednostka) }));

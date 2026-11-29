@@ -189,7 +189,8 @@ async function page(calls, opt = {}) {
       if (k && !/^sk-ant-/.test(k)) out = { ok: false, error: 'To nie wygląda na klucz Claude API (zaczyna się od sk-ant-). Nic nie zmieniono.' };
       else { st.key = k; out = { ok: true, result: Object.assign(k ? { set: true, end: '…' + k.slice(-4), limit: 30, n: 0 } : { set: false, end: '', limit: 30, n: 0 }, { checked: true }) }; } }
     else if (b.fn === 'trFilm') { st.nFilm = (st.nFilm || 0) + 1; if (st.nFilm > 1) st.fresh = true; out = { ok: true, result: { token: 'tok-film', exp: Date.now() + 3e6 } }; }
-    else if (b.fn === 'trKomentarzFilm') { await new Promise(res => setTimeout(res, 100)); out = { ok: true, result: { text: String(b.args[5]).trim(), at: TODAY + 'T20:00:00.000Z' } }; }
+    else if (b.fn === 'trKomentarzFilm') { await new Promise(res => setTimeout(res, 100)); out = { ok: true, result: { text: String(b.args[5]).trim(), at: TODAY + 'T20:00:00.000Z',
+      also: (b.args[6] || []).map(a => Object.assign({}, a, { text: String(b.args[5]).split('\n').filter(l => !/^\s*\d{1,3}:[0-5]\d/.test(l)).join('\n').trim() })) } }; }
     else if (b.fn === 'trFilmWgraj') { st.wg = b.args; out = { ok: true, result: { url: 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=test-wg' } }; }
     else if (b.fn === 'trFilmSeria') { await new Promise(res => setTimeout(res, 60)); (st.fs = st.fs || []).push(b.args); out = { ok: true, result: { id: b.args[0] + '|x', added: false } }; }
     else if (b.fn === 'trKalendarz') out = { ok: true, result: kalendarz(b.args[0], b.args[1], opt.skip) };
@@ -1182,6 +1183,45 @@ test('panel: odtwarzacz filmu (klatka, prędkość, pętla, powiększenie, pełn
   assert.equal(await s3.p.getAttribute('.pv .pmsg a', 'href'), 'https://drive.google.com/file/d/film1/view');
   assert.deepEqual(s3.p.errors, []);
   await s3.ctx.close();
+});
+
+test('panel: ta sama uwaga do kilku serii, „Jak w serii N” i ostatnie uwagi do ćwiczenia (29.11)', async () => {
+  // Ania ma dwa filmy przysiadu z tej samej jednostki (seria 3 i 1), bez komentarza
+  const calls = [], { ctx, p } = await page(calls, { loggedIn: true, vp: { width: 1180, height: 820 } });
+  await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('#kf-txt');
+  assert.match(await p.textContent('#kf-same'), /Seria 3 · ten film/);
+  assert.equal(await p.getAttribute('[data-kfa]', 'aria-pressed'), 'true');               // seria 1 bez komentarza: zaznaczona od razu
+  assert.equal(await p.$('#kf-like'), null);                                               // nikt jeszcze nie skomentował tej jednostki
+  await p.fill('#kf-txt', '0:01 Kolana na zewnątrz.\nŁokcie wysoko.');
+  assert.equal(await p.textContent('#kf-save'), 'Zapisz do 2 filmów');
+  await p.click('[data-kfa]');                                                              // odznaczona: tylko ten film
+  assert.equal(await p.textContent('#kf-save'), 'Zapisz');
+  assert.equal(await p.inputValue('#kf-txt'), '0:01 Kolana na zewnątrz.\nŁokcie wysoko.');  // tekst zostaje po przełączeniu
+  await p.click('[data-kfa]');
+  await shot(p, 'trener-filmy-ta-sama-uwaga.png');
+  await p.click('#kf-save'); await p.waitForSelector('#kfw .saved');
+  const save = calls.filter(c => c.fn === 'trKomentarzFilm').pop();
+  assert.deepEqual(save.args, ['ania', 12, 'T1', 1, 3, '0:01 Kolana na zewnątrz.\nŁokcie wysoko.', [{ week: 12, day: 'T1', order: 1, set: 1 }]]);
+  assert.match(await p.textContent('#kfw .saved'), /przy seriach 1, 3/);
+  assert.equal(await p.$$eval('.vi .new.done', a => a.length), 2);                          // oba filmy oznaczone jako skomentowane
+  // seria 1: ma już wspólną uwagę; „Jak w serii 3” i pigułka „ma komentarz”
+  await p.click('[data-vk="film2|1"]'); await p.waitForSelector('#kf-like');
+  assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wysoko.');
+  assert.match(await p.textContent('#kf-like'), /Jak w serii 3/);
+  assert.match(await p.textContent('[data-kfa]'), /ma komentarz · dopisze/);
+  assert.equal(await p.getAttribute('[data-kfa]', 'aria-pressed'), 'false');
+  await p.fill('#kf-txt', '');
+  await p.click('#kf-like');
+  assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wysoko.');                            // bez linii z chwilą innego filmu
+  // ostatnie uwagi do ćwiczenia: z komentarzy z 14 dni, bez tych, które już są w polu
+  await p.fill('#kf-txt', '');
+  await p.click('[data-vk="film2|1"]');
+  assert.deepEqual(await p.$$eval('[data-kfq]', a => a.map(b => b.textContent)), ['+ Łokcie wysoko.']);
+  await p.click('[data-kfq="0"]');
+  assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wysoko.');
+  assert.equal(await p.$('[data-kfq]'), null);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
 });
 
 test('panel: Klienci (lista, kopiowanie linku, ustawienia klienta, nowy link, nowy klient)', async () => {
