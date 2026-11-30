@@ -2587,12 +2587,13 @@ function renderTrening(){
     return;
   }
   const s0 = exs[0], skipU = !sessDone(cur.week, cur.day) && exs.some(x => x.uskip) ? (exs.find(x => x.uskip) || {}).uskip : '';
-  const ro = (!!s0.led || !!skipU) && !LIVE;                          // trening z trenerem (P…) albo pominięty przez trenera: klient tylko ogląda
+  const ro = !!skipU && !LIVE;                                       // pominięty przez trenera: klient tylko ogląda
+  const ledC = !!s0.led && !LIVE;                                    // trening z trenerem (P…): klient dopisuje swoje serie, serie trenera stoją (🔒, ledSetErr_ w Code.gs)
   head(weekLabel(cur.week) + ' · ' + window.TL.dayLabel(cur.day, s0.title) + (!s0.win ? ' · ' + weekday(s0.date) + ' ' + ddmm(s0.date) : sessDone(cur.week, cur.day) ? ' · ' + weekday(curDate()) + ' ' + ddmm(curDate()) : '') + (sessDone(cur.week, cur.day) ? ' · zrobiona ✓' : ''),
     s0.title || cur.day,
     `<span>Czas <b class="clock">${clockText()}</b></span><span>Serie <b id="st-sets"></b></span><span>Tonaż <b id="st-ton"></b> kg</span>`,
     (SIMPLE ? '' : `<span class="sc" role="group" aria-label="Skala">${['RPE', 'RIR'].map(s => `<button type="button" data-sc="${s}" aria-pressed="${SCALE === s}">${s}</button>`).join('')}</span>`) +
-    (!ro && (exs.length > 1 || LIVE || ordOk(s0) || (!sessDone(cur.week, cur.day) && unitEntries().length)) ? `<button type="button" class="hmore" id="umore" aria-label="Więcej akcji: ${esc(s0.title || cur.day)}">${MORE_SVG}</button>` : ''));
+    (!ro && !ledC && (exs.length > 1 || LIVE || ordOk(s0) || (!sessDone(cur.week, cur.day) && unitEntries().length)) ? `<button type="button" class="hmore" id="umore" aria-label="Więcej akcji: ${esc(s0.title || cur.day)}">${MORE_SVG}</button>` : ''));
   document.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => {
     SCALE = b.dataset.sc; try { localStorage.setItem('sc_' + KEY, SCALE); } catch (e) {}
     renderTrening();
@@ -2602,7 +2603,7 @@ function renderTrening(){
   const fx = FX && exs.length > 1;
   let h = sbNote() + (fx ? '<section class="fx" id="fx" aria-label="Tryb skupienia"></section>' : '') + unoteCard(exs) + (open ? '<section class="today" id="today" aria-label="Ten trening" hidden></section><div class="wkm" id="wkm"></div>' : '') + weekBar('t') + notesCard() + readyBanner()
     + (skipU ? '<section class="card ledro skipro"><b>Trener pominął ten trening</b><p class="sub">' + esc(skipU) + '</p><p class="sub">Nie zapisujesz w nim serii i nie liczy się jako zaległy.' + (LIVE ? ' Przywrócisz go w panelu (okno jednostki) albo w Claude.' : ' Jeśli chcesz go jednak zrobić, napisz do trenera.') + '</p></section>'
-      : ro ? '<section class="card ledro"><b>Trening z trenerem</b><p class="sub">Ten trening prowadził i zapisał trener. Liczy się do Twojego Postępu, ale nie do planu. Komentarze trenera znajdziesz w zakładce Trener.</p></section>' : '');
+      : ledC ? '<section class="card ledro"><b>Trening z trenerem</b><p class="sub">Ten trening prowadził trener. Serie, które zapisał (🔒), zostają bez zmian; możesz dopisać swoje (niezrobione serie i „+ seria”). Liczy się do Twojego Postępu, ale nie do planu.</p></section>' : '');
   const grps = circuitGroups(exs), gOf = o => grps.find(g => g.orders.includes(o));
   SKALL = sectionRuns(exs);
   const sks = fx ? [] : SKALL;                                      // sekcje (Rozgrzewka / Główne / Korekcyjne): nagłówki tylko w całej liście
@@ -2615,11 +2616,11 @@ function renderTrening(){
     if (g && i === g.orders.length - 1) h += '</section>';
   });
   if (s0.own && ownOn() && !sessDone(cur.week, cur.day)) h += '<button type="button" class="ghost own-add" id="own-add">+ ćwiczenie</button>';
-  if (EDIT && !s0.own && open) h += '<button type="button" class="ghost own-add" id="ed-add">+ ćwiczenie</button>';
-  if (EDIT && !s0.own && !ro) h += edRemoved();
+  if (EDIT && !s0.own && open && !ledC) h += '<button type="button" class="ghost own-add" id="ed-add">+ ćwiczenie</button>';
+  if (EDIT && !s0.own && !ro && !ledC) h += edRemoved();
   h += sessCard(s0) + helpCard() + (fx ? '<div class="fx-nav" id="fx-nav"></div>' : '');
   $('#main').innerHTML = h;
-  $('#main').classList.toggle('ro', ro);
+  $('#main').classList.toggle('ro', ro); $('#main').classList.toggle('ledc', ledC); $('#main').classList.toggle('ledd', ledC && sessDone(cur.week, cur.day));   // sesję zamknął trener: klient jej nie nadpisuje
   CIRC = grps; SKS = sks; bind(exs, s0);
   grps.forEach(g => grpDraw(g.id));
   bindNotes();
@@ -3171,6 +3172,7 @@ function rowHtml(ex, set, kind, def){
   const repsP = kind === 'p' ? (repsDefault(ex.reps) || '') : (blank(d.reps) ? '' : d.reps);
   const fail = /FAIL/.test(l.typ || ''), st = l.wykonane !== 'TAK' ? '' : fail ? 'x' : 'ok';
   const drop = (kind === 'p' || kind === 'x') && /DROP/.test(l.typ || '');
+  const lk = !!ex.led && !LIVE && !!l.id && !/^local/.test(l.id) && l.autor !== 'klient' ? ' lk' : '';   // seria trenera w treningu z trenerem: klient jej nie zmienia
   const phAttr = (v, lbl) => blank(v) ? ` placeholder="${lbl}" data-ph=""` : ` placeholder="${esc(fmtKg(v))}" data-ph="${esc(fmtKg(v))}"`;
   const kgIn = `<input inputmode="decimal" class="kg${blank(kgP) ? '' : ' ph'}" value="${esc(fmtKg(kg))}"${phAttr(kgP, 'kg')} aria-label="kg">`;
   const rl = repsLabel(ex.reps);                                               // ćwiczenie na czas („30 s”): w polu sekundy zamiast powtórzeń
@@ -3189,14 +3191,14 @@ function rowHtml(ex, set, kind, def){
   const num0 = !oly && !SIMPLE && (kind === 'p' || kind === 'x')   // PROSTY: bez przełączania typu (przypadkowe dotknięcia); drop = „+ drop set”, nieudana = ✓ / światło
     ? `<button type="button" class="nt" aria-label="Seria ${setLabel(set, kind)}: ${fail ? 'nieudana' : drop ? 'drop' : 'zwykła'}, dotknij, aby zmienić typ">${setLabel(set, kind)}<small></small></button>`
     : `<span>${setLabel(set, kind)}</span>`;
-  if (oly) return `<div class="set ${cls} oly k-${kind} ${fail ? 'fail' : ''}" data-o="${ex.order}" data-s="${set}" data-k="${kind}" data-st="${st}" data-rate="${q}" data-rpe="${esc(String(rpe0))}">
+  if (oly) return `<div class="set ${cls}${lk} oly k-${kind} ${fail ? 'fail' : ''}" data-o="${ex.order}" data-s="${set}" data-k="${kind}" data-st="${st}" data-rate="${q}" data-rpe="${esc(String(rpe0))}">
       <div class="n">${num0}</div>
       ${kgIn}
       ${repsIn}
       <button type="button" class="lt ${queued(ex, set) ? 'pend' : ''}" aria-label="Ocena: ${q ? RATE[q].label : 'brak'} – dotknij, aby ocenić">${lightsHtml(q)}<small>${q ? RATE[q].label : 'oceń'}</small></button>
       ${camCell}
     </div>`;
-  return `<div class="set ${cls} k-${kind} ${fail ? 'fail' : ''} ${drop ? 't-d' : ''}" data-o="${ex.order}" data-s="${set}" data-k="${kind}" data-st="${st}" data-rpe="${esc(String(rpe0))}">
+  return `<div class="set ${cls}${lk} k-${kind} ${fail ? 'fail' : ''} ${drop ? 't-d' : ''}" data-o="${ex.order}" data-s="${set}" data-k="${kind}" data-st="${st}" data-rpe="${esc(String(rpe0))}">
       <div class="n">${num0}</div>
       ${kgIn}
       ${repsCell}
@@ -4015,6 +4017,7 @@ function bind(exs, s0){
       const rs = rowsOf(o, k), last = rs[rs.length - 1];
       if (!last) return;
       if (k === 'd' && rs.length <= plannedDrops(ex)) return;       // drop z planu – nie usuwamy
+      if (last.classList.contains('lk')) return;                    // seria trenera w treningu z trenerem
       last.querySelector('.n').insertAdjacentHTML('beforeend', '<button class="del" aria-label="usuń serię">✕</button>');
     });
     recDraw(ex);                                                    // pasek rekordu zostaje pod swoją serią po dodaniu / usunięciu wiersza
