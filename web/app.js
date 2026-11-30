@@ -2564,6 +2564,18 @@ function unoteCard(exs){
   const r = exs.slice().sort(byPos).find(x => String(x.unote || '').trim());
   return r ? `<section class="unote" id="unote" aria-label="Notatka trenera do tego treningu"><h3>✎ Od trenera do tego treningu</h3><p>${esc(String(r.unote).trim())}</p></section>` : '';
 }
+/** „Dodaj ćwiczenie” w otwartej jednostce: 'own' = własny trening (kreator openOwn), 'edit' = zmiany klienta / tryb „Prowadź” w jednostce trenera (openAdd), '' = brak */
+function addKind(s0, open){
+  if (!s0 || sessDone(cur.week, cur.day)) return '';
+  if (s0.own) return ownOn() ? 'own' : '';
+  return EDIT && open ? 'edit' : '';
+}
+/** duży przycisk pod listą ćwiczeń (id own-add / ed-add zostają dla testów i fxDraw) */
+const addBtn = k => `<button type="button" class="addx own-add" id="${k === 'own' ? 'own-add' : 'ed-add'}"><i aria-hidden="true">＋</i><span><b>Dodaj ćwiczenie</b><small>${k === 'own' ? 'z bazy albo własne · możesz dodawać w trakcie' : 'z bazy albo własne'}</small></span></button>`;
+function addGo(){
+  const s0 = curExs()[0];
+  if (s0 && s0.own) openOwn(units(PLAN).find(u => u.week === cur.week && u.day === cur.day)); else openAdd();
+}
 function renderTrening(){
   if (!PLAN.some(r => r.week === cur.week && r.day === cur.day)) pickDefault();
   const exs = curExs();
@@ -2583,7 +2595,7 @@ function renderTrening(){
     s0.title || cur.day,
     `<span>Czas <b class="clock">${clockText()}</b></span><span>Serie <b id="st-sets"></b></span><span>Tonaż <b id="st-ton"></b> kg</span>`,
     (SIMPLE ? '' : `<span class="sc" role="group" aria-label="Skala">${['RPE', 'RIR'].map(s => `<button type="button" data-sc="${s}" aria-pressed="${SCALE === s}">${s}</button>`).join('')}</span>`) +
-    (!ro && (exs.length > 1 || LIVE || ordOk(s0) || (!sessDone(cur.week, cur.day) && unitEntries().length)) ? `<button type="button" class="hmore" id="umore" aria-label="Więcej akcji: ${esc(s0.title || cur.day)}">${MORE_SVG}</button>` : ''));
+    (!ro && (exs.length > 1 || LIVE || ordOk(s0) || addKind(s0, !sessDone(cur.week, cur.day)) || (!sessDone(cur.week, cur.day) && unitEntries().length)) ? `<button type="button" class="hmore" id="umore" aria-label="Więcej akcji: ${esc(s0.title || cur.day)}">${MORE_SVG}</button>` : ''));
   document.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => {
     SCALE = b.dataset.sc; try { localStorage.setItem('sc_' + KEY, SCALE); } catch (e) {}
     renderTrening();
@@ -2604,8 +2616,8 @@ function renderTrening(){
     h += card(ex, g ? g.id + (i + 1) : '');
     if (g && i === g.orders.length - 1) h += '</section>';
   });
-  if (s0.own && ownOn() && !sessDone(cur.week, cur.day)) h += '<button type="button" class="ghost own-add" id="own-add">+ ćwiczenie</button>';
-  if (EDIT && !s0.own && open) h += '<button type="button" class="ghost own-add" id="ed-add">+ ćwiczenie</button>';
+  const ak = addKind(s0, open);
+  if (ak) h += addBtn(ak);
   if (EDIT && !s0.own && !ro) h += edRemoved();
   h += sessCard(s0) + helpCard() + (fx ? '<div class="fx-nav" id="fx-nav"></div>' : '');
   $('#main').innerHTML = h;
@@ -2613,8 +2625,8 @@ function renderTrening(){
   CIRC = grps; SKS = sks; bind(exs, s0);
   grps.forEach(g => grpDraw(g.id));
   bindNotes();
-  const oa = $('#own-add'); if (oa) oa.onclick = () => openOwn(units(PLAN).find(u => u.week === cur.week && u.day === cur.day));
-  const ea = $('#ed-add'); if (ea) ea.onclick = openAdd;
+  const oa = $('#own-add'); if (oa) oa.onclick = addGo;
+  const ea = $('#ed-add'); if (ea) ea.onclick = addGo;
   document.querySelectorAll('[data-undel]').forEach(b => b.onclick = () => edUndel(+b.dataset.undel));
   vqMarks();
   bindFold(exs);
@@ -2631,6 +2643,7 @@ function renderTrening(){
   const um = $('#umore'); if (um) um.onclick = () => {
     openSheet(`<h2 id="sheet-t">${esc(s0.title || cur.day)}</h2><p class="sub">Więcej akcji</p>
       <div class="opts act">
+        ${ak ? '<button type="button" class="opt" id="u-add"><i aria-hidden="true">＋</i>Dodaj ćwiczenie<small>z bazy albo własne</small></button>' : ''}
         ${open ? '<button type="button" class="opt" id="cut"><i aria-hidden="true">⏱</i>Skróć trening<small>gdy brakuje czasu</small></button>' : ''}
         ${fx ? '' : '<button type="button" class="opt" id="fold-all"><i aria-hidden="true">▴</i>Zwiń zrobione</button>'}
         ${calOk(unitList().find(x => x.week === cur.week && x.day === cur.day)) ? `<button type="button" class="opt" id="u-cal"><i aria-hidden="true">${CAL_SVG}</i>Dodaj do kalendarza<small>Google, iPhone</small></button>` : ''}
@@ -2643,6 +2656,7 @@ function renderTrening(){
         ${open && unitEntries().length ? '<button type="button" class="opt warnopt" id="u-reset"><i aria-hidden="true">↺</i>Wyczyść trening<small>od zera</small></button>' : ''}
       </div>
       <button type="button" class="btn" data-close>Zamknij</button>`);
+    const ua = $('#u-add'); if (ua) ua.onclick = () => { closeSheet(); addGo(); };
     const ct = $('#cut'); if (ct) ct.onclick = () => { closeSheet(); openCut(); };
     const fa = $('#fold-all'); if (fa) fa.onclick = () => { closeSheet(); foldAll(); };
     $('#fx-sw').onclick = () => { closeSheet(); fxSet(!fx); };
@@ -3748,12 +3762,12 @@ function fxDraw(){
   $('#fx-list').onclick = () => fxSet(false);
   const nx = steps[FXI + 1], nav = $('#fx-nav');
   const nxName = nx ? (nx.grp ? (nx.orders.length === 2 ? 'Superseria ' : 'Obwód ') + nx.grp : (exs.find(ex => ex.order === nx.orders[0]) || {}).name || '') : 'Podsumowanie';
-  const add = LIVE && EDIT && exs[0] && !exs[0].own && !sessDone(cur.week, cur.day) ? '<button type="button" class="fx-add" id="fx-add">+ Ćwiczenie</button>' : '';
-  nav.innerHTML = add + (st
-    ? `<button type="button" id="fx-prev" aria-label="Poprzednie ćwiczenie" ${FXI ? '' : 'disabled'}>‹</button><button type="button" class="n" id="fx-next"><small>${nx ? 'Następne' : 'Dalej'}</small><span>${esc(nxName)} ›</span></button>`
-    : '<button type="button" class="b" id="fx-prev">‹ Wróć do ćwiczeń</button>');
+  const add = exs[0] && addKind(exs[0], !sessDone(cur.week, cur.day) && !$('#main').classList.contains('ro')) ? '<button type="button" class="fx-add" id="fx-add" aria-label="Dodaj ćwiczenie">＋ Ćwiczenie</button>' : '';
+  nav.innerHTML = (st
+    ? `<button type="button" id="fx-prev" aria-label="Poprzednie ćwiczenie" ${FXI ? '' : 'disabled'}>‹</button>${add}<button type="button" class="n" id="fx-next"><small>${nx ? 'Następne' : 'Dalej'}</small><span>${esc(nxName)} ›</span></button>`
+    : '<button type="button" class="b" id="fx-prev">‹ Wróć do ćwiczeń</button>' + add);
   $('#fx-prev').onclick = () => fxGo(FXI - 1, 0);
-  const fa = $('#fx-add'); if (fa) fa.onclick = openAdd;
+  const fa = $('#fx-add'); if (fa) fa.onclick = addGo;
   const nb = $('#fx-next'); if (nb) nb.onclick = () => fxGo(FXI + 1, 0);
   tlDraw(steps, exs, done);
   if (EMB && !tlOn()) tlLights();   // para obok siebie (pół ekranu = układ telefonu): światła też od razu pod serią
