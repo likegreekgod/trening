@@ -45,6 +45,11 @@
   .pt.ask .x{opacity:1;background:var(--bad);color:#fff;width:auto;padding:0 10px;font-size:13px;font-weight:700}
   .pa,.pq{flex:none;min-height:56px;padding:0 14px;border-radius:var(--r);border:2px dashed color-mix(in srgb,var(--on-primary) 55%,transparent);background:transparent;color:var(--on-primary);font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
   .pq{border-style:solid;border-color:color-mix(in srgb,var(--on-primary) 35%,transparent);font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+  .psc{flex:none;display:flex;align-self:center}
+  .psc button{min-height:48px;min-width:56px;border:2px solid color-mix(in srgb,var(--on-primary) 35%,transparent);background:transparent;color:var(--on-primary);font-weight:700;font-size:13px;letter-spacing:.04em}
+  .psc button+button{border-left:0}
+  .psc button:first-child{border-radius:var(--r) 0 0 var(--r)}.psc button:last-child{border-radius:0 var(--r) var(--r) 0}
+  .psc button[aria-pressed="true"]{background:var(--on-primary);color:var(--primary)}
   #pf{position:relative;flex:1;min-height:0}
   #pf iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
   #pf iframe.off{visibility:hidden;pointer-events:none}

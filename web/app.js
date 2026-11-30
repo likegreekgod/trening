@@ -90,6 +90,13 @@ const EMB = (() => { if (!LIVE || window.parent === window) return false;
   try { return parent.location.origin === location.origin && /\/para\.html$/.test(parent.location.pathname); } catch (e) { return false; } })();
 function embSay(o){ if (EMB) try { parent.postMessage(Object.assign({ para: LIVE }, o), location.origin); } catch (e) {} }
 const embRest = end => embSay({ rest: REST ? { end: REST.end, total: REST.total, name: REST.name } : null, end: !!end });
+/* para obok siebie: jeden przełącznik RPE / RIR na pasku pary dla obu ramek (strona pary wysyła {scale}) */
+if (EMB) window.addEventListener('message', e => {
+  if (e.source !== parent || e.origin !== location.origin || !e.data || typeof e.data !== 'object') return;
+  const s = e.data.scale; if ((s !== 'RPE' && s !== 'RIR') || s === SCALE) return;
+  SCALE = s; try { localStorage.setItem('sc_' + KEY, SCALE); } catch (x) {}
+  if (DATA) render();
+});
 const LIVE_LOGIN = EMB ? 'trener.html#para/' + (() => { const q = new URLSearchParams(parent.location.search); return [q.get('a'), q.get('b')].filter(Boolean).map(encodeURIComponent).join('/'); })()
   : 'trener.html#prowadz/' + encodeURIComponent(LIVE);
 /** bilet wygasł w trakcie treningu: zapisy czekają w kolejce, link do ponownego logowania wraca tu po zalogowaniu */
@@ -140,7 +147,7 @@ async function flush(){
   });
 }
 window.addEventListener('online', flush);
-function setSync(t){ $('#sync').textContent = t; }
+function setSync(t){ const e = $('#sync'); e.textContent = t; e.classList.toggle('quiet', /^(gotowe|zapisywanie…|zapisano ✓|zsynchronizowano ✓)?$/.test(t)); }   // quiet = nic do zrobienia (para obok siebie chowa)
 function toast(t){ const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', 2500); }
 
 /* ---------- czas jednostki: od pierwszego wpisu do „Zakończ” ---------- */
@@ -2588,6 +2595,7 @@ function renderTrening(){
     SCALE = b.dataset.sc; try { localStorage.setItem('sc_' + KEY, SCALE); } catch (e) {}
     renderTrening();
   });
+  embSay({ scale: SIMPLE ? '' : SCALE });
   const open = !sessDone(cur.week, cur.day) && !ro;
   const fx = FX && exs.length > 1;
   let h = sbNote() + (fx ? '<section class="fx" id="fx" aria-label="Tryb skupienia"></section>' : '') + unoteCard(exs) + (open ? '<section class="today" id="today" aria-label="Ten trening" hidden></section><div class="wkm" id="wkm"></div>' : '') + weekBar('t') + notesCard() + readyBanner()

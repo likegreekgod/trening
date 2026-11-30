@@ -82,6 +82,19 @@
   #live-back{font:700 13px/1.2 var(--f-body);letter-spacing:.04em;text-transform:uppercase;color:var(--bar-ink);text-decoration:none;display:inline-flex;align-items:center;gap:6px;
     min-height:40px;padding:0 12px;border:2px solid var(--bar-ink);border-radius:var(--r);white-space:nowrap}
   body.emb #live-back:not(.warn){display:none}
+  /* para obok siebie (ramka węższa niż tablet): imię jest na zakładce pary, skala RPE / RIR raz na pasku pary, więc nagłówek w jednej linii: tytuł · czas · serie · tonaż · ⋯ */
+  @media (max-width:767px){
+    body.emb header{display:flex;align-items:center;gap:6px 10px;padding:6px 12px 6px 14px}
+    body.emb header .hrow,body.emb header .trow,body.emb header .hr{display:contents}
+    body.emb header .eyebrow,body.emb header .sc,body.emb header #sync.quiet{display:none}
+    body.emb header h1{order:1;flex:1 1 auto;min-width:0;margin:0;font-size:20px;-webkit-line-clamp:1;word-break:break-all}
+    body.emb header .stats{order:2;margin:0;flex-wrap:nowrap}
+    body.emb header .stats span{padding:0 8px;font-size:11px;letter-spacing:.05em}
+    body.emb header .stats b{font-size:19px}
+    body.emb header #hx{order:3}
+    body.emb header #sync,body.emb header #live-back{order:4}
+    body.emb header #sync{flex-basis:100%;order:5;text-align:left}
+  }
   #live-back.warn{background:var(--surface);color:var(--bad);border-radius:var(--r);padding:6px 8px}
   body.view #sync{display:none}
   body.view header{--bar:var(--warn);--bar-ink:var(--on-accent);--bar-muted:var(--on-accent);--bar-line:var(--on-accent)}

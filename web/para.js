@@ -1,7 +1,7 @@
 'use strict';
 /* Prowadzenie pary (docs/zmiany/2026-11-29-prowadz-para.md): para.html?a=<klient>&b=<klient>[&ja=<tydzień>|<jednostka>&jb=…][&d=<klienci z dziś>].
    Każdy klient = osobna ramka z aplikacją w trybie „Prowadź” (./?prowadz=<id>), więc pamięć, kolejka offline i zapisy są takie jak przy jednym kliencie.
-   Ramka zgłasza przez postMessage: name, rest {end, total, name} | null, end (koniec przerwy), sets [zrobione, wszystkie], ex, auth = false.
+   Ramka zgłasza przez postMessage: name, scale (RPE / RIR, '' = PROSTY), rest {end, total, name} | null, end (koniec przerwy), sets [zrobione, wszystkie], ex, auth = false.
    Pasek: zakładka na klienta (imię, przerwa albo bieżące ćwiczenie), „+ Druga osoba” (wybór z trKlienci), „✕ Wyjdź”.
    Koniec przerwy klienta w tle = zakładka miga i dymek „… · koniec przerwy” z „Przełącz”. Panel trenera nie trzyma danych klientów, tu też nie. */
 const $ = s => document.querySelector(s);
@@ -31,7 +31,7 @@ function add(id, j){
   f.title = 'Prowadzisz · ' + id;
   f.setAttribute('allow', 'screen-wake-lock; autoplay');
   $('#pf').appendChild(f);
-  P.push({ id, j, name: '', rest: null, due: false, sets: null, ex: '', auth: true, f });
+  P.push({ id, j, name: '', rest: null, due: false, sets: null, ex: '', auth: true, scale: '', f });
   url();
 }
 function drop(i){
@@ -66,6 +66,7 @@ function draw(){
     return `<div class="pt ${i === ACT || side() ? 'on' : ''} ${rest ? 'rest' : ''} ${p.due ? 'due' : ''} ${ASK === i ? 'ask' : ''}" data-i="${i}" role="tab" tabindex="0" aria-selected="${i === ACT}">
       <span class="tx"><b>${esc(p.name || p.id)}</b><small>${esc(s.t)}</small></span>${s.c ? `<span class="clk">${esc(s.c)}</span>` : ''}
       ${P.length > 1 ? `<button type="button" class="x" data-x="${i}" aria-label="${ASK === i ? 'Potwierdź: zamknij' : 'Zamknij'} ${esc(p.name || p.id)}">${ASK === i ? 'Zamknąć?' : '✕'}</button>` : ''}</div>`; }).join('') +
+    (side() && SC() ? `<span class="psc" role="group" aria-label="Skala wysiłku u obu osób">${['RPE', 'RIR'].map(k => `<button type="button" data-sc="${k}" aria-pressed="${SC() === k}">${k}</button>`).join('')}</span>` : '') +
     (P.length < 2 ? '<button type="button" class="pa" id="p-add">＋ <span>Druga osoba</span></button>' : '') +
     (P.length === 2 && SIDE_MQ.matches ? `<button type="button" class="pq" id="p-side" aria-pressed="${SIDE_ON}">${SIDE_ON ? '▭ <span>Zakładki</span>' : '▥ <span>Obok siebie</span>'}</button>` : '') +
     '<a class="pq" id="p-out" href="trener.html#dzis" aria-label="Wyjdź z prowadzenia pary do panelu">✕ <span>Wyjdź</span></a>';
@@ -74,6 +75,9 @@ function draw(){
   ban.hidden = due < 0;
   if (due >= 0) { ban.innerHTML = `<span>${esc(P[due].name || P[due].id)} · koniec przerwy</span><button type="button" data-go="${due}">Przełącz ›</button>`; }
 }
+/** skala wysiłku obok siebie: jeden przełącznik dla obu ramek (ramki chowają własny, index.html body.emb); stan = pierwsza ramka, która ją zgłosiła */
+const SC = () => (P.find(p => p.scale) || {}).scale || '';
+function setScale(k){ P.forEach(p => { if (p.scale) { p.scale = k; try { p.f.contentWindow.postMessage({ scale: k }, location.origin); } catch (e) {} } }); draw(); }
 /* zegar zakładek liczy się z chwili końca przerwy podanej przez ramkę (bez taktów ramki) */
 setInterval(() => { if (P.some(p => p.rest)) draw(); }, 500);
 SIDE_MQ.addEventListener('change', () => show(ACT));
@@ -83,6 +87,7 @@ document.addEventListener('click', e => {
   if (x) { const i = +x.dataset.x; if (ASK === i) drop(i); else { ASK = i; draw(); } return; }
   const g = e.target.closest('[data-go]'); if (g) return show(+g.dataset.go);
   const t = e.target.closest('.pt'); if (t) return show(+t.dataset.i);
+  const sc = e.target.closest('[data-sc]'); if (sc) return setScale(sc.dataset.sc);
   if (e.target.closest('#p-add')) return pick();
   if (e.target.closest('#p-side')) { SIDE_ON = !SIDE_ON; try { localStorage.setItem('para_obok', SIDE_ON ? '1' : '0'); } catch (x) {} return show(ACT); }
 });
@@ -98,6 +103,7 @@ window.addEventListener('message', e => {
   if (Array.isArray(d.sets)) p.sets = d.sets;
   if (typeof d.ex === 'string') p.ex = d.ex;
   if (d.auth === false) p.auth = false;
+  if (typeof d.scale === 'string') { const was = SC(); p.scale = d.scale; if (was && d.scale && d.scale !== was && side()) setScale(was); }   // druga ramka dostaje skalę z pierwszej
   draw();
 });
 
