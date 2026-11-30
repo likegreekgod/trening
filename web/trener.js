@@ -340,7 +340,7 @@ const FB = {};                                   // plik → {st: 'load'|'ok'|'e
 const FBQ = [];
 const KF = {};                                   // seria → szkic komentarza (tylko w pamięci strony)
 const KEEP = {};                                 // seria skomentowana w tej sesji: zostaje na liście „Bez komentarza”
-let VSPD = 1, VLOOP = true;
+let VSPD = 1, VLOOP = true, RYSON = false;      // RYSON: tryb „✎ Rysuj” w odtwarzaczu (rysunki trenera, web/rys.js)
 const vKey = v => v.file + '|' + v.set;
 const tFmt = (s, tenth) => { s = Math.max(0, s || 0); if (tenth) s = Math.round(s * 10) / 10; const m = Math.floor(s / 60), x = s - m * 60; return m + ':' + (tenth ? (x < 10 ? '0' : '') + x.toFixed(1).replace('.', ',') : String(Math.floor(x)).padStart(2, '0')); };
 const komTimes = t => String(t || '').split('\n').map(l => /^\s*(\d{1,2}):([0-5]\d)(?:[.,](\d))?\b/.exec(l)).filter(Boolean).map(m => Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number(m[3]) / 10 : 0));
@@ -475,34 +475,36 @@ function picMsg(fmt){
 }
 function playerHtml(v){
   const f = FB[v.file] || { st: 'load', pct: 0 };
-  const stage = f.st === 'ok' ? '<video id="pvv" src="' + esc(filmUrl(v.file)) + '" playsinline preload="auto"' + (VLOOP ? ' loop' : '') + '></video><span class="zoom" hidden></span><span class="buf" hidden>Wczytuję…</span><button class="fsb" type="button" data-pv="fs" aria-label="Pełny ekran">⤢</button>'
+  const stage = f.st === 'ok' ? '<video id="pvv" src="' + esc(filmUrl(v.file)) + '" playsinline preload="auto"' + (VLOOP ? ' loop' : '') + '></video><canvas class="rys" id="pvc" aria-hidden="true"></canvas><span class="zoom" hidden></span><span class="buf" hidden>Wczytuję…</span><button class="fsb" type="button" data-pv="fs" aria-label="Pełny ekran">⤢</button>'
     : f.st === 'err' ? '<div class="pmsg"><b>' + esc(f.err) + '</b>' + (f.more ? '<div class="more">' + f.more.map(x => '<span>' + esc(x) + '</span>').join('') + '</div>' : '') + '<span>' + (f.codec ? '' : '<button class="b" type="button" id="pv-retry">Spróbuj ponownie</button> ') + '<a class="b" style="display:inline-flex;align-items:center;text-decoration:none" target="_blank" rel="noopener" href="' + esc(v.link) + '">Otwórz na Dysku</a></span></div>'
     : '<div class="pmsg"><b>' + (f.pct ? 'Pobieram film…' : 'Łączę z Dyskiem…') + '</b><span class="ld"><b style="width:' + (f.pct || 0) + '%"></b></span></div>';
   const dis = f.st === 'ok' ? '' : ' disabled';
-  return '<div class="pv" data-file="' + esc(v.file) + '"><div class="stage">' + stage + '</div><div class="ctl">' +
-    '<div class="tl"><span id="pvt">0:00,0</span><div class="bar"><input type="range" id="pvr" min="0" max="1" step="0.01" value="0" aria-label="Chwila filmu"' + dis + '><span class="mk" id="pvm"></span></div><span id="pvd">–</span></div>' +
+  return '<div class="pv' + (RYSON && f.st === 'ok' ? ' draw' : '') + '" data-file="' + esc(v.file) + '"><div class="stage">' + stage + '</div><div class="ctl">' +
+    '<div class="fst" id="pvf" hidden></div><div class="tl"><span id="pvt">0:00,0</span><div class="bar"><input type="range" id="pvr" min="0" max="1" step="0.01" value="0" aria-label="Chwila filmu"' + dis + '><span class="mk" id="pvm"></span></div><span id="pvd">–</span></div>' +
     '<div class="btns"><button class="ib" type="button" data-pv="back" aria-label="Klatka wstecz"' + dis + '>‹ klatka</button><button class="ib big" type="button" data-pv="play" aria-label="Odtwarzaj"' + dis + '>▶</button><button class="ib" type="button" data-pv="fwd" aria-label="Klatka naprzód"' + dis + '>klatka ›</button><span class="sp"></span>' +
     '<div class="spd" role="group" aria-label="Prędkość">' + [[0.25, '¼×'], [0.5, '½×'], [1, '1×']].map(x => '<button class="ib" type="button" data-spd="' + x[0] + '" aria-pressed="' + (VSPD === x[0]) + '"' + dis + '>' + x[1] + '</button>').join('') + '</div>' +
-    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>⟲</button><button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">✕</button></div>' +
+    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>⟲</button><button class="ib rysb" type="button" data-pv="draw" aria-pressed="' + (RYSON && f.st === 'ok') + '" title="Rysuj po filmie: linie, kąty, napisy"' + dis + '>✎ Rysuj</button><button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">✕</button></div>' +
+    '<div class="rtb" id="pvrt" hidden></div>' +
     '<div class="hint tch">Powiększ dwoma palcami, przesuń jednym. Dwa dotknięcia = z powrotem 1×.</div></div></div>';
 }
 function playerBind(v, redraw){
-  const pv = document.querySelector('.pv'), vid = $('#pvv'), rng = $('#pvr'), st = pv.querySelector('.stage'), zl = pv.querySelector('.zoom');
+  const pv = document.querySelector('.pv'), vid = $('#pvv'), rng = $('#pvr'), st = pv.querySelector('.stage'), zl = pv.querySelector('.zoom'), cv = $('#pvc');
+  let rb = null;
   vid.playbackRate = VSPD;
   const Z = { s: 1, x: 0, y: 0 };
   const apply = () => { Z.s = Math.min(6, Math.max(1, Z.s)); if (Z.s === 1) { Z.x = 0; Z.y = 0; }
     const mx = (Z.s - 1) * st.clientWidth / 2, my = (Z.s - 1) * st.clientHeight / 2; Z.x = Math.min(mx, Math.max(-mx, Z.x)); Z.y = Math.min(my, Math.max(-my, Z.y));
-    vid.style.transform = Z.s === 1 ? '' : 'translate(' + Z.x + 'px,' + Z.y + 'px) scale(' + Z.s + ')';
+    vid.style.transform = Z.s === 1 ? '' : 'translate(' + Z.x + 'px,' + Z.y + 'px) scale(' + Z.s + ')'; if (cv) cv.style.transform = vid.style.transform;
     zl.hidden = Z.s === 1; zl.textContent = pl(Z.s.toFixed(1)) + '× · dotknij dwa razy, żeby wrócić'; };
   const tick = () => { if (!vid.isConnected || !$('#pvt')) return; const d = vid.duration || 0; $('#pvt').textContent = tFmt(vid.currentTime, true); if (d) { rng.max = d; rng.value = vid.currentTime; rng.style.setProperty('--p', (vid.currentTime / d * 100) + '%'); }
     pv.querySelector('[data-pv="play"]').textContent = vid.paused ? '▶' : '❚❚'; pv.querySelector('[data-pv="play"]').setAttribute('aria-label', vid.paused ? 'Odtwarzaj' : 'Pauza');
-    const w = $('#kf-ins'); if (w) w.textContent = '⏱ Wstaw chwilę ' + tFmt(vid.currentTime, true); };
+    const w = $('#kf-ins'); if (w) w.textContent = '⏱ Wstaw chwilę ' + tFmt(vid.currentTime, true); if (rb) rb.tick(); };
   let raf = 0; const loop = () => { tick(); raf = vid.paused ? 0 : requestAnimationFrame(loop); };
   // rozmiar filmu liczony z jego wymiarów i wpisany w piksele: Edge potrafi zignorować object-fit i rozciągnąć obraz na całą scenę
   const fit = () => { const vw = vid.videoWidth, vh = vid.videoHeight, sw = st.clientWidth, sh = st.clientHeight;
     if (!vw || !vh || !sw || !sh) { vid.style.width = vid.style.height = ''; return; }
     let w = sw, h = sw * vh / vw; if (h > sh) { h = sh; w = sh * vw / vh; }
-    vid.style.width = Math.round(w) + 'px'; vid.style.height = Math.round(h) + 'px'; };
+    vid.style.width = Math.round(w) + 'px'; vid.style.height = Math.round(h) + 'px'; if (cv && window.RYS) { RYS.size(cv, w, h); if (rb) rb.paint(); } };
   if (window.ResizeObserver) new ResizeObserver(fit).observe(st);
   vid.addEventListener('resize', fit);
   vid.addEventListener('loadedmetadata', () => { if (!vid.isConnected || !$('#pvd')) return; $('#pvd').textContent = tFmt(vid.duration, true); fit(); marks(); tick(); noPic(); });
@@ -534,12 +536,14 @@ function playerBind(v, redraw){
   }
   rng.oninput = () => { vid.pause(); vid.currentTime = Number(rng.value); tick(); };
   const step = n => { vid.pause(); vid.currentTime = Math.min(vid.duration || 0, Math.max(0, vid.currentTime + n / FPS)); };
+  rb = rysBind(v, pv, vid, st);
   const fs = on => { pv.classList.toggle('fs', on === undefined ? !pv.classList.contains('fs') : on); document.body.classList.toggle('pvfs', pv.classList.contains('fs')); Z.s = 1; apply(); };
   pv.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => { const k = b.dataset.pv;
     if (k === 'play') vid.paused ? vid.play() : vid.pause();
     if (k === 'back') step(-1); if (k === 'fwd') step(1);
     if (k === 'loop') { VLOOP = !VLOOP; vid.loop = VLOOP; b.setAttribute('aria-pressed', VLOOP); }
-    if (k === 'fs') fs(); });
+    if (k === 'fs') fs();
+    if (k === 'draw' && rb) rb.toggle(); });
   pv.querySelectorAll('[data-spd]').forEach(b => b.onclick = () => { VSPD = Number(b.dataset.spd); vid.playbackRate = VSPD; pv.querySelectorAll('[data-spd]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
   // powiększanie: dwa palce = skala, jeden palec przy powiększeniu = przesunięcie, dwa dotknięcia = 1×; na komputerze kółko myszy
   const P = new Map(); let g = null, lastTap = 0;
@@ -557,8 +561,81 @@ function playerBind(v, redraw){
   PVK.v = vid; PVK.step = step; PVK.fs = fs;
   tick();
 }
+/* Rysunki trenera na filmie (30.11.2026, docs/zmiany/2026-11-30-rysowanie-film.md): „✎ Rysuj” w odtwarzaczu Filmów.
+ * Płótno #pvc leży na obrazie filmu (ten sam rozmiar i to samo powiększenie). Rysik rysuje, palec przewija i powiększa
+ * (bez rysika rysuje mysz albo palec). Szkic w v.rysD (pamięć strony), zapis trRysunki → Log.rysunki; klient widzi rysunki
+ * na swoim filmie, a film zatrzymuje się na chwili każdego rysunku (RYS.stopper, tu też poza trybem rysowania). */
+const THB = {};                                   // miniatury klatek: plik → [{t, url}]
+function rysBind(v, pv, vid, st){
+  const cv = $('#pvc'), tbar = $('#pvrt'), strip = $('#pvf'); if (!cv || !tbar || !window.RYS) return null;
+  if (!v.rysD) v.rysD = TL.rysNorm(v.rys).items;
+  const SV = v.rysSt = v.rysSt || {};
+  const saved = () => TL.rysText({ items: v.rysD }) === TL.rysText(v.rys);
+  const stop = RYS.stopper(vid, () => v.rysD);
+  const ed = RYS.editor(cv, { time: () => vid.currentTime, items: v.rysD, gest: st, paused: () => vid.paused, pause: () => vid.pause(),
+    onChange: () => { SV.ok = false; SV.err = ''; tb(); marks(); } });
+  PVK.rys = () => v.rysD; PVK.ed = ed;
+  const tb = () => { tbar.hidden = !RYSON; if (!RYSON) return;
+    const n = v.rysD.length, dirty = !saved();
+    const msg = SV.err ? '<span class="err">' + esc(SV.err) + '</span>' : SV.busy ? 'Zapisuję…'
+      : dirty ? pl(n) + ' ' + (n === 1 ? 'rysunek' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'rysunki' : 'rysunków') + ' · <b>niezapisane</b>'
+      : SV.ok ? '✓ Zapisane. Klient zobaczy je na filmie, a film zatrzyma się na każdym.'
+      : n ? pl(n) + ' zapisane · klient je widzi' : 'Wybierz narzędzie i rysuj po klatce.';
+    tbar.innerHTML = '<div class="rr"><div class="rt" role="group" aria-label="Narzędzie">' + RYS.TOOLS.map(x => '<button class="ib" type="button" data-rt="' + x[0] + '" aria-pressed="' + (ed.tool === x[0]) + '" title="' + esc(x[2]) + '" aria-label="' + esc(x[2]) + '">' + x[1] + '</button>').join('') + '</div>' +
+      '<div class="rc" role="group" aria-label="Kolor">' + RYS.COLORS.map((c, i) => '<button type="button" data-rc="' + i + '" aria-pressed="' + (ed.color === i) + '" aria-label="' + RYS.NAMES[i] + '" title="' + RYS.NAMES[i] + '" style="--c:' + c + '"></button>').join('') + '</div></div>' +
+      '<div class="rr"><div class="rd" role="group" aria-label="Jak długo widać rysunek"><button class="ib" type="button" data-rd="' + TL.RYS_D + '" aria-pressed="' + (ed.dur > 0) + '">' + pl(TL.RYS_D) + ' s</button><button class="ib" type="button" data-rd="0" aria-pressed="' + (ed.dur === 0) + '">do końca</button></div>' +
+      '<button class="ib" type="button" data-ra="undo" aria-label="Cofnij" title="Cofnij (stuknij dwoma palcami)">↶</button><button class="ib" type="button" data-ra="redo" aria-label="Ponów" title="Ponów (stuknij trzema palcami)">↷</button>' +
+      '<button class="ib" type="button" data-ra="clear" title="Usuwa rysunki widoczne w tej chwili filmu">Usuń z tej chwili</button><span class="sp"></span>' +
+      '<button class="b p" type="button" data-ra="save"' + (dirty && !SV.busy ? '' : ' disabled') + '>Zapisz rysunki</button></div>' +
+      '<p class="hint" id="pvrs" role="status">' + msg + '</p>' +
+      '<p class="hint">' + (RYS.penSeen ? 'Rysik rysuje, palec przewija i powiększa. ' : 'Rysuj rysikiem, myszą albo palcem. ') + 'Dwa palce stuknięciem = cofnij, trzy = ponów. Narysuj i przytrzymaj = prosta albo okrąg. Kąt: stuknij 3 punkty (np. bark, biodro, kolano), „od pionu”: 2 punkty.</p>';
+    tbar.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { ed.tool = b.dataset.rt; tb(); });
+    tbar.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { ed.color = +b.dataset.rc; tb(); });
+    tbar.querySelectorAll('[data-rd]').forEach(b => b.onclick = () => { ed.dur = +b.dataset.rd; tb(); });
+    tbar.querySelectorAll('[data-ra]').forEach(b => b.onclick = async () => { const a = b.dataset.ra;
+      if (a === 'undo') ed.undo(); else if (a === 'redo') ed.redo(); else if (a === 'clear') ed.clearHere();
+      else if (a === 'save') { SV.busy = true; SV.err = ''; tb();
+        try { const r = await guard(api('trRysunki', v.id, v.week, v.day, v.order, v.set, { v: 1, items: v.rysD }));
+          v.rys = r.rys; v.rysD.splice(0, v.rysD.length, ...TL.rysNorm(r.rys).items); SV.ok = true; }
+        catch (e) { if (!e.auth) SV.err = e.message; }
+        SV.busy = false; if (tbar.isConnected) { tb(); ed.draw(); marks(); } } });
+  };
+  // miniatury: dziesięć klatek z drugiego, ukrytego filmu (te same dane: blob albo strumień przez sw.js); dotknięcie = ta chwila
+  const thumbs = async () => {
+    strip.hidden = !RYSON; if (!RYSON || !(vid.duration > 0) || strip._on) return; strip._on = true;
+    const ts = TL.rysThumbs(vid.duration, 10), have = THB[v.file] || [];
+    strip.innerHTML = ts.map((t, i) => '<button type="button" data-ft="' + t + '" aria-label="Przejdź do ' + tFmt(t, true) + '"' + (have[i] ? ' style="background-image:url(' + have[i] + ')"' : '') + '><span>' + tFmt(t, true) + '</span></button>').join('');
+    strip.querySelectorAll('[data-ft]').forEach(b => b.onclick = () => { vid.pause(); vid.currentTime = +b.dataset.ft; });
+    if (have.length === ts.length) return;
+    const hv = document.createElement('video'); hv.muted = true; hv.playsInline = true; hv.preload = 'auto'; hv.src = vid.currentSrc || vid.src;
+    const wait = (ev, ms) => new Promise(r => { const t = setTimeout(r, ms); hv.addEventListener(ev, () => { clearTimeout(t); r(); }, { once: true }); });
+    await wait('loadeddata', 8000);
+    const c = document.createElement('canvas'), h = 90, out = [];
+    for (let i = 0; i < ts.length; i++) {
+      if (!strip.isConnected || !hv.videoWidth) break;
+      hv.currentTime = ts[i]; await wait('seeked', 6000);
+      c.height = h; c.width = Math.round(h * hv.videoWidth / hv.videoHeight);
+      try { c.getContext('2d').drawImage(hv, 0, 0, c.width, c.height); out[i] = c.toDataURL('image/jpeg', 0.7); } catch (e) { break; }
+      const b = strip.querySelectorAll('[data-ft]')[i]; if (b) b.style.backgroundImage = 'url(' + out[i] + ')';
+    }
+    if (out.length === ts.length) THB[v.file] = out;
+    hv.removeAttribute('src'); hv.load();
+  };
+  vid.addEventListener('loadedmetadata', thumbs);
+  const R = {
+    paint: () => ed.draw(),
+    tick(){ if (!ed.on) stop(); ed.draw();
+      if (!strip.hidden && vid.duration) { const bs = strip.querySelectorAll('[data-ft]'), w = vid.duration / (bs.length || 1);
+        bs.forEach((b, i) => b.setAttribute('aria-current', vid.currentTime >= i * w && vid.currentTime < (i + 1) * w)); } },
+    toggle(){ RYSON = !RYSON; pv.classList.toggle('draw', RYSON); ed.on = RYSON;
+      pv.querySelector('[data-pv="draw"]').setAttribute('aria-pressed', RYSON); if (RYSON) vid.pause(); tb(); thumbs(); },
+  };
+  ed.on = RYSON; tb(); thumbs();
+  return R;
+}
 const PVK = {};                                   // klawiatura w widoku Filmy
 document.addEventListener('keydown', e => {
+  if (location.hash.startsWith('#filmy') && RYSON && PVK.ed && (e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && !e.target.closest('textarea,input,select')) { e.preventDefault(); e.shiftKey ? PVK.ed.redo() : PVK.ed.undo(); return; }
   if (!location.hash.startsWith('#filmy') || !PVK.v || !document.contains(PVK.v) || e.target.closest('textarea,input:not([type=range]),select') || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key, v = PVK.v;
   if (k === ' ') { e.preventDefault(); v.paused ? v.play() : v.pause(); }
@@ -571,6 +648,7 @@ document.addEventListener('keydown', e => {
 function marks(){
   const vid = $('#pvv'), m = $('#pvm'), t = $('#kf-txt'); if (!vid || !m || !vid.duration) { if (m) m.innerHTML = ''; return; }
   m.innerHTML = komTimes(t ? t.value : '').filter(s => s <= vid.duration).map(s => '<button type="button" style="left:' + (s / vid.duration * 100) + '%" data-seek="' + s + '" aria-label="Przejdź do ' + tFmt(s, true) + '" title="' + tFmt(s, true) + '"></button>').join('');
+  m.innerHTML += TL.rysTimes(PVK.rys ? PVK.rys() : []).filter(s => s <= vid.duration).map(s => '<button class="rm" type="button" style="left:' + (s / vid.duration * 100) + '%" data-seek="' + s + '" aria-label="Rysunek ' + tFmt(s, true) + '" title="✎ ' + tFmt(s, true) + '"></button>').join('');
   m.querySelectorAll('[data-seek]').forEach(b => b.onclick = () => { vid.pause(); vid.currentTime = Number(b.dataset.seek); });
 }
 /* Ta sama uwaga do kilku serii (29.11.2026, docs/zmiany/2026-11-29-ta-sama-uwaga-filmy.md): inne serie tego ćwiczenia z filmem

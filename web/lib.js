@@ -1136,13 +1136,76 @@
         films: x.filter(n => n.video).map(n => ({ set: n.set, rk: n.kind + '|' + n.id })), video: x.some(n => n.video) });
     });
   };
+
+  /* ---------- rysunki trenera na filmie (30.11, docs/zmiany/2026-11-30-rysowanie-film.md) ----------
+   * Log.rysunki = JSON {v: 1, items: [{k, c, w, t, d, p: [[x, y, nacisk]…], s}]}: k narzędzie (RYS_K), c kolor 0–3, w grubość,
+   * t chwila filmu (s, 0,1), d ile widać (s; 0 = do końca filmu), p punkty w ułamku obrazu filmu (0–1), s napis (tekst).
+   * Ta sama walidacja w Trener.gs (rysunkiNorm_). Rysuje web/rys.js (panel i aplikacja klienta). */
+  L.RYS_K = ['pen', 'hl', 'line', 'arrow', 'angle', 'vert', 'circle', 'text'];
+  L.RYS_MAX = { items: 60, pts: 400, txt: 80, len: 40000, d: 600, t: 36000 };
+  L.RYS_D = 1.5;                                                        // domyślnie rysunek widać 1,5 s od swojej chwili
+  /** dowolne wejście (tekst JSON, tablica, obiekt) → {items} po walidacji; złe elementy wypadają, nadmiar przycięty */
+  L.rysNorm = raw => {
+    let o = raw; if (typeof o === 'string') { const t = o.trim(); if (!t) return { items: [] }; try { o = JSON.parse(t); } catch (e) { return { items: [] }; } }
+    const list = Array.isArray(o) ? o : o && Array.isArray(o.items) ? o.items : [], M = L.RYS_MAX, r = (v, k) => Math.round(v * k) / k;
+    const need = { pen: 2, hl: 2, line: 2, arrow: 2, angle: 3, vert: 2, circle: 2, text: 1 };
+    const items = [];
+    list.slice(0, M.items).forEach(it => {
+      if (!it || L.RYS_K.indexOf(it.k) < 0) return;
+      const pts = (Array.isArray(it.p) ? it.p : []).slice(0, M.pts).map(q => Array.isArray(q) && isFinite(q[0]) && isFinite(q[1])
+        ? [r(Math.min(1.5, Math.max(-0.5, +q[0])), 1e4), r(Math.min(1.5, Math.max(-0.5, +q[1])), 1e4)].concat(isFinite(q[2]) && q[2] !== null && q[2] !== '' ? [r(Math.min(1, Math.max(0, +q[2])), 100)] : []) : null).filter(Boolean);
+      if (pts.length < need[it.k]) return;
+      const s = it.k === 'text' ? String(it.s === undefined || it.s === null ? '' : it.s).replace(/\s+/g, ' ').trim().slice(0, M.txt) : '';
+      if (it.k === 'text' && !s) return;
+      const out = { k: it.k, c: Math.min(3, Math.max(0, Math.round(+it.c) || 0)), w: Math.min(30, Math.max(1, r(+it.w || 4, 10))),
+        t: Math.min(M.t, Math.max(0, r(+it.t || 0, 10))), d: Math.min(M.d, Math.max(0, r(it.d === undefined || it.d === null || it.d === '' ? L.RYS_D : +it.d || 0, 10))), p: it.k === 'angle' || it.k === 'vert' || it.k === 'line' || it.k === 'arrow' || it.k === 'circle' || it.k === 'text' ? pts.slice(0, need[it.k] === 3 ? 3 : it.k === 'text' ? 1 : 2) : pts };
+      if (s) out.s = s;
+      items.push(out);
+    });
+    while (items.length && JSON.stringify({ v: 1, items }).length > M.len) items.pop();
+    return { items };
+  };
+  /** do zapisu w Log.rysunki: tekst JSON albo '' bez rysunków */
+  L.rysText = raw => { const n = L.rysNorm(raw); return n.items.length ? JSON.stringify({ v: 1, items: n.items }) : ''; };
+  /** rysunki widoczne w chwili t (d = 0: do końca filmu); mała tolerancja, bo klatka po zatrzymaniu bywa o setne wcześniej */
+  L.rysAt = (items, t) => (items || []).filter(it => t >= it.t - 0.04 && (!it.d || t < it.t + it.d - 0.001));
+  /** chwile rysunków (bez powtórzeń, rosnąco) — znaczniki na pasku, przyciski u klienta i zatrzymanie filmu */
+  L.rysTimes = items => [...new Set((items || []).map(it => it.t))].sort((a, b) => a - b);
+  /** kąt w wierzchołku b (stopnie, 0–180) z punktów w pikselach */
+  L.rysAngle = (a, b, c) => { const v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c[0] - b[0], c[1] - b[1]];
+    const n = Math.hypot(...v1) * Math.hypot(...v2); if (!n) return 0;
+    return Math.round(Math.acos(Math.max(-1, Math.min(1, (v1[0] * v2[0] + v1[1] * v2[1]) / n))) * 1800 / Math.PI) / 10; };
+  /** odchylenie odcinka a→b od pionu (stopnie, 0–90), np. tułów: a = biodro, b = bark */
+  L.rysVert = (a, b) => { const dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]); return dx || dy ? Math.round(Math.atan2(dx, dy) * 1800 / Math.PI) / 10 : 0; };
+  /** „narysuj i przytrzymaj”: krzywa kreska w pikselach → {k: 'line', p} gdy prawie prosta, {k: 'circle', p: [środek, punkt na obwodzie]} gdy zamknięta, inaczej null */
+  L.rysSnap = pts => {
+    if (!pts || pts.length < 3) return null;
+    let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (len < 20) return null;
+    const a = pts[0], b = pts[pts.length - 1], ch = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (ch / len > 0.9) return { k: 'line', p: [a.slice(0, 2), b.slice(0, 2)] };
+    if (ch < len * 0.2) {
+      const cx = pts.reduce((s, q) => s + q[0], 0) / pts.length, cy = pts.reduce((s, q) => s + q[1], 0) / pts.length;
+      const rs = pts.map(q => Math.hypot(q[0] - cx, q[1] - cy)), rm = rs.reduce((s, x) => s + x, 0) / rs.length;
+      if (rm > 5 && rs.every(x => Math.abs(x - rm) < rm * 0.45)) return { k: 'circle', p: [[cx, cy], [cx + rm, cy]] };
+    }
+    return null;
+  };
+  /** n chwil miniatur na pasku pod filmem (środki równych odcinków) */
+  L.rysThumbs = (dur, n) => !(dur > 0) || !(n > 0) ? [] : Array.from({ length: n }, (_, i) => Math.round((i + 0.5) * dur / n * 100) / 100);
+  /** chwila filmu w zapisie komentarza: 12,34 → „0:12,3” */
+  L.rysTxt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') + ',' + Math.floor(Math.round(s * 10) % 10);
   L.coachNotes = (logs, sessions) => {
     const t = v => String(v === undefined || v === null ? '' : v).trim(), out = [];
     const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36); };
     const lines = txt => txt.split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => { const m = /^(\d{1,3}:[0-5]\d(?:[,.]\d)?)\s+(.*)$/.exec(x); return m ? { t: m[1], s: L.filmSec(m[1]), txt: m[2] } : { t: '', s: -1, txt: x }; });
     const add = (kind, r, title, txt, ord) => { if (txt) out.push({ key: kind + '|' + r.id + '|' + hash(txt), date: String(r.data || '').slice(0, 10), title, lines: lines(txt),
       week: t(r.tydzien), unit: t(r.jednostka), ord, kind, id: t(r.id), ex: kind === 'L' ? t(r.cwiczenie) : '', set: kind === 'L' ? t(r.seria) : '', rep: t(r.odpowiedz_klienta), repAt: t(r.odpowiedz_at).slice(0, 10), video: kind === 'L' && /^https:\/\/drive\.google\.com\//.test(t(r.film_link)) }); };
-    (logs || []).forEach(l => add('L', l, t(l.cwiczenie) + ' · seria ' + t(l.seria), [t(l.komentarz_trenera), t(l.komentarz_dysk)].filter(Boolean).join('\n'), [nf(l.nr_cw) || 0, t(l.seria)]));
+    (logs || []).forEach(l => { const rys = L.rysNorm(l.rysunki).items, txt = [t(l.komentarz_trenera), t(l.komentarz_dysk)].filter(Boolean).join('\n');
+      // rysunek trenera bez linii tekstu w tej chwili = osobna linia „✎ rysunek” (klient przewija do niej film)
+      const have = new Set(lines(txt).filter(x => x.s >= 0).map(x => Math.round(x.s * 10))), extra = L.rysTimes(rys).filter(s => !have.has(Math.round(s * 10))).map(s => L.rysTxt(s) + ' ✎ rysunek trenera');
+      add('L', l, t(l.cwiczenie) + ' · seria ' + t(l.seria), [txt].concat(extra).filter(Boolean).join('\n'), [nf(l.nr_cw) || 0, t(l.seria)]);
+      if (rys.length && out.length && out[out.length - 1].id === t(l.id)) out[out.length - 1].rys = rys; });
     (sessions || []).forEach(s => add('S', s, 'Trening ' + t(s.jednostka), t(s.komentarz_trenera), [-1, '']));
     return out.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, 'pl'));
   };

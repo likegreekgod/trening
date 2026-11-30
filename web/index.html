@@ -897,7 +897,8 @@
   .cn-fb{flex:0 0 auto;min-height:44px;padding:0 14px;font-weight:600;border-color:var(--accent);color:var(--accent)}
   .cn-tb{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;margin:2px 4px 2px 0;border:1px solid var(--accent);border-radius:var(--r);background:none;color:var(--accent);font-size:15px;cursor:pointer;vertical-align:baseline}
   /* odtwarzacz filmu z komentarza (openFilm) */
-  .fv-box{background:var(--surface-2);border-radius:var(--r);overflow:hidden;min-height:180px;display:flex;align-items:center;justify-content:center}
+  .fv-box{background:var(--surface-2);border-radius:var(--r);overflow:hidden;min-height:180px;display:flex;align-items:center;justify-content:center;position:relative}
+  .fv-box .fv-c{position:absolute;pointer-events:none}
   .fv-box video{display:block;width:100%;max-height:52vh;background:var(--surface-2)}
   .fv-ld{padding:24px 16px;text-align:center;color:var(--ink);font-size:15px;width:100%}
   .fv-ld i{display:block;height:6px;border-radius:3px;background:var(--line);margin:12px auto 0;max-width:260px;overflow:hidden}
@@ -1318,6 +1319,7 @@
 <script src="config.js"></script>
 <script src="lib.js"></script>
 <script src="vbt.js"></script>
+<script src="rys.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

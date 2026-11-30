@@ -106,6 +106,7 @@ Od 25.11 nowe wpisy są w `docs/zmiany/` (plik na PR, najnowsze = nazwy od końc
 
 ## Do zrobienia
 
+- **Analiza techniki z filmu (jak OnForm, iPad + Apple Pencil)**: PR 1 rysowanie po filmie, kąty na stawach, rysunki u klienta (`docs/zmiany/2026-11-30-rysowanie-film.md`). Dalej PR 2 porównanie dwóch filmów obok siebie / nałożonych, PR 3 omówienie z głosem i twarzą (nagranie + transkrypcja), PR 4 szkielet z poprawianiem punktów i śledzeniem.
 - **Przegląd 22.11: 17 punktów.** Damian wybrał 22.11 kolejność „luka teraz, potem panel i trening”; baza ćwiczeń może iść równolegle. Szkice panelu i treningu na żywo oraz lista duplikatów są w plikach projektu (poza repo).
   1. Zapis do arkusza jako tekst: zrobione (wyżej).
   2. Nowy układ panelu trenera na telefon i komputer, 3 PR-y: menu i ekran „Dziś” (kto dziś trenuje, „Wymaga uwagi”); karta klienta i Plan; Filmy, Bloki, Klienci, Ustawienia.
