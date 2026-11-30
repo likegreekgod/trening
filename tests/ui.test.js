@@ -4298,6 +4298,43 @@ test('Prowadź na tablecie: lista ćwiczeń obok karty, światła od razu pod se
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
+test('Postęp na tablecie w poziomie: Pulpit (kafle, siła, kalendarz, tonaż, wykonanie) domyślnie; telefon bez Pulpitu', async () => {
+  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const ex = (w, d, order, name, prio, kg) => ({ week: w, day: 'T1', title: 'Nogi', date: day(d), order, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
+  const plan = [], logs = [], sessions = [];
+  [[10, -21, 77.5], [11, -14, 80], [12, -7, 82.5]].forEach(([w, d, kg]) => {
+    plan.push(ex(w, d, 1, 'Przysiad tylny', 'A', kg));
+    for (let s = 1; s <= 3; s++) logs.push({ id: 'kabc|' + w + '|T1|1|' + s, tydzien: w, jednostka: 'T1', data: day(d), nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: s, kg, powt: 5, rpe: 8, wykonane: 'TAK', typ: '', zapisano: day(d) + 'T07:00:00.000Z' });
+    sessions.push({ id: 'kabc|' + w + '|T1', tydzien: w, jednostka: 'T1', data: day(d), start: day(d) + 'T07:00:00.000Z', koniec: day(d) + 'T08:00:00.000Z', czas_min: 60, rpe_sesji: 7, samopoczucie: 4 });
+  });
+  plan.push(ex(13, 0, 1, 'Przysiad tylny', 'A', 85));
+  const D = { cfg: { name: 'Ola', pain: true, simple: false, extra: 1 }, plan, logs, sessions, readiness: [], stan: [] };
+  for (const scheme of ['light', 'dark']) {
+    const { ctx, p } = await page([], false, { data: D, scheme });
+    await p.setViewportSize({ width: 1180, height: 820 });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set', { state: 'attached' });
+    await p.click('#nav [data-tab="postep"]'); await p.waitForSelector('#postep .pd-k');
+    assert.equal(await p.getAttribute('#postep [data-pt="pulpit"]', 'aria-selected'), 'true');
+    assert.match(await p.textContent('#postep .pd-k'), /Passa.*Ten tydzień.*Szac\. maks\..*Przysiad tylny.*Tonaż tygodnia/s);
+    assert.ok(await p.$('#postep .pd-g .pd2 #p-ex'), 'Siła z wyborem ćwiczenia');
+    assert.ok(await p.$('#postep .pd-g .mo-g'), 'kalendarz miesiąca');
+    assert.match(await p.textContent('#postep .pd-g'), /Tonaż tygodniowy.*W tym tygodniu jeszcze nic/s);
+    const [a, b] = [await p.$eval('#postep .pd-g .pd2', e => e.getBoundingClientRect().right), await p.$eval('#postep .pd-g .mo-g', e => e.getBoundingClientRect().left)];
+    assert.ok(a < b, 'Siła i kalendarz obok siebie');
+    // dzień w kalendarzu: lista treningów zostaje na Pulpicie
+    await p.click(`#postep [data-md="${day(-7)}"]`); await p.waitForSelector('#postep .pd-g [data-mu]');
+    assert.equal(await p.getAttribute('#postep [data-pt="pulpit"]', 'aria-selected'), 'true');
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `klient-pulpit-${scheme}.png`), fullPage: true }); }
+    await p.click('#postep [data-pt="tyd"]'); await p.waitForFunction(() => !document.querySelector('#postep .pd-k'));
+    // telefon: bez Pulpitu, zakładka Tydzień
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.waitForFunction(() => !document.querySelector('#postep [data-pt="pulpit"]'));
+    assert.equal(await p.getAttribute('#postep [data-pt="tyd"]', 'aria-selected'), 'true');
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'bez przewijania w bok');
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
 test('Klient na tablecie w trybie skupienia: trzy kolumny, wykres siły, „Od trenera”, postęp jednostki; bez sygnałów dla trenera', async () => {
   const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2', infos: order === 1 ? [{ n: 'Przysiad', u: 'https://example.com/film' }] : [] });
