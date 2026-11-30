@@ -7,6 +7,7 @@
 - „⋯” jednostki: pierwsza pozycja „Dodaj ćwiczenie” (`#u-add`); „⋯” pokazuje się też przy jednym ćwiczeniu, gdy można dodać.
 - Tryb skupienia: „＋ Ćwiczenie” (`#fx-add`) na każdym kroku, między „‹” a „Następne”, także u klienta (wcześniej tylko w „Prowadź”), w obrysie akcentu.
 - Jedna reguła w `addKind(s0, open)` ('own' / 'edit' / ''), przycisk `addBtn`, akcja `addGo`; zapis bez zmian.
+- Trening z trenerem (P) u klienta: bez „Dodaj ćwiczenie” (klient tylko dopisuje serie, PR #189).
 
 ## Ustalenia
 

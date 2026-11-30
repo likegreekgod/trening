@@ -661,7 +661,7 @@ test('anchorSec_, commentLines_, fileIdOf_: komentarze Dysku z czasem w filmie',
   assert.deepEqual(plain(C.commentLines_([])), { text: '', raw: '' });
   // kolumny komentarzy zostają na swoich miejscach, odpowiedź klienta dopisana na końcu (stare wiersze się nie przesuwają)
   assert.deepEqual([C.LOG_HEADERS.slice(22), C.SES_HEADERS.slice(16), C.LOG_HEADERS.length, C.SES_HEADERS.length].map(x => plain(x)),
-    [['komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo'], ['komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at', 'prowadzil'], 28, 20]);
+    [['komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo', 'autor'], ['komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at', 'prowadzil'], 29, 20]);
 });
 
 test('filmPart: kawałki filmu tylko dla serii klienta (v98)', () => {
@@ -1778,7 +1778,7 @@ test('Prowadź trening: doPost z biletem trenera i klient_id woła API klienta w
   } finally { Object.assign(C, saved); C.LIVE_ = false; }
   assert.equal(saved.API_FNS.liveNote, undefined);
   for (const k of Object.keys(C.LIVE_FNS)) { assert.equal(C.TR_FNS[k], undefined, k); if (k !== 'liveNote' && k !== 'saveTemplate') assert.ok(C.API_FNS[k], k); }
-  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 2], 'notatka_trenera');       // nowe kolumny na końcu (potem tempo)
+  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 3], 'notatka_trenera');       // nowe kolumny na końcu (potem tempo, autor)
   assert.equal(C.SES_HEADERS[C.SES_HEADERS.length - 1], 'prowadzil');
   try { C.LIVE_ = false; assert.throws(() => C.liveNote('k', {}), /Brak dostępu/); } finally { C.LIVE_ = false; }
 });
@@ -2924,9 +2924,15 @@ test('trening prowadzony (P): poza wykonaniem planu, Blokami, zaległymi i impor
   const own = C.ownRows_('maciek', { week: 1, day: 'P2', date: '2026-11-28', exercises: [{ name: 'Wiosłowanie', sets: 3, reps: '10' }] }, plan, 'P');
   assert.equal(own.rows[0].zrodlo, 'prowadzony'); assert.equal(own.rows[0].blok, ''); assert.equal(own.rows[0].tytul, 'Trening z trenerem');
   assert.match(C.ownRows_('maciek', { week: 1, day: 'S1', date: '2026-11-28', exercises: [{ name: 'X', sets: 1, reps: '1' }] }, plan, 'P').error, /Zła jednostka/);
-  // klient (bez trybu trenera) nie zapisuje serii w P
+  // klient (bez trybu trenera) nie zmienia planu P (ledGuard_); serie: dopisuje swoje, serii trenera nie zmienia (ledSetErr_)
   assert.throws(() => C.ledGuard_('P1'), /z trenerem/); C.ledGuard_('S1');
   C.LIVE_ = true; C.ledGuard_('P1'); C.LIVE_ = false;
+  assert.equal(C.ledSetErr_(false, 'P1', null), '');                                  // nowa seria klienta
+  assert.equal(C.ledSetErr_(false, 'P1', { autor: 'klient' }), '');                   // poprawka własnej serii
+  assert.match(C.ledSetErr_(false, 'P1', { autor: '' }), /zapisał trener/);           // seria trenera (też sprzed znacznika)
+  assert.equal(C.ledSetErr_(true, 'P1', { autor: '' }), '');                          // trener w „Prowadź”
+  assert.equal(C.ledSetErr_(false, 'S1', { autor: '' }), '');                         // jednostka planu bez zmian
+  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 1], 'autor');                     // nowa kolumna na końcu Logu
   // tydzień i kod: ciągła numeracja P, tydzień jak ownWeek; otwarta jednostka tego dnia
   const plan2 = [R('S1', 1, { data: '2026-11-17' }), R('S1', 2, { tydzien: 2, data: '2026-11-24' }), led];
   assert.equal(C.ledWeek_(plan2, 'maciek', '2026-11-27'), 2);
