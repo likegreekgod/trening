@@ -1,4 +1,4 @@
-# 30.11.2026 – strona pod okienkiem już się nie przewija
+# 30.11.2026 – okienka: strona pod spodem się nie przewija, okno ze zmianą nie zamyka się od dotknięcia obok
 
 ## Zrobione
 
@@ -8,10 +8,11 @@
   - Panel: okno jednostki `#kw`, film w oknie (`.vids.open .vwin`, od 761 px), odtwarzacz na pełnym ekranie `.pv.fs`.
   - CSS: `overscroll-behavior: contain` na okienkach i tle, żeby przewinięcie do końca okienka nie przechodziło dalej.
   - Nagłówek aplikacji nie przełącza się przy otwarciu i zamknięciu okienka (`scrollLocked()` w nasłuchu przewijania), panel po zmianie adresu najpierw zdejmuje blokadę, potem przewija na górę.
-- Testy: `okno: strona pod spodem stoi…` (`tests/ui.test.js`), blokada przy oknie jednostki w teście kalendarza panelu.
-- Do sprawdzenia przez Damiana: iPhone z ikony na ekranie głównym → Trening → „⋯” albo Talerze, przesunięcie palcem w okienku i na tle; po zamknięciu strona w tym samym miejscu. iPad: panel → Kalendarz → okno jednostki.
+- Okno ze zmianą (wybór Damiana 30.11, opcja „Nie zamykaj, gdy coś zmieniono”): dotknięcie obok okna od dołu (`#sheet`) albo Esc nie zamyka go, gdy w oknie coś wpisano albo wybrano (`SH_DIRTY`: zdarzenie `input` / `change` albo przełącznik `aria-pressed`, radio, checkbox). Okno drgnie (`.sh-in.nudge`, bez ruchu przy `prefers-reduced-motion`) i pojawia się komunikat „Masz zmiany w tym oknie: zapisz albo zamknij przyciskiem.”. Zamykają je jego przyciski (Zapisz, Anuluj, ✕) i „wstecz” telefonu. Okno bez zmian zamyka się od dotknięcia obok jak dawniej. Wyjątki `[data-free]` (ustawienia zapisują się od razu albo okno tylko do oglądania): Talerze, Sygnał przerwy, Historia, film z komentarza trenera. `sheetSoftClose`, przerysowanie tego samego okna (ten sam tytuł `#sheet-t`, np. kolejny krok kreatora) trzyma zmiany, nowe okno zaczyna bez zmian. Panel: okno jednostki już tak działało (szkic `KE`).
+- Testy: `okno: strona pod spodem stoi…`, `okno ze zmianą: …` (`tests/ui.test.js`), blokada przy oknie jednostki w teście kalendarza panelu.
+- Do sprawdzenia przez Damiana: Trening → „⋯” ćwiczenia → Komentarz, wpisz coś i dotknij obok (okno zostaje); iPhone z ikony na ekranie głównym → Trening → „⋯” albo Talerze, przesunięcie palcem w okienku i na tle; po zamknięciu strona w tym samym miejscu. iPad: panel → Kalendarz → okno jednostki.
 
 ## Ustalenia
 
 - Wzorzec `position: fixed` + `top: −scrollY` (body-scroll-lock, Webflow „iOS Safari fix”) zamiast samego `overflow: hidden` na `<body>`, bo iOS w aplikacji z ekranu głównego nie zawsze go respektuje, a `overscroll-behavior` działa tylko w elemencie, który ma co przewijać (np. krótkie okienko albo tło). Poradnik Chrome odradza blokowanie `<body>`, ale nie obejmuje iOS; skutek uboczny: przypięte elementy pod przyciemnionym tłem (nagłówek, przypięta nazwa ćwiczenia) chowają się na czas otwarcia okienka.
-- Bez zmiany zachowania zapisu: dotknięcie obok okienka dalej je zamyka bez zapisu (decyzja Damiana w toku, osobna zmiana).
+- Dotknięcie obok okna ze zmianą (30.11, Damian wybrał z trzech opcji): nie zamykać. Odrzucone: szkic przywracany po ponownym otwarciu (każde okno musiałoby trzymać własny szkic, więcej kodu i stanów do rozjechania) i zapis automatyczny (ryzyko przypadkowego zapisu, np. światła albo przesunięcia daty). Nic nie zapisuje się samo, a „wstecz” telefonu dalej zamyka, bo to świadomy gest.
