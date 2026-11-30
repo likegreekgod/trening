@@ -340,7 +340,7 @@ function emTick(){
   if (fm) { fs.querySelector('.ef-m').textContent = m; fs.querySelector('.ef-clk').textContent = fmtClock(left); fs.querySelector('.ef-bar i').style.width = Math.round((60 - left) / 60 * 100) + '%'; }
 }
 setInterval(emTick, 250);
-function emClose(){ const fs = $('#emfs'); if (fs) fs.remove(); EMFS = null; document.body.classList.remove('emfs-on'); }
+function emClose(){ const fs = $('#emfs'); if (fs) fs.remove(); EMFS = null; document.body.classList.remove('emfs-on'); scrollLockSync(); }
 // Bez powiększania dwoma palcami (26.11): Safari na iPhonie ignoruje user-scalable=no, a gest zatrzymuje dopiero gesturestart / gesturechange (tylko iOS).
 // Własne powiększanie (np. odtwarzacz w panelu) działa na zdarzeniach pointer, więc tego nie dotyczy.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
@@ -459,7 +459,7 @@ function stwOpen(ex, set){
   }
   STWO = true; stwDraw();
 }
-function stwClose(){ STWO = false; const d = $('#stfs'); if (d) d.remove(); document.body.classList.remove('emfs-on'); stwBtn(); }
+function stwClose(){ STWO = false; const d = $('#stfs'); if (d) d.remove(); document.body.classList.remove('emfs-on'); scrollLockSync(); stwBtn(); }
 function stwDrop(){ STW = null; stwSave(); stwClose(); }
 /** przycisk w wierszu: w trakcie pokazuje bieżący czas (pełny ekran zamknięty, stoper dalej idzie) */
 function stwBtn(){
@@ -572,6 +572,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 (() => {
   const h = document.querySelector('header'); let last = 0;
   window.addEventListener('scroll', () => {
+    if (scrollLocked()) return;   // pod otwartym oknem strona stoi (okno.js): skok do 0 i powrót to nie przewijanie
     const y = Math.max(0, Math.min(window.scrollY, document.documentElement.scrollHeight - window.innerHeight));
     const d = y - last;
     if (Math.abs(d) < 8 && y > 0) return;
@@ -597,18 +598,19 @@ function stickDraw(){
 }
 
 /* ---------- okno (arkusz od dołu) i kalkulator talerzy ---------- */
+scrollLockWatch('#sheet:not([hidden]), #emfs, #stfs, #wel:not([hidden])');   // strona pod oknem nie przewija się (okno.js)
 /* Okno ma własny wpis w historii: „wstecz” telefonu (gest, przycisk) zamyka okno zamiast wychodzić z aplikacji
    (w trybie „Prowadź” wychodziło do panelu trenera). SH_HIST = nasz wpis jest na wierzchu; SH_SKIP = ile zdarzeń popstate
    z własnego history.back() (zamknięcie przyciskiem) zignorować; okno otwarte w międzyczasie dostaje wpis po tym zdarzeniu. */
 let SH_HIST = false, SH_SKIP = 0;
 function shPush(){ if (SH_HIST || SH_SKIP) return; try { history.pushState({ sh: 1 }, ''); SH_HIST = true; } catch (e) {} }
 function openSheet(html){
-  $("#sheet-in").innerHTML = html; $("#sheet").hidden = false; shPush();
+  $("#sheet-in").innerHTML = html; $("#sheet").hidden = false; shPush(); scrollLockSync();
   const f = $("#sheet-in input, #sheet-in button"); if (f) f.focus();
 }
 let SHEET_ON_CLOSE = null;
 function closeSheet(pop){
-  const f = SHEET_ON_CLOSE; SHEET_ON_CLOSE = null; if (f) f(); $("#sheet").hidden = true; $("#sheet-in").innerHTML = "";
+  const f = SHEET_ON_CLOSE; SHEET_ON_CLOSE = null; if (f) f(); $("#sheet").hidden = true; $("#sheet-in").innerHTML = ""; scrollLockSync();
   if (SH_HIST) { SH_HIST = false; if (!pop) { SH_SKIP++; history.back(); } }
 }
 addEventListener("popstate", () => {
@@ -841,7 +843,7 @@ function welMaybe(){
 function welOpen(){ WEL = { step: 0, os: PLAT === 'android' ? 'android' : 'ios', installed: STANDALONE }; $('#wel').hidden = false; welDraw(); }
 function welClose(){
   try { localStorage.setItem(WELK, '1'); } catch (e) {}
-  WEL = null; $('#wel').hidden = true; $('#wel').innerHTML = '';
+  WEL = null; $('#wel').hidden = true; $('#wel').innerHTML = ''; scrollLockSync();
 }
 const SHARE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 8l5-5 5 5M5 12v8h14v-8"/></svg>';
 const ADDSQ_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg>';

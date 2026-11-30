@@ -1026,7 +1026,7 @@
 
   /* okno od dołu (kalkulator talerzy, później zamiana ćwiczenia i kamera) */
   /* Ekran powitalny (v80): przy pierwszym wejściu z linku od trenera, 3 kroki; ponownie z zakładki Trener (welOpen) */
-  #wel{position:fixed;inset:0;z-index:25;background:var(--bg);overflow:auto;display:flex;flex-direction:column}
+  #wel{position:fixed;inset:0;z-index:25;background:var(--bg);overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column}
   .wl-top{background:var(--intro-bg);color:var(--intro-ink);padding:calc(8px + env(safe-area-inset-top)) 16px 8px;display:flex;align-items:center;gap:10px;flex:none}
   .wl-top{min-height:calc(60px + env(safe-area-inset-top))}.wl-top img{width:24px;height:24px}
   .wl-top b{font:800 17px/1 var(--f-display);letter-spacing:.08em;text-transform:uppercase}
@@ -1054,8 +1054,8 @@
   .wl-foot{margin-top:auto;display:grid;gap:8px;padding-top:6px}
   .wl-foot .btn{width:100%}
   .wl-again{width:100%;margin-top:var(--gap)}
-  #sheet{position:fixed;inset:0;z-index:20;background:color-mix(in srgb,var(--panel) 55%,transparent)}
-  .sh-in{position:absolute;left:0;right:0;bottom:0;max-height:88vh;overflow:auto;background:var(--surface);border-top:0;border-radius:22px 22px 0 0;
+  #sheet{position:fixed;inset:0;z-index:20;overflow:hidden;overscroll-behavior:contain;background:color-mix(in srgb,var(--panel) 55%,transparent)}
+  .sh-in{position:absolute;left:0;right:0;bottom:0;max-height:88vh;overflow:auto;overscroll-behavior:contain;background:var(--surface);border-top:0;border-radius:22px 22px 0 0;
          padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));display:grid;gap:12px;max-width:640px;margin:0 auto}
   .sh-in h2{margin:0;font:800 28px/1 var(--f-display);text-transform:uppercase;letter-spacing:.01em;color:var(--ink-2)}
   .sh-in .sub{margin:-6px 0 0}
@@ -1146,7 +1146,7 @@
   .em-tg b{font:800 24px/1 var(--f-display);min-width:30px;text-align:center;color:var(--light-amber)}
   /* EMOM na pełnym ekranie: czytelny z odległości; jasny motyw jasny (czarne cyfry), ciemny na --panel */
   body.emfs-on{overflow:hidden}
-  #emfs{position:fixed;inset:0;z-index:15;display:flex;flex-direction:column;gap:14px;overflow:auto;
+  #emfs{position:fixed;inset:0;z-index:15;display:flex;flex-direction:column;gap:14px;overflow:auto;overscroll-behavior:contain;
     padding:calc(14px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));background:var(--bg);color:var(--ink)}
   @media (prefers-color-scheme: dark){ #emfs{background:var(--panel)} }
   #emfs > *{max-width:560px;width:100%;margin-left:auto;margin-right:auto}
@@ -1191,7 +1191,7 @@
     font:700 19px/1 var(--f-display);font-variant-numeric:tabular-nums;white-space:nowrap;padding:0;display:flex;align-items:center;justify-content:center;gap:3px}
   .stw i{font-style:normal;font-size:15px;color:var(--accent)}
   .stw.on{background:var(--accent);color:var(--on-accent)} .stw.on i{color:inherit}
-  #stfs{position:fixed;inset:0;z-index:15;display:flex;flex-direction:column;gap:14px;overflow:auto;
+  #stfs{position:fixed;inset:0;z-index:15;display:flex;flex-direction:column;gap:14px;overflow:auto;overscroll-behavior:contain;
     padding:calc(14px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));background:var(--bg);color:var(--ink)}
   @media (prefers-color-scheme: dark){ #stfs{background:var(--panel)} }
   #stfs > *{max-width:560px;width:100%;margin-left:auto;margin-right:auto}
@@ -1307,6 +1307,7 @@
 <script src="config.js"></script>
 <script src="lib.js"></script>
 <script src="vbt.js"></script>
+<script src="okno.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

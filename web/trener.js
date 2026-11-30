@@ -11,6 +11,7 @@ const DOW = ['nd', 'pn', 'wt', 'śr', 'cz', 'pt', 'sb'];
 const dowDm = d => d ? DOW[new Date(d + 'T12:00:00Z').getUTCDay()] + ' ' + dm(d) : '';
 const TOKEN = 'tr_tok';
 let PUL = null, CUR = null, CID = '', VSEL = '', VALL = false;
+scrollLockWatch('#kw, .pv.fs, .vids.open .vwin');   // strona pod oknem nie przewija się (okno.js)
 let VWIN = false;               // Filmy od 761 px: lista na całą szerokość, film w oknie nad nią (tylko w pamięci strony)
 const WIN_MQ = matchMedia('(min-width:761px)');
 const CK = {};                  // karty klientów pobrane w tej sesji (tylko w pamięci strony)
@@ -114,7 +115,7 @@ function meInit(){
     const n = String(q.name || '').trim().split(/\s+/).filter(Boolean);
     return (n.length ? n.slice(0, 2).map(x => x[0]).join('') : String(q.email || '?')[0]).toUpperCase(); } catch (e) { return '?'; }
 }
-window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { route(); scrollLockSync(); window.scrollTo(0, 0); });   // najpierw zdjęta blokada zamkniętego okna, inaczej przywróci starą pozycję
 // Bez powiększania dwoma palcami (26.11): Safari na iPhonie ignoruje user-scalable=no, a gest zatrzymuje dopiero gesturestart / gesturechange (tylko iOS).
 // Własne powiększanie (np. odtwarzacz w panelu) działa na zdarzeniach pointer, więc tego nie dotyczy.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
@@ -1600,7 +1601,7 @@ async function renderKalendarz(a, b){
   if (KW) { const j = KW.k ? KLIST.findIndex(u => kKey(u) === KW.k) : KW.i; if (KLIST[j]) kwOpen(j); else kwClose(); }
 }
 /* okno jednostki: nad kalendarzem, ← → poprzednia / następna z kalendarza, Esc zamyka */
-function kwClose(){ KW = null; KE = null; const o = $('#kw'); if (o) { o.remove(); document.body.classList.remove('kwon'); } const f = KW_BACK; KW_BACK = null; if (f && document.contains(f)) f.focus(); }
+function kwClose(){ KW = null; KE = null; const o = $('#kw'); if (o) { o.remove(); document.body.classList.remove('kwon'); scrollLockSync(); } const f = KW_BACK; KW_BACK = null; if (f && document.contains(f)) f.focus(); }
 let KW_BACK = null;
 async function kwOpen(i){
   const u = KLIST[i]; if (!u) return;
