@@ -90,9 +90,11 @@ const EMB = (() => { if (!LIVE || window.parent === window) return false;
   try { return parent.location.origin === location.origin && /\/para\.html$/.test(parent.location.pathname); } catch (e) { return false; } })();
 function embSay(o){ if (EMB) try { parent.postMessage(Object.assign({ para: LIVE }, o), location.origin); } catch (e) {} }
 const embRest = end => embSay({ rest: REST ? { end: REST.end, total: REST.total, name: REST.name } : null, end: !!end });
-/* para obok siebie: jeden przełącznik RPE / RIR na pasku pary dla obu ramek (strona pary wysyła {scale}) */
+/* para: strona pary wysyła {scale} (jeden przełącznik RPE / RIR dla obu ramek) i {side} (obie osoby obok siebie) */
 if (EMB) window.addEventListener('message', e => {
   if (e.source !== parent || e.origin !== location.origin || !e.data || typeof e.data !== 'object') return;
+  if ('side' in e.data && document.body.classList.contains('pside') !== !!e.data.side) {   // obok siebie: zwarty układ ramki z imieniem w nagłówku (index.html body.emb.pside)
+    document.body.classList.toggle('pside', !!e.data.side); if (DATA) render(); }
   const s = e.data.scale; if ((s !== 'RPE' && s !== 'RIR') || s === SCALE) return;
   SCALE = s; try { localStorage.setItem('sc_' + KEY, SCALE); } catch (x) {}
   if (DATA) render();
@@ -938,7 +940,7 @@ function emptyCard(icon, title, text, btn){
 const ES_GO = ['data-go="trening"', 'Przejdź do treningu'];
 function head(eyebrow, title, stats, extra){
   // tryb trenera: czyj trening (data jest w pasku tygodnia)
-  $('#eyebrow').textContent = LIVE && NAME ? 'Prowadzisz · ' + NAME : VIEW && NAME ? 'Widok klienta · ' + NAME : eyebrow; $('#title').textContent = title; $('#stats').innerHTML = stats || ''; $('#hx').innerHTML = extra || '';
+  $('#eyebrow').textContent = EMB && NAME && document.body.classList.contains('pside') ? NAME : LIVE && NAME ? 'Prowadzisz · ' + NAME : VIEW && NAME ? 'Widok klienta · ' + NAME : eyebrow; $('#title').textContent = title; $('#stats').innerHTML = stats || ''; $('#hx').innerHTML = extra || '';
 }
 const weekLabel = w => { if (String(w) === '0') return 'Historia'; const b = blockInfo(PLAN, w); return b ? 'Blok ' + b.block + ' · tydz. ' + b.n : 'Tydz. ' + w; };
 /** czas, serie zrobione/wszystkie, tonaż bieżącej jednostki w nagłówku */
@@ -1869,6 +1871,17 @@ function withSwap(ex){
 }
 /** nazwa ćwiczenia z dzisiejszą zamianą (pasek „Następne”, zakładka pary) */
 const swName = ex => ex ? withSwap(ex).name || '' : '';
+/** „Zamień” w treningu bez planu (P, tryb „Prowadź”): nowa nazwa ćwiczenia w Planie i w zapisanych seriach (editUnit), dawna zamiana z telefonu znika */
+function swRename(ex, to){
+  const err = t => { const e = $('#sw-err'); if (e) { e.textContent = t; e.hidden = false; } };
+  if (navigator.onLine === false) return err('Bez sieci ćwiczenia nie zmienisz. Serie zapisują się dalej.');
+  const b = $('#sw-ok'); b.disabled = true; b.textContent = 'Zapisuję…';
+  const old = withSwap(ex).swap;
+  call('editUnit', { week: cur.week, day: cur.day, names: [{ order: ex.order, name: to }], next: false }).then(r => {
+    if (old) { setSwap(ex, null); resaveSwap(ex, to, null); }   // serie zapisane z zamianą: nazwa z nowego ćwiczenia, bez „zamiana”
+    ordApply(r); closeSheet(); renderTrening(); toast('Zmieniono na: ' + to + '.');
+  }).catch(e => { b.disabled = false; b.textContent = 'Zmień'; err(e.message); });
+}
 function setSwap(ex, s){
   const m = swGet(); m[swKey(ex)] = s;
   try { localStorage.setItem(SWK, JSON.stringify(m)); } catch (e) {}
@@ -1891,17 +1904,19 @@ function resaveSwap(ex, name, s){
 }
 function openSwap(ex){
   const opts = swapOptions(ex), free = SWAP === 'DOWOLNA';
-  let to = '', why = '';
-  openSheet(`<h2 id="sheet-t">Zamień ćwiczenie</h2><p class="sub">Zamiast: ${esc(ex.name)}</p>
+  const ren = LIVE && !!ex.led;   // trening bez planu (P) w „Prowadź”: „Zamień” zmienia ćwiczenie w jednostce na stałe (30.11.2026), bez śladu zamiany i powodu
+  let to = '', why = ren ? '-' : '';
+  openSheet(`<h2 id="sheet-t">${ren ? 'Zmień ćwiczenie' : 'Zamień ćwiczenie'}</h2><p class="sub">${ren ? 'Teraz: ' + esc(ex.name) + ' · trening bez planu, więc zmieniam je w tej jednostce' : 'Zamiast: ' + esc(ex.name)}</p>
     ${opts.length ? `<div class="lbl">${swapAuto(ex) ? 'Podobne ćwiczenia' : 'Zamienniki od trenera'}</div><div class="opts" role="group" aria-label="Zamiennik">${opts.map(o => `<button type="button" class="opt" data-to="${esc(o)}">${esc(o)}</button>`).join('')}</div>`
       : free ? '' : '<p class="hint">Trener nie podał zamienników tego ćwiczenia. Napisz do trenera albo zrób je jak w planie.</p>'}
     ${free ? `<label class="fl">${opts.length ? 'Albo szukaj w bazie' : 'Szukaj ćwiczenia'}<input id="sw-q" placeholder="np. wiosłowanie, przysiad" autocomplete="off"></label><div id="sw-res" class="ow-res"></div>` : ''}
-    <div class="fl">Powód</div>
-    <div class="opts why" role="group" aria-label="Powód">${SWAP_WHY.map(w => `<button type="button" class="opt" data-why="${w}">${w}</button>`).join('')}</div>
+    ${ren ? '' : `<div class="fl">Powód</div>
+    <div class="opts why" role="group" aria-label="Powód">${SWAP_WHY.map(w => `<button type="button" class="opt" data-why="${w}">${w}</button>`).join('')}</div>`}
+    <p class="hint" id="sw-err" role="alert" hidden></p>
     <p class="hint" id="sw-hint" hidden>Ból: na końcu treningu zaznacz miejsce i oceń ból 0–10 w podsumowaniu.</p>
     <p class="sub" id="sw-sel" aria-live="polite"></p>
-    ${edOn(ex) ? lenSeg('Na stałe = to ćwiczenie także w kolejnych tygodniach tego treningu (' + esc(cur.day) + '), do końca obecnego planu.') : ''}
-    <button type="button" class="btn p" id="sw-ok" disabled>Zamień</button>
+    ${edOn(ex) && !ren ? lenSeg('Na stałe = to ćwiczenie także w kolejnych tygodniach tego treningu (' + esc(cur.day) + '), do końca obecnego planu.') : ''}
+    <button type="button" class="btn p" id="sw-ok" disabled>${ren ? 'Zmień' : 'Zamień'}</button>
     <button type="button" class="btn" data-close>Anuluj</button>`);
   const upd = () => {
     document.querySelectorAll('#sheet [data-to]').forEach(b => b.setAttribute('aria-pressed', b.dataset.to === to));
@@ -1929,6 +1944,7 @@ function openSwap(ex){
   document.querySelectorAll('#sheet [data-why]').forEach(b => b.onclick = () => { why = b.dataset.why; upd(); });
   const len = bindLen();
   $('#sw-ok').onclick = () => {
+    if (ren) return swRename(ex, to);
     const forever = len();
     setSwap(ex, { from: ex.name, to, why }); resaveSwap(ex, to, { from: ex.name, to, why }); closeSheet();
     const n = forever ? edSend(Object.assign({ op: 'swap', week: cur.week, day: cur.day, order: ex.order, to, forever: true }, edDx(to))) : 0;
@@ -3226,7 +3242,7 @@ function openMore(ex){
   openSheet(`<h2 id="sheet-t">${esc(ex.name)}</h2><p class="sub">Więcej akcji</p>
     <div class="opts act">
       <button type="button" class="opt" data-mnote="${ex.order}"><i aria-hidden="true">✎</i>Komentarz do ćwiczenia</button>
-      ${SWAP && !gone && !ex.swap ? `<button type="button" class="opt" data-swap="${ex.order}"><i aria-hidden="true">⇄</i>Zamień ćwiczenie</button>` : ''}
+      ${SWAP && !gone && (!ex.swap || (LIVE && ex.led)) ? `<button type="button" class="opt" data-swap="${ex.order}"><i aria-hidden="true">⇄</i>${LIVE && ex.led ? 'Zmień ćwiczenie<small>trening bez planu: na stałe w tej jednostce</small>' : 'Zamień ćwiczenie'}</button>` : ''}
       ${exTempo(ex) && tempoSaved(ex) ? `<button type="button" class="opt" data-tmpm="${ex.order}"><i aria-hidden="true">⏱</i>${tempoMiss(ex) ? 'Tempo jednak wyszło<small>cofa znacznik dla trenera</small>' : 'Tempo nie wyszło<small>trener zobaczy to przy seriach</small>'}</button>` : ''}
       ${SIMPLE && !gone && document.querySelector(`[data-drop="${ex.order}"][hidden]`) ? `<button type="button" class="opt" data-mdrop="${ex.order}"><i aria-hidden="true">⇣</i>Dodaj drop set<small>od razu lżej, do zmęczenia</small></button>` : ''}
       ${sk ? '' : `<button type="button" class="opt" data-skip="${ex.order}"><i aria-hidden="true">✕</i>${ex.prio === 'B' ? 'Pomiń' : 'Pomiń…<small>z powodem dla trenera</small>'}</button>`}

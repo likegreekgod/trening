@@ -3638,6 +3638,32 @@ test('Prowadź: „wstecz” telefonu zamyka okno (np. „⋯” ćwiczenia) i z
   await ctx.close();
 });
 
+test('Prowadź, trening bez planu (P): „Zmień ćwiczenie” zmienia nazwę w jednostce (editUnit), także po dawnej zamianie, bez powodu', async () => {
+  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const LD = { cfg: { name: 'Kasia', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
+    plan: [{ week: 1, day: 'P2', title: 'Trening z trenerem', date: day(0), order: 1, name: '3/4 Sit-Up', prio: 'A', sets: 3, reps: '12', pct: null, kg: 12, rpe: '', note: '', extra: 1, drop: 0, block: '', led: true }],
+    logs: [{ id: 'kasia|1|P2|1|1', tydzien: 1, jednostka: 'P2', nr_cw: 1, cwiczenie: 'Goblet Squat', seria: 1, kg: 12, powt: 12, rpe: 7, wykonane: 'TAK', typ: '', zamiana: '3/4 Sit-Up → Goblet Squat | Inny powód' }], sessions: [] };
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const JWT = b64({ alg: 'none' }) + '.' + b64({ exp: Math.floor(Date.now() / 1000) + 3600, email: 't@example.com' }) + '.sig';
+  const calls = []; const { ctx, p } = await page(calls, false, { data: LD,
+    api: b => b.fn === 'editUnit' ? { ok: true, n: 1, weeks: [], rows: [{ order: 1, to: 1, name: 'Goblet Squat' }] } : b.fn === 'getExNames' ? [['Goblet Squat', '', 'uda']] : null });
+  await ctx.addInitScript(j => { try { localStorage.setItem('tr_tok', j); } catch (e) {} }, JWT);
+  await p.goto(base + '?prowadz=kasia&j=1%7CP2'); await p.waitForSelector('.set[data-o="1"]');
+  await p.click('.card[data-card="1"] [data-more]'); await p.waitForSelector('#sheet [data-swap]');
+  assert.match(await p.textContent('#sheet [data-swap]'), /Zmień ćwiczenie/);
+  await p.click('#sheet [data-swap]'); await p.waitForSelector('#sw-q');
+  assert.equal(await p.$('#sheet [data-why]'), null, 'bez powodu');
+  await p.fill('#sw-q', 'Goblet'); await p.click('#sheet [data-to="Goblet Squat"]');
+  await p.click('#sw-ok'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  assert.deepEqual(calls.find(c => c.fn === 'editUnit').args[0], { week: 1, day: 'P2', names: [{ order: 1, name: 'Goblet Squat' }], next: false });
+  const ls = calls.filter(c => c.fn === 'logSet');
+  assert.equal(ls.length, 1); assert.equal(ls[0].args[0].swap, ''); assert.equal(ls[0].args[0].name, 'Goblet Squat');   // dawna zamiana zdjęta z serii
+  assert.match(await p.textContent('.card[data-card="1"] .cn, .card[data-card="1"] h3, .card[data-card="1"]'), /Goblet Squat/);
+  assert.doesNotMatch(await p.textContent('.card[data-card="1"]'), /zamiast/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 test('Pakiet treningów: „Zdejmij 1 trening z pakietu” w podsumowaniu prowadzonego treningu (logSession pkg), licznik u klienta tylko z cfg.pkg', async () => {
   const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   const ex = (order, name, prio, kg) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
@@ -4192,7 +4218,12 @@ test('Prowadź parę: dwie zakładki z osobnymi ramkami, przerwa klienta w tle w
     await fa.waitForSelector('.set[data-o="1"]'); await fb.waitForSelector('.set[data-o="1"]');
     assert.equal(await fa.evaluate(() => getComputedStyle(document.querySelector('#live-back')).display), 'none');   // wyjście jest na pasku pary
     // domyślnie w poziomie obok siebie: obie ramki widoczne, każda w połowie ekranu (układ jak na telefonie)
-    assert.deepEqual(await p.$$eval('#pf iframe', f => f.map(x => [x.className, Math.round(x.getBoundingClientRect().left), Math.round(x.getBoundingClientRect().width)])), [['', 0, 590], ['', 590, 590]]);
+    assert.deepEqual(await p.$$eval('#pf iframe', f => f.map(x => [x.className, Math.round(x.getBoundingClientRect().left), Math.round(x.getBoundingClientRect().width)])), [['', 0, 548], ['', 548, 548]]);   // pasek pary z prawej (84 px)
+    // obok siebie: bez zakładek, imię w nagłówku ramki, jedna linia; RPE / RIR raz na pasku
+    assert.equal(await p.isVisible('.pt'), false);
+    await fa.waitForFunction(() => document.body.classList.contains('pside') && /^Ania$/.test(document.querySelector('#eyebrow').textContent));
+    assert.ok(await fa.evaluate(() => document.querySelector('header').getBoundingClientRect().height < 64));
+    assert.equal(await fa.isVisible('header .sc'), false); assert.equal(await p.locator('.psc [data-sc]').count(), 2);
     assert.equal(await fa.evaluate(() => document.body.classList.contains('tl')), false);
     await fa.waitForSelector('.set[data-o="1"][data-s="1"] + .efp.auto'); await fb.waitForSelector('.set[data-o="1"][data-s="1"] + .efp.auto');   // światła od razu, też w połowie ekranu
     await fb.waitForSelector('.set[data-o="1"]');

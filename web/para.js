@@ -51,7 +51,12 @@ function show(i){
   const sd = side(); document.body.classList.toggle('side', sd);
   P.forEach((p, k) => { const on = sd || k === i; p.f.classList.toggle('off', !on); if (on) p.f.removeAttribute('inert'); else p.f.setAttribute('inert', ''); });
   if (P[i]) { P[i].due = false; try { P[i].f.focus(); } catch (e) {} }
-  draw();
+  sideSync(); draw();
+}
+/** obok siebie: ramki dostają {side} (zwarty układ z imieniem w nagłówku), a pasek pary staje się wąskim paskiem z boku bez zakładek */
+function sideSync(){
+  const sd = side();
+  P.forEach(p => { if (p.sd === sd) return; try { p.f.contentWindow.postMessage({ side: sd }, location.origin); p.sd = sd; } catch (e) {} });
 }
 
 function sub(p){
@@ -68,9 +73,9 @@ function draw(){
       ${P.length > 1 ? `<button type="button" class="x" data-x="${i}" aria-label="${ASK === i ? 'Potwierdź: zamknij' : 'Zamknij'} ${esc(p.name || p.id)}">${ASK === i ? 'Zamknąć?' : '✕'}</button>` : ''}</div>`; }).join('') +
     (side() && SC() ? `<span class="psc" role="group" aria-label="Skala wysiłku u obu osób">${['RPE', 'RIR'].map(k => `<button type="button" data-sc="${k}" aria-pressed="${SC() === k}">${k}</button>`).join('')}</span>` : '') +
     (P.length < 2 ? '<button type="button" class="pa" id="p-add">＋ <span>Druga osoba</span></button>' : '') +
-    (P.length === 2 && SIDE_MQ.matches ? `<button type="button" class="pq" id="p-side" aria-pressed="${SIDE_ON}">${SIDE_ON ? '▭ <span>Zakładki</span>' : '▥ <span>Obok siebie</span>'}</button>` : '') +
-    '<a class="pq" id="p-out" href="trener.html#dzis" aria-label="Wyjdź z prowadzenia pary do panelu">✕ <span>Wyjdź</span></a>';
-  bar.setAttribute('role', 'tablist');
+    (P.length === 2 && SIDE_MQ.matches ? `<button type="button" class="pq" id="p-side" aria-pressed="${SIDE_ON}" aria-label="${SIDE_ON ? 'Pokaż jako zakładki' : 'Pokaż obok siebie'}">${SIDE_ON ? '<i aria-hidden="true">▭</i> <span>Zakładki</span>' : '<i aria-hidden="true">▥</i> <span>Obok siebie</span>'}</button>` : '') +
+    '<a class="pq" id="p-out" href="trener.html#dzis" aria-label="Wyjdź z prowadzenia pary do panelu"><i aria-hidden="true">✕</i> <span>Wyjdź</span></a>';
+  bar.setAttribute('role', side() ? 'toolbar' : 'tablist'); bar.classList.toggle('rail', side());
   const due = P.findIndex((p, i) => p.due && i !== ACT), ban = $('#pban');
   ban.hidden = due < 0;
   if (due >= 0) { ban.innerHTML = `<span>${esc(P[due].name || P[due].id)} · koniec przerwy</span><button type="button" data-go="${due}">Przełącz ›</button>`; }
@@ -97,7 +102,7 @@ window.addEventListener('message', e => {
   if (e.origin !== location.origin || !e.data || typeof e.data !== 'object') return;
   const i = P.findIndex(p => p.f.contentWindow === e.source && p.id === e.data.para); if (i < 0) return;
   const p = P[i], d = e.data;
-  if (typeof d.name === 'string' && d.name) { p.name = d.name; p.f.title = 'Prowadzisz · ' + d.name; }
+  if (typeof d.name === 'string' && d.name) { p.name = d.name; p.f.title = 'Prowadzisz · ' + d.name; p.sd = undefined; sideSync(); }   // ramka gotowa: powtórz układ
   if ('rest' in d) { p.rest = d.rest && d.rest.end ? d.rest : null; if (p.rest) p.due = false; }
   if (d.end && i !== ACT && !side()) p.due = true;   // obok siebie: koniec przerwy widać i słychać w jego połowie
   if (Array.isArray(d.sets)) p.sets = d.sets;
