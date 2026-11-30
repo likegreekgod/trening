@@ -690,7 +690,9 @@ function load(){
     try { localStorage.setItem(DK, JSON.stringify(d)); } catch (e) {}
     const keep = cached ? { w: cur.week, d: cur.day } : null;
     useData(d);
-    if (keep && !LIVE_J) { cur.week = keep.w; cur.day = keep.d; } else pickDefault();
+    if (keep && !LIVE_J) { cur.week = keep.w; cur.day = keep.d;
+      if (!HOME && !unitStarted(cur)) homeGo();   // pamięć telefonu była starsza (np. bez zapisanej jednostki): ekran „Dziś” według świeżych danych
+    } else pickDefault();
     LIVE_J = '';
     render(); setSync('gotowe'); flush(); vqRun(); welMaybe();
     if (NOPLAN_ASK) { NOPLAN_ASK = false; const t = localDate();   // „Prowadź” bez jednostki na dziś: trening bez planu
@@ -742,7 +744,11 @@ function curKeep(){
 function pickDefault(){
   let kept = null; try { kept = JSON.parse(localStorage.getItem(CUK) || 'null'); } catch (e) {}
   const ul = unitList(), ulc = LIVE ? ul : ul.filter(u => !u.led);   // klient: trening z trenerem nie jest „dzisiejszym” do zrobienia
-  const s = TL.keepUnit(kept, ul, localDate(), Date.now()) || pickUnit(ulc.length ? ulc : ul, localDate());   // ostatnio otwarta (ten sam dzień), inaczej dzisiejsza niezrobiona, potem najbliższa następna (strefa telefonu)
+  const k = TL.keepUnit(kept, ul, localDate(), Date.now());
+  HOME = null;
+  // ekran „Dziś”: na dziś nic do zrobienia, a ostatnio otwarta jednostka jest zrobiona albo tylko oglądana (bez wpisów)
+  if (!(k && !k.done && unitStarted(k)) && homeGo()) return;
+  const s = k || pickUnit(ulc.length ? ulc : ul, localDate());   // ostatnio otwarta (ten sam dzień), inaczej dzisiejsza niezrobiona, potem najbliższa następna (strefa telefonu)
   if (s) { cur.week = s.week; cur.day = s.day; }
   const j = LIVE_J.split('|');                       // „▶ Prowadź” z panelu na konkretną jednostkę
   if (LIVE_J && PLAN.some(r => r.week === +j[0] && r.day === j.slice(1).join('|'))) { cur.week = +j[0]; cur.day = j.slice(1).join('|'); }
@@ -754,6 +760,61 @@ function getLog(ex, set){
   if (LOGS['local' + suffix]) return LOGS['local' + suffix].deleted ? null : LOGS['local' + suffix];
   for (const k in LOGS) if (k.endsWith(suffix)) return LOGS[k];
   return null;
+}
+/* ---------- ekran „Dziś” (30.11.2026, docs/zmiany/2026-11-30-ekran-dzis.md): zakładka Trening, gdy na dziś nie ma nic do zrobienia ----------
+ * Po „Zakończ i zapisz” i przy otwarciu aplikacji w dzień zrobiony albo wolny: zrobiony trening, następny, ten tydzień, nowe komentarze.
+ * HOME = {w, d}: jednostka bieżąca w chwili wejścia na ekran (zrobiona dziś albo następna); otwarcie innej jednostki go zamyka.
+ * Nie w trybie „Prowadź”. Ponowne dotknięcie „Trening” w dolnym menu wraca na ekran, jeśli na dziś dalej nie ma nic do zrobienia. */
+let HOME = null;
+const HOME_OFF = (() => { try { return localStorage.getItem('dz_off') === '1'; } catch (e) { return false; } })();   // tylko testy UI: stare scenariusze bez ekranu „Dziś”
+const homeData = () => LIVE || HOME_OFF ? null : TL.homeInfo(unitList(), localDate());
+function homeGo(){
+  const h = homeData(); if (!h) return false;
+  const u = h.done || h.next; cur.week = u.week; cur.day = u.day; HOME = { w: u.week, d: u.day }; WK = null;
+  return true;
+}
+/** wejście z ekranu „Dziś” do jednostki (zapisany trening, podgląd następnego) */
+function homeOpen(u){ HOME = null; cur.week = u.week; cur.day = u.day; WK = null; lastMove = null; render(); window.scrollTo(0, 0); }
+/** czy w jednostce jest już jakiś wpis (wtedy po ponownym otwarciu aplikacji wraca się do niej, a nie na ekran „Dziś”) */
+const unitStarted = u => Object.keys(LOGS).some(k => { const p = k.split('|'); return p[1] === String(u.week) && p[2] === String(u.day) && !(LOGS[k] && LOGS[k].deleted); });
+function renderHome(h){
+  const today = localDate(), ul = unitList(), d = h.done, n = h.next;
+  head((NAME ? NAME + ' · ' : '') + weekday(today) + ' ' + ddmm(today), 'Dziś');
+  let x = '';
+  if (d) {
+    const s = curSess(), u = doneSummary(isNum(num(s.czas_min)) ? +s.czas_min : ''), r = u.records[0];
+    const tile = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
+    x += `<section class="dz dz-ok" aria-label="Dzisiejszy trening"><span class="dz-ck" aria-hidden="true">✓</span>
+      <div class="td-e">Dziś · ${esc(weekday(today) + ' ' + ddmm(today))}</div><div class="td-t">Trening zrobiony</div>
+      <div class="td-s">${esc(d.title || window.TL.dayLabel(d.day, d.title))} · zapisany</div>
+      <div class="dn-t">${tile('Czas', u.min ? u.min + '<i> min</i>' : '–')}${tile('Serie', u.done + (u.all ? '<i> / ' + u.all + '</i>' : ''))}${SIMPLE
+        ? tile('Rekordy', u.records.length ? '★ ' + u.records.length : '–') : tile('Tonaż', u.ton.toLocaleString('pl-PL') + '<i> kg</i>')}</div>
+      ${r ? `<p class="dz-r">★ Rekord: ${esc(r.name)} · ${SIMPLE && !r.oly ? setTxt(r) : (r.oly ? 'zaliczone ' : 'szac. maks. ') + kgTxt(r.v) + ' kg'}${u.records.length > 1 ? ' i ' + (u.records.length - 1) + ' więcej' : ''}</p>` : ''}
+      <button type="button" class="dz-l" id="dz-done">Zobacz zapisany trening ›</button></section>`;
+  }
+  if (n) {
+    const rows = PLAN.filter(r => r.week === n.week && r.day === n.day);
+    const t = todayInfo(rows.map(r => ({ order: r.order, name: r.name, prio: r.prio, sets: +r.sets || 0, done: 0 })), n.date || n.win, today, false);
+    const when = n.date ? weekday(n.date) + ' ' + ddmm(n.date) : 'tydzień od ' + ddmm(n.win), dd = n.date ? Math.round((Date.parse(n.date) - Date.parse(today)) / 864e5) : 0;
+    x += `<section class="dz dz-nx" aria-label="Następny trening"><div class="td-e">${d ? 'Następny' : 'Dziś wolne · następny'} · ${esc(when)}${dd > 0 ? ' · ' + (dd === 1 ? 'jutro' : 'za ' + dd + ' dni') : ''}</div>
+      <div class="td-t">${esc(n.title || n.day)}</div>
+      <div class="td-s"><b>${t.n}</b> ${plural(t.n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} · <b>${t.all}</b> ${plural(t.all, 'seria', 'serie', 'serii')} · ok. <b>${t.min} min</b></div>
+      <div class="dz-b">${calOk(n) ? `<button type="button" class="dz-l" id="dz-cal">${CAL_ADD_SVG} Dodaj do kalendarza</button>` : '<span></span>'}<button type="button" class="btn${d ? '' : ' p'}" id="dz-next">${d ? 'Podgląd' : 'Otwórz'}</button></div></section>`;
+  } else x += '<section class="dz"><div class="td-e">Dalej</div><p class="td-s">Następnego treningu jeszcze nie ma w planie. Trener doda go wkrótce.</p></section>';
+  const w = weekSummary(mondayOf(today), { units: ul, plan: PLAN, sets: [], sessions: (DATA && DATA.sessions) || [], dates: unitDays() });
+  const st = monthSummary(today.slice(0, 7), { units: ul, sessions: (DATA && DATA.sessions) || [], sets: [], dates: unitDays(), today }).streak.now;
+  if (w.units.plan) x += `<section class="dz" aria-label="Ten tydzień"><div class="td-e">Ten tydzień</div>
+    <div class="td-s"><b>${w.units.done} z ${w.units.plan}</b> ${plural(w.units.plan, 'trening', 'treningi', 'treningów')} z planu${st > 1 ? ` · passa <b>${st} tyg.</b> z rzędu` : ''}</div>
+    <div class="td-pb" role="progressbar" aria-label="Treningi z planu w tym tygodniu" aria-valuemin="0" aria-valuemax="${w.units.plan}" aria-valuenow="${w.units.done}"><i style="width:${Math.round(100 * w.units.done / w.units.plan)}%"></i></div></section>`;
+  x += notesCard();
+  if (ownOn()) x += '<button type="button" class="ghost own-new" id="own-new">+ własny trening</button>';
+  const m = $('#main'); m.classList.remove('slim', 'ro'); m.innerHTML = x;
+  tlDraw(); bindNotes(); tipDraw();
+  const on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
+  on('#dz-done', () => homeOpen(d));
+  on('#dz-next', () => homeOpen(n));
+  on('#dz-cal', () => openCal(n, ul.filter(u => calOk(u) && inWk(u, mondayOf(n.date)))));
+  on('#own-new', () => openOwn(null));
 }
 function sessDone(week, day){ return Object.keys(SESS).some(k => k.endsWith('|' + week + '|' + day)); }
 
@@ -917,7 +978,9 @@ function render(){
   $('#nav').hidden = !PLAN.length && !ownOn();                  // bez planu, ale z własnymi treningami: menu jest
   document.querySelectorAll('#nav [data-tab]').forEach(b => {
     b.setAttribute('aria-current', b.dataset.tab === TAB ? 'page' : 'false');
-    b.onclick = () => { if (b.dataset.tab === 'trener' && TAB !== 'trener') CNEW = new Set(); TAB = b.dataset.tab; WK = null; render(); window.scrollTo(0, 0); };
+    b.onclick = () => { if (b.dataset.tab === 'trener' && TAB !== 'trener') CNEW = new Set();
+      if (b.dataset.tab === 'trening' && TAB === 'trening' && !HOME) homeGo();   // drugie dotknięcie „Trening”: ekran „Dziś”, jeśli dziś nic do zrobienia
+      TAB = b.dataset.tab; WK = null; render(); window.scrollTo(0, 0); };
   });
   if (TAB !== 'trening') tlDraw();
   document.body.classList.toggle('ontr', TAB === 'trening');      // para obok siebie: na Treningu bez dolnego menu (Plan / Postęp w „⋯”)
@@ -1461,7 +1524,7 @@ function monthBind(today){
   document.querySelectorAll('#postep [data-md]').forEach(b => b.onclick = e => { e.stopPropagation(); PMD = PMD === b.dataset.md ? null : b.dataset.md; renderPostep(); });
   document.querySelectorAll('#postep [data-mu]').forEach(b => b.onclick = () => {
     const mo = PMD.slice(0, 7), M = monthSummary(mo, { units: unitList(), sessions: (DATA && DATA.sessions) || [], sets: [], dates: unitDays(), today }), x = M.days.find(q => q.date === PMD), u = x && x.units[+b.dataset.mu];
-    if (!u) return; cur.week = u.week; cur.day = u.day; lastMove = null; WK = null; TAB = 'trening'; render(); window.scrollTo(0, 0);
+    if (!u) return; HOME = null; cur.week = u.week; cur.day = u.day; lastMove = null; WK = null; TAB = 'trening'; render(); window.scrollTo(0, 0);
   });
 }
 /** Postęp → Blok: raport po bloku (lib blockReport, jak zakładka Bloki w arkuszu), ◀ ▶ między blokami */
@@ -1698,7 +1761,7 @@ function bindWeekBar(){
   const mode = bar.dataset.wk, list = unitList(), at = d => list.filter(u => u.date === d);
   const go = u => {
     if (mode === 'p' || u.week !== cur.week || u.day !== cur.day) { cur.week = u.week; cur.day = u.day; lastMove = null; }
-    TAB = 'trening'; render(); window.scrollTo(0, 0);
+    HOME = null; TAB = 'trening'; render(); window.scrollTo(0, 0);
   };
   const choose = (us, then, title) => {
     openSheet(`<h2 id="sheet-t">${title}</h2><div class="opts">${us.map((u, i) => `<button type="button" class="opt" data-i="${i}"><b>${esc(window.TL.dayLabel(u.day, u.title))}</b> ${esc(u.title || '')}${u.done ? ' · zrobiona ✓' : ''}</button>`).join('')}</div><button type="button" class="btn" data-close>Anuluj</button>`);
@@ -1773,7 +1836,7 @@ function renderPlan(){
   const unitOf = k => list.find(u => u.week + '|' + u.day === k);
   bindWeekBar();
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
-    const u = unitOf(b.dataset.go); cur.week = u.week; cur.day = u.day; TAB = 'trening'; lastMove = null; render(); window.scrollTo(0, 0);
+    const u = unitOf(b.dataset.go); HOME = null; cur.week = u.week; cur.day = u.day; TAB = 'trening'; lastMove = null; render(); window.scrollTo(0, 0);
   });
   document.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => openMove(unitOf(b.dataset.mv)));
   document.querySelectorAll('[data-cal]').forEach(b => b.onclick = () => openCal(unitOf(b.dataset.cal), us.filter(calOk)));
@@ -2547,7 +2610,7 @@ function ownSave(){
   applyOwn(u, true);
   send('addOwnUnit', u).catch(() => {});
   closeSheet();
-  cur.week = u.week; cur.day = u.day; TAB = 'trening'; WK = null; render(); window.scrollTo(0, 0);
+  HOME = null; cur.week = u.week; cur.day = u.day; TAB = 'trening'; WK = null; render(); window.scrollTo(0, 0);
   toast(OWN.edit ? 'Dodano do treningu.' : LIVE ? 'Nowa jednostka w planie.' : 'Własny trening gotowy.');
 }
 /* Samsung Internet z trybem ciemnym przyciemnia aplikację po swojemu (czarny nagłówek, szare karty): podpowiedź, żeby otworzyć ją w Chrome; „Rozumiem” chowa ją na stałe (sb_<klucz>) */
@@ -2605,6 +2668,8 @@ function addGo(){
 }
 function renderTrening(){
   if (!PLAN.some(r => r.week === cur.week && r.day === cur.day)) pickDefault();
+  if (HOME && (HOME.w !== cur.week || HOME.d !== cur.day)) HOME = null;   // otwarta inna jednostka (Plan, Postęp, pasek tygodnia)
+  if (HOME) { const h = homeData(); if (h) return renderHome(h); HOME = null; }
   const exs = curExs();
   if (!exs.length) {
     head(NAME, 'Trening');
@@ -3523,8 +3588,9 @@ function openDone(u, off){
     ${u.records.length ? `<div><div class="dn-s">Rekordy z tego treningu</div>${u.records.map(r =>
       (SIMPLE && !r.oly ? `<div class="kv"><span><i class="key pr"></i> ${esc(r.name)}<small> · najlepsza seria</small></span><b>${setTxt(r)}</b></div>`
         : `<div class="kv"><span><i class="key pr"></i> ${esc(r.name)}<small> · ${r.oly ? 'zaliczone' : 'e1RM'}, +${kgTxt(r.delta)} kg</small></span><b>${kgTxt(r.v)} kg</b></div>`)).join('')}</div>` : ''}
-    ${off ? '<p class="sub dn-cmp">Brak sieci: zapiszę, gdy wróci połączenie.</p>' : ''}
-    <div class="dn-b"><button type="button" class="btn" data-close>Zamknij</button><button type="button" class="btn p" id="dn-go">Zobacz postęp</button></div>`);
+    ${off ? '<p class="sub dn-cmp">Brak sieci: zapiszę, gdy wróci połączenie.</p>' : LIVE ? '' : '<p class="sub dn-cmp">Trening jest zapisany i trafi do trenera. Nic więcej nie musisz robić.</p>'}
+    <div class="dn-b">${LIVE ? '<button type="button" class="btn" data-close>Zamknij</button><button type="button" class="btn p" id="dn-go">Zobacz postęp</button>'
+      : '<button type="button" class="btn" id="dn-go">Zobacz postęp</button><button type="button" class="btn p" data-close>Gotowe</button>'}</div>`);
   // Postęp liczy się z danych serwera: po przejściu dociągnij świeże (z tą jednostką); bez sieci zostaje dotychczasowy stan
   $('#dn-go').onclick = () => { closeSheet(); TAB = 'postep'; PT = 'tyd'; PWK = null; render(); window.scrollTo(0, 0); refreshData(); };
 }
@@ -4175,7 +4241,7 @@ function bind(exs, s0){
     const m = tGet(); delete m[k]; delete m['r|' + k]; tSet(m);
     // nowa jednostka: okno „Trening zrobiony” (liczone przed render, z danych w telefonie); poprawka zapisanej: tylko komunikat
     const sum = s.id ? null : doneSummary(minutes), nx = s.id ? null : nextDraft();   // prowadzony trening: „Zaplanuj następną”
-    const after = off => { render(); if (nx && !off) openNext(nx, sum, off); else if (sum) openDone(sum, off); else toast(off ? 'Brak sieci – zapiszę, gdy wróci połączenie.' : 'Zmiany zapisane.'); };
+    const after = off => { if (sum && !LIVE) homeGo(); render(); if (nx && !off) openNext(nx, sum, off); else if (sum) openDone(sum, off); else toast(off ? 'Brak sieci – zapiszę, gdy wróci połączenie.' : 'Zmiany zapisane.'); };
     send('logSession', p).then(() => after(false)).catch(() => after(true));
   };
 }
