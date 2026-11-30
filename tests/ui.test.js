@@ -4218,7 +4218,7 @@ test('Prowadź parę: dwie zakładki z osobnymi ramkami, przerwa klienta w tle w
     await fa.waitForSelector('.set[data-o="1"]'); await fb.waitForSelector('.set[data-o="1"]');
     assert.equal(await fa.evaluate(() => getComputedStyle(document.querySelector('#live-back')).display), 'none');   // wyjście jest na pasku pary
     // domyślnie w poziomie obok siebie: obie ramki widoczne, każda w połowie ekranu (układ jak na telefonie)
-    assert.deepEqual(await p.$$eval('#pf iframe', f => f.map(x => [x.className, Math.round(x.getBoundingClientRect().left), Math.round(x.getBoundingClientRect().width)])), [['', 0, 548], ['', 548, 548]]);   // pasek pary z prawej (84 px)
+    assert.deepEqual(await p.$$eval('#pf iframe', f => f.map(x => [x.className, Math.round(x.getBoundingClientRect().left), Math.round(x.getBoundingClientRect().width)])), [['', 0, 590], ['', 590, 590]]);
     // obok siebie: bez zakładek, imię w nagłówku ramki, jedna linia; RPE / RIR raz na pasku
     assert.equal(await p.isVisible('.pt'), false);
     await fa.waitForFunction(() => document.body.classList.contains('pside') && /^Ania$/.test(document.querySelector('#eyebrow').textContent));
@@ -4228,6 +4228,12 @@ test('Prowadź parę: dwie zakładki z osobnymi ramkami, przerwa klienta w tle w
     await fa.waitForSelector('.set[data-o="1"][data-s="1"] + .efp.auto'); await fb.waitForSelector('.set[data-o="1"][data-s="1"] + .efp.auto');   // światła od razu, też w połowie ekranu
     await fb.waitForSelector('.set[data-o="1"]');
     if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `prowadz-para-obok-${scheme}.png`) }); }
+    assert.equal(await p.isVisible('#p-side'), false, 'opcje schowane pod pływającym ⋯');
+    assert.deepEqual(await p.$eval('#p-fab', b => { const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; }), [590, 410]);   // na kresce między osobami
+    await p.click('#p-fab'); assert.equal(await p.isVisible('.psc [data-sc="RIR"]'), true);
+    if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, `prowadz-para-obok-opcje-${scheme}.png`) });
+    await p.click('#p-fab'); assert.equal(await p.isVisible('#p-side'), false);   // drugi raz zwija
+    await p.click('#p-fab');
     await p.click('#p-side');                                               // przełącznik na zakładki (zapamiętany)
     assert.equal(await p.evaluate(() => localStorage.getItem('para_obok')), '0');
     assert.equal(await p.getAttribute('#pf iframe:nth-child(2)', 'class'), 'off');

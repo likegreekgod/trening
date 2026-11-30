@@ -50,17 +50,20 @@
   .psc button+button{border-left:0}
   .psc button:first-child{border-radius:var(--r) 0 0 var(--r)}.psc button:last-child{border-radius:0 var(--r) var(--r) 0}
   .psc button[aria-pressed="true"]{background:var(--on-primary);color:var(--primary)}
-  /* obok siebie: zamiast zakładek wąski pasek z prawej (imię każdej osoby jest w nagłówku jej połowy), cała wysokość dla treningu */
-  body.side{flex-direction:row-reverse}
-  #pb.rail{flex-direction:column;width:84px;padding:10px 8px max(10px,env(safe-area-inset-bottom)) 8px;gap:10px}
+  /* obok siebie: bez paska u góry; pływający przycisk ⋯ na kresce między osobami rozwija opcje (RPE / RIR, Zakładki, Wyjdź), cała wysokość dla treningu */
+  #pb.rail{position:fixed;z-index:9;left:50%;top:50%;transform:translate(-50%,-50%);flex-direction:column;align-items:center;gap:8px;padding:0;background:none}
   #pb.rail .pt{display:none}
+  #pb.rail > :not(.pfab){display:none}
+  #pb.rail.open{padding:10px;border-radius:var(--rc);background:var(--primary);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  #pb.rail.open > .psc,#pb.rail.open > .pq{display:flex}
+  .pfab{width:52px;height:52px;border-radius:50%;border:2px solid var(--on-primary);background:var(--primary);color:var(--on-primary);font-size:22px;font-weight:700;line-height:1;
+        box-shadow:0 6px 18px rgba(0,0,0,.35);display:grid;place-items:center;padding:0}
   #pb.rail .psc{flex-direction:column;align-self:stretch}
-  #pb.rail .psc button{min-width:0;min-height:52px}
+  #pb.rail .psc button{min-width:0;min-height:48px}
   #pb.rail .psc button+button{border-left:2px solid color-mix(in srgb,var(--on-primary) 35%,transparent);border-top:0}
   #pb.rail .psc button:first-child{border-radius:var(--r) var(--r) 0 0}#pb.rail .psc button:last-child{border-radius:0 0 var(--r) var(--r)}
-  #pb.rail .pq{flex-direction:column;justify-content:center;gap:2px;min-height:64px;padding:6px 2px;font-size:11px;letter-spacing:.02em}
+  #pb.rail .pq{flex-direction:column;justify-content:center;gap:2px;min-height:60px;width:84px;padding:6px 2px;font-size:11px;letter-spacing:.02em}
   #pb.rail .pq i{font-style:normal;font-size:18px}
-  #pb.rail #p-side{margin-top:auto}
   #pf{position:relative;flex:1;min-height:0}
   #pf iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
   #pf iframe.off{visibility:hidden;pointer-events:none}

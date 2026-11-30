@@ -10,7 +10,7 @@ const ID = v => { v = String(v || '').trim().toLowerCase(); return /^[\w.-]{1,40
 const Q = new URLSearchParams(location.search);
 const TODAY = (Q.get('d') || '').split(',').map(ID).filter(Boolean);
 const P = [];          // [{id, j, name, rest, due, sets, ex, auth, f: ramka}]
-let ACT = 0, ASK = -1, CLI = null;
+let ACT = 0, ASK = -1, CLI = null, FAB = false;   // FAB = rozwinięty pływający przycisk (obok siebie)
 /* „Obok siebie” (poziom, ≥ 1000 px, dwie osoby): obie ramki naraz, każda w połowie ekranu (układ jak na telefonie); wybór w localStorage para_obok */
 const SIDE_MQ = matchMedia('(min-width: 1000px)');
 let SIDE_ON = (() => { try { return localStorage.getItem('para_obok') !== '0'; } catch (e) { return true; } })();
@@ -67,7 +67,8 @@ function sub(p){
 }
 function draw(){
   const bar = $('#pb');
-  bar.innerHTML = P.map((p, i) => { const s = sub(p), rest = p.rest && p.rest.end > Date.now();
+  if (!side()) FAB = false;
+  bar.innerHTML = (side() ? `<button type="button" class="pfab" id="p-fab" aria-expanded="${FAB}" aria-label="${FAB ? 'Zwiń opcje' : 'Opcje: skala, zakładki, wyjście'}">${FAB ? '✕' : '⋯'}</button>` : '') + P.map((p, i) => { const s = sub(p), rest = p.rest && p.rest.end > Date.now();
     return `<div class="pt ${i === ACT || side() ? 'on' : ''} ${rest ? 'rest' : ''} ${p.due ? 'due' : ''} ${ASK === i ? 'ask' : ''}" data-i="${i}" role="tab" tabindex="0" aria-selected="${i === ACT}">
       <span class="tx"><b>${esc(p.name || p.id)}</b><small>${esc(s.t)}</small></span>${s.c ? `<span class="clk">${esc(s.c)}</span>` : ''}
       ${P.length > 1 ? `<button type="button" class="x" data-x="${i}" aria-label="${ASK === i ? 'Potwierdź: zamknij' : 'Zamknij'} ${esc(p.name || p.id)}">${ASK === i ? 'Zamknąć?' : '✕'}</button>` : ''}</div>`; }).join('') +
@@ -75,7 +76,7 @@ function draw(){
     (P.length < 2 ? '<button type="button" class="pa" id="p-add">＋ <span>Druga osoba</span></button>' : '') +
     (P.length === 2 && SIDE_MQ.matches ? `<button type="button" class="pq" id="p-side" aria-pressed="${SIDE_ON}" aria-label="${SIDE_ON ? 'Pokaż jako zakładki' : 'Pokaż obok siebie'}">${SIDE_ON ? '<i aria-hidden="true">▭</i> <span>Zakładki</span>' : '<i aria-hidden="true">▥</i> <span>Obok siebie</span>'}</button>` : '') +
     '<a class="pq" id="p-out" href="trener.html#dzis" aria-label="Wyjdź z prowadzenia pary do panelu"><i aria-hidden="true">✕</i> <span>Wyjdź</span></a>';
-  bar.setAttribute('role', side() ? 'toolbar' : 'tablist'); bar.classList.toggle('rail', side());
+  bar.setAttribute('role', side() ? 'toolbar' : 'tablist'); bar.classList.toggle('rail', side()); bar.classList.toggle('open', side() && FAB);
   const due = P.findIndex((p, i) => p.due && i !== ACT), ban = $('#pban');
   ban.hidden = due < 0;
   if (due >= 0) { ban.innerHTML = `<span>${esc(P[due].name || P[due].id)} · koniec przerwy</span><button type="button" data-go="${due}">Przełącz ›</button>`; }
@@ -92,9 +93,11 @@ document.addEventListener('click', e => {
   if (x) { const i = +x.dataset.x; if (ASK === i) drop(i); else { ASK = i; draw(); } return; }
   const g = e.target.closest('[data-go]'); if (g) return show(+g.dataset.go);
   const t = e.target.closest('.pt'); if (t) return show(+t.dataset.i);
+  if (e.target.closest('#p-fab')) { FAB = !FAB; return draw(); }
+  if (FAB && !e.target.closest('#pb')) { FAB = false; draw(); }
   const sc = e.target.closest('[data-sc]'); if (sc) return setScale(sc.dataset.sc);
   if (e.target.closest('#p-add')) return pick();
-  if (e.target.closest('#p-side')) { SIDE_ON = !SIDE_ON; try { localStorage.setItem('para_obok', SIDE_ON ? '1' : '0'); } catch (x) {} return show(ACT); }
+  if (e.target.closest('#p-side')) { FAB = false; SIDE_ON = !SIDE_ON; try { localStorage.setItem('para_obok', SIDE_ON ? '1' : '0'); } catch (x) {} return show(ACT); }
 });
 document.addEventListener('keydown', e => { const t = e.target.closest && e.target.closest('.pt'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); show(+t.dataset.i); } });
 
