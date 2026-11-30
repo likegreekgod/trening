@@ -12,15 +12,18 @@ const KEY_LINK = !LIVE && !!new URLSearchParams(location.search).get('k');   // 
 // iPhone w Safari (nie z ekranu głównego): klucz zostaje w pasku adresu. Ikona dodana „Do ekranu początkowego” bierze bieżący adres
 // i startuje z osobną pamięcią, więc bez ?k= w adresie pytała o link przy każdym otwarciu (27.11, klient dodał ikonę po powitaniu).
 const KEEP_K = (() => { try { return TL.welPlatform(navigator.userAgent, navigator.maxTouchPoints) === 'ios' && !(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true); } catch (e) { return false; } })();
+let VIEW = false;   // „Widok klienta” (30.11): link innego klienta na urządzeniu trenera z wybranym „Mój trening” (tr_own z panelu)
 const KEY = (() => {
   if (LIVE) return 'L_' + LIVE;                    // pamięć telefonu trenera osobno dla każdego prowadzonego klienta
   const k = new URLSearchParams(location.search).get('k');
   try {
-    if (k) {
-      localStorage.setItem('key', k);
-      if (localStorage.getItem('key') === k && !KEEP_K) history.replaceState(history.state, '', TL.urlNoKey(location.pathname, location.search, location.hash));
+    const p = TL.keyPick(k, localStorage.getItem('key'), localStorage.getItem('tr_own'), localStorage.getItem('tr_dev'));
+    VIEW = p.view;                                 // klucz klienta zostaje w adresie (przeładowanie = dalej jego widok), pamięć „key” = plan trenera
+    if (p.store) {
+      if (localStorage.getItem('key') !== p.key) localStorage.setItem('key', p.key);
+      if (k && localStorage.getItem('key') === k && !KEEP_K) history.replaceState(history.state, '', TL.urlNoKey(location.pathname, location.search, location.hash));
     }
-    return k || localStorage.getItem('key') || '';
+    return p.key;
   } catch (e) { return k || ''; }
 })();
 let PAIN = false;      // Klienci F „bol” = TAK → kolano i bark zawsze zaznaczone
@@ -36,6 +39,8 @@ function applyCfg(c){
   if (!c) return;
   PAIN = !!c.pain; SIMPLE = !!c.simple; EXTRA_DEF = Number(c.extra) || 0; EDIT = !!c.edit;
   NAME = c.name || ''; document.title = 'Siła z Ruchu – ' + c.name; embSay({ name: NAME });
+  if (VIEW) { $('#live-back').setAttribute('aria-label', 'Widok klienta ' + NAME + ': wróć do swojego treningu');
+    if (!applyCfg.said && NAME) { applyCfg.said = true; toast('Widok klienta: zapisy idą na konto ' + NAME + '.'); } }
   let own = null; try { own = localStorage.getItem('sc_' + KEY); } catch (e) {}
   SCALE = own || (c.scale === 'RIR' ? 'RIR' : 'RPE');
   OLY_CEIL = c.olyCeil >= 0 ? Number(c.olyCeil) : 0.05;
@@ -684,7 +689,7 @@ function load(){
   }).catch(e => {
     if (LIVE && /^Logowanie: /.test(e.message)) { if (!cached) liveLogin(); return; }
     if (!cached && !LIVE && /^Brak dostępu/.test(e.message)) {   // zły albo nieaktualny klucz: z powrotem do wklejenia linku, zamiast ślepego „Błąd”
-      try { if (localStorage.getItem('key') === KEY) localStorage.removeItem('key'); } catch (x) {}
+      try { if (localStorage.getItem('key') === KEY) localStorage.removeItem('key'); if (localStorage.getItem('tr_own') === KEY) localStorage.removeItem('tr_own'); } catch (x) {}
       askKey(); setSync(''); $('#key-err').textContent = 'Ten link nie działa (niepełny albo nieaktualny). Skopiuj cały link od trenera jeszcze raz albo poproś o nowy.'; return; }
     if (!cached) { $('#main').innerHTML = '<div class="empty">Błąd: ' + esc(e.message) + '</div>'; setSync('błąd'); }
     else setSync('offline – ostatnie dane');
@@ -926,7 +931,7 @@ function emptyCard(icon, title, text, btn){
 const ES_GO = ['data-go="trening"', 'Przejdź do treningu'];
 function head(eyebrow, title, stats, extra){
   // tryb trenera: czyj trening (data jest w pasku tygodnia)
-  $('#eyebrow').textContent = LIVE && NAME ? 'Prowadzisz · ' + NAME : eyebrow; $('#title').textContent = title; $('#stats').innerHTML = stats || ''; $('#hx').innerHTML = extra || '';
+  $('#eyebrow').textContent = LIVE && NAME ? 'Prowadzisz · ' + NAME : VIEW && NAME ? 'Widok klienta · ' + NAME : eyebrow; $('#title').textContent = title; $('#stats').innerHTML = stats || ''; $('#hx').innerHTML = extra || '';
 }
 const weekLabel = w => { if (String(w) === '0') return 'Historia'; const b = blockInfo(PLAN, w); return b ? 'Blok ' + b.block + ' · tydz. ' + b.n : 'Tydz. ' + w; };
 /** czas, serie zrobione/wszystkie, tonaż bieżącej jednostki w nagłówku */
@@ -2235,7 +2240,7 @@ function renderTrener(){
   const range = w => w.from ? ddmm(w.from) + (w.to && w.to !== w.from ? '–' + ddmm(w.to) : '') : '';
   const unitHead = (w, u) => esc((PLAN.find(r => String(r.week) === w.week && String(r.day) === u.unit && r.title) || {}).title || 'Trening ' + u.unit) + (u.date ? ' · ' + weekday(u.date) + ' ' + ddmm(u.date) : '');
   // przejście do panelu: tylko na urządzeniu, na którym trener raz zalogował się do panelu (trener.html ustawia tr_dev)
-  let dev = false; try { dev = !!localStorage.getItem('tr_dev'); } catch (e) {}
+  let dev = false; try { dev = !!localStorage.getItem('tr_dev') && !VIEW; } catch (e) {}   // w widoku klienta bez przejścia do panelu: wraca „✕ Mój trening”
   $('#trener').innerHTML = (dev ? '<a class="btn trp" href="trener.html">Panel trenera ›</a>' : '') + pkgClient() + (!all.length
     ? emptyCard('note', 'Jeszcze bez komentarzy', 'Tu pojawią się komentarze trenera do Twoich filmów i treningów.')
     : weeks.map((w, i) => {
@@ -3055,6 +3060,10 @@ function ordSave(){
     const w = (r.weeks || []).length;
     toast(moved && names.length ? 'Zapisano kolejność i nazwy.' : moved ? 'Zapisano kolejność.' : 'Zapisano nazwę' + (w ? ' (też ' + w + ' ' + plural(w, 'kolejny tydzień', 'kolejne tygodnie', 'kolejnych tygodni') + ').' : '.'));
   }).catch(e => { b.disabled = false; b.textContent = 'Zapisz'; err(e.message); });
+}
+if (VIEW) {   // widok klienta na urządzeniu trenera: pasek w kolorze ostrzeżenia, „✕ Mój trening” = plan trenera (adres bez ?k=)
+  document.body.classList.add('view');
+  const lb = $('#live-back'); lb.hidden = false; lb.textContent = '✕ Mój trening'; lb.href = './'; lb.setAttribute('aria-label', 'Widok klienta: wróć do swojego treningu');
 }
 if (LIVE) {
   document.body.classList.add('live');

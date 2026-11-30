@@ -719,6 +719,19 @@ test('skipText / parseSkip i cutPlan: kolejność cięcia, serie_min, domyślnie
   assert.deepEqual(L.cutPlan(plan, 999).cuts, []);
 });
 
+test('keyPick: urządzenie trenera z „Mój trening” wraca do swojego planu, link klienta = widok bez nadpisania', () => {
+  // klient (bez tr_dev): jak dotąd, link zapisuje klucz, bez linku klucz z pamięci
+  assert.deepEqual(L.keyPick('kA', 'kB', '', false), { key: 'kA', store: true, view: false });
+  assert.deepEqual(L.keyPick('', 'kB', '', false), { key: 'kB', store: false, view: false });
+  // tr_own bez tr_dev (np. skopiowana pamięć) nic nie zmienia
+  assert.deepEqual(L.keyPick('', 'kB', 'kT', false), { key: 'kB', store: false, view: false });
+  // trener bez wybranego planu: jak dotąd
+  assert.deepEqual(L.keyPick('kM', 'kT', '', true), { key: 'kM', store: true, view: false });
+  // trener z planem: link Mikołaja = widok, pamięć nietknięta; bez linku i z własnym linkiem = własny plan
+  assert.deepEqual(L.keyPick('kM', 'kM', 'kT', true), { key: 'kM', store: false, view: true });
+  assert.deepEqual(L.keyPick('', 'kM', 'kT', true), { key: 'kT', store: true, view: false });
+  assert.deepEqual(L.keyPick('kT', 'kM', 'kT', true), { key: 'kT', store: true, view: false });
+});
 test('urlNoKey: adres bez klucza klienta, reszta parametrów zostaje', () => {
   assert.equal(L.urlNoKey('/trening/', '?k=k0123456789a', ''), '/trening/');
   assert.equal(L.urlNoKey('/trening/', '?a=1&k=kabc&b=2', '#plan'), '/trening/?a=1&b=2#plan');

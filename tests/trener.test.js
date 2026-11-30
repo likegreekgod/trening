@@ -227,6 +227,9 @@ async function page(calls, opt = {}) {
       const last = b.args[1][b.args[1].length - 1].text;
       out = /błąd/.test(last) ? { ok: false, error: 'Dzisiejszy limit szkiców AI (30) wyczerpany. Jutro znowu.' } : { ok: true, result: { text: 'Dziś przysiad 3×5.\nNajwyżej 102,5 kg.', cost: 0.0312, n: 1, limit: 30, real: !!b.args[2].real,
         steps: [{ fn: 'plan', args: 'dni: 1', ok: true, info: '' }, { fn: 'zapiszSerie', args: 'kg: 120', ok: false, info: 'Najwyżej 102,5 kg (reguła 1.9)' }] } }; }
+    else if (b.fn === 'trMojTrening') { if (b.args.length) st.ja = b.args[0] || '';   // „Mój trening”: który klient to trener
+      const opcje = [{ id: 'ania', name: 'Ania' }, { id: 'damian', name: 'Damian' }], j = opcje.find(o => o.id === st.ja);
+      out = { ok: true, result: { ja: j ? Object.assign({ key: 'kDAMIAN000001' }, j) : null, opcje } }; }
     else if (b.fn === 'trMail') out = { ok: true, result: { hour: st.hour || 6, hours: [5, 6, 7, 8, 9], trigger: true, quota: 97,
       day: { day: TODAY, at: TODAY + 'T05:02:00.000Z', names: ['Ania', 'Bartek'] }, log: { ania: { at: TODAY + 'T05:02:00.000Z', day: TODAY, title: 'Siła B' } } } };
     else if (b.fn === 'trMailUstaw') { await new Promise(res => setTimeout(res, 100)); st.hour = b.args[0];
@@ -1423,6 +1426,23 @@ test('panel: poranny mail (e-mail i przełącznik klienta, mail próbny, godzina
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }
+});
+
+test('panel: Ustawienia → Mój trening: wybór siebie zapamiętuje klucz planu na urządzeniu (tr_own), „nie trenuję” go usuwa', async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls, { loggedIn: true });
+  await p.goto(base + 'trener.html#ustawienia/ja'); await p.waitForSelector('#ja-card');
+  assert.match(await p.textContent('#ja-card .kstat'), /Nie wskazano/);
+  assert.equal(await p.evaluate(() => localStorage.getItem('tr_own')), null);
+  await p.selectOption('#ja-sel', 'damian'); await p.click('#ja-save'); await p.waitForSelector('#ja-card .saved');
+  assert.deepEqual(calls.filter(c => c.fn === 'trMojTrening').pop().args, ['damian']);
+  assert.match(await p.textContent('#ja-card .kstat'), /Twój plan: Damian/);
+  assert.equal(await p.evaluate(() => localStorage.getItem('tr_own')), 'kDAMIAN000001');
+  await shot(p, 'trener-moj-trening-jasny.png');
+  await p.selectOption('#ja-sel', ''); await p.click('#ja-save'); await p.waitForFunction(() => /Nie wskazano planu/.test((document.querySelector('#ja-card .saved') || {}).textContent || ''));
+  assert.equal(await p.evaluate(() => localStorage.getItem('tr_own')), null);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
 });
 
 test('panel: odpowiedzi klientów na komentarze (pulpit, sesja, film)', async () => {

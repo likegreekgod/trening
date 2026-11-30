@@ -322,6 +322,11 @@ test('trKlientOf_ i trKlientVals_: klienci w panelu trenera (ustawienia ↔ wier
   const r5 = ['k', 'x', 'X']; r5[16] = 0; r5[17] = 'brak'; r5[18] = new Date('2027-03-14T00:00:00Z');
   assert.deepEqual((({ snatch, cj }) => [snatch, cj])(C.trKlientOf_(r5, '')), ['', ''], 'zero i tekst = brak maksa');
   // nazwy akcji panelu nie pokrywają się z akcjami klientów
+  ['trMojTrening'].forEach(n => { assert.ok(C.TR_FNS[n], n); assert.equal(C.API_FNS[n], undefined); assert.equal(C.LIVE_FNS[n], undefined); });
+  // „Mój trening”: aktywny klient o tym id (bez wielkości liter), z kluczem; nieaktywny / bez klucza / pusty = null
+  const KL = [{ klucz: 'kT', klient_id: 'damian', imie: 'Damian', aktywny: 'TAK' }, { klucz: 'kM', klient_id: 'mikolaj', imie: 'Mikołaj', aktywny: 'NIE' }, { klucz: '', klient_id: 'x', imie: 'X', aktywny: 'TAK' }];
+  assert.deepEqual(C.trJa_(KL, ' Damian '), { id: 'damian', name: 'Damian', key: 'kT' });
+  assert.equal(C.trJa_(KL, 'mikolaj'), null); assert.equal(C.trJa_(KL, 'x'), null); assert.equal(C.trJa_(KL, ''), null); assert.equal(C.trJa_(KL, null), null);
   ['trKlienci', 'trKlientUstaw', 'trKlientNowy', 'trKlientLink', 'trMail', 'trMailUstaw', 'trMailProba'].forEach(n => { assert.ok(C.TR_FNS[n], n); assert.equal(C.API_FNS[n], undefined); });
 });
 

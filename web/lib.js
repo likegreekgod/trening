@@ -1648,6 +1648,14 @@
 
   /** klucz klienta z wklejonego linku (…?k=k…) albo samego kodu „k” + 11 znaków hex; '' gdy nie rozpoznano */
   /** Adres strony bez parametru k (klucza klienta); reszta parametrów i # zostają. */
+  /** Który klucz otworzyć (30.11): na urządzeniu trenera (dev = tr_dev) z wybranym „Mój trening” (own = tr_own) link innego klienta
+   *  to „Widok klienta” (view, klucz nie trafia do pamięci), a wejście bez linku wraca do planu trenera; inaczej jak dotąd.
+   *  → {key, store: zapisać w localStorage „key”, view} */
+  L.keyPick = (k, stored, own, dev) => {
+    k = String(k || ''); own = dev ? String(own || '') : '';
+    if (own) return k && k !== own ? { key: k, store: false, view: true } : { key: own, store: true, view: false };
+    return { key: k || String(stored || ''), store: !!k, view: false };
+  };
   L.urlNoKey = (path, search, hash) => {
     const q = String(search || '').replace(/^\?/, '').split('&').filter(x => x && !/^k(=|$)/.test(x)).join('&');
     return String(path || '') + (q ? '?' + q : '') + String(hash || '');
