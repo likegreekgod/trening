@@ -4290,13 +4290,53 @@ test('Prowadź na tablecie: lista ćwiczeń obok karty, światła od razu pod se
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }
-  // klient na tablecie: dotychczasowy widok (układ tylko w trybie prowadzenia)
+  // klient na tablecie w widoku listy: bez kolumn (układ tabletu tylko w trybie skupienia)
   const { ctx, p } = await page([], false, { data: Object.assign({}, LD, { cfg: Object.assign({}, LD.cfg, { live: false }) }) });
   await p.setViewportSize({ width: 1180, height: 820 });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
   assert.equal(await p.$('#tl'), null);
   assert.deepEqual(p.errors, []);
   await ctx.close();
+});
+test('Klient na tablecie w trybie skupienia: trzy kolumny, wykres siły, „Od trenera”, postęp jednostki; bez sygnałów dla trenera', async () => {
+  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2', infos: order === 1 ? [{ n: 'Przysiad', u: 'https://example.com/film' }] : [] });
+  const log = (w, d, s, kg, x) => Object.assign({ id: 'kabc|' + w + '|T1|1|' + s, tydzien: w, jednostka: 'T1', data: day(d), nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: s, kg, powt: 5, rpe: 8, wykonane: 'TAK', typ: '', zapisano: day(d) + 'T07:00:00.000Z' }, x || {});
+  const D = { cfg: { name: 'Ola', pain: true, simple: false, extra: 1 },
+    plan: [ex(1, 'Przysiad tylny', 'A', 85, '5', 4), ex(2, 'Rumuński martwy ciąg', 'B', 70, '8')],
+    logs: [log(13, 0, 1, 85), log(12, -7, 1, 82.5, { komentarz_trenera: 'Kolana na zewnątrz.' }), log(11, -14, 1, 80), log(10, -21, 1, 77.5)], sessions: [],
+    stan: [{ data: day(0), miejsce: 'Kolano', strona: 'L', ocena: 5, kontekst: 'w ćwiczeniu', cwiczenie: 'Przysiad tylny', notatka: '' }],
+    readiness: [{ data: day(0), werdykt: 'Uwaga', powody: 'sen słabszy' }] };
+  for (const scheme of ['light', 'dark']) {
+    const calls = []; const { ctx, p } = await page(calls, false, { data: D, scheme });
+    await ctx.addInitScript(() => { try { localStorage.setItem('fx_kabc', '1'); } catch (e) {} });
+    await p.setViewportSize({ width: 1180, height: 820 });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('#tl .tl-i');
+    assert.equal(await p.evaluate(() => document.body.classList.contains('tl')), true);
+    // lewa: postęp jednostki; prawa: wykres siły (3 wcześniejsze treningi), historia, uwaga trenera, „Jak wykonać”
+    assert.match(await p.textContent('#tl .tl-day'), /Dziś · 1 z 7 serii.*następne: Przysiad tylny/s);
+    assert.match(await p.textContent('#tr .tr-ch'), /Siła · 3 treningi.*▲ \+6 kg od/s);
+    assert.ok(await p.$('#tr .tr-ch svg'), 'wykres');
+    assert.match(await p.textContent('#tr'), /Od trenera.*Kolana na zewnątrz\..*do serii 1/s);
+    assert.doesNotMatch(await p.textContent('#tr'), /Od klienta|Dyspozycja: Uwaga/);   // sygnały tylko dla trenera w „Prowadź”
+    assert.equal(await p.getAttribute('.card[data-card="1"] a.infb', 'href'), 'https://example.com/film');
+    assert.ok(await p.$('#tr-how'), '„Jak wykonać” w prawej kolumnie');
+    // światła od razu pod serią, zapis jak w „Prowadź”
+    await p.click('.set[data-o="1"][data-s="2"] + .efp [data-q="S"]');
+    await p.waitForFunction(() => document.querySelector('.set[data-o="1"][data-s="2"]').dataset.st === 'ok');
+    assert.equal(calls.filter(c => c.fn === 'logSet').pop().args[0].rpe, 8);
+    await p.waitForFunction(() => /2 z 7/.test(document.querySelector('#tl .tl-day').textContent));
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `klient-tablet-poziom-${scheme}.png`) }); }
+    // pion: pasek ćwiczeń u góry, bez karty postępu
+    await p.setViewportSize({ width: 820, height: 1180 });
+    await p.waitForFunction(() => document.querySelector('#rest').parentNode === document.body);
+    assert.equal(await p.isVisible('#tl .tl-day'), false);
+    if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, `klient-tablet-pion-${scheme}.png`) });
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.waitForFunction(() => !document.querySelector('#tl') && !document.body.classList.contains('tl'));
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
 });
 
 test('Prowadź parę: dwie zakładki z osobnymi ramkami, przerwa klienta w tle widoczna na pasku, koniec przerwy miga i „Przełącz”; zamykanie i druga osoba z listy', async () => {
