@@ -82,6 +82,36 @@
   #live-back{font:700 13px/1.2 var(--f-body);letter-spacing:.04em;text-transform:uppercase;color:var(--bar-ink);text-decoration:none;display:inline-flex;align-items:center;gap:6px;
     min-height:40px;padding:0 12px;border:2px solid var(--bar-ink);border-radius:var(--r);white-space:nowrap}
   body.emb #live-back:not(.warn){display:none}
+  /* para obok siebie (body.pside, strona pary wysyła {side}): bez zakładek pary, więc nagłówek w jednej linii: imię · tytuł · czas · serie · tonaż · ⋯; skala RPE / RIR raz na pasku pary */
+  @media all{   /* (bez progu szerokości: układ włącza strona pary) */
+    body.emb.pside header{display:flex;align-items:center;gap:6px 10px;padding:6px 12px 6px 14px}
+    body.emb.pside header .hrow,body.emb.pside header .trow,body.emb.pside header .hr{display:contents}
+    body.emb.pside header .sc,body.emb.pside header #sync.quiet,body.emb.pside header .eyebrow .logo{display:none}
+    body.emb.pside header .eyebrow{order:0;flex:none;font:800 20px/1 var(--f-display);letter-spacing:.02em;color:var(--bar-ink)}
+    body.emb.pside header .eyebrow::after{content:"·";margin-left:8px;opacity:.6}
+    body.emb.pside header h1{order:1;flex:1 1 auto;min-width:0;margin:0;font-size:20px;-webkit-line-clamp:1;word-break:break-all;opacity:.85}
+    body.emb.pside header .stats{order:2;margin:0;flex-wrap:nowrap}
+    body.emb.pside header .stats span{padding:0 8px;font-size:11px;letter-spacing:.05em}
+    body.emb.pside header .stats b{font-size:19px}
+    body.emb.pside header #hx{order:3}
+    body.emb.pside header #sync,body.emb.pside header #live-back{order:4}
+    body.emb.pside header #sync{flex-basis:100%;order:5;text-align:left}
+  }
+  /* obok siebie w poziomie liczy się wysokość: niższe dolne menu (ikona obok podpisu) i pasek „Ćwiczenie n z m” w jednej linii */
+  body.emb.pside .nav button{min-height:44px;display:flex;justify-content:center;gap:8px;padding:2px}
+  body.emb.pside .nav svg{width:20px;height:20px;padding:2px 10px}
+  body.emb.pside #rest{bottom:calc(44px + env(safe-area-inset-bottom,0px))}
+  body.emb.pside main{padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
+  body.emb.pside.resting main{padding-bottom:calc(176px + env(safe-area-inset-bottom,0px))}
+  body.emb.pside.ontr #nav{display:none}                                /* obok siebie: Plan i Postęp są w „⋯” */
+  body.emb.pside.ontr #rest{bottom:env(safe-area-inset-bottom,0px)}
+  body.emb.pside.ontr main{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+  body.emb.pside.ontr.resting main{padding-bottom:calc(132px + env(safe-area-inset-bottom,0px))}
+  body.emb.pside .fx{display:flex;align-items:center;gap:12px;padding:2px 6px 2px 14px;margin-top:8px}
+  body.emb.pside .fx-t{display:contents}
+  body.emb.pside .fx-tt{flex:none;order:0}
+  body.emb.pside .fx-seg{flex:1;order:1}
+  body.emb.pside .fx-l{order:2}
   #live-back.warn{background:var(--surface);color:var(--bad);border-radius:var(--r);padding:6px 8px}
   body.view #sync{display:none}
   body.view header{--bar:var(--warn);--bar-ink:var(--on-accent);--bar-muted:var(--on-accent);--bar-line:var(--on-accent)}
@@ -177,6 +207,11 @@
   #main.ro .set:not(.set-head){pointer-events:none}
   #main.ro .adds,#main.ro .wu,#main.ro [data-more],#main.ro [data-unskip],#main.ro .tplan,#main.ro .card.sess{display:none}
   .card.ledro b{display:block;font-size:16px}
+  /* trening z trenerem u klienta (#main.ledc): serie trenera zablokowane (.set.lk, 🔒), swoje dopisuje; bez Zamień / Pomiń / zmian planu */
+  #main.ledc [data-more],#main.ledc .tplan,#main.ledd .card.sess{display:none}
+  .set.lk{pointer-events:none}
+  .set.lk .n::after{content:"🔒";font-size:11px;margin-left:2px;vertical-align:super}
+  .set.lk + .efp{display:none}
   .row{display:flex;gap:0;overflow-x:auto;scrollbar-width:none}
   .row::-webkit-scrollbar{display:none}
   .chip{flex:0 0 auto;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--muted);border-radius:0;
