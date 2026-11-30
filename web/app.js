@@ -54,7 +54,8 @@ const DEV = (() => { try { let d = localStorage.getItem('dev');
   if (!/^[0-9a-f]{8,16}$/.test(d || '')) { d = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('dev', d); }
   return d; } catch (e) { return ''; } })();
 const dataArgs = () => LIVE || !DEV ? [] : [{ dev: DEV }];
-let PT = 'tyd', PEX = '', PWK = null, PBL = null, PMO = null, PMD = null;   // zakładka, ćwiczenie, tydzień (poniedziałek; null = bieżący), blok (null = ostatni), miesiąc 'RRRR-MM' (null = bieżący) i dotknięty dzień kalendarza miesiąca na ekranie Postęp
+const PULPIT_MQ = matchMedia('(min-width: 1000px)');   // tablet w poziomie i komputer: Postęp → Pulpit (1.12)
+let PT = PULPIT_MQ.matches ? 'pulpit' : 'tyd', PEX = '', PWK = null, PBL = null, PMO = null, PMD = null;   // zakładka, ćwiczenie, tydzień (poniedziałek; null = bieżący), blok (null = ostatni), miesiąc 'RRRR-MM' (null = bieżący) i dotknięty dzień kalendarza miesiąca na ekranie Postęp
 let lastMove = null;   // ostatnie przesunięcie jednostki → propozycja „przesuń też kolejne”
 const $ = s => document.querySelector(s);
 // czyste funkcje z lib.js (testy: tests/lib.test.js)
@@ -1652,56 +1653,85 @@ function cialoBind(today){
 }
 /** tryb PROSTY: rekord jako najlepsza seria „kg × powt.” zamiast e1RM (bez żargonu; e1RM z trzech świateł to zgrubny szacunek) */
 const setTxt = r => r && r.kg > 0 ? kgTxt(r.kg) + ' kg' + (r.reps > 0 ? ' × ' + r.reps : '') : kgTxt(r.v) + ' kg';
+/** Postęp → Pulpit (tablet w poziomie, ≥ 1000 px): kafle (passa jak ekran „Dziś”, ten tydzień, siła, tonaż / serie) i najważniejsze karty
+ *  z innych zakładek na jednym ekranie: Siła, Kalendarz miesiąca, Tonaż, Wykonanie i Rekordy tygodnia (bieżący tydzień i miesiąc) */
+function pulpitCards(sets, dates, today, bodyOf){
+  const list = unitList();
+  if (!sets.length && !list.some(u => u.done)) return bodyOf('tyd');
+  const pick = html => { const t = document.createElement('template'); t.innerHTML = html; return [...t.content.querySelectorAll('section.card:not(.es)')].map(x => x.outerHTML); };
+  const keep = [PWK, PMO]; PWK = null; PMO = null;
+  const sila = pick(bodyOf('sila')), mies = pick(bodyOf('mies')), obj = pick(bodyOf('obj')), tyd = pick(bodyOf('tyd'));
+  [PWK, PMO] = keep;
+  const M = monthSummary(today.slice(0, 7), { units: list, sessions: (DATA && DATA.sessions) || [], sets, dates, today });
+  const w = weekSummary(mondayOf(today), { units: list, plan: PLAN, sets, sessions: (DATA && DATA.sessions) || [], ready: readyRows(), logs: vLogs(), notes: cnAll(), dates });
+  const r = records(sets, SIMPLE).find(x => x.name === PEX) || records(sets, SIMPLE)[0];
+  const diff = w.tonAvg ? Math.round(100 * (w.ton / w.tonAvg - 1)) : null;
+  const tile = (k, v, sm) => `<div><span>${k}</span><b>${v}</b>${sm ? `<small>${sm}</small>` : ''}</div>`;
+  const kp = `<div class="pd-k">${tile('Passa', M.streak.now + '<i> ' + plural(M.streak.now, 'tydzień', 'tygodnie', 'tygodni') + '</i>', M.streak.best > M.streak.now ? 'najdłuższa: ' + M.streak.best : 'z rzędu z treningiem')}
+    ${tile('Ten tydzień', w.units.plan ? w.units.done + '<i> z ' + w.units.plan + '</i>' : String(w.sets.done), w.units.plan ? 'treningów z planu' : 'serii')}
+    ${r ? tile(SIMPLE && !r.oly ? 'Najcięższa seria' : r.oly ? 'Najlepsze zaliczone' : 'Szac. maks.', SIMPLE && !r.oly ? setTxt(r) : kgTxt(r.best) + '<i> kg</i>', esc(r.name)) : ''}
+    ${SIMPLE ? tile('Serie w tygodniu', String(w.sets.done), w.sets.plan ? 'z ' + w.sets.plan + ' w planie' : '')
+      : tile('Tonaż tygodnia', kgTxt(w.ton) + '<i> kg</i>', diff === null ? '' : (diff >= 0 ? '▲ ' : '▼ ') + Math.abs(diff) + '% wobec śr. 4 tyg.')}</div>`;
+  const cls = (h, c) => h ? h.replace('class="card', 'class="card ' + c) : '';
+  const cal = mies.find(h => h.includes('mo-g')), rec = tyd.find(h => h.includes('Rekordy tygodnia'));
+  return kp + `<div class="pd-g">${cls(sila[0], 'pd2')}${cls(cal, 'pd1')}${cls(obj[0], 'pd2')}${cls(tyd[0], 'pd1')}${cls(rec, 'pd1')}</div>`;
+}
 function renderPostep(){
   const logs = vLogs(), dates = unitDays();
   const sets = doneSets(logs, PLAN, dates), today = localDate();
   head(NAME ? 'Cała historia · ' + NAME : 'Cała historia', 'Postęp', '');
-  let body = '';
-  if (PT === 'tyd') body = weekCards(sets, dates, today);
-  else if (PT === 'mies') body = monthCards(sets, dates, today);
-  else if (PT === 'blok') body = blockCards(sets, dates, today);
-  else if (PT === 'sila') {
-    const recs = records(sets, SIMPLE);
-    if (!recs.some(r => r.name === PEX)) PEX = recs.length ? recs[0].name : '';
-    const r = recs.find(x => x.name === PEX), ser = r ? strengthSeries(sets, PEX, SIMPLE) : [], kgm = r && (r.oly || SIMPLE);
-    body = !recs.length ? emptyCard('chart', 'Tu będzie Twoja siła', 'Wykres pojawi się po pierwszych treningach: ćwiczenia główne z RPE albo zaliczone boje.', ES_GO)
-      : `<section class="card first"><label class="fl">Ćwiczenie<select id="p-ex">${recs.map(x => `<option ${x.name === PEX ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-        <div class="stat"><span>${SIMPLE && !r.oly ? 'Najcięższa seria' : r.oly ? 'Najlepsze zaliczone' : 'Najlepsze e1RM'}</span><b>${kgTxt(r.best)}</b><small>kg${SIMPLE && !r.oly && r.reps > 0 ? ' × ' + r.reps : ''} · ${ddmm(r.date)}</small></div>
-        ${chartLine(ser, { unit: 'kg', label: (kgm ? 'Najcięższy ciężar, kg: ' : 'e1RM: ') + PEX })}
-        <p class="tip" aria-live="polite">${TIP0}</p>
-        <p class="sub">${r.oly ? 'Boje: najcięższy zaliczony ciężar danego dnia.' : SIMPLE ? 'Najcięższa zaliczona seria danego dnia.' : 'e1RM = kg × (1 + (powt. + RIR) / 30), najlepsza seria dnia z wpisanym RPE.'} <i class="key pr"></i> rekord.</p>
-        ${tableOf(['Data', SIMPLE ? 'Seria' : r.oly ? 'kg' : 'e1RM kg'], ser.map(p => [ddmm(p.date) + '.' + p.date.slice(0, 4), (SIMPLE ? setTxt(p) : kgTxt(p.v)) + (p.pr ? ' ★' : '')]))}</section>
-        <section class="card"><div class="cn">Rekordy</div>${recs.map(x => `<div class="kv"><span>${esc(x.name)}<small> · ${SIMPLE ? ddmm(x.date) : x.oly ? 'zaliczone' : 'e1RM'}</small></span><b>${SIMPLE ? setTxt(x) : kgTxt(x.best) + ' kg · ' + ddmm(x.date)}</b></div>`).join('')}</section>`;
-  } else if (PT === 'obj') {
-    const hp = hardSetsByPart(sets, (DATA && DATA.parts) || {}, today), hpMax = Math.max(1, ...hp.map(x => Math.max(x.now, x.avg)));
-    const ws = weeklyTonnage(sets, today, 12), z = zoneReps(sets), zt = ZONES.reduce((s, q) => s + z[q[0]], 0), cal = loadCalendar(
-      ((DATA && DATA.sessions) || []).map(s => ({ date: dates[s.tydzien + '|' + s.jednostka] || dayOf(s.data), rpe: s.rpe_sesji, min: s.czas_min })), sets, today, 12);
-    body = !sets.length ? emptyCard('chart', 'Tu będzie Twoja objętość', 'Objętość pojawi się po pierwszych zapisanych seriach.', ES_GO)
-      : `<section class="card first"><div class="cn">Tonaż tygodniowy</div><div class="sub">Ostatnie 12 tygodni, kg × powtórzenia, bez rozgrzewki.</div>
-          ${chartBars(ws, { label: 'Tonaż tygodniowy, ostatnie 12 tygodni' })}<p class="tip" aria-live="polite">${TIP0}</p>
-          ${tableOf(['Tydzień od', 'Tonaż kg'], ws.map(w => [ddmm(w.week), w.ton.toLocaleString('pl-PL')]))}</section>
-        ${zt && !SIMPLE ? `<section class="card"><div class="cn">Strefy intensywności</div><div class="sub">Zaliczone powtórzenia w bojach, ciągach i przysiadach wg % 1RM z planu. Kolory jak talerze.</div>
-          <div class="zbar" role="img" aria-label="Udział powtórzeń w strefach">${ZONES.filter(q => z[q[0]]).map(q => `<i class="${q[0]}" style="flex:${z[q[0]]}"></i>`).join('')}</div>
-          ${ZONES.map(q => `<div class="kv"><span><i class="zone ${q[0]}"></i> ${q[1]}</span><b>${z[q[0]]} powt. · ${Math.round(100 * z[q[0]] / zt)}%</b></div>`).join('')}</section>` : ''}
-        ${hp.length ? `<section class="card"><div class="cn">${SIMPLE ? 'Mocne serie na partię' : 'Serie twarde na partię'}</div><div class="sub">Ten tydzień: ${SIMPLE ? 'serie z oceną Lekko, Średnio albo Ciężko' : 'serie z RPE ≥ 7'}, nieudane i dropy. Kreska = średnia z 4 poprzednich tygodni.</div>
-          ${hp.map(x => `<div class="hp"><span>${esc(x.part)}</span><div class="hpb" role="img" aria-label="${esc(x.part)}: ${x.now} serii twardych, średnio ${fmtKg(x.avg)}"><i style="width:${Math.round(100 * x.now / hpMax)}%"></i>${x.avg ? `<u style="left:${Math.round(100 * x.avg / hpMax)}%"></u>` : ''}</div><b>${x.now}</b><small>śr. ${fmtKg(x.avg)}</small></div>`).join('')}</section>` : ''}
-        <section class="card"><div class="cn">Kalendarz obciążenia</div><div class="sub">12 tygodni. Obciążenie dnia = ${SIMPLE ? 'jak ciężki był trening' : 'RPE sesji'} × minuty (bez nich: tonaż).</div>
-          <div class="cal" role="img" aria-label="Kalendarz obciążenia, 12 tygodni"><div class="cald">${['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'].map(x => `<span>${x}</span>`).join('')}</div>
-            <div class="calg">${cal.map(c => `<i class="h${c.level} ${c.future ? 'fut' : ''} ${c.date === today ? 'now' : ''}" data-tip="${weekday(c.date)} ${ddmm(c.date)} · ${c.load ? 'obciążenie ' + c.load : 'bez treningu'}"></i>`).join('')}</div></div>
-          <div class="calk"><span>mniej</span><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><span>więcej</span></div>
-          <p class="tip" aria-live="polite">Dotknij dnia, żeby zobaczyć obciążenie.</p></section>`;
-  } else if (PT === 'cialo' && bodyOn()) body = cialoCards(today);
-  else {
-    const rows = readyRows(), cmj = readySeries(rows, 'cmj_sr'), vb = readySeries(rows, 'vbt_test');
-    const one = (ser, title, unit, band, sub, dec) => !ser.length ? '' : `<section class="card"><div class="cn">${title}</div><div class="sub">${sub}</div>
-        <div class="stat"><span>Ostatnio</span><b>${ser[ser.length - 1].v.toLocaleString('pl-PL')}</b><small>${unit} · średnia ${(Math.round(mean(ser.map(p => p.v)) * 100) / 100).toLocaleString('pl-PL')}</small></div>
-        ${chartLine(ser, { unit, band, label: title, dec })}<p class="tip" aria-live="polite">${TIP0}</p>
-        ${tableOf(['Data', unit], ser.map(p => [ddmm(p.date) + '.' + p.date.slice(0, 4), p.v.toLocaleString('pl-PL')]))}</section>`;
-    body = !cmj.length && !vb.length ? emptyCard('pulse', 'Tu będzie Twoja dyspozycja', 'Wykresy pojawią się po pierwszych zapisach na ekranie Dyspozycja.', ['data-go="dysp"', 'Przejdź do dyspozycji'])
-      : one(cmj, 'Skok CMJ', 'cm', cmj.length ? { mid: mean(cmj.map(p => p.v)), pct: 0.05 } : null, 'Średnia z 3 skoków w dniu. Szary pas: Twoja średnia ±5%.', 1) +
-        one(vb, 'Prędkość na rozgrzewce', 'm/s', null, 'To samo ćwiczenie i ciężar, najlepsza próba.', 2);
-  }
-  $('#postep').innerHTML = `<div class="row tabs" role="tablist">${[['tyd', 'Tydzień'], ['mies', 'Miesiąc'], ['blok', 'Blok'], ['sila', 'Siła'], ['obj', 'Objętość'], ['dys', 'Dyspozycja']].concat(bodyOn() ? [['cialo', 'Ciało']] : []).map(([k, n]) =>
+  const bodyOf = pt => {   // zawartość jednej zakładki (Pulpit składa ją z kilku)
+    let body = '';
+    if (pt === 'tyd') body = weekCards(sets, dates, today);
+    else if (pt === 'mies') body = monthCards(sets, dates, today);
+    else if (pt === 'blok') body = blockCards(sets, dates, today);
+    else if (pt === 'sila') {
+      const recs = records(sets, SIMPLE);
+      if (!recs.some(r => r.name === PEX)) PEX = recs.length ? recs[0].name : '';
+      const r = recs.find(x => x.name === PEX), ser = r ? strengthSeries(sets, PEX, SIMPLE) : [], kgm = r && (r.oly || SIMPLE);
+      body = !recs.length ? emptyCard('chart', 'Tu będzie Twoja siła', 'Wykres pojawi się po pierwszych treningach: ćwiczenia główne z RPE albo zaliczone boje.', ES_GO)
+        : `<section class="card first"><label class="fl">Ćwiczenie<select id="p-ex">${recs.map(x => `<option ${x.name === PEX ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+          <div class="stat"><span>${SIMPLE && !r.oly ? 'Najcięższa seria' : r.oly ? 'Najlepsze zaliczone' : 'Najlepsze e1RM'}</span><b>${kgTxt(r.best)}</b><small>kg${SIMPLE && !r.oly && r.reps > 0 ? ' × ' + r.reps : ''} · ${ddmm(r.date)}</small></div>
+          ${chartLine(ser, { unit: 'kg', label: (kgm ? 'Najcięższy ciężar, kg: ' : 'e1RM: ') + PEX })}
+          <p class="tip" aria-live="polite">${TIP0}</p>
+          <p class="sub">${r.oly ? 'Boje: najcięższy zaliczony ciężar danego dnia.' : SIMPLE ? 'Najcięższa zaliczona seria danego dnia.' : 'e1RM = kg × (1 + (powt. + RIR) / 30), najlepsza seria dnia z wpisanym RPE.'} <i class="key pr"></i> rekord.</p>
+          ${tableOf(['Data', SIMPLE ? 'Seria' : r.oly ? 'kg' : 'e1RM kg'], ser.map(p => [ddmm(p.date) + '.' + p.date.slice(0, 4), (SIMPLE ? setTxt(p) : kgTxt(p.v)) + (p.pr ? ' ★' : '')]))}</section>
+          <section class="card"><div class="cn">Rekordy</div>${recs.map(x => `<div class="kv"><span>${esc(x.name)}<small> · ${SIMPLE ? ddmm(x.date) : x.oly ? 'zaliczone' : 'e1RM'}</small></span><b>${SIMPLE ? setTxt(x) : kgTxt(x.best) + ' kg · ' + ddmm(x.date)}</b></div>`).join('')}</section>`;
+    } else if (pt === 'obj') {
+      const hp = hardSetsByPart(sets, (DATA && DATA.parts) || {}, today), hpMax = Math.max(1, ...hp.map(x => Math.max(x.now, x.avg)));
+      const ws = weeklyTonnage(sets, today, 12), z = zoneReps(sets), zt = ZONES.reduce((s, q) => s + z[q[0]], 0), cal = loadCalendar(
+        ((DATA && DATA.sessions) || []).map(s => ({ date: dates[s.tydzien + '|' + s.jednostka] || dayOf(s.data), rpe: s.rpe_sesji, min: s.czas_min })), sets, today, 12);
+      body = !sets.length ? emptyCard('chart', 'Tu będzie Twoja objętość', 'Objętość pojawi się po pierwszych zapisanych seriach.', ES_GO)
+        : `<section class="card first"><div class="cn">Tonaż tygodniowy</div><div class="sub">Ostatnie 12 tygodni, kg × powtórzenia, bez rozgrzewki.</div>
+            ${chartBars(ws, { label: 'Tonaż tygodniowy, ostatnie 12 tygodni' })}<p class="tip" aria-live="polite">${TIP0}</p>
+            ${tableOf(['Tydzień od', 'Tonaż kg'], ws.map(w => [ddmm(w.week), w.ton.toLocaleString('pl-PL')]))}</section>
+          ${zt && !SIMPLE ? `<section class="card"><div class="cn">Strefy intensywności</div><div class="sub">Zaliczone powtórzenia w bojach, ciągach i przysiadach wg % 1RM z planu. Kolory jak talerze.</div>
+            <div class="zbar" role="img" aria-label="Udział powtórzeń w strefach">${ZONES.filter(q => z[q[0]]).map(q => `<i class="${q[0]}" style="flex:${z[q[0]]}"></i>`).join('')}</div>
+            ${ZONES.map(q => `<div class="kv"><span><i class="zone ${q[0]}"></i> ${q[1]}</span><b>${z[q[0]]} powt. · ${Math.round(100 * z[q[0]] / zt)}%</b></div>`).join('')}</section>` : ''}
+          ${hp.length ? `<section class="card"><div class="cn">${SIMPLE ? 'Mocne serie na partię' : 'Serie twarde na partię'}</div><div class="sub">Ten tydzień: ${SIMPLE ? 'serie z oceną Lekko, Średnio albo Ciężko' : 'serie z RPE ≥ 7'}, nieudane i dropy. Kreska = średnia z 4 poprzednich tygodni.</div>
+            ${hp.map(x => `<div class="hp"><span>${esc(x.part)}</span><div class="hpb" role="img" aria-label="${esc(x.part)}: ${x.now} serii twardych, średnio ${fmtKg(x.avg)}"><i style="width:${Math.round(100 * x.now / hpMax)}%"></i>${x.avg ? `<u style="left:${Math.round(100 * x.avg / hpMax)}%"></u>` : ''}</div><b>${x.now}</b><small>śr. ${fmtKg(x.avg)}</small></div>`).join('')}</section>` : ''}
+          <section class="card"><div class="cn">Kalendarz obciążenia</div><div class="sub">12 tygodni. Obciążenie dnia = ${SIMPLE ? 'jak ciężki był trening' : 'RPE sesji'} × minuty (bez nich: tonaż).</div>
+            <div class="cal" role="img" aria-label="Kalendarz obciążenia, 12 tygodni"><div class="cald">${['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'].map(x => `<span>${x}</span>`).join('')}</div>
+              <div class="calg">${cal.map(c => `<i class="h${c.level} ${c.future ? 'fut' : ''} ${c.date === today ? 'now' : ''}" data-tip="${weekday(c.date)} ${ddmm(c.date)} · ${c.load ? 'obciążenie ' + c.load : 'bez treningu'}"></i>`).join('')}</div></div>
+            <div class="calk"><span>mniej</span><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><span>więcej</span></div>
+            <p class="tip" aria-live="polite">Dotknij dnia, żeby zobaczyć obciążenie.</p></section>`;
+    } else if (pt === 'cialo' && bodyOn()) body = cialoCards(today);
+    else {
+      const rows = readyRows(), cmj = readySeries(rows, 'cmj_sr'), vb = readySeries(rows, 'vbt_test');
+      const one = (ser, title, unit, band, sub, dec) => !ser.length ? '' : `<section class="card"><div class="cn">${title}</div><div class="sub">${sub}</div>
+          <div class="stat"><span>Ostatnio</span><b>${ser[ser.length - 1].v.toLocaleString('pl-PL')}</b><small>${unit} · średnia ${(Math.round(mean(ser.map(p => p.v)) * 100) / 100).toLocaleString('pl-PL')}</small></div>
+          ${chartLine(ser, { unit, band, label: title, dec })}<p class="tip" aria-live="polite">${TIP0}</p>
+          ${tableOf(['Data', unit], ser.map(p => [ddmm(p.date) + '.' + p.date.slice(0, 4), p.v.toLocaleString('pl-PL')]))}</section>`;
+      body = !cmj.length && !vb.length ? emptyCard('pulse', 'Tu będzie Twoja dyspozycja', 'Wykresy pojawią się po pierwszych zapisach na ekranie Dyspozycja.', ['data-go="dysp"', 'Przejdź do dyspozycji'])
+        : one(cmj, 'Skok CMJ', 'cm', cmj.length ? { mid: mean(cmj.map(p => p.v)), pct: 0.05 } : null, 'Średnia z 3 skoków w dniu. Szary pas: Twoja średnia ±5%.', 1) +
+          one(vb, 'Prędkość na rozgrzewce', 'm/s', null, 'To samo ćwiczenie i ciężar, najlepsza próba.', 2);
+    }
+    return body;
+  };
+  if (PT === 'pulpit' && !PULPIT_MQ.matches) PT = 'tyd';
+  const body = PT === 'pulpit' ? pulpitCards(sets, dates, today, bodyOf) : bodyOf(PT);
+  $('#postep').classList.toggle('pd', PT === 'pulpit');
+  $('#postep').innerHTML = `<div class="row tabs" role="tablist">${(PULPIT_MQ.matches ? [['pulpit', 'Pulpit']] : []).concat([['tyd', 'Tydzień'], ['mies', 'Miesiąc'], ['blok', 'Blok'], ['sila', 'Siła'], ['obj', 'Objętość'], ['dys', 'Dyspozycja']]).concat(bodyOn() ? [['cialo', 'Ciało']] : []).map(([k, n]) =>
     `<button class="chip ${PT === k ? 'on' : ''}" data-pt="${k}" role="tab" aria-selected="${PT === k}">${n}</button>`).join('')}</div>` + body;
   document.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { PT = b.dataset.pt; renderPostep(); });
   document.querySelectorAll('#postep [data-go]').forEach(b => b.onclick = () => { TAB = b.dataset.go; WK = null; render(); window.scrollTo(0, 0); });
@@ -1714,7 +1744,7 @@ function renderPostep(){
     const d = +b.dataset.pw, now = mondayOf(localDate()), m = d ? addDays(PWK || now, 7 * d) : now;
     PWK = m >= now ? null : m; renderPostep();
   });
-  if (PT === 'mies') monthBind(today);
+  if (PT === 'mies' || PT === 'pulpit') monthBind(today);
   const gt = $('#pw-cn'); if (gt) gt.onclick = () => { CNEW = new Set(); TAB = 'trener'; render(); window.scrollTo(0, 0); };
   // wartość pod wykresem po dotknięciu albo najechaniu
   const tip = e => { const t = e.target.closest('[data-tip]'); if (!t) return; const p = t.closest('section, #postep').querySelector('.tip'); if (p) p.textContent = t.dataset.tip; };
@@ -4021,7 +4051,8 @@ function tlCoach(ex){
   return `<section class="tr-c"><div class="tr-h">Od trenera</div>${n ? `<p class="tr-q">${n.lines.map(l => esc((l.t ? l.t + ' ' : '') + l.txt)).join('<br>')}<small>${n.video ? 'do filmu' : 'do serii ' + esc(n.set)} · ${n.date ? weekday(n.date) + ' ' + ddmm(n.date) : ''}</small></p>` : ''}
     ${how ? `<button type="button" class="tr-how" id="tr-how"><i aria-hidden="true">▶</i><span><b>Jak wykonać</b><small>${how.matches('[data-fx]') ? 'zdjęcia i opis' : 'film'}</small></span></button>` : ''}</section>`;
 }
-[TL_MQ, TL_WIDE].forEach(m => m.addEventListener('change', () => { if (TAB === 'trening') fxDraw(); }));   // obrót tabletu, Split View
+[TL_MQ, TL_WIDE].forEach(m => m.addEventListener('change', () => { if (TAB === 'trening') fxDraw(); }));
+PULPIT_MQ.addEventListener('change', () => { if (PULPIT_MQ.matches && PT === 'tyd') PT = 'pulpit'; if (TAB === 'postep') renderPostep(); });   // obrót tabletu   // obrót tabletu, Split View
 /** tablet: cztery światła otwarte pod pierwszą niezapisaną serią bieżącego kroku; dotknięcie światła = seria zapisana z oceną (jedno dotknięcie) */
 function tlLights(){
   document.querySelectorAll('.efp.auto').forEach(b => { let row = b.previousElementSibling; while (row && !row.classList.contains('set')) row = row.previousElementSibling;
