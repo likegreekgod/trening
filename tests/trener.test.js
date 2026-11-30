@@ -197,6 +197,7 @@ async function page(calls, opt = {}) {
     else if (b.fn === 'trFilm') { st.nFilm = (st.nFilm || 0) + 1; if (st.nFilm > 1) st.fresh = true; out = { ok: true, result: { token: 'tok-film', exp: Date.now() + 3e6 } }; }
     else if (b.fn === 'trKomentarzFilm') { await new Promise(res => setTimeout(res, 100)); out = { ok: true, result: { text: String(b.args[5]).trim(), at: TODAY + 'T20:00:00.000Z',
       also: (b.args[6] || []).map(a => Object.assign({}, a, { text: String(b.args[5]).split('\n').filter(l => !/^\s*\d{1,3}:[0-5]\d/.test(l)).join('\n').trim() })) } }; }
+    else if (b.fn === 'trRysunki') { await new Promise(res => setTimeout(res, 60)); const items = (b.args[5] && b.args[5].items) || []; out = { ok: true, result: { rys: items.length ? JSON.stringify({ v: 1, items }) : '', n: items.length, at: TODAY + 'T20:00:00.000Z' } }; }
     else if (b.fn === 'trWnioskiFilm') { await new Promise(res => setTimeout(res, 60)); out = { ok: true, result: { text: String(b.args[5]).trim(), at: TODAY + 'T20:00:00.000Z' } }; }
     else if (b.fn === 'trFilmWgraj') { st.wg = b.args; out = { ok: true, result: { url: 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=test-wg' } }; }
     else if (b.fn === 'trFilmSeria') { await new Promise(res => setTimeout(res, 60)); (st.fs = st.fs || []).push(b.args); out = { ok: true, result: { id: b.args[0] + '|x', added: false } }; }
@@ -1923,4 +1924,51 @@ test('panel: pominięcie jednostki w oknie kalendarza („Pomiń…” z powodem
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }
+});
+
+test('panel: rysowanie po filmie (✎ Rysuj: linia, kąt, cofnij, zapis do Log.rysunki, kreski na pasku, miniatury; 30.11)', async () => {
+  const calls = [], errs = [], { ctx, p } = await page(calls, { loggedIn: true, vp: { width: 1180, height: 820 } });
+  p.on('pageerror', e => errs.push(e.message));
+  await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('[data-vk="film1|3"]');
+  await p.click('[data-vk="film1|3"]');
+  await p.waitForFunction(() => document.querySelector('#pvv') && document.querySelector('#pvv').duration > 1);
+  assert.equal(await p.isVisible('#pvrt'), false);
+  // płótno leży dokładnie na obrazie filmu
+  const fit = await p.evaluate(() => { const a = document.querySelector('#pvv').getBoundingClientRect(), b = document.querySelector('#pvc').getBoundingClientRect(); return [a.x - b.x, a.y - b.y, a.width - b.width, a.height - b.height].map(x => Math.round(x)); });
+  assert.deepEqual(fit, [0, 0, 0, 0]);
+  await p.click('[data-pv="draw"]');
+  assert.equal(await p.getAttribute('[data-pv="draw"]', 'aria-pressed'), 'true');
+  await p.waitForSelector('#pvrt:not([hidden]) [data-rt="line"]');
+  await p.waitForSelector('#pvf:not([hidden]) [data-ft]');
+  assert.equal(await p.$$eval('#pvf [data-ft]', a => a.length), 10);                  // pasek miniatur
+  await p.$eval('#pvr', r => { r.value = '0.5'; r.dispatchEvent(new Event('input')); });
+  // linia myszą (płótno mierzone po kliknięciu narzędzia: kliknięcie może przewinąć stronę)
+  await p.$eval('[data-rt="line"]', b => b.click()); await p.$eval('#pvc', c => c.scrollIntoView({ block: 'center' }));
+  const cb = await p.$eval('#pvc', c => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+  const at = (fx, fy) => [cb.x + fx * cb.w, cb.y + fy * cb.h];
+  await p.mouse.move(...at(0.2, 0.2)); await p.mouse.down(); await p.mouse.move(...at(0.5, 0.6), { steps: 5 }); await p.mouse.up();
+  // kąt: trzy stuknięcia (bark, biodro, kolano) = 90°
+  await p.$eval('[data-rt="angle"]', b => b.click());
+  for (const q of [[0.5, 0.2], [0.5, 0.5], [0.8, 0.5]]) await p.mouse.click(...at(...q));
+  assert.match(await p.textContent('#pvrs'), /2 rysunki · niezapisane/);
+  const px = await p.$eval('#pvc', c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
+  assert.ok(px > 200, 'na płótnie coś widać: ' + px);
+  // cofnij i ponów
+  await p.click('[data-ra="undo"]'); assert.match(await p.textContent('#pvrs'), /1 rysunek · niezapisane/);
+  await p.click('[data-ra="redo"]'); assert.match(await p.textContent('#pvrs'), /2 rysunki/);
+  assert.equal(await p.$$eval('#pvm button.rm', a => a.length), 1);                    // jedna chwila z rysunkami na pasku
+  await shot(p, 'trener-filmy-rysuj.png');
+  await p.click('[data-ra="save"]'); await p.waitForFunction(() => /Zapisane/.test(document.querySelector('#pvrs').textContent));
+  const save = calls.filter(c => c.fn === 'trRysunki').pop();
+  assert.deepEqual(save.args.slice(0, 5), ['ania', 12, 'T1', 1, 3]);
+  const items = save.args[5].items;
+  assert.deepEqual(items.map(x => [x.k, x.t, x.d, x.p.length]), [['line', 0.5, 1.5, 2], ['angle', 0.5, 1.5, 3]]);
+  assert.ok(Math.abs(items[0].p[0][0] - 0.2) < 0.02 && Math.abs(items[0].p[1][1] - 0.6) < 0.02);
+  // poza chwilą rysunku płótno puste; wyjście z trybu rysowania chowa narzędzia
+  await p.$eval('#pvr', r => { r.value = '0.2'; r.dispatchEvent(new Event('input')); });
+  await p.waitForFunction(() => { const c = document.querySelector('#pvc'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return false; return true; });
+  await p.click('[data-pv="draw"]');
+  assert.equal(await p.isVisible('#pvrt'), false); assert.equal(await p.isVisible('#pvf'), false);
+  assert.deepEqual(errs, []);
+  await ctx.close();
 });

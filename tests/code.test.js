@@ -661,7 +661,7 @@ test('anchorSec_, commentLines_, fileIdOf_: komentarze Dysku z czasem w filmie',
   assert.deepEqual(plain(C.commentLines_([])), { text: '', raw: '' });
   // kolumny komentarzy zostają na swoich miejscach, odpowiedź klienta dopisana na końcu (stare wiersze się nie przesuwają)
   assert.deepEqual([C.LOG_HEADERS.slice(22), C.SES_HEADERS.slice(16), C.LOG_HEADERS.length, C.SES_HEADERS.length].map(x => plain(x)),
-    [['komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo', 'autor'], ['komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at', 'prowadzil'], 29, 20]);
+    [['komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo', 'autor', 'rysunki'], ['komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at', 'prowadzil'], 30, 20]);
 });
 
 test('filmPart: kawałki filmu tylko dla serii klienta (v98)', () => {
@@ -1778,7 +1778,7 @@ test('Prowadź trening: doPost z biletem trenera i klient_id woła API klienta w
   } finally { Object.assign(C, saved); C.LIVE_ = false; }
   assert.equal(saved.API_FNS.liveNote, undefined);
   for (const k of Object.keys(C.LIVE_FNS)) { assert.equal(C.TR_FNS[k], undefined, k); if (k !== 'liveNote' && k !== 'saveTemplate') assert.ok(C.API_FNS[k], k); }
-  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 3], 'notatka_trenera');       // nowe kolumny na końcu (potem tempo, autor)
+  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 4], 'notatka_trenera');       // nowe kolumny na końcu (potem tempo, autor, rysunki)
   assert.equal(C.SES_HEADERS[C.SES_HEADERS.length - 1], 'prowadzil');
   try { C.LIVE_ = false; assert.throws(() => C.liveNote('k', {}), /Brak dostępu/); } finally { C.LIVE_ = false; }
 });
@@ -2932,7 +2932,7 @@ test('trening prowadzony (P): poza wykonaniem planu, Blokami, zaległymi i impor
   assert.match(C.ledSetErr_(false, 'P1', { autor: '' }), /zapisał trener/);           // seria trenera (też sprzed znacznika)
   assert.equal(C.ledSetErr_(true, 'P1', { autor: '' }), '');                          // trener w „Prowadź”
   assert.equal(C.ledSetErr_(false, 'S1', { autor: '' }), '');                         // jednostka planu bez zmian
-  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 1], 'autor');                     // nowa kolumna na końcu Logu
+  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 2], 'autor');                     // nowa kolumna na końcu Logu (po niej rysunki)
   // tydzień i kod: ciągła numeracja P, tydzień jak ownWeek; otwarta jednostka tego dnia
   const plan2 = [R('S1', 1, { data: '2026-11-17' }), R('S1', 2, { tydzien: 2, data: '2026-11-24' }), led];
   assert.equal(C.ledWeek_(plan2, 'maciek', '2026-11-27'), 2);
@@ -3670,4 +3670,31 @@ test('prywatne wnioski trenera (30.11): wnioski_, trWnioskiFilm, tylko panel, ni
   assert.ok(ag.length >= 1); ag.forEach(m => assert.match(m, /liveView_\(clientData_\($/, 'Agent.gs: ' + m));
   const cl = C.liveView_({ cfg: {}, logs: [{ notatka_trenera: 'tylko ja', komentarz_trenera: 'k' }] }, false);
   assert.equal(JSON.stringify(cl).indexOf('tylko ja'), -1);
+});
+
+test('rysunki trenera na filmie (30.11): rysunkiNorm_ = lib rysNorm, trRysunki, tylko panel', () => {
+  const TL = require('../web/lib.js');
+  const raw = { items: [{ k: 'pen', c: 1, w: 4, t: 1.23, d: 1.5, p: [[0.1, 0.2, 0.5], [0.3, 0.4, 0.7]] }, { k: 'angle', c: 9, t: 2, p: [[0, 0], [0.5, 0.5], [1, 0], [9, 9]] },
+    { k: 'text', t: 3, d: 0, s: '  łokcie   wyżej ', p: [[0.5, 0.5]] }, { k: 'zly', p: [[0, 0], [1, 1]] }, { k: 'line', p: [[0, 0]] }, { k: 'text', s: ' ', p: [[0, 0]] }] };
+  const txt = C.rysunkiNorm_(raw), o = JSON.parse(txt);
+  assert.equal(txt, TL.rysText(raw));                               // serwer i telefon liczą to samo
+  assert.deepEqual(o.items.map(x => x.k), ['pen', 'angle', 'text']);
+  assert.equal(o.items[0].t, 1.2); assert.equal(o.items[1].c, 3); assert.equal(o.items[1].p.length, 3); assert.equal(o.items[2].s, 'łokcie wyżej'); assert.equal(o.items[2].d, 0);
+  assert.equal(C.rysunkiNorm_(''), ''); assert.equal(C.rysunkiNorm_({ items: [] }), '');
+  assert.throws(() => C.rysunkiNorm_('{zle'), /zły format/);
+  assert.throws(() => C.rysunkiNorm_({ items: Array(61).fill({ k: 'line', p: [[0, 0], [1, 1]] }) }), /Najwyżej 60/);
+  assert.throws(() => C.rysunkiNorm_({ items: Array(60).fill({ k: 'pen', p: Array(400).fill([0.12345, 0.54321, 0.5]) }) }), /za duże/);
+  // zapis: tylko Log.rysunki tej serii, komentarz nietknięty, tekst zamiast formuły
+  const S = require('./load-code')(), H = Array.from(S.LOG_HEADERS), cr = H.indexOf('rysunki'), ck = H.indexOf('komentarz_trenera');
+  assert.equal(cr, H.length - 1);                                   // nowa kolumna na końcu
+  const row = set => { const r = H.map(() => ''); r[0] = 'bartek|4|T2|1|' + set; r[ck] = 'Dla klienta.'; return r; };
+  const F = fakeSheets({ Klienci: [['klucz', 'klient_id', 'imie'], ['kabc', 'bartek', 'Bartek']], Log: [H, row(1), row(2)] });
+  S.SpreadsheetApp = { getActive: () => F.ss };
+  S.LockService = { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) };
+  const r = S.trRysunki('bartek', 4, 'T2', 1, 2, raw);
+  assert.equal(r.n, 3); assert.equal(F.sheets.Log.grid[2][cr], txt); assert.equal(F.sheets.Log.grid[2][ck], 'Dla klienta.'); assert.equal(F.sheets.Log.grid[1][cr], '');
+  S.trRysunki('bartek', 4, 'T2', 1, 2, { items: [{ k: 'text', s: '=1+1', p: [[0, 0]] }] }); assert.equal(F.formulas().length, 0);
+  assert.equal(S.trRysunki('bartek', 4, 'T2', 1, 2, null).n, 0); assert.equal(F.sheets.Log.grid[2][cr], '');
+  assert.throws(() => S.trRysunki('bartek', 4, 'T2', 1, 9, raw), /Nie ma tej serii/);
+  assert.ok(C.TR_FNS.trRysunki); assert.ok(!C.API_FNS.trRysunki && !C.LIVE_FNS.trRysunki && !C.AGENT_FNS.trRysunki);
 });
