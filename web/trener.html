@@ -225,7 +225,7 @@
   .pv .fst span{position:absolute;left:3px;bottom:3px;background:var(--pv-glass);color:var(--pv-white);font:600 12px/1 var(--f-mono);padding:2px 4px;border-radius:4px}
   .pv .mk button.rm::after{background:var(--accent);height:8px;top:2px;width:8px;left:4px;border-radius:50%}
   .pv.fs .rtb{border-color:var(--pv-line)}.pv.fs .rtb .hint{color:var(--pv-muted)}
-  .pv.fs{position:fixed;inset:0;z-index:60;border-radius:0;padding-top:0;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--pv-bg)}
+  .pv.fs{position:fixed;inset:0;z-index:60;overscroll-behavior:contain;border-radius:0;padding-top:0;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--pv-bg)}
   .pv.fs .stage{height:auto}.pv.fs .fsb{display:none}.pv.fs .fsx{display:inline-flex}.pv.fs .tch{display:none}
   .pv.fs .ctl{background:var(--pv-ctl);color:var(--pv-ink);padding-bottom:max(12px,env(safe-area-inset-bottom));border-radius:0}
   .pv.fs .ib{background:var(--pv-btn);color:var(--pv-ink);border-color:var(--pv-line)}.pv.fs .ib.big,.pv.fs .ib[aria-pressed=true]{background:var(--pv-on);color:var(--pv-on-ink)}
@@ -480,8 +480,8 @@
   /* Filmy od 761 px (komputer, tablet): lista na całą szerokość, film otwiera się w oknie nad panelem (✕, Esc, klik obok, ‹ ›) */
   .vids.win{display:block}.vids.win .vlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px;max-height:none}
   .vbk,.vwin{display:none}body:has(.vids.open){overflow:hidden}
-  .vids.open .vbk{display:block;position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55)}
-  .vids.open .vwin{display:grid;grid-template-rows:auto minmax(0,1fr);position:fixed;inset:16px;z-index:51;background:var(--surface);border-radius:var(--rc);box-shadow:0 18px 50px rgba(0,0,0,.4);overflow:hidden}
+  .vids.open .vbk{display:block;position:fixed;inset:0;z-index:50;overflow:hidden;overscroll-behavior:contain;background:rgba(0,0,0,.55)}
+  .vids.open .vwin{display:grid;grid-template-rows:auto minmax(0,1fr);position:fixed;inset:16px;z-index:51;overscroll-behavior:contain;background:var(--surface);border-radius:var(--rc);box-shadow:0 18px 50px rgba(0,0,0,.4);overflow:hidden}
   .vwh{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}.vwh .t{flex:1;min-width:0}.vwh .t b{display:block;font-size:15px}.vwh .t span{font-size:12.5px;color:var(--muted)}.vwh .vxb{margin-left:8px}
   .vwin > .card{margin:0;border-radius:0;box-shadow:none;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) 360px;column-gap:18px;align-content:start}
   .vwin > .card > .pv{grid-column:1;grid-row:1 / span 30;align-self:start;position:sticky;top:0}
@@ -591,7 +591,7 @@
   .ku.mini{min-height:30px;padding:4px 6px 4px 9px;box-shadow:inset 3px 0 0 var(--c)}.ku.mini .kt b{font-size:12.5px;font-weight:600}
   .kmore{font-size:12px;color:var(--muted);padding:2px 6px}
   body.kwon{overflow:hidden}
-  .kwo{position:fixed;inset:0;z-index:100;background:rgba(10,14,12,.55);display:flex;align-items:flex-start;justify-content:center;padding:32px 16px;overflow:auto}
+  .kwo{position:fixed;inset:0;z-index:100;background:rgba(10,14,12,.55);display:flex;align-items:flex-start;justify-content:center;padding:32px 16px;overflow:auto;overscroll-behavior:contain}
   .kwd{background:var(--bg);border-radius:var(--rc);width:min(1080px,100%);box-shadow:0 20px 60px rgba(0,0,0,.35);border-top:5px solid var(--c);display:flex;flex-direction:column}
   .kwh{display:flex;align-items:flex-start;gap:8px;padding:16px 18px;border-bottom:1px solid var(--line)}
   .kwh>div{flex:1;min-width:0}.kwh h2{margin:4px 0 0;font:800 30px/1 var(--f-display);text-transform:uppercase}.kwh .kwx{min-width:44px;padding:0}
@@ -737,6 +737,7 @@
 <script src="lib.js"></script>
 <script src="vbt.js"></script>
 <script src="rys.js"></script>
+<script src="okno.js"></script>
 <script src="trener.js"></script>
 </body>
 </html>

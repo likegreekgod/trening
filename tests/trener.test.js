@@ -724,7 +724,9 @@ test('panel: Kalendarz (tydzień, miesiąc, filtr klienta, kolory) i okno jednos
     assert.equal(calls.filter(c => c.fn === 'trKlient' && c.args[0] === 'ania').length, 1, 'karta klienta z pamięci strony');
     if (vp) { assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390)); await shot(p, 'trener-kalendarz-okno-telefon-ciemny.png'); }
     await p.keyboard.press('ArrowLeft'); await p.waitForFunction(() => /Celina/.test((document.querySelector('#kw .kwh .eb') || {}).textContent));
+    assert.equal(await p.evaluate(() => document.body.style.position), 'fixed', 'strona pod oknem jednostki stoi (okno.js)');
     await p.keyboard.press('Escape'); assert.equal(await p.$('#kw'), null);
+    assert.equal(await p.evaluate(() => document.body.style.position), '', 'po zamknięciu strona znów się przewija');
     // następny tydzień i miesiąc
     await p.click('.kbar a[aria-label="Następny tydzień"]'); await p.waitForFunction(() => /23–29 listopada/.test((document.querySelector('.klab') || {}).textContent));
     assert.deepEqual(calls.filter(c => c.fn === 'trKalendarz').pop().args, [addDays(MON, 7), addDays(MON, 13)]);

@@ -1,0 +1,18 @@
+# 30.11.2026 – okienka: strona pod spodem się nie przewija, okno ze zmianą nie zamyka się od dotknięcia obok
+
+## Zrobione
+
+- Zgłoszenie Damiana: przesuwanie palcem w okienku (albo obok niego, na przyciemnionym tle) przewijało też stronę pod spodem. Dotyczyło aplikacji klienta i panelu, najbardziej iPhone / iPad w Safari i aplikacji z ekranu głównego.
+- Jedna wspólna funkcja w nowym pliku `web/okno.js` (aplikacja i panel, w `SHELL` `sw.js`): `scrollLockWatch(sel)` mówi, co na danej stronie jest okienkiem, `scrollLockSync()` sprawdza, czy któreś jest widoczne, i wtedy `<body>` dostaje `position: fixed` z `top = −scrollY` (strona stoi w tym samym miejscu), a po zamknięciu ostatniego okienka wraca na tę samą pozycję. Bezpiecznik: obserwator zmian w `<body>` (okno otwarte w miejscu, które nie woła funkcji samo).
+  - Aplikacja: `#sheet` (wszystkie okna od dołu), EMOM `#emfs`, stoper `#stfs`, ekran powitalny `#wel`.
+  - Panel: okno jednostki `#kw`, film w oknie (`.vids.open .vwin`, od 761 px), odtwarzacz na pełnym ekranie `.pv.fs`.
+  - CSS: `overscroll-behavior: contain` na okienkach i tle, żeby przewinięcie do końca okienka nie przechodziło dalej.
+  - Nagłówek aplikacji nie przełącza się przy otwarciu i zamknięciu okienka (`scrollLocked()` w nasłuchu przewijania), panel po zmianie adresu najpierw zdejmuje blokadę, potem przewija na górę.
+- Okno ze zmianą (wybór Damiana 30.11, opcja „Nie zamykaj, gdy coś zmieniono”): dotknięcie obok okna od dołu (`#sheet`) albo Esc nie zamyka go, gdy w oknie coś wpisano albo wybrano (`SH_DIRTY`: zdarzenie `input` / `change` albo przełącznik `aria-pressed`, radio, checkbox). Okno drgnie (`.sh-in.nudge`, bez ruchu przy `prefers-reduced-motion`) i pojawia się komunikat „Masz zmiany w tym oknie: zapisz albo zamknij przyciskiem.”. Zamykają je jego przyciski (Zapisz, Anuluj, ✕) i „wstecz” telefonu. Okno bez zmian zamyka się od dotknięcia obok jak dawniej. Wyjątki `[data-free]` (ustawienia zapisują się od razu albo okno tylko do oglądania): Talerze, Sygnał przerwy, Historia, film z komentarza trenera. `sheetSoftClose`, przerysowanie tego samego okna (ten sam tytuł `#sheet-t`, np. kolejny krok kreatora) trzyma zmiany, nowe okno zaczyna bez zmian. Panel: okno jednostki już tak działało (szkic `KE`).
+- Testy: `okno: strona pod spodem stoi…`, `okno ze zmianą: …` (`tests/ui.test.js`), blokada przy oknie jednostki w teście kalendarza panelu.
+- Do sprawdzenia przez Damiana: Trening → „⋯” ćwiczenia → Komentarz, wpisz coś i dotknij obok (okno zostaje); iPhone z ikony na ekranie głównym → Trening → „⋯” albo Talerze, przesunięcie palcem w okienku i na tle; po zamknięciu strona w tym samym miejscu. iPad: panel → Kalendarz → okno jednostki.
+
+## Ustalenia
+
+- Wzorzec `position: fixed` + `top: −scrollY` (body-scroll-lock, Webflow „iOS Safari fix”) zamiast samego `overflow: hidden` na `<body>`, bo iOS w aplikacji z ekranu głównego nie zawsze go respektuje, a `overscroll-behavior` działa tylko w elemencie, który ma co przewijać (np. krótkie okienko albo tło). Poradnik Chrome odradza blokowanie `<body>`, ale nie obejmuje iOS; skutek uboczny: przypięte elementy pod przyciemnionym tłem (nagłówek, przypięta nazwa ćwiczenia) chowają się na czas otwarcia okienka.
+- Dotknięcie obok okna ze zmianą (30.11, Damian wybrał z trzech opcji): nie zamykać. Odrzucone: szkic przywracany po ponownym otwarciu (każde okno musiałoby trzymać własny szkic, więcej kodu i stanów do rozjechania) i zapis automatyczny (ryzyko przypadkowego zapisu, np. światła albo przesunięcia daty). Nic nie zapisuje się samo, a „wstecz” telefonu dalej zamyka, bo to świadomy gest.

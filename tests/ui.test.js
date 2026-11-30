@@ -533,6 +533,53 @@ test('Talerze: na stronę z gryfem 20/15 kg i zamkami, ciężar następnej serii
   await ctx.close();
 });
 
+test('okno: strona pod spodem stoi (przewijanie w oknie i na tle), po zamknięciu wraca na to samo miejsce, nagłówek bez zmian', async () => {
+  const { ctx, p } = await page([], false, { data: PRO });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+  await p.evaluate(() => window.scrollTo(0, 400)); await p.waitForTimeout(100);
+  const y0 = await p.evaluate(() => window.scrollY); assert.ok(y0 > 300, 'strona dłuższa niż ekran');
+  const hid0 = await p.evaluate(() => document.querySelector('header').classList.contains('hid'));
+  await p.$eval('[data-plates="1"]', b => b.click());
+  const st = await p.evaluate(() => ({ pos: document.body.style.position, top: document.body.style.top, lock: document.documentElement.classList.contains('scroll-lock') }));
+  assert.deepEqual(st, { pos: 'fixed', top: -y0 + 'px', lock: true });
+  await p.mouse.move(195, 40); await p.mouse.wheel(0, 600); await p.waitForTimeout(150);   // tło nad oknem
+  await p.mouse.move(195, 800); await p.mouse.wheel(0, 600); await p.waitForTimeout(150);  // w oknie
+  assert.equal(await p.evaluate(() => window.scrollY), 0, 'strona pod oknem stoi');
+  await p.keyboard.press('Escape'); assert.equal(await p.isHidden('#sheet'), true);
+  await p.waitForTimeout(150);
+  assert.equal(await p.evaluate(() => window.scrollY), y0, 'po zamknięciu to samo miejsce');
+  assert.equal(await p.evaluate(() => document.body.style.position + '|' + document.documentElement.classList.contains('scroll-lock')), '|false');
+  assert.equal(await p.evaluate(() => document.querySelector('header').classList.contains('hid')), hid0, 'nagłówek się nie przełączył');
+  assert.equal(await p.$eval('#sheet', e => getComputedStyle(e).overscrollBehaviorY), 'contain');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('okno ze zmianą: dotknięcie obok i Esc nie zamykają (okno drgnie, wpis zostaje), przycisk zamyka; okno bez zmian i Talerze zamykają się jak dawniej', async () => {
+  const { ctx, p } = await page([], false, { data: D17 });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="2"]');
+  const outside = () => p.mouse.click(195, 30);                                   // przyciemnione tło nad oknem
+  // bez zmian: dotknięcie obok zamyka
+  await p.click('[data-more="2"]'); await p.click('#sheet [data-mnote]'); await p.waitForSelector('#nt');
+  await outside(); assert.equal(await p.isHidden('#sheet'), true);
+  // wpisany komentarz: obok i Esc nie zamykają, tekst zostaje, komunikat
+  await p.click('[data-more="2"]'); await p.click('#sheet [data-mnote]'); await p.waitForSelector('#nt');
+  await p.fill('#nt', 'kolano ucieka do środka');
+  await outside(); assert.equal(await p.isVisible('#sheet'), true);
+  assert.equal(await p.inputValue('#nt'), 'kolano ucieka do środka');
+  assert.match(await p.textContent('#toast'), /zapisz albo zamknij/);
+  await p.keyboard.press('Escape'); assert.equal(await p.isVisible('#sheet'), true);
+  await p.click('#sheet [data-close]'); assert.equal(await p.isHidden('#sheet'), true);
+  // ponowne otwarcie = nowe okno bez zmian: obok znów zamyka
+  await p.click('[data-more="2"]'); await p.click('#sheet [data-mnote]'); await p.waitForSelector('#nt');
+  await outside(); assert.equal(await p.isHidden('#sheet'), true);
+  // Talerze: przełącznik gryfu zapisuje się od razu, więc obok dalej zamyka
+  await p.click('[data-plates="1"]'); await p.click('[data-bar="15"]');
+  await outside(); assert.equal(await p.isHidden('#sheet'), true);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 // --- PR 6: boje – światła, ocena, propozycja, max dziś ---
 const OLY = Object.assign({}, PRO, {
   cfg: Object.assign({}, PRO.cfg, { olyCeil: 0.05 }),
