@@ -289,7 +289,7 @@ $("#r-set").onclick = openSignal;
 /** ustawienia sygnału przerwy i EMOM + „Sprawdź sygnał” */
 function openSignal(){
   const ios = !navigator.vibrate, perm = 'Notification' in window ? Notification.permission : 'brak';
-  openSheet(`<h2 id="sheet-t">Sygnał przerwy</h2><p class="sub">Koniec przerwy: 3 sygnały, wibracja i mignięcie ekranu. W tle: powiadomienie.</p>
+  openSheet(`<h2 id="sheet-t" data-free>Sygnał przerwy</h2><p class="sub">Koniec przerwy: 3 sygnały, wibracja i mignięcie ekranu. W tle: powiadomienie.</p>
     <button type="button" class="btn tg" data-sg="sound">Dźwięk</button>
     <label class="fl">Głośność<input type="range" class="scrub" id="sg-vol" min="10" max="100" value="${Math.round(100 * (+SG.vol || 0.7))}"></label>
     <button type="button" class="btn tg" data-sg="vib" ${ios ? 'disabled' : ''}>Wibracja</button>
@@ -605,11 +605,14 @@ scrollLockWatch('#sheet:not([hidden]), #emfs, #stfs, #wel:not([hidden])');   // 
 let SH_HIST = false, SH_SKIP = 0;
 function shPush(){ if (SH_HIST || SH_SKIP) return; try { history.pushState({ sh: 1 }, ''); SH_HIST = true; } catch (e) {} }
 function openSheet(html){
+  const t0 = $("#sheet").hidden ? null : ($("#sheet-t") || {}).textContent;
   $("#sheet-in").innerHTML = html; $("#sheet").hidden = false; shPush(); scrollLockSync();
+  if (t0 !== ($("#sheet-t") || {}).textContent) SH_DIRTY = false;   // nowe okno; to samo przerysowane (kolejny krok, wybór) trzyma zmiany
   const f = $("#sheet-in input, #sheet-in button"); if (f) f.focus();
 }
 let SHEET_ON_CLOSE = null;
 function closeSheet(pop){
+  SH_DIRTY = false;
   const f = SHEET_ON_CLOSE; SHEET_ON_CLOSE = null; if (f) f(); $("#sheet").hidden = true; $("#sheet-in").innerHTML = ""; scrollLockSync();
   if (SH_HIST) { SH_HIST = false; if (!pop) { SH_SKIP++; history.back(); } }
 }
@@ -617,8 +620,21 @@ addEventListener("popstate", () => {
   if (SH_SKIP) { SH_SKIP--; if (!$("#sheet").hidden) shPush(); return; }
   if (!$("#sheet").hidden) closeSheet(true);
 });
-$("#sheet").addEventListener("click", e => { if (e.target.id === "sheet" || e.target.closest("[data-close]")) closeSheet(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#sheet").hidden) closeSheet(); else if (e.key === "Escape" && WEL) welClose(); });
+/* Okno z wpisanym albo wybranym czymś (30.11, wybór Damiana) nie zamyka się od dotknięcia obok ani Esc: zamyka je tylko
+   jego przycisk (Zapisz / Anuluj / ✕ = [data-close] albo własny), „wstecz” telefonu dalej zamyka. Zmiana = zdarzenie input / change
+   albo dotknięcie przełącznika (aria-pressed, radio, checkbox) w oknie; okno z [data-free] (np. Talerze: ustawienia zapisują się od razu)
+   zamyka się zawsze. Tak samo działa okno jednostki w panelu (szkic KE). */
+let SH_DIRTY = false;
+const shMark = () => { SH_DIRTY = true; };
+$("#sheet-in").addEventListener("input", shMark); $("#sheet-in").addEventListener("change", shMark);
+$("#sheet-in").addEventListener("click", e => { if (e.target.closest('[aria-pressed], [role="radio"], [role="checkbox"], [aria-checked]')) shMark(); });
+function sheetSoftClose(){
+  if (!SH_DIRTY || $("#sheet-in [data-free]")) return closeSheet();
+  const i = $("#sheet-in"); i.classList.remove("nudge"); void i.offsetWidth; i.classList.add("nudge");
+  toast("Masz zmiany w tym oknie: zapisz albo zamknij przyciskiem.");
+}
+$("#sheet").addEventListener("click", e => { if (e.target.closest("[data-close]")) closeSheet(); else if (e.target.id === "sheet") sheetSoftClose(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#sheet").hidden) sheetSoftClose(); else if (e.key === "Escape" && WEL) welClose(); });
 let BAR = 20, COLLARS = true;
 try { const s = JSON.parse(localStorage.getItem("pl_" + KEY) || "null"); if (s) { BAR = s.bar; COLLARS = s.col; } } catch (e) {}
 const plateCls = p => ({ 25: "p25", 20: "p20", 15: "p15", 10: "p10", 5: "p5" })[p] || "ps";
@@ -626,7 +642,7 @@ function openPlates(ex){
   const rows = [...document.querySelectorAll(`.set[data-o="${ex.order}"]:not([data-k="w"])`)];
   const next = rows.find(r => !r.dataset.st) || rows[rows.length - 1];
   const kg0 = next ? num(fv(next.querySelector(".kg"))) : ex.kg;
-  openSheet(`<h2 id="sheet-t">Talerze</h2><p class="sub">${esc(ex.name)} · na każdą stronę</p>
+  openSheet(`<h2 id="sheet-t" data-free>Talerze</h2><p class="sub">${esc(ex.name)} · na każdą stronę</p>
     <label class="fl">Ciężar na sztandze (kg)<input id="pl-kg" inputmode="decimal" value="${esc(fmtKg(kg0))}"></label>
     <div class="seg" role="group" aria-label="Gryf">${[20, 15].map(b => `<button type="button" data-bar="${b}">Gryf ${b} kg</button>`).join("")}</div>
     <button type="button" class="btn sm tg" id="pl-col">Zamki 2 × 2,5 kg</button>
@@ -2259,7 +2275,7 @@ function openFilm(rk, sec){
   const n = cnAll().find(x => rkOf(x) === rk); if (!n || !n.video) return;
   const times = n.lines.filter(l => l.t && l.s >= 0), st = { stop: false };
   const line = l => l.t && l.s >= 0 ? `<button type="button" class="fv-m" data-fs="${l.s}"><b class="cn-t">${esc(l.t)}</b><span>${esc(l.txt)}</span></button>` : `<p class="fv-p">${esc(l.txt)}</p>`;
-  openSheet(`<h2 id="sheet-t">${esc(n.title)}</h2><p class="sub">${n.date ? weekday(n.date) + ' ' + ddmm(n.date) + ' · ' : ''}${times.length ? 'dotknij chwili, żeby przewinąć film' : 'Twój film z tej serii'}</p>
+  openSheet(`<h2 id="sheet-t" data-free>${esc(n.title)}</h2><p class="sub">${n.date ? weekday(n.date) + ' ' + ddmm(n.date) + ' · ' : ''}${times.length ? 'dotknij chwili, żeby przewinąć film' : 'Twój film z tej serii'}</p>
     <div class="fv-box"><video id="fv-v" playsinline controls preload="auto" hidden></video><canvas class="fv-c" id="fv-c" aria-hidden="true" hidden></canvas><div class="fv-ld" id="fv-ld" role="status"><span id="fv-lt">Wczytuję film…</span><i><b id="fv-lb"></b></i></div></div>
     <div class="fv-sp" role="group" aria-label="Tempo"><span>Tempo</span>${[0.25, 0.5, 1].map(v => `<button type="button" class="btn sm${v === 1 ? ' on' : ''}" data-rate="${v}" aria-pressed="${v === 1}">${v === 1 ? '1×' : v === 0.5 ? '½×' : '¼×'}</button>`).join('')}</div>
     <div class="fv-l">${n.lines.map(line).join('')}</div><button type="button" class="btn" data-close>Zamknij</button>`);
@@ -2914,7 +2930,7 @@ function openHist(ex){
   const rows = hist.map(u => `<div class="hx-r"><div><span>${pr[u.date] ? '<i class="key pr"></i> ' : ''}${u.date ? weekday(u.date) + ' ' + ddmm(u.date) : esc(u.day)}</span>
       <small>${u.runs.map(r => kgT(r.kg) + ' × ' + r.reps.map(esc).join(' · ')).join(' &nbsp; ')}${unit ? ' ' + unit : ''}</small></div>
       ${u.top ? `<b>${kgT(u.top.kg)}${typeof u.top.kg === 'number' ? ' kg' : ''} × ${esc(u.top.reps)}${unit ? ' ' + unit : ''}<br><i>${esc(effTxt(ex, u.top))}</i></b>` : '<b>–</b>'}</div>`).join('');
-  openSheet(`<h2 id="sheet-t">Historia</h2><p class="sub">${esc(ex.name)} · ${hist.length === 1 ? 'ostatni trening' : 'ostatnie ' + hist.length + ' ' + plural(hist.length, 'trening', 'treningi', 'treningów')}</p>
+  openSheet(`<h2 id="sheet-t" data-free>Historia</h2><p class="sub">${esc(ex.name)} · ${hist.length === 1 ? 'ostatni trening' : 'ostatnie ' + hist.length + ' ' + plural(hist.length, 'trening', 'treningi', 'treningów')}</p>
     ${ser.length > 1 ? `<div><div class="dn-s">${oly ? 'Najlepsze zaliczone (kg)' : SIMPLE ? 'Najcięższa seria (kg)' : 'Siła (e1RM, kg)'}</div>${chartLine(ser, { unit: 'kg', label: (oly || SIMPLE ? 'Najcięższy ciężar, kg: ' : 'e1RM: ') + ex.name })}
       <p class="sub" style="margin:0"><i class="key pr"></i> rekord${oly || SIMPLE ? '' : ' · e1RM liczone z ciężaru, powtórzeń i zapasu'}</p></div>` : ''}
     <div>${rows}</div><button type="button" class="btn" data-close>Zamknij</button>`);

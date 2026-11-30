@@ -1058,6 +1058,9 @@
   #sheet{position:fixed;inset:0;z-index:20;overflow:hidden;overscroll-behavior:contain;background:color-mix(in srgb,var(--panel) 55%,transparent)}
   .sh-in{position:absolute;left:0;right:0;bottom:0;max-height:88vh;overflow:auto;overscroll-behavior:contain;background:var(--surface);border-top:0;border-radius:22px 22px 0 0;
          padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));display:grid;gap:12px;max-width:640px;margin:0 auto}
+  .sh-in.nudge{animation:nudge .32s ease-out}   /* dotknięcie obok okna ze zmianami: okno drgnie zamiast się zamknąć */
+  @keyframes nudge{0%,100%{transform:none}25%{transform:translateY(-10px)}60%{transform:translateY(4px)}}
+  @media (prefers-reduced-motion: reduce){ .sh-in.nudge{animation:none} }
   .sh-in h2{margin:0;font:800 28px/1 var(--f-display);text-transform:uppercase;letter-spacing:.01em;color:var(--ink-2)}
   .sh-in .sub{margin:-6px 0 0}
   .fxe h3{font-size:15px;font-weight:600;margin:10px 0 6px}

@@ -555,6 +555,31 @@ test('okno: strona pod spodem stoi (przewijanie w oknie i na tle), po zamknięci
   await ctx.close();
 });
 
+test('okno ze zmianą: dotknięcie obok i Esc nie zamykają (okno drgnie, wpis zostaje), przycisk zamyka; okno bez zmian i Talerze zamykają się jak dawniej', async () => {
+  const { ctx, p } = await page([], false, { data: D17 });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="2"]');
+  const outside = () => p.mouse.click(195, 30);                                   // przyciemnione tło nad oknem
+  // bez zmian: dotknięcie obok zamyka
+  await p.click('[data-more="2"]'); await p.click('#sheet [data-mnote]'); await p.waitForSelector('#nt');
+  await outside(); assert.equal(await p.isHidden('#sheet'), true);
+  // wpisany komentarz: obok i Esc nie zamykają, tekst zostaje, komunikat
+  await p.click('[data-more="2"]'); await p.click('#sheet [data-mnote]'); await p.waitForSelector('#nt');
+  await p.fill('#nt', 'kolano ucieka do środka');
+  await outside(); assert.equal(await p.isVisible('#sheet'), true);
+  assert.equal(await p.inputValue('#nt'), 'kolano ucieka do środka');
+  assert.match(await p.textContent('#toast'), /zapisz albo zamknij/);
+  await p.keyboard.press('Escape'); assert.equal(await p.isVisible('#sheet'), true);
+  await p.click('#sheet [data-close]'); assert.equal(await p.isHidden('#sheet'), true);
+  // ponowne otwarcie = nowe okno bez zmian: obok znów zamyka
+  await p.click('[data-more="2"]'); await p.click('#sheet [data-mnote]'); await p.waitForSelector('#nt');
+  await outside(); assert.equal(await p.isHidden('#sheet'), true);
+  // Talerze: przełącznik gryfu zapisuje się od razu, więc obok dalej zamyka
+  await p.click('[data-plates="1"]'); await p.click('[data-bar="15"]');
+  await outside(); assert.equal(await p.isHidden('#sheet'), true);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 // --- PR 6: boje – światła, ocena, propozycja, max dziś ---
 const OLY = Object.assign({}, PRO, {
   cfg: Object.assign({}, PRO.cfg, { olyCeil: 0.05 }),
