@@ -32,7 +32,7 @@ const CHUNK = 4 * 1024 * 1024; // musi być wielokrotnością 256 KB
 
 const LOG_HEADERS = ['id', 'zapisano', 'klient', 'tydzien', 'jednostka', 'data', 'nr_cw', 'cwiczenie',
   'seria', 'kg', 'powt', 'rpe', 'vbt_ms', 'wykonane', 'film_link', 'uwagi', 'typ',
-  'ocena', 'vbt_peak', 'wysokosc_cm', 'sciezka', 'zamiana', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo', 'rysunki'];
+  'ocena', 'vbt_peak', 'wysokosc_cm', 'sciezka', 'zamiana', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo', 'autor', 'rysunki'];
 const SES_HEADERS = ['id', 'zapisano', 'klient', 'tydzien', 'jednostka', 'data',
   'bol_kolano', 'bol_bark', 'samopoczucie', 'czas_min', 'uwagi', 'start', 'koniec', 'bol', 'bol_max', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at', 'prowadzil'];
 const DYS_HEADERS = ['id', 'zapisano', 'klient', 'data', 'cmj1', 'cmj2', 'cmj3', 'cmj_sr',
@@ -262,11 +262,12 @@ function blockNotes_(rows, clientId) {
 /** Zapis jednej serii. Idempotentny po id (klient|tydz|jedn|nr|seria). */
 function logSet(key, s) {
   const client = mustClient_(key);
-  ledGuard_(s && s.day);
+  const who = ledSet_(client.id, s);   // trening z trenerem: klient dopisuje swoje serie, serii trenera nie zmienia
   const id = [client.id, s.week, s.day, s.order, s.set].join('|');
+  const tmp = logTempo_(s.tempo), extra = Object.assign(tmp === undefined ? {} : { tempo: tmp }, who || {});
   upsert_('Log', LOG_HEADERS, id, [id, new Date(), client.id, s.week, s.day, s.date || today_(), s.order, s.name,
     s.set, s.kg, s.reps, s.rpe, s.vbt, s.done ? 'TAK' : '', s.video || '', s.note || '', s.typ || '']
-    .concat(logV2_(s)), logTempo_(s.tempo) === undefined ? null : { tempo: logTempo_(s.tempo) });   // tempo serii (wyjątek od planu) na końcu wiersza, bez ruszania komentarzy trenera
+    .concat(logV2_(s)), Object.keys(extra).length ? extra : null);   // tempo serii (wyjątek od planu) na końcu wiersza, bez ruszania komentarzy trenera
   return { ok: true, id: id };
 }
 
@@ -588,7 +589,7 @@ function filmPart(key, r) {
 /** Usunięcie serii dodanej przez klienta (rozgrzewka / dodatkowa / drop) — kasuje wiersz w Log. */
 function deleteSet(key, s) {
   const client = mustClient_(key);
-  ledGuard_(s && s.day);
+  ledSet_(client.id, s);   // trening z trenerem: klient usuwa tylko swoje serie
   const id = [client.id, s.week, s.day, s.order, s.set].join('|');
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -615,8 +616,9 @@ function sesStart_(s, now) {
 /** Zapis jednostki. Ból: liczba 0–10 lub '' (nie zgłoszono); bol = „miejsce:0–10; …”, bol_max = najwyższa ocena. Czas liczony w aplikacji: od pierwszego wpisu do „Zakończ”. */
 function logSession(key, s) {
   const client = mustClient_(key);
-  ledGuard_(s && s.day);
   const id = [client.id, s.week, s.day].join('|');
+  // trening z trenerem: sesję (czas, RPE sesji, samopoczucie) zapisuje trener; klient zapisuje ją tylko, gdy trener jej nie zamknął
+  if (!LIVE_ && LED_DAY.test(String(s && s.day || '').trim()) && rowById_('Sesje', SES_HEADERS, id)) return { ok: true, kept: true };
   upsert_('Sesje', SES_HEADERS, id, [id, new Date(), client.id, s.week, s.day, s.date || today_(),
     s.knee, s.shoulder, s.feel, s.minutes, s.note || '', sesStart_(s, new Date()), s.end || '', s.pain || '', s.painMax === undefined ? '' : s.painMax, s.rpeSession === undefined ? '' : s.rpeSession]);
   if (LIVE_) cellSet_('Sesje', SES_HEADERS, id, 'prowadzil', 'trener');      // trening prowadzony przez trenera
@@ -2243,6 +2245,34 @@ const LED_DAY = /^P\d{1,3}$/;   // kod jednostki prowadzonej; plany z pliku go n
 /** Klient (bez trybu trenera) nie zmienia treningu prowadzonego: serie, sesja i dzień tylko przez trenera. */
 function ledGuard_(day) {
   if (!LIVE_ && LED_DAY.test(String(day === undefined || day === null ? '' : day).trim())) throw new Error('To trening z trenerem – zmienia go tylko trener.');
+}
+/**
+ * Seria w treningu prowadzonym (30.11.2026, docs/zmiany/2026-11-30-para-naglowek.md): klient dopisuje swoje serie, serie trenera stoją.
+ * Seria klienta ma w Logu autor = „klient” (przed 30.11 klient nie mógł pisać w P, więc wiersz bez znacznika = trenera).
+ * Czysta: '' = wolno, inaczej komunikat. row = istniejący wiersz Logu o tym id albo null.
+ */
+function ledSetErr_(live, day, row) {
+  if (live || !LED_DAY.test(String(day === undefined || day === null ? '' : day).trim()) || !row) return '';
+  return String(row.autor === undefined || row.autor === null ? '' : row.autor).trim() === 'klient' ? '' : 'Tę serię zapisał trener – zmienia ją tylko trener.';
+}
+/** wiersz zakładki o danym id (pierwsza kolumna) jako obiekt po nagłówkach albo null */
+function rowById_(name, headers, id) {
+  const sh = sheet_(name, headers), last = sh.getLastRow();
+  if (last < 2) return null;
+  const hit = sh.getRange(1, 1, last, 1).createTextFinder(id).matchEntireCell(true).findNext();
+  if (!hit || hit.getRow() < 2) return null;
+  const n = sh.getLastColumn(), h = sh.getRange(1, 1, 1, n).getValues()[0].map(x => String(x).trim()), v = sh.getRange(hit.getRow(), 1, 1, n).getValues()[0], o = {};
+  h.forEach((k, i) => { if (k) o[k] = v[i]; });
+  return o;
+}
+/** klient w P: sprawdza serię (ledSetErr_) i zwraca znacznik autora do zapisu; poza P / tryb trenera = null */
+function ledSet_(clientId, s) {
+  const day = String(s && s.day !== undefined && s.day !== null ? s.day : '').trim();
+  if (LIVE_ || !LED_DAY.test(day)) return null;
+  const id = [clientId, s.week, day, s.order, s.set].join('|');
+  const e = ledSetErr_(false, day, rowById_('Log', LOG_HEADERS, id));
+  if (e) throw new Error(e);
+  return { autor: 'klient' };
 }
 /**
  * Jednostka pominięta przez trenera (28.11.2026, Plan.pominieta = powód, np. „regeneracja · przeniesiono do tyg. 12 T1”, ten sam we wszystkich
