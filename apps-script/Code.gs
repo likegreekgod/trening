@@ -235,7 +235,8 @@ function clientData_(client, t0) {
       swaps: own.length ? own : dx.swaps, infos: dx.infos, fx: dx.fx || [], parts: dx.parts, own: src(r) === 'klient', added: /^(dodane|dopisane)$/.test(src(r)), extra: src(r) === 'dopisane', coach: src(r) === 'trener', led: src(r) === 'prowadzony',
       mode: opt(r, 'tryb').toUpperCase(), cut: Number(opt(r, 'ciecie')) || null, setsMin: opt(r, 'serie_min') === '' ? null : Number(opt(r, 'serie_min')),
       circuit: circuit_(opt(r, 'obwod')), unote: opt(r, 'uwagi_jedn'), section: sekcja_(opt(r, 'sekcja')) || '',
-      tempo: idx('tempo') < 0 ? '' : tempoOf_(r[idx('tempo')]), uskip: opt(r, 'pominieta'), win: opt(r, 'okno') !== '', ceil: sufitPlan_(opt(r, 'sufit')).v || ''
+      tempo: idx('tempo') < 0 ? '' : tempoOf_(r[idx('tempo')]), uskip: opt(r, 'pominieta'), win: opt(r, 'okno') !== '', ceil: sufitPlan_(opt(r, 'sufit')).v || '',
+      easy: latwiej_(opt(r, 'latwiej')) || dx.easy || ''
     }; });
   if (idx('kolejnosc') >= 0) mineRows.filter(r => !/^usuniete/.test(src(r))).forEach((r, k) => { const v = Number(r[idx('kolejnosc')]); if (r[idx('kolejnosc')] !== '' && v > 0) rows[k].pos = v; });
   lap('wiersze');
@@ -1927,7 +1928,7 @@ function keepNotes_(rows, old) {
  * „z pauzą…”, „, tempo …”), 3) te same słowa w innej kolejności i skróty (DB, SL, RDL…). Kompleks „A + B” bez własnego wiersza
  * dostaje instruktaż każdej rozpoznanej części. Wiersz z samą nazwą (bez danych) nie bierze udziału w dopasowaniu. „… 1¼” szuka najpierw wariantu „1-1/4 …”, potem ćwiczenia bez dopisku.
  */
-const CW_HEADERS = ['cwiczenie', 'aliasy', 'instruktaz', 'partia', 'zamienniki', 'grupa', 'glowna'];
+const CW_HEADERS = ['cwiczenie', 'aliasy', 'instruktaz', 'partia', 'zamienniki', 'grupa', 'glowna', 'latwiej'];
 const PART_HEADERS = ['klient', 'tydzien_od', 'partia', 'serie', 'serie_twarde', 'tonaz_kg', 'blisko_upadku'];
 const EX_ABBR = { db: 'dumbbell', kb: 'kettlebell', bb: 'barbell', sl: 'single leg', rdl: 'romanian deadlift', ohs: 'overhead squat' };
 const EX_STOP = ['and', 'from', 'the', 'a', 'on', 'with', 'to'];
@@ -1951,6 +1952,7 @@ function exIndex_(rows) {
     const e = { name: name, info: /^https?:\/\/\S+$/i.test(url) ? url : '',
       parts: exStr_(r.partia).split(/[;,]/).map(s => s.trim().toLowerCase()).filter(Boolean),
       swaps: exStr_(r.zamienniki).split(';').map(s => s.trim()).filter(Boolean), group: GROUPS.indexOf(g) >= 0 ? g : '' };
+    if (latwiej_(r.latwiej)) e.easy = latwiej_(r.latwiej);                  // łatwiejsza wersja (30.11): tylko gdy wpisana
     [name].concat(exStr_(r.aliasy).split(';')).forEach(n => {
       const k = exKey_(n), b = exBase_(n), t = exTok_(n); if (!k) return;
       ix.k[k] = e; if (b && !ix.b[b]) ix.b[b] = e; if (t && !ix.t[t]) ix.t[t] = e;
@@ -2003,7 +2005,7 @@ function exInfo_(ix, name) {
   });
   // fx: części bez filmu → nazwy z bazy, po których aplikacja szuka zdjęć i opisu z free-exercise-db (web/cw/opisy.json)
   const fx = comps.filter(e => !e.info).map(e => e.name).filter((n, i, a) => a.indexOf(n) === i);
-  return { found: comps.length > 0, infos: infos.slice(0, 4), parts: parts, swaps: whole ? whole.swaps : [], group: whole ? whole.group : '', fx: fx.slice(0, 4) };
+  return { found: comps.length > 0, infos: infos.slice(0, 4), parts: parts, swaps: whole ? whole.swaps : [], group: whole ? whole.group : '', fx: fx.slice(0, 4), ...(whole && whole.easy ? { easy: whole.easy } : {}) };
 }
 
 /** Czysta funkcja: nazwy ćwiczeń z Planu, których nie da się dopasować do bazy (do dopisania albo aliasu), alfabetycznie. */
@@ -2021,7 +2023,7 @@ function cwBaza_(baza, aliasy, dodatki, fedb, scalone) {
 }
 
 /** wiersz-zaślepka: sama nazwa dopisana przez „Uzupełnij listę ćwiczeń”, bez żadnych danych */
-const cwEmpty_ = r => ['aliasy', 'instruktaz', 'partia', 'zamienniki', 'grupa', 'glowna'].every(h => !exStr_(r[h]).trim());
+const cwEmpty_ = r => ['aliasy', 'instruktaz', 'partia', 'zamienniki', 'grupa', 'glowna', 'latwiej'].every(h => !exStr_(r[h]).trim());
 const cwList_ = v => exStr_(v).split(';').map(s => s.trim()).filter(Boolean);
 
 /**
@@ -2343,7 +2345,7 @@ function planEdit_(plan, ses, clientId, e) {
     const name = String(e.name || '').trim().replace(/\s+/g, ' ').slice(0, 80), sets = Math.round(Number(e.sets)), reps = String(e.reps === undefined || e.reps === null ? '' : e.reps).trim().slice(0, 12);
     if (!name) return { error: 'Podaj nazwę ćwiczenia.' };
     if (!(sets >= 1 && sets <= SETS_MAX) || !reps) return { error: 'Serie 1–' + SETS_MAX + ' i powtórzenia.' };
-    const kg = e.kg === undefined || e.kg === null || String(e.kg).trim() === '' ? '' : (isFinite(Number(String(e.kg).replace(',', '.'))) ? Number(String(e.kg).replace(',', '.')) : String(e.kg).slice(0, 10));
+    const kg = e.kg === undefined || e.kg === null || String(e.kg).trim() === '' ? '' : (isFinite(Number(String(e.kg).replace(',', '.'))) ? Number(String(e.kg).replace(',', '.')) : String(e.kg).slice(0, KG_TXT_MAX));
     weeks.forEach(w => {
       const rows = mine.filter(x => inUnit(x, w)), act = rows.filter(x => !removed_(x.r));
       // już jest: w kolejnych tygodniach dowolne ćwiczenie o tej nazwie, w tej jednostce wcześniej dodane (ponowiona wysyłka nic nie dubluje)
@@ -2539,7 +2541,7 @@ function ownRows_(clientId, u, plan, trainer) {
   // obwód tylko dla sąsiadów pod tą samą literą; pojedyncze ćwiczenie z literą = zwykłe
   const solo = (e, i) => !(ex[i - 1] && ex[i - 1].circuit === e.circuit) && !(ex[i + 1] && ex[i + 1].circuit === e.circuit);
   return { rows: ex.map((e, i) => {
-    const kg = e.kg === undefined || e.kg === null || String(e.kg).trim() === '' ? '' : (isFinite(Number(String(e.kg).replace(',', '.'))) ? Number(String(e.kg).replace(',', '.')) : String(e.kg).slice(0, 10));
+    const kg = e.kg === undefined || e.kg === null || String(e.kg).trim() === '' ? '' : (isFinite(Number(String(e.kg).replace(',', '.'))) ? Number(String(e.kg).replace(',', '.')) : String(e.kg).slice(0, KG_TXT_MAX));
     return { klient: clientId, tydzien: week, jednostka: day, tytul: title, data: date, nr: i + 1, cwiczenie: e.name, prio: 'A',
       serie: e.sets, powt: e.reps, procent: '', kg: kg, rpe_max: '', uwagi: '', dod_serie: '', drop: '', grupa: '', zamienniki: '', blok: blok, zrodlo: led ? 'prowadzony' : trainer ? 'trener' : 'klient', obwod: e.circuit && !solo(e, i) ? e.circuit : '', tempo: e.tempo.t || '' };
   }) };
@@ -2954,7 +2956,7 @@ function przeglad() {
  */
 const PLAN_HEADERS = ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', 'cwiczenie', 'prio', 'serie', 'powt',
   'procent', 'kg', 'rpe_max', 'uwagi', 'dod_serie', 'drop', 'grupa', 'zamienniki', 'blok', 'zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod',
-  'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta', 'okno', 'sufit', 'kolejnosc'];
+  'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta', 'okno', 'sufit', 'kolejnosc', 'latwiej'];
 /**
  * Ochrona zmian przy ponownym wczytaniu planu (28.11.2026, wariant B): każda jednostka z pliku dostaje w kolumnie `z_pliku`
  * odcisk „tydzień|jednostka|data|skrót treści” (`planSig_`, ten sam we wszystkich wierszach jednostki). Przy kolejnym imporcie
@@ -2966,7 +2968,17 @@ const PLAN_HEADERS = ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', '
  */
 const SIG_SKIP = ['klient', 'tydzien', 'jednostka', 'data', 'zrodlo', 'z_pliku', 'pominieta', 'kolejnosc'];   // pominieta: osobny powód niżej, przywrócona = ta sama treść
 /** kolumny dopisane po 28.11: puste nie wchodzą do skrótu, więc odciski sprzed ich dodania zostają ważne (inaczej każda jednostka byłaby „zmieniona”) */
-const SIG_OPT = ['tempo', 'sufit'];
+const SIG_OPT = ['tempo', 'sufit', 'latwiej'];
+/**
+ * Łatwiejsza wersja ćwiczenia (30.11.2026): Plan „latwiej” (ma pierwszeństwo) albo Ćwiczenia „latwiej” (domyślna dla każdego planu),
+ * np. Pompki → „Pompki na kolanach”. Aplikacja: „⇣ Za trudno? …” zmienia ćwiczenie od następnej niezapisanej serii; serie idą do Logu
+ * pod nazwą łatwiejszej wersji z zamiana „A → B | łatwiej”, więc liczą się do jej historii, e1RM i rekordów, nie oryginału.
+ * Czysta funkcja: tekst → nazwa (pojedyncze odstępy, do LATWIEJ_MAX znaków) albo ''.
+ */
+const LATWIEJ_MAX = 80;
+/** najdłuższy tekst w kolumnie kg (BW, „guma czerwona”; = lib KG_TXT) */
+const KG_TXT_MAX = 24;
+function latwiej_(v) { return exStr_(v).replace(/\s+/g, ' ').trim().slice(0, LATWIEJ_MAX); }
 /**
  * Plan „sufit” (29.11.2026; = lib sufitNorm): '' = sufit klienta (sufit_kg albo sufit_oly), „plan” (albo 0) = podpowiedź bez dokładania ponad kg z planu
  * (np. lżejszy tydzień), liczba = plan + n kg tylko w tym ćwiczeniu. Dopuszcza „+5”, „5 kg”, „2,5”. → {v} albo {err}.
@@ -3177,6 +3189,7 @@ function importPlanFile_(f, dir) {
   const tw = tempoWarnings_(rows);
   rows.forEach(r => { if (r && !blank_(r.tempo)) r.tempo = tempoOf_(r.tempo); });   // „6-0-1-0” → „6010” przed odciskiem i zapisem
   rows.forEach(r => { if (r && !blank_(r.sufit)) r.sufit = sufitPlan_(r.sufit).v; });  // „+5 kg” → 5, „0” → „plan”
+  rows.forEach(r => { if (r && !blank_(r.latwiej)) r.latwiej = latwiej_(r.latwiej); });
   const log = pgTable_('Log', DONE_LOG_COLS);   // tylko kolumny do „zrobionej” jednostki: Log jest duży
   const m = mergePlan_(tableOf_('Plan'), rows, tableOf_('Sesje'), log);
   if (m.errors.length) {
@@ -3208,6 +3221,7 @@ function validatePlan_(rows) {
     if (!blank_(r.sekcja) && !sekcja_(r.sekcja)) e.push(w + 'sekcja tylko R (rozgrzewka) / G (główne) / K (korekcyjne) albo puste');
     if (!blank_(r.tempo) && tempoNorm_(r.tempo).err) e.push(w + tempoNorm_(r.tempo).err + ' (jest „' + r.tempo + '”)');
     if (!blank_(r.sufit) && sufitPlan_(r.sufit).err) e.push(w + sufitPlan_(r.sufit).err + ' (jest „' + r.sufit + '”)');
+    if (!blank_(r.latwiej) && exStr_(r.latwiej).trim().length > LATWIEJ_MAX) e.push(w + 'latwiej: nazwa łatwiejszej wersji do ' + LATWIEJ_MAX + ' znaków');
     if (!blank_(r.obwod) && !blank_(r.tryb)) e.push(w + 'obwod i tryb EMOM nie łączą się w jednym ćwiczeniu');
     PLAN_REQUIRED.forEach(k => { if (r[k] === undefined || r[k] === null || r[k] === '') e.push(w + 'brak „' + k + '”'); });
     if (r.data && !/^\d{4}-\d{2}-\d{2}$/.test(String(r.data))) e.push(w + 'data nie w formacie RRRR-MM-DD');

@@ -9,7 +9,7 @@ const SCREENS = path.join(__dirname, 'screens');   // zrzuty 390×844 do przejrz
 const DATA = {
   cfg: { name: 'Robert', pain: false, simple: true, extra: 1 },
   plan: [
-    { week: 1, day: 'T1', title: 'FBW A', date: '2026-10-06', order: 1, name: 'Wyciskanie sztangi na ławce płaskiej', prio: 'A', sets: 3, reps: '6–8', pct: null, kg: 50, rpe: 8, note: '', extra: null, drop: 0 },
+    { week: 1, day: 'T1', title: 'FBW A', date: '2026-10-06', order: 1, name: 'Wyciskanie sztangi na ławce płaskiej', prio: 'A', sets: 3, reps: '6', pct: null, kg: 50, rpe: 8, note: '', extra: null, drop: 0 },
     { week: 1, day: 'T1', title: 'FBW A', date: '2026-10-06', order: 2, name: 'Zarzut i podrzut', prio: 'A', sets: 2, reps: '1+1', pct: 0.7, kg: 70, rpe: '', note: '', extra: 0, drop: 0 }
   ],
   logs: [], sessions: []
@@ -2553,7 +2553,7 @@ test('Karta v4: „+ seria (n)” wyszarza się po zużyciu limitu, pusty koment
 
 test('Rekord po zamknięciu ćwiczenia (nie między seriami): pasek pod najlepszą serią ćwiczenia głównego (PRO z liczbami, PROSTY bez), znika po cofnięciu', async () => {
   const N = 'Wyciskanie sztangi na ławce płaskiej';
-  const R = (w, d, o, name, x) => Object.assign({ week: w, day: 'T1', title: 'FBW A', date: d, order: o, name, prio: 'A', sets: 3, reps: '6–8', pct: null, kg: 50, rpe: 8, note: '', extra: null, drop: 0 }, x || {});
+  const R = (w, d, o, name, x) => Object.assign({ week: w, day: 'T1', title: 'FBW A', date: d, order: o, name, prio: 'A', sets: 3, reps: '6', pct: null, kg: 50, rpe: 8, note: '', extra: null, drop: 0 }, x || {});
   const G = (o, name, s, kg) => ({ id: `robert|1|T1|${o}|${s}`, zapisano: '2026-11-08T17:00:00.000Z', cwiczenie: name, tydzien: 1, jednostka: 'T1', data: '2026-11-08', nr_cw: o, seria: s, kg, powt: 8, rpe: 8, wykonane: 'TAK', typ: '' });
   const mk = simple => ({ cfg: { name: 'Robert', pain: false, simple, extra: 1 },
     plan: [R(1, '2026-11-08', 1, N), R(1, '2026-11-08', 2, 'Uginanie ramion', { prio: 'B', kg: 10 }),
@@ -3621,7 +3621,7 @@ test('Prowadź: ćwiczenie z masą ciała i na czas (+ Ćwiczenie, zmień plan),
     assert.deepEqual(calls.find(c => c.fn === 'trPlan').args[1].ex, [{ order: 2, sets: '4' }]);
     // zmień plan: Plank ma już BW i czas
     await p.click('[data-tplan="2"]');
-    assert.equal(await p.getAttribute('[data-kbw="1"]', 'aria-pressed'), 'true');
+    assert.equal(await p.getAttribute('[data-kbw="bw"]', 'aria-pressed'), 'true');
     assert.equal(await p.getAttribute('[data-ktm="1"]', 'aria-pressed'), 'true');
     assert.equal(await p.inputValue('#tp-reps'), '30'); assert.equal(await p.isDisabled('#tp-kg'), true);
     assert.equal(await p.textContent('#tp-rl'), 'Sekundy');
@@ -3632,7 +3632,7 @@ test('Prowadź: ćwiczenie z masą ciała i na czas (+ Ćwiczenie, zmień plan),
     assert.deepEqual(calls.filter(c => c.fn === 'trPlan')[1].args[1].ex, [{ order: 2, prio: 'K', circuit: 'A' }, { order: 1, circuit: 'A' }]);
     // + Ćwiczenie: Squat Hold, masa ciała, na czas 3 × 20 s
     await p.click('#fx-add'); await p.fill('#ed-q', 'squat h'); await p.waitForSelector('#ed-res [data-n]'); await p.click('#ed-res [data-n]');
-    await p.click('[data-kbw="1"]'); await p.click('[data-ktm="1"]'); await p.fill('#ed-reps', '20');
+    await p.click('[data-kbw="bw"]'); await p.click('[data-ktm="1"]'); await p.fill('#ed-reps', '20');
     assert.equal(await p.getAttribute('[data-kpr="A"]', 'aria-pressed'), 'true');
     await p.click('[data-klink]');
     assert.equal(await p.textContent('#ed-rl'), 'Sekundy');
@@ -4050,7 +4050,7 @@ test('Kolejność i nazwa ćwiczenia: strzałki i ✎ w kreatorze (obwód w cał
     assert.deepEqual(await p.evaluate(() => curExs().map(e => e.name)), ['Przysiad tylny z pauzą', 'Wiosłowanie hantlem', 'Pompki', 'Plank']);
     assert.match(await p.textContent('.card[data-card="1"]'), /Przysiad tylny z pauzą/);
     // pomyłka przy dodaniu: „✎ zmień plan” przełącza ćwiczenie z ciężarem na masę ciała i na czas
-    await p.click('[data-tplan="2"]'); await p.click('[data-kbw="1"]'); await p.click('[data-ktm="1"]'); await p.fill('#tp-reps', '20');
+    await p.click('[data-tplan="2"]'); await p.click('[data-kbw="bw"]'); await p.click('[data-ktm="1"]'); await p.fill('#tp-reps', '20');
     await p.click('#tp-ok'); await p.waitForSelector('#sheet', { state: 'hidden' });
     const tp = calls.find(c => c.fn === 'trPlan').args[1];
     assert.deepEqual(tp.ex, [{ order: 2, reps: '20 s', kg: 'BW' }]);
@@ -4479,6 +4479,61 @@ test('Stoper: ▶ przy serii „45 s”, przygotowanie, odliczanie, dalej na plu
   await p.click('.set[data-o="1"][data-s="2"] .stw'); await p.click('[data-sw="hand"]');
   assert.equal(await p.isHidden('#stfs'), true);
   assert.equal(await p.isVisible('.set[data-o="1"][data-s="2"] .reps'), true);
+  await ctx.close();
+});
+
+test('Zakres powtórzeń i łatwiejsza wersja: „8–12” jako podpowiedź, ✓ bez liczby prosi o wpis, „Za trudno?” od następnej serii, „↶ Wróć” (PROSTY i PRO)', async () => {
+  const R = (o, name, x) => Object.assign({ week: 1, day: 'T1', title: 'Góra', date: '2026-10-06', order: o, name, prio: 'B', sets: 3, reps: '8-12', pct: null, kg: 'BW', rpe: 8, note: '', extra: 0, drop: 0, group: '', block: 'B1', swaps: [] }, x || {});
+  for (const simple of [true, false]) {
+    const D = Object.assign({}, DATA, { cfg: Object.assign({}, DATA.cfg, { simple }), logs: [], sessions: [],
+      plan: [R(1, 'Pompki', { easy: 'Pompki na kolanach' }), R(2, 'Wiosłowanie', { kg: 30, reps: '10' })] });
+    const calls = []; const { ctx, p } = await page(calls, false, { data: D });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"][data-s="1"]');
+    const s = n => `.set[data-o="1"][data-s="${n}"]`;
+    assert.equal(await p.getAttribute(s(1) + ' .reps', 'placeholder'), '8–12');
+    assert.equal(await p.$('[data-all="1"]'), null, 'bez „Wszystko jak w planie” przy zakresie');
+    // ✓ bez liczby: nie zapisuje, pole obwiedzione
+    await p.click(s(1) + ' .ok'); await p.waitForTimeout(150);
+    assert.equal(calls.filter(c => c.fn === 'logSet').length, 0);
+    assert.ok(await p.$(s(1) + ' .reps.need'));
+    await p.fill(s(1) + ' .reps', '10'); await p.click(s(1) + ' .ok'); await p.waitForTimeout(150);
+    const a = lastSet(calls); assert.equal(a.name, 'Pompki'); assert.equal(a.reps, 10); assert.equal(a.swap, '');
+    // łatwiejsza wersja od serii 2; seria 1 zostaje jako Pompki
+    await p.click('[data-eza="1"]'); await p.waitForSelector('.easy.on');
+    assert.match(await p.textContent('.easy.on'), /od serii 2/);
+    await p.fill(s(2) + ' .reps', '9'); await p.click(s(2) + ' .ok'); await p.waitForTimeout(150);
+    const b = lastSet(calls); assert.equal(b.set, 2); assert.equal(b.name, 'Pompki na kolanach'); assert.equal(b.swap, 'Pompki → Pompki na kolanach | łatwiej');
+    assert.ok(await p.$(s(2) + '.ez')); assert.equal(await p.$(s(1) + '.ez'), null);
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.locator('.card[data-card="1"]').screenshot({ path: path.join(SCREENS, `latwiej-${simple ? 'prosty' : 'pro'}.png`) }); }
+    // cofnięcie: seria 2 zapisuje się jeszcze raz pod nazwą z planu
+    const n0 = calls.length; await p.click('[data-ezu="1"]'); await p.waitForSelector('[data-eza="1"]'); await p.waitForTimeout(150);
+    const back = calls.slice(n0).filter(c => c.fn === 'logSet').map(c => c.args[0]);
+    assert.deepEqual(back.map(x => [x.set, x.name, x.swap]), [[2, 'Pompki', '']]);
+    // ćwiczenie bez łatwiejszej wersji i z jedną liczbą powtórzeń: bez przycisku, ✓ wpisuje plan
+    assert.equal(await p.$('[data-eza="2"]'), null);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
+
+test('„Dodaj ćwiczenie”: rodzaj obciążenia z ciężarem / masa ciała / guma (kolor gumy zamiast kg)', async () => {
+  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const D = Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { edit: true, swap: 'DOWOLNA' }), logs: [], sessions: [],
+    plan: [{ week: 1, day: 'T1', title: 'Góra', date: day(0), order: 1, name: 'Pompki', prio: 'B', sets: 3, reps: '10', pct: null, kg: 'BW', rpe: '', note: '', extra: 0, drop: 0 }] });
+  const api = b => b.fn === 'getExNames' ? [['Podciąganie', '', 'plecy'], ['Pompki', '', 'klatka']] : null;
+  const calls = []; const { ctx, p } = await page(calls, false, { data: D, api });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"][data-s="1"]');
+  await p.click('#ed-add'); await p.waitForSelector('#ed-q'); await p.waitForFunction(() => EXN.list.length > 0);
+  await p.fill('#ed-q', 'podci'); await p.dispatchEvent('#ed-q', 'input'); await p.waitForSelector('#ed-res [data-n]'); await p.click('#ed-res [data-n]');
+  await p.click('[data-kbw="band"]');
+  assert.equal(await p.textContent('#sheet .kl'), 'Guma');
+  await p.fill('#ed-kg', 'czerwona'); await p.fill('#ed-reps', '6');
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'dodaj-guma.png') }); }
+  await p.click('#ed-ok'); await p.waitForSelector('.set[data-o="51"]');
+  const ed = calls.find(c => c.fn === 'editPlan').args[0];
+  assert.equal(ed.kg, 'guma czerwona'); assert.equal(ed.name, 'Podciąganie');
+  assert.equal(await p.getAttribute('.set[data-o="51"][data-s="1"] .kg', 'placeholder'), 'guma czerwona');
+  assert.deepEqual(p.errors, []);
   await ctx.close();
 });
 

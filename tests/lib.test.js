@@ -1440,6 +1440,40 @@ test('byPos (Plan „kolejnosc”, 29.11): pos przed order, bez pos = order; „
   assert.equal(plan.cuts[0].order, 1, 'ostatnie B na ekranie (nr 1, pozycja 2) tnie się pierwsze');
 });
 
+test('zakres powtórzeń, łatwiejsza wersja i rodzaj obciążenia (30.11.2026)', () => {
+  // zakres: „8-12” / „8–12” → granice; liczba, kompleks, „/str”, czas i odwrócony zakres → null
+  assert.deepEqual(L.repRange('8-12'), { lo: 8, hi: 12 });
+  assert.deepEqual(L.repRange(' 6 – 8 '), { lo: 6, hi: 8 });
+  ['8', '1+1', '8/str', '30 s', '12-8', '', null].forEach(v => assert.equal(L.repRange(v), null, String(v)));
+  // podwójna progresja: +2,5 kg dopiero, gdy każda seria doszła do górnej granicy (światła bez znaczenia)
+  const src = [{ order: 1, name: 'Wiosłowanie', sets: 3, reps: '8-12', kg: 22, prio: 'B' }];
+  const s = (reps, rpe, x) => Object.assign({ kg: 22, reps, rpe }, x || {});
+  assert.equal(L.nextUnit(src, { 1: [s(12, 9), s(12, 9), s(12, 8)] }, null)[0].kg, 22.5);
+  assert.equal(L.nextUnit(src, { 1: [s(12, 7), s(11, 7), s(12, 7)] }, null)[0].kg, 22, 'jedna seria poniżej 12');
+  assert.equal(L.nextUnit(src, { 1: [s(12, 7), s(12, null, { fail: true })] }, null)[0].kg, 22);
+  assert.equal(L.nextUnit(src, { 1: [s(12, 7), s(12, 7, { easy: true })] }, null)[0].kg, 22, 'łatwiejsza wersja = bez podwyżki');
+  assert.equal(L.nextUnit([Object.assign({}, src[0], { reps: '10' })], { 1: [s(10, 7, { easy: true })] }, null)[0].kg, 22);
+  // łatwiejsza wersja: Log „A → B | łatwiej” od serii n; zwykła zamiana się nie liczy
+  assert.ok(L.isEasySwap('Pompki → Pompki na kolanach | łatwiej'));
+  assert.ok(!L.isEasySwap('Przysiad → Leg press | Ból'));
+  const z = 'Pompki → Pompki na kolanach | łatwiej';
+  assert.deepEqual(L.easyFromLogs({ 1: { zamiana: '' }, 3: { zamiana: z }, 4: { zamiana: z }, D1: { zamiana: z } }), { to: 'Pompki na kolanach', from: 3 });
+  assert.equal(L.easyFromLogs({ 1: { zamiana: 'Pompki → Dipy | Sprzęt zajęty' } }), null);
+  const e = { to: 'Pompki na kolanach', from: 3 };
+  assert.deepEqual(['R1', 1, 2, 3, '4', 'D1'].map(k => L.easySet(e, k)), [false, false, false, true, true, true]);
+  assert.equal(L.easySet(null, 3), false);
+  // rodzaj obciążenia: kg / BW / guma (tekst, bez tonażu)
+  assert.deepEqual([80, '80', 'BW', 'bw', 'guma', 'guma czerwona', 'Guma: zielona', ''].map(L.loadKind), ['kg', 'kg', 'bw', 'bw', 'band', 'band', 'band', 'kg']);
+  assert.deepEqual(['guma czerwona', 'Guma: zielona', 'guma', 'BW'].map(L.bandOf), ['czerwona', 'zielona', '', '']);
+  assert.equal(L.loadKg('bw', '80'), 'BW');
+  assert.equal(L.loadKg('band', ' czerwona '), 'guma czerwona');
+  assert.equal(L.loadKg('band', 'guma czerwona'), 'guma czerwona');
+  assert.equal(L.loadKg('band', ''), 'guma');
+  assert.equal(L.loadKg('kg', '22,5'), '22,5');
+  assert.ok(L.loadKg('band', 'x'.repeat(40)).length <= L.KG_TXT);
+  assert.equal(L.num('guma czerwona'), 'guma czerwona', 'tekst zostaje tekstem (bez tonażu)');
+});
+
 test('rysunki trenera (30.11): rysNorm, rysAt, kąty, prosta / okrąg z odręcznej kreski, linie w komentarzach', () => {
   const n = L.rysNorm(JSON.stringify({ v: 1, items: [{ k: 'vert', t: 2.04, p: [[0.5, 0.8], [0.6, 0.7], [0, 0]] }, { k: 'circle', t: 4, d: 0, p: [[0.5, 0.5], [0.6, 0.5]] }, { k: 'pen', p: [[0.1, 0.1]] }] })).items;
   assert.deepEqual(n.map(x => [x.k, x.t, x.d, x.p.length]), [['vert', 2, 1.5, 2], ['circle', 4, 0, 2]]);
