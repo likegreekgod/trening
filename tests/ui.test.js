@@ -4434,3 +4434,29 @@ test('Stoper: ▶ przy serii „45 s”, przygotowanie, odliczanie, dalej na plu
   assert.equal(await p.isVisible('.set[data-o="1"][data-s="2"] .reps'), true);
   await ctx.close();
 });
+
+test('Rysunki trenera na filmie klienta (30.11): linia „✎ rysunek trenera”, rysunek na obrazie, film staje na chwili rysunku', async () => {
+  const FILMB = fs.readFileSync(path.join(__dirname, 'fixtures', 'film.webm')), half = Math.ceil(FILMB.length / 2);
+  const rys = JSON.stringify({ v: 1, items: [{ k: 'angle', c: 0, w: 4, t: 0.8, d: 1.5, p: [[0.3, 0.2], [0.4, 0.6], [0.8, 0.6]] }, { k: 'text', c: 3, w: 4, t: 0.8, d: 1.5, s: 'Biodro niżej', p: [[0.1, 0.1]] }] });
+  const data = Object.assign({}, PROG, { logs: PROG.logs.map((l, i) => i === 0 ? Object.assign({}, l, { komentarz_trenera: '', rysunki: rys, film_link: 'https://drive.google.com/file/d/abcdefghijklmnopqrstuv/view' }) : l) });
+  const calls = [], api = b => b.fn === 'filmPart' ? { b64: FILMB.subarray(b.args[0].start, b.args[0].start + half).toString('base64'), start: b.args[0].start, size: FILMB.length, type: 'video/webm' } : null;
+  const { ctx, p } = await page(calls, false, { data, api });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.cnote');
+  assert.match(await p.textContent('.cnote'), /0:00,8.*rysunek trenera/);                 // sam rysunek też jest komentarzem
+  await p.click('.cnote .cn-fb'); await p.waitForSelector('#fv-v:not([hidden])');
+  await p.waitForSelector('#fv-c:not([hidden])');
+  const fit = await p.evaluate(() => { const v = document.querySelector('#fv-v'), c = document.querySelector('#fv-c').getBoundingClientRect(), r = v.getBoundingClientRect();
+    return [Math.round(c.width / c.height * 100), Math.round(v.videoWidth / v.videoHeight * 100), c.x >= r.x - 1 && c.right <= r.right + 1 && c.y >= r.y - 1 && c.bottom <= r.bottom + 1]; });
+  assert.equal(fit[0], fit[1]); assert.equal(fit[2], true);                              // płótno = obraz filmu w ramce
+  // od początku: film staje na chwili rysunku i go pokazuje
+  await p.evaluate(() => { const v = document.querySelector('#fv-v'); v.currentTime = 0; v.play(); });
+  await p.waitForFunction(() => { const v = document.querySelector('#fv-v'); return v.paused && Math.abs(v.currentTime - 0.8) < 0.01; }, null, { timeout: 8000 });
+  const px = await p.$eval('#fv-c', c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
+  assert.ok(px > 200, 'rysunek widać: ' + px);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'film-rysunki-trenera.png') }); }
+  // dalej gra (ten sam rysunek nie zatrzymuje drugi raz)
+  await p.evaluate(() => document.querySelector('#fv-v').play());
+  await p.waitForFunction(() => document.querySelector('#fv-v').currentTime > 1.1);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});

@@ -2258,7 +2258,7 @@ function openFilm(rk, sec){
   const times = n.lines.filter(l => l.t && l.s >= 0), st = { stop: false };
   const line = l => l.t && l.s >= 0 ? `<button type="button" class="fv-m" data-fs="${l.s}"><b class="cn-t">${esc(l.t)}</b><span>${esc(l.txt)}</span></button>` : `<p class="fv-p">${esc(l.txt)}</p>`;
   openSheet(`<h2 id="sheet-t">${esc(n.title)}</h2><p class="sub">${n.date ? weekday(n.date) + ' ' + ddmm(n.date) + ' · ' : ''}${times.length ? 'dotknij chwili, żeby przewinąć film' : 'Twój film z tej serii'}</p>
-    <div class="fv-box"><video id="fv-v" playsinline controls preload="auto" hidden></video><div class="fv-ld" id="fv-ld" role="status"><span id="fv-lt">Wczytuję film…</span><i><b id="fv-lb"></b></i></div></div>
+    <div class="fv-box"><video id="fv-v" playsinline controls preload="auto" hidden></video><canvas class="fv-c" id="fv-c" aria-hidden="true" hidden></canvas><div class="fv-ld" id="fv-ld" role="status"><span id="fv-lt">Wczytuję film…</span><i><b id="fv-lb"></b></i></div></div>
     <div class="fv-sp" role="group" aria-label="Tempo"><span>Tempo</span>${[0.25, 0.5, 1].map(v => `<button type="button" class="btn sm${v === 1 ? ' on' : ''}" data-rate="${v}" aria-pressed="${v === 1}">${v === 1 ? '1×' : v === 0.5 ? '½×' : '¼×'}</button>`).join('')}</div>
     <div class="fv-l">${n.lines.map(line).join('')}</div><button type="button" class="btn" data-close>Zamknij</button>`);
   const v = $('#fv-v'), box = $('#sheet-in'), cur = { t: sec >= 0 ? sec : -1 };
@@ -2268,6 +2268,7 @@ function openFilm(rk, sec){
   box.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => { v.playbackRate = +b.dataset.rate; box.querySelectorAll('[data-rate]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); });
   mark();
   SHEET_ON_CLOSE = () => { st.stop = true; v.pause(); };
+  fvRys(n, v, st);
   const show = url => { if (st.stop) return; $('#fv-ld').hidden = true; v.hidden = false; v.src = url;
     v.addEventListener('loadedmetadata', () => { if (cur.t >= 0) go(cur.t); }, { once: true });
     v.addEventListener('error', () => { $('#fv-ld').hidden = false; v.hidden = true; $('#fv-lt').textContent = 'Telefon nie umie odtworzyć tego pliku. Poproś trenera o film w innym formacie.'; }, { once: true }); };
@@ -2276,6 +2277,21 @@ function openFilm(rk, sec){
   fvLoad(n, st, (a, b) => { $('#fv-lt').textContent = 'Wczytuję film · ' + fvMB(a) + ' z ' + fvMB(b) + ' MB'; $('#fv-lb').style.width = Math.round(100 * a / Math.max(b, 1)) + '%'; })
     .then(url => { if (!url) return; fvKeep(rk, url); show(url); })
     .catch(e => { if (!st.stop) { $('#fv-lt').textContent = /Filmu nie ma/.test(e.message) ? 'Filmu nie ma już na Dysku trenera.' : 'Nie udało się wczytać filmu (' + e.message + '). Spróbuj za chwilę.'; $('#fv-lb').style.width = '0'; } });
+}
+/* Rysunki trenera na filmie (30.11.2026, docs/zmiany/2026-11-30-rysowanie-film.md): płótno na obrazie filmu (bez dotyku,
+ * sterowanie filmem zostaje), rysunek widać od swojej chwili przez d sekund, a film zatrzymuje się na chwili rysunku (RYS.stopper). */
+function fvRys(n, v, st){
+  const cv = $('#fv-c'), items = n.rys || []; if (!cv || !items.length || !window.RYS) return;
+  const paint = () => { if (!cv.hidden) RYS.render(cv, items, v.currentTime); };
+  const place = () => { if (st.stop || v.hidden || !v.videoWidth) return;
+    const bw = v.clientWidth, bh = v.clientHeight; let w = bw, h = bw * v.videoHeight / v.videoWidth; if (h > bh) { h = bh; w = bh * v.videoWidth / v.videoHeight; }
+    RYS.size(cv, w, h); cv.style.left = Math.round(v.offsetLeft + (bw - w) / 2) + 'px'; cv.style.top = Math.round(v.offsetTop + (bh - h) / 2) + 'px'; cv.hidden = false; paint(); };
+  const stop = RYS.stopper(v, () => items); let raf = 0;
+  const loop = () => { stop(); paint(); raf = v.paused || st.stop ? 0 : requestAnimationFrame(loop); };
+  v.addEventListener('loadedmetadata', place); v.addEventListener('resize', place);
+  if (window.ResizeObserver) new ResizeObserver(place).observe(v);
+  v.addEventListener('play', () => { if (!raf) raf = requestAnimationFrame(loop); });
+  ['seeked', 'pause', 'timeupdate'].forEach(e => v.addEventListener(e, paint));
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-fv]'); if (b) openFilm(b.dataset.fv, b.dataset.ft !== undefined ? +b.dataset.ft : -1); });
 const cnFresh = () => { const seen = cnSeen(); return cnAll().filter(n => seen.indexOf(n.key) < 0); };

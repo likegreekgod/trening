@@ -1439,3 +1439,34 @@ test('byPos (Plan „kolejnosc”, 29.11): pos przed order, bez pos = order; „
   const plan = L.cutPlan([ex(1, 2, 'B'), ex(2, 3, 'A'), ex(9, 1, 'B')], 1);
   assert.equal(plan.cuts[0].order, 1, 'ostatnie B na ekranie (nr 1, pozycja 2) tnie się pierwsze');
 });
+
+test('rysunki trenera (30.11): rysNorm, rysAt, kąty, prosta / okrąg z odręcznej kreski, linie w komentarzach', () => {
+  const n = L.rysNorm(JSON.stringify({ v: 1, items: [{ k: 'vert', t: 2.04, p: [[0.5, 0.8], [0.6, 0.7], [0, 0]] }, { k: 'circle', t: 4, d: 0, p: [[0.5, 0.5], [0.6, 0.5]] }, { k: 'pen', p: [[0.1, 0.1]] }] })).items;
+  assert.deepEqual(n.map(x => [x.k, x.t, x.d, x.p.length]), [['vert', 2, 1.5, 2], ['circle', 4, 0, 2]]);
+  assert.deepEqual(L.rysNorm('zle').items, []); assert.equal(L.rysText(''), '');
+  // widoczność: od chwili t przez d sekund, d = 0 do końca filmu
+  assert.deepEqual(L.rysAt(n, 1.9).map(x => x.k), []);
+  assert.deepEqual(L.rysAt(n, 2).map(x => x.k), ['vert']);
+  assert.deepEqual(L.rysAt(n, 3.6).map(x => x.k), []);
+  assert.deepEqual(L.rysAt(n, 99).map(x => x.k), ['circle']);
+  assert.deepEqual(L.rysTimes(n.concat(n)), [2, 4]);
+  assert.equal(L.rysAngle([0, -1], [0, 0], [1, 0]), 90);
+  assert.equal(L.rysAngle([-1, 0], [0, 0], [1, 0]), 180);
+  assert.equal(L.rysVert([0, 0], [1, -1]), 45);
+  assert.equal(L.rysVert([0, 0], [0, -1]), 0);
+  // narysuj i przytrzymaj: prawie prosta → linia, zamknięta pętla → okrąg, zygzak → bez zmiany
+  const line = Array.from({ length: 20 }, (_, i) => [i * 10, i * 5 + (i % 2)]);
+  assert.equal(L.rysSnap(line).k, 'line');
+  const circ = Array.from({ length: 37 }, (_, i) => [100 + 50 * Math.cos(i / 36 * 2 * Math.PI), 100 + 50 * Math.sin(i / 36 * 2 * Math.PI)]);
+  const c = L.rysSnap(circ); assert.equal(c.k, 'circle'); assert.ok(Math.abs(c.p[0][0] - 100) < 3 && Math.abs(Math.hypot(c.p[1][0] - c.p[0][0], c.p[1][1] - c.p[0][1]) - 50) < 3);
+  assert.equal(L.rysSnap([[0, 0], [50, 50], [100, 0], [150, 50], [200, 0]]), null);
+  assert.deepEqual(L.rysThumbs(10, 5), [1, 3, 5, 7, 9]); assert.deepEqual(L.rysThumbs(0, 5), []);
+  assert.equal(L.rysTxt(72.34), '1:12,3');
+  // komentarze: rysunek bez linii tekstu w tej chwili dostaje linię „✎ rysunek trenera”, sam rysunek też jest komentarzem
+  const log = (seria, kom, rys) => ({ id: 'a|3|A|1|' + seria, tydzien: 3, jednostka: 'A', nr_cw: 1, cwiczenie: 'Przysiad', seria, data: '2026-11-30', komentarz_trenera: kom, film_link: 'https://drive.google.com/file/d/x', rysunki: rys });
+  const r = JSON.stringify({ v: 1, items: [{ k: 'line', t: 1.2, p: [[0, 0], [1, 1]] }, { k: 'angle', t: 3, p: [[0, 0], [0.5, 0.5], [1, 0]] }] });
+  const cn = L.coachNotes([log(1, '0:03,0 kolana na zewnątrz', r), log(2, '', r), log(3, 'Dobrze.', '')], []);
+  const s1 = cn.find(x => x.set === '1'), s2 = cn.find(x => x.set === '2'), s3 = cn.find(x => x.set === '3');
+  assert.deepEqual(s1.lines.map(l => [l.t, l.txt]), [['0:03,0', 'kolana na zewnątrz'], ['0:01,2', '✎ rysunek trenera']]);
+  assert.equal(s1.rys.length, 2); assert.equal(s2.lines.length, 2); assert.ok(!s3.rys);
+});
