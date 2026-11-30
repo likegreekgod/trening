@@ -316,6 +316,18 @@
   .td-s b{color:var(--ink);white-space:nowrap}
   .td-pb{height:6px;border-radius:3px;background:var(--surface-2);margin-top:12px;overflow:hidden}
   .td-pb i{display:block;height:100%;background:var(--accent)}
+  /* ekran „Dziś” (zakładka Trening, gdy na dziś nic do zrobienia) */
+  .dz{background:var(--surface);border:1px solid var(--line);border-radius:var(--rc);box-shadow:var(--shadow);margin-top:10px;padding:14px 16px 14px 20px;position:relative}
+  .dz-ok{box-shadow:inset 5px 0 0 var(--ok),var(--shadow)}
+  .dz-nx{box-shadow:inset 5px 0 0 var(--accent),var(--shadow)}
+  .dz-ck{position:absolute;top:14px;right:16px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--ok);color:var(--surface);font-size:22px;font-weight:700}
+  .dz-ok .td-t,.dz-ok .td-e{padding-right:52px}
+  .dz .dn-t{margin-top:12px}
+  .dz-r{margin:10px 0 0;font-size:14px;color:var(--ink-2)}
+  .dz-b{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}
+  .dz-b .btn{width:auto;margin:0;padding:12px 18px}
+  .dz-l{background:none;border:0;padding:0;min-height:44px;color:var(--accent);font:600 15px var(--f-body);display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+  .dz-l .ic{width:20px;height:20px}
   .td-n{font-size:13px;color:var(--muted);margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .td-n b{color:var(--ink-2);font-weight:600}
   .wk .offer{margin:6px 8px 4px}

@@ -698,6 +698,24 @@ test('weekDays i pickUnit: pasek Pn–Nd ze stanami, domyślna jednostka', () =>
   assert.equal(L.keepUnit(null, list, '2026-10-21', at), null);
 });
 
+test('homeInfo: ekran „Dziś” tylko, gdy na dziś nie ma nic do zrobienia', () => {
+  const T = '2026-11-30', u = (day, date, o) => Object.assign({ week: 8, day, title: day, date, done: false }, o);
+  const list = [u('T1', T, { done: true }), u('T2', '2026-12-02'), u('T3', '2026-12-04')];
+  assert.deepEqual(L.homeInfo(list, T), { done: list[0], next: list[1] });                         // po zapisie: zrobiona + następna
+  assert.equal(L.homeInfo([u('T1', T), list[1]], T), null);                                       // dziś do zrobienia: zwykły trening
+  assert.equal(L.homeInfo([list[0], u('W1', T, { own: true })], T), null);                         // własny trening na dziś też
+  assert.deepEqual(L.homeInfo(list.slice(1), T), { done: null, next: list[1] });                   // dzień wolny
+  assert.deepEqual(L.homeInfo([list[0]], T), { done: list[0], next: null });                       // koniec planu
+  assert.equal(L.homeInfo([u('T1', '2026-11-28', { done: true })], T), null);                      // nic dziś i nic dalej
+  // trening z trenerem, pominięte i własne nie są „następnym”; zaległa sprzed dziś nie blokuje ekranu
+  const ex = [u('P1', '2026-12-01', { led: true }), u('T2', '2026-12-01', { skip: 'regeneracja' }), u('W2', '2026-12-01', { own: true }), u('T0', '2026-11-27'), u('T3', '2026-12-03')];
+  assert.equal(L.homeInfo(ex, T).next.day, 'T3');
+  assert.equal(L.homeInfo([u('P1', T, { led: true }), list[1]], T).next.day, 'T2');                // P1 dziś (trener zapisze) nie blokuje
+  // okno tygodnia: niezrobiona w oknie bieżącego tygodnia = do zrobienia; w przyszłym tygodniu = następna
+  assert.equal(L.homeInfo([list[0], u('T2', '', { win: '2026-11-30' })], T), null);
+  assert.equal(L.homeInfo([list[0], u('T4', '', { week: 9, win: '2026-12-07' })], T).next.day, 'T4');
+});
+
 test('skipText / parseSkip i cutPlan: kolejność cięcia, serie_min, domyślnie B od końca', () => {
   const k = { to: 2, from: 4, why: 'brak czasu' };
   assert.equal(L.skipText(k), 'skrócone do 2 z 4 serii · brak czasu');

@@ -40,6 +40,8 @@ async function page(calls, offline, opt = {}) {
   if (!opt.tips) await ctx.addInitScript(() => { try { ['kabc', 'k0123456789a', 'kABCDEF01234'].forEach(k => localStorage.setItem('tip_' + k, '["seria","wiecej","kamera","dzien"]')); } catch (e) {} });
   // ekran powitalny przy wejściu z linku (?k=) zasłania aplikację: domyślnie obejrzany, opt.wel go włącza
   if (!opt.wel) await ctx.addInitScript(() => { try { ['kabc', 'k0123456789a', 'kABCDEF01234'].forEach(k => localStorage.setItem('wel_' + k, '1')); } catch (e) {} });
+  // ekran „Dziś” (zakładka Trening, gdy na dziś nie ma nic do zrobienia) zależy od prawdziwej daty: domyślnie wyłączony, opt.home go włącza
+  if (!opt.home) await ctx.addInitScript(() => { try { localStorage.setItem('dz_off', '1'); } catch (e) {} });
   // animacja otwarcia zasłania ekran przez 3 s: domyślnie aplikacja „była na ekranie przed chwilą” (znacznik z roku 2100 działa też w testach z przestawionym zegarem),
   // opt.intro ją włącza (pokazuje się tylko z opt.motion)
   if (!opt.intro) await ctx.addInitScript(() => { try { localStorage.setItem('intro', '4102444800000'); } catch (e) {} });
@@ -1313,6 +1315,51 @@ test('Historia ćwiczenia: bez wcześniejszych treningów nie ma „Ostatnio”;
   assert.match(await p.textContent('#sheet .sub'), /ostatni trening/);
   assert.equal(await p.$('#sheet svg.chart'), null);
   assert.match((await p.textContent('#sheet .hx-r')).replace(/\s+/g, ' '), /wt 06\.10 50 × 8 50 kg × 8 ?Ciężko/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+// ekran „Dziś” (30.11.2026): po „Zakończ i zapisz” i przy otwarciu aplikacji, gdy na dziś nie ma nic do zrobienia
+const HOMED = () => Object.assign({}, DATA, { sessions: [], plan: DATA.plan.concat([Object.assign({}, DATA.plan[0], { day: 'T2', title: 'FBW B', date: '2026-10-08' })]) });
+for (const scheme of ['light', 'dark']) test(`Ekran Dziś ${scheme}: po zapisie „Gotowe” chowa trening, następny, powrót z dolnego menu i po ponownym otwarciu`, async () => {
+  const calls = [], data = HOMED();
+  const { ctx, p } = await page(calls, false, { data, scheme, home: true, api: b => { if (b.fn === 'logSession') data.sessions.push({ id: 'robert|1|T1', tydzien: 1, jednostka: 'T1', czas_min: 48, start: b.args[0].start, samopoczucie: 4 }); } });
+  await p.clock.setFixedTime(new Date('2026-10-06T16:00:00'));
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+  assert.equal(await p.$('#main .dz'), null);                                        // dziś jest trening do zrobienia: zwykły widok
+  await light(p, '.set[data-o="1"][data-s="1"]', 'S');
+  await p.evaluate(() => stopRest());
+  await p.click('#saveSess'); await p.waitForSelector('#sheet .dn-t');
+  assert.match(await p.textContent('#sheet'), /Nic więcej nie musisz robić/);
+  assert.equal((await p.textContent('#sheet [data-close]')).trim(), 'Gotowe');
+  await p.click('#sheet [data-close]'); await p.waitForSelector('#main .dz-ok');
+  assert.equal(await p.textContent('#title'), 'Dziś');
+  assert.equal(await p.$('#main .set'), null);                                       // zapisany trening schowany
+  assert.match(await p.textContent('.dz-ok .td-s'), /FBW A · zapisany/);
+  assert.equal(await p.textContent('.dz-nx .td-t'), 'FBW B');
+  assert.match(await p.textContent('.dz-nx .td-e'), /^Następny · .+ 08\.10 · za 2 dni$/);
+  assert.match((await p.textContent('.dz-nx .td-s')).replace(/\s+/g, ' '), /1 ćwiczenie · 3 serie · ok\. \d+ min/);
+  assert.match((await p.textContent('#main')).replace(/\s+/g, ' '), /1 z 2 treningi z planu/);
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `dzis-${scheme}.png`) }); }
+  await p.click('#dz-done'); await p.waitForSelector('#main .set[data-o="1"]');       // zapisany trening da się obejrzeć i poprawić
+  assert.match(await p.textContent('#eyebrow'), /zrobiona ✓/);
+  await p.click('#nav [data-tab="trening"]'); await p.waitForSelector('#main .dz-ok');   // drugie dotknięcie „Trening” = ekran Dziś
+  await p.click('#dz-next'); await p.waitForSelector('#main .set[data-o="1"]');
+  assert.equal(await p.textContent('#title'), 'FBW B');
+  await p.reload(); await p.waitForSelector('#main .dz-ok');                           // ponowne otwarcie: podgląd bez wpisów nie zatrzymuje
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+test('Ekran Dziś: dzień wolny (następny jutro, „Otwórz”)', async () => {
+  const { ctx, p } = await page([], false, { data: HOMED(), home: true });
+  await p.clock.setFixedTime(new Date('2026-10-07T09:00:00'));
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#main .dz-nx');
+  assert.equal(await p.$('#main .dz-ok'), null);
+  assert.match(await p.textContent('.dz-nx .td-e'), /^Dziś wolne · następny · .+ 08\.10 · jutro$/);
+  assert.equal((await p.textContent('#dz-next')).trim(), 'Otwórz');
+  await p.click('#dz-next'); await p.waitForSelector('#main .set[data-o="1"]');
+  assert.equal(await p.textContent('#title'), 'FBW B');
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
