@@ -10,6 +10,8 @@
 
 Do sprawdzenia: para na iPadzie w poziomie (jeden RPE / RIR), u Kasi w P2 dopisanie serii i 🔒 przy seriach trenera.
 
+- Obok siebie bez dolnego menu na Treningu (`body.ontr`, ustawia `render`): Plan i Postęp w „⋯” jednostki ramki (`#u-plan`, `#u-post`); na Planie / Postępie menu wraca, żeby wrócić do Treningu. Przerwa `#rest` przy dolnej krawędzi.
+
 ## Ustalenia
 
 - 30.11 Damian (karta decyzji): „Zamień” w P zmienia nazwę na stałe (odrzucone: zostaje zamiana na dziś).

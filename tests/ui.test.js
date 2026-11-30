@@ -4225,6 +4225,11 @@ test('Prowadź parę: dwie zakładki z osobnymi ramkami, przerwa klienta w tle w
     assert.ok(await fa.evaluate(() => document.querySelector('header').getBoundingClientRect().height < 64));
     assert.equal(await fa.isVisible('header .sc'), false); assert.equal(await p.locator('.psc [data-sc]').count(), 2);
     assert.equal(await fa.evaluate(() => document.body.classList.contains('tl')), false);
+    // obok siebie bez dolnego menu: Plan i Postęp w „⋯” ramki, z Planu menu wraca na Trening
+    assert.equal(await fa.isVisible('#nav'), false);
+    await fa.click('#umore'); await fa.click('#u-plan');
+    assert.equal(await fa.isVisible('#plan'), true); assert.equal(await fa.isVisible('#nav'), true);
+    await fa.click('#nav [data-tab="trening"]'); assert.equal(await fa.isVisible('#nav'), false);
     await fa.waitForSelector('.set[data-o="1"][data-s="1"] + .efp.auto'); await fb.waitForSelector('.set[data-o="1"][data-s="1"] + .efp.auto');   // światła od razu, też w połowie ekranu
     await fb.waitForSelector('.set[data-o="1"]');
     if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `prowadz-para-obok-${scheme}.png`) }); }

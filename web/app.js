@@ -920,6 +920,7 @@ function render(){
     b.onclick = () => { if (b.dataset.tab === 'trener' && TAB !== 'trener') CNEW = new Set(); TAB = b.dataset.tab; WK = null; render(); window.scrollTo(0, 0); };
   });
   if (TAB !== 'trening') tlDraw();
+  document.body.classList.toggle('ontr', TAB === 'trening');      // para obok siebie: na Treningu bez dolnego menu (Plan / Postęp w „⋯”)
   $('#main').hidden = TAB !== 'trening'; $('#plan').hidden = TAB !== 'plan'; $('#dysp').hidden = TAB !== 'dysp'; $('#postep').hidden = TAB !== 'postep'; $('#trener').hidden = TAB !== 'trener';
   if (TAB === 'plan') renderPlan(); else if (TAB === 'dysp') renderDysp(); else if (TAB === 'postep') renderPostep(); else if (TAB === 'trener') renderTrener(); else renderTrening();
   navDot();
@@ -2664,6 +2665,7 @@ function renderTrening(){
         ${ordOk(s0) ? '<button type="button" class="opt" id="u-ord"><i aria-hidden="true">⇅</i>Kolejność i nazwy<small>przesuń ćwiczenie, popraw nazwę</small></button>' : ''}
         ${LIVE ? '<button type="button" class="opt" id="u-new"><i aria-hidden="true">＋</i>Nowa jednostka<small>jak ostatnio, z szablonu albo pusta</small></button>' : ''}
         ${LIVE && exs.length && !exs[0].own ? '<button type="button" class="opt" id="u-tpl"><i aria-hidden="true">⧉</i>Zapisz jako szablon<small>ćwiczenia, serie, powt. (bez kg)</small></button>' : ''}
+        ${EMB && document.body.classList.contains('pside') ? '<button type="button" class="opt" id="u-plan"><i aria-hidden="true">▦</i>Plan<small>tydzień i kolejne jednostki</small></button><button type="button" class="opt" id="u-post"><i aria-hidden="true">↗</i>Postęp<small>siła, objętość, bloki</small></button>' : ''}
         ${LIVE && !EMB ? `<a class="opt" id="u-para" href="para.html?a=${encodeURIComponent(LIVE)}&amp;ja=${encodeURIComponent(cur.week + '|' + cur.day)}"><i aria-hidden="true">⇆</i>Prowadź parę<small>drugi klient obok, przełączasz zakładką</small></a>` : ''}
         ${LIVE && !EMB ? `<a class="opt" id="u-exit" href="${esc($('#live-back').href)}"><i aria-hidden="true">✕</i>Wyjdź z prowadzenia<small>wracasz do panelu, zapisy zostają</small></a>` : ''}
         <button type="button" class="opt" id="fx-sw"><i aria-hidden="true">${fx ? '☰' : '▣'}</i>${fx ? 'Cała lista' : 'Tryb skupienia'}<small>${fx ? 'wszystkie ćwiczenia' : 'jedno ćwiczenie na ekranie'}</small></button>
@@ -2677,6 +2679,7 @@ function renderTrening(){
       openCal(u, l.filter(x => calOk(x) && x.date >= m && x.date <= addDays(m, 6))); };
     const ur = $('#u-reset'); if (ur) ur.onclick = () => openReset(s0);
     const un = $('#u-new'); if (un) un.onclick = () => openNoPlan(false);
+    [['#u-plan', 'plan'], ['#u-post', 'postep']].forEach(([q, t]) => { const b = $(q); if (b) b.onclick = () => { closeSheet(); TAB = t; WK = null; render(); window.scrollTo(0, 0); }; });
     const uo = $('#u-ord'); if (uo) uo.onclick = () => { closeSheet(); openOrder(); };
     const ut = $('#u-tpl'); if (ut) ut.onclick = () => openTplSave(s0);
   };

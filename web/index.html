@@ -103,6 +103,10 @@
   body.emb.pside #rest{bottom:calc(44px + env(safe-area-inset-bottom,0px))}
   body.emb.pside main{padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
   body.emb.pside.resting main{padding-bottom:calc(176px + env(safe-area-inset-bottom,0px))}
+  body.emb.pside.ontr #nav{display:none}                                /* obok siebie: Plan i Postęp są w „⋯” */
+  body.emb.pside.ontr #rest{bottom:env(safe-area-inset-bottom,0px)}
+  body.emb.pside.ontr main{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+  body.emb.pside.ontr.resting main{padding-bottom:calc(132px + env(safe-area-inset-bottom,0px))}
   body.emb.pside .fx{display:flex;align-items:center;gap:12px;padding:2px 6px 2px 14px;margin-top:8px}
   body.emb.pside .fx-t{display:contents}
   body.emb.pside .fx-tt{flex:none;order:0}
