@@ -1583,6 +1583,23 @@
   };
 
   /**
+   * Ekran „Dziś” na zakładce Trening (30.11.2026): pokazuje się, gdy na dziś nie ma już nic do zrobienia, żeby po
+   * „Zakończ i zapisz” klient nie zostawał na tym samym treningu. list = [{week, day, title, date, done, own, led, skip, win}]
+   * (unitList: date = faktyczny dzień zrobionej), today = dziś.
+   * → null, gdy dziś jest coś do zrobienia (niezrobiona jednostka z dzisiejszą datą, też własna, albo kolejka okna tygodnia)
+   *   albo nie ma ani zrobionej dziś, ani następnej; inaczej {done, next}:
+   *   done = ostatnia zrobiona dziś jednostka (każdego rodzaju) albo null (dzień wolny),
+   *   next = najbliższa niezrobiona jednostka planu od jutra (bez treningu z trenerem, własnych i pominiętych) albo null.
+   */
+  L.homeInfo = (list, today) => {
+    const a = (list || []).filter(u => u.done || !u.skip), dk = u => u.date || u.win || '';
+    if (a.some(u => !u.done && !u.led && u.date === today) || L.winQueue(a.filter(u => !u.led), today).length) return null;
+    const done = a.filter(u => u.done && u.date === today).sort(L.dayCmp).pop() || null;
+    const next = a.filter(u => !u.done && !u.led && !u.own && dk(u) > today).sort((x, y) => dk(x).localeCompare(dk(y)) || L.dayCmp(x, y))[0] || null;
+    return done || next ? { done, next } : null;
+  };
+
+  /**
    * Karta „dziś” na górze Treningu. exs: [{order, name, prio, sets, done}] (done = zrobione serie z planu; sets 0 = pominięte),
    * date = dzień jednostki, today = dziś, hasToday = czy na dziś jest w planie jakaś jednostka.
    * → {n, all, done, min (ile zostało, do 5 min, szacunek jak w cutPlan), next: {order, name} | null, when: today | late | free | plan}
