@@ -3953,7 +3953,7 @@ function fxDraw(){
    #tl = lista ćwiczeń jednostki (poziom: kolumna po lewej, pion: pasek nad kartą), #tr = przerwa (#rest przeniesiony, tylko ≥ 1000 px),
    historia bieżącego ćwiczenia i sygnały klienta z dziś; światła otwarte pod pierwszą niezapisaną serią (tlLights). Telefon bez zmian. ---------- */
 const TL_MQ = matchMedia('(min-width: 768px)'), TL_WIDE = matchMedia('(min-width: 1000px)');
-const tlOn = () => !!(LIVE && TL_MQ.matches && TAB === 'trening' && $('#fx'));
+const tlOn = () => !!(TL_MQ.matches && TAB === 'trening' && $('#fx'));   // tablet: trener w „Prowadź” i klient (30.11) w trybie skupienia
 function tlDraw(steps, exs, done){
   const on = tlOn() && !!steps, rest = $('#rest');
   document.body.classList.toggle('tl', on);
@@ -3969,7 +3969,7 @@ function tlDraw(steps, exs, done){
     const name = st.grp ? (st.orders.length === 2 ? 'Superseria ' : 'Obwód ') + st.grp : xs[0].name;
     return `<button type="button" class="tl-i ${i === FXI ? 'on' : ''} ${ok ? 'ok' : ''}" data-tl="${i}" ${i === FXI ? 'aria-current="step"' : ''}><i>${i + 1}</i>
       <span><b>${esc(name)}</b><small>${st.grp ? xs.map(x => esc(x.name)).join(' + ') : sub(xs[0])}</small></span><em>${ok ? '✓' : sd.done + '/' + sd.all}</em></button>`;
-  }).join('') + `<button type="button" class="tl-i tl-end ${FXI >= steps.length ? 'on' : ''}" data-tl="${steps.length}"><i>✓</i><span><b>Podsumowanie</b><small>zakończ i zapisz</small></span><em></em></button>`;
+  }).join('') + tlDay(exs) + `<button type="button" class="tl-i tl-end ${FXI >= steps.length ? 'on' : ''}" data-tl="${steps.length}"><i>✓</i><span><b>Podsumowanie</b><small>zakończ i zapisz</small></span><em></em></button>`;
   l.querySelectorAll('[data-tl]').forEach(b => b.onclick = () => { const i = +b.dataset.tl; if (i !== FXI) fxGo(i, 0); });
   // prawa kolumna: przerwa (poziom), historia ćwiczenia z kroku, sygnały klienta z dziś
   if (TL_WIDE.matches) { if (rest.parentNode !== r) r.prepend(rest); } else if (rest.parentNode !== document.body) document.body.insertBefore(rest, $('#wel'));
@@ -3978,22 +3978,48 @@ function tlDraw(steps, exs, done){
   if (ex && ex.name) {
     const logs = (DATA && DATA.logs) || [], dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 3, dates), unit = timeUnit(ex.reps), nm = String(ex.name).trim().toLowerCase();
     const all = unit ? [] : strengthSeries(doneSets(logs.filter(x => !(String(x.tydzien) === String(cur.week) && String(x.jednostka) === String(cur.day))), PLAN, dates)
-      .filter(x => x.name.trim().toLowerCase() === nm).map(x => Object.assign({}, x, { name: nm })), nm, false);
+      .filter(x => x.name.trim().toLowerCase() === nm).map(x => Object.assign({}, x, { name: nm })), nm, SIMPLE);
     const best = all.reduce((m, x) => Math.max(m, x.v), 0);
     hx = `<section class="tr-c"><div class="tr-h">${esc(ex.name)} · ostatnio</div>` + (hist.length ? hist.map(u => `<div class="tr-r"><span>${u.date ? weekday(u.date) + ' ' + ddmm(u.date) : esc(u.day)}</span>
         <b>${u.runs.map(x => (typeof x.kg === 'number' ? fmtKg(x.kg) : esc(x.kg)) + ' × ' + x.reps.map(esc).join(' · ')).join(' · ')}${unit ? ' ' + unit : ''}</b>${u.top && effTxt(ex, u.top) ? `<small>najlepsza: ${esc(effTxt(ex, u.top))}</small>` : ''}</div>`).join('')
         : '<p class="sub">Pierwszy raz w historii klienta.</p>') +
-      (best ? `<div class="tr-best"><span>${isOly(ex) ? 'najlepsze zaliczone' : 'szac. maks. (e1RM)'}</span><b>${fmtKg(Math.round(best * 2) / 2)} kg</b></div>` : '') +
+      (best ? `<div class="tr-best"><span>${isOly(ex) ? 'najlepsze zaliczone' : SIMPLE ? 'najcięższa seria' : 'szac. maks. (e1RM)'}</span><b>${fmtKg(Math.round(best * 2) / 2)} kg</b></div>` : '') +
       (hist.length ? `<button type="button" class="tr-more" id="tr-hist">Cała historia ›</button>` : '') + '</section>';
+    hx = tlChart(all.slice(-8), ex.name) + hx + tlCoach(ex);
   }
   const today = localDate(), rd = ((DATA && DATA.readiness) || []).filter(x => dayOf(x.data) === today).pop();
   const pain = stanRecent((DATA && DATA.stan) || [], today, 3);
   const sig = (rd && rd.werdykt ? `<div class="tr-s ${/uwaga|zmęcz/i.test(rd.werdykt) ? 'w' : ''}"><i></i>Dyspozycja: ${esc(rd.werdykt)}${rd.powody ? ' · ' + esc(rd.powody) : ''}</div>` : '') +
     pain.map(p => `<div class="tr-s ${+p.ocena >= 4 ? 'b' : 'w'}"><i></i>${p.day === today ? 'dziś' : weekday(p.day) + ' ' + ddmm(p.day)} · ${esc(p.miejsce)}${p.strona ? ' ' + esc(p.strona) : ''} ${esc(String(p.ocena))}/10${p.kontekst ? ' · ' + esc(ctxTxt(p.kontekst, p.cwiczenie)) : ''}</div>`).join('');
   const box = r.querySelector('.tr-dyn') || r.appendChild(Object.assign(document.createElement('div'), { className: 'tr-dyn' }));
-  box.innerHTML = hx + (sig ? `<section class="tr-c"><div class="tr-h">Od klienta · ostatnie 3 dni</div>${sig}</section>` : '');
+  box.innerHTML = hx + (sig && LIVE ? `<section class="tr-c"><div class="tr-h">Od klienta · ostatnie 3 dni</div>${sig}</section>` : '');
   const hb = $('#tr-hist'); if (hb) hb.onclick = () => openHist(ex);
+  const hw = $('#tr-how'); if (hw) hw.onclick = () => { const b = document.querySelector(`#main .card[data-card="${ex.order}"] .infb:not(span)`); if (b) b.click(); };
   tlLights();
+}
+/** tablet, lewa kolumna: postęp jednostki (zrobione serie z planu, ile zostało, następne ćwiczenie; lib todayInfo jak karta „dziś”) */
+function tlDay(exs){
+  const t = todayInfo(exs.map(ex => ({ order: ex.order, name: swName(ex), prio: ex.prio, sets: ex.skip && !ex.sets ? 0 : ex.sets,
+    done: document.querySelectorAll(`.set[data-o="${ex.order}"][data-k="p"]:not([data-st=""])`).length })), curDate(), localDate(), true);
+  if (!t.all) return '';
+  return `<div class="tl-day"><div>Dziś · <b>${t.done}</b> z ${t.all} ${plural(t.all, 'serii', 'serii', 'serii')}</div>
+    <div class="tl-pb" role="progressbar" aria-label="Zrobione serie" aria-valuemin="0" aria-valuemax="${t.all}" aria-valuenow="${t.done}"><i style="width:${Math.round(100 * t.done / t.all)}%"></i></div>
+    <small>${t.next ? `zostało ok. ${t.min} min · następne: ${esc(t.next.name)}` : 'Wszystkie serie zrobione'}</small></div>`;
+}
+/** tablet, prawa kolumna: wykres siły ćwiczenia (e1RM albo w bojach najcięższe zaliczone, do 8 ostatnich dni; ta sama wartość co „szac. maks.” pod historią) */
+function tlChart(ser, name){
+  if (ser.length < 2) return '';
+  const up = Math.round((ser[ser.length - 1].v - ser[0].v) * 2) / 2, pts = ser.map(p => Object.assign({}, p, { v: Math.round(p.v * 2) / 2 }));
+  return `<section class="tr-c tr-ch"><div class="tr-h">Siła · ${pts.length} ${plural(pts.length, 'trening', 'treningi', 'treningów')}</div>
+    <div class="tr-up ${up < 0 ? 'dn' : ''}">${up > 0 ? '▲ +' : up < 0 ? '▼ ' : ''}${fmtKg(up)} kg od ${ddmm(pts[0].date)}</div>${chartLine(pts, { unit: 'kg', label: 'Siła: ' + name })}</section>`;
+}
+/** tablet, prawa kolumna: ostatni komentarz trenera do tego ćwiczenia (z filmu albo serii) i „Jak wykonać” (ten sam przycisk co ▶ w karcie) */
+function tlCoach(ex){
+  const nm = String(swName(ex)).trim().toLowerCase(), n = cnAll().find(x => x.kind === 'L' && x.ex.toLowerCase() === nm);
+  const how = document.querySelector(`#main .card[data-card="${ex.order}"] .infb:not(span)`);
+  if (!n && !how) return '';
+  return `<section class="tr-c"><div class="tr-h">Od trenera</div>${n ? `<p class="tr-q">${n.lines.map(l => esc((l.t ? l.t + ' ' : '') + l.txt)).join('<br>')}<small>${n.video ? 'do filmu' : 'do serii ' + esc(n.set)} · ${n.date ? weekday(n.date) + ' ' + ddmm(n.date) : ''}</small></p>` : ''}
+    ${how ? `<button type="button" class="tr-how" id="tr-how"><i aria-hidden="true">▶</i><span><b>Jak wykonać</b><small>${how.matches('[data-fx]') ? 'zdjęcia i opis' : 'film'}</small></span></button>` : ''}</section>`;
 }
 [TL_MQ, TL_WIDE].forEach(m => m.addEventListener('change', () => { if (TAB === 'trening') fxDraw(); }));   // obrót tabletu, Split View
 /** tablet: cztery światła otwarte pod pierwszą niezapisaną serią bieżącego kroku; dotknięcie światła = seria zapisana z oceną (jedno dotknięcie) */
