@@ -3285,6 +3285,32 @@ for (const scheme of ['light', 'dark']) test(`Trener ${scheme}: „Panel trenera
   }
 });
 
+// 30.11: urządzenie trenera z „Mój trening” (tr_own): link klienta = „Widok klienta” bez nadpisania klucza, bez linku = plan trenera
+for (const scheme of ['light', 'dark']) test(`Mój trening ${scheme}: link klienta na urządzeniu trenera nie zastępuje jego planu`, async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls, false, { scheme });
+  await ctx.addInitScript(() => { try { localStorage.setItem('tr_dev', '1'); localStorage.setItem('tr_own', 'k0123456789a'); if (!localStorage.getItem('key')) localStorage.setItem('key', 'k0123456789a'); } catch (e) {} });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.card');
+  assert.equal(calls.find(c => c.fn === 'getData').key, 'kabc');
+  assert.ok(await p.evaluate(() => document.body.classList.contains('view')));
+  assert.match(await p.textContent('#eyebrow'), /Widok klienta · Robert/);
+  assert.equal(await p.textContent('#live-back'), '✕ Mój trening');
+  assert.equal(await p.evaluate(() => localStorage.getItem('key')), 'k0123456789a', 'pamięć zostaje przy planie trenera');
+  assert.match(p.url(), /\?k=kabc/, 'klucz klienta zostaje w adresie: przeładowanie = dalej widok klienta');
+  await p.click('#nav [data-tab="trener"]');
+  assert.equal(await p.$('#trener .trp'), null, 'w widoku klienta bez przejścia do panelu');
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'widok-klienta-' + scheme + '.png') }); }
+  // „✕ Mój trening” → plan trenera (adres bez klucza), „Panel trenera” wraca
+  await p.click('#live-back'); await p.waitForFunction(() => !document.body.classList.contains('view') && document.querySelector('.card'));
+  assert.equal(calls.filter(c => c.fn === 'getData').pop().key, 'k0123456789a');
+  assert.doesNotMatch(p.url(), /k=/);
+  await p.click('#nav [data-tab="trener"]');
+  assert.ok(await p.$('#trener .trp'));
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 // v70: zejście po 🟡 / 🔴 w bojach z „max dziś” (sufit = plan) i podpowiedź drop setu po ostatniej serii
 const SNATCH = (simple) => ({ cfg: { name: 'Robert', pain: false, simple, extra: 0, olyCeil: 0.05 },
   plan: [{ week: 1, day: 'S1', title: 'H2', date: '2026-11-17', order: 1, name: 'Snatch', prio: 'A', sets: 5, reps: '2', pct: 0.75, kg: 112.5, rpe: '', note: '', extra: 0, drop: 0, block: 'H2', group: 'R', swaps: [] }],
