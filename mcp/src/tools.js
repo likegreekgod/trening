@@ -11,7 +11,7 @@ const SEKCJA = { R: 'Rozgrzewka', G: 'Główne', K: 'Korekcyjne' };   // kolumna
 const ST_KAL = { wait: 'zaplanowana', live: 'w trakcie', done: 'zrobiona', late: 'zaległa', skip: 'pominięta' };
 /** kolejność wyświetlania ćwiczeń jednostki (= lib byPos): Plan „kolejnosc” (pos), bez niej nr (order) */
 export const byPos = (a, b) => ((a.pos || a.order) - (b.pos || b.order)) || (a.order - b.order);
-export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trDopisz', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];
+export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trDopisz', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trWnioskiFilm', 'trZakoncz', 'trZPlanu'];
 
 const s = v => (v === undefined || v === null ? '' : String(v)).trim();
 const num = v => { const x = typeof v === 'number' ? v : parseFloat(s(v).replace(',', '.')); return isFinite(x) ? x : null; };
@@ -230,7 +230,7 @@ export function refParse(ref) {
 }
 const filmTxt = v => nz({ ref: filmRef(v), klient: v.name, data: v.at, cwiczenie: v.ex, seria: v.set,
   wykonanie: setTxt({ seria: v.set, kg: v.kg, powt: v.reps, rpe: v.rpe, typ: v.typ, wykonane: 'TAK' }), zamiana: v.swap, uwagi_klienta: v.note,
-  komentarz_trenera: v.komT, komentarz_z_dysku: v.komD, odpowiedz_klienta: v.rep });
+  komentarz_trenera: v.komT, komentarz_z_dysku: v.komD, odpowiedz_klienta: v.rep, wnioski_trenera: v.pn });
 
 /** Filmy z 14 dni (trPulpit.videos), bez linków. id = jeden klient; wszystkie = też skomentowane. */
 export function filmy(p, id, wszystkie) {
@@ -328,6 +328,25 @@ TOOLS.push(
     inputSchema: { type: 'object', properties: { ref: { type: 'string' }, tekst: { type: 'string' }, refy: { type: 'array', maxItems: 40, items: { type: 'string' }, description: 'inne filmy tego samego klienta (ref z „filmy”), do których idzie ta sama uwaga' } }, required: ['ref', 'tekst'], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } },
 );
+
+TOOLS.push(
+  { name: 'wnioski', title: 'Wnioski trenera',
+    description: 'Prywatne wnioski trenera o kliencie (przy filmach i notatki „🔒 tylko ja” z prowadzonych treningów), pogrupowane po ćwiczeniu, najnowsze pierwsze: data, seria, kg×powt., tekst. Klient ich nie widzi. Użyj przed planowaniem następnego bloku albo gdy trener pyta „co zanotowałem u …”. Domyślnie od początku bieżącego bloku.',
+    inputSchema: { type: 'object', properties: { id: ID, cwiczenie: { type: 'string', description: 'tylko to ćwiczenie (nazwa jak w planie)' }, od: { type: 'string', description: 'RRRR-MM-DD; „wszystko” = cała historia; puste = od początku bieżącego bloku' } }, required: ['id'], additionalProperties: false },
+    annotations: RO },
+  { name: 'wnioski_filmu', title: 'Wniosek trenera przy filmie',
+    description: 'Zapisuje prywatny wniosek trenera przy serii z filmem (ref z „filmy”). Klient go NIE widzi (w odróżnieniu od „komentarz_filmu”). Pusty tekst usuwa wniosek. Zastępuje dotychczasowy wniosek tej serii, więc dopisując, podaj cały tekst.',
+    inputSchema: { type: 'object', properties: { ref: { type: 'string' }, tekst: { type: 'string' } }, required: ['ref', 'tekst'], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } },
+);
+
+/** Czysta: odpowiedź trWnioski → zwięzła lista dla Claude. */
+export function wnioski(r, od) {
+  const g = ((r && r.groups) || []).map(x => ({ cwiczenie: x.ex, ostatnio: x.last,
+    wpisy: (x.items || []).map(i => nz({ data: i.date, tydzien: i.week, jednostka: i.day, seria: i.set, wykonanie: s(i.kg) ? s(i.kg) + (s(i.reps) ? '×' + s(i.reps) : '') : '', film: i.film ? 'tak' : '', tekst: i.text })) }));
+  return nz({ klient: s(r && r.name), od: od || 'cała historia', cwiczenia: g, razem: g.reduce((n, x) => n + x.wpisy.length, 0),
+    uwaga: g.length ? undefined : 'Brak wniosków w tym okresie' + (od ? ' (spróbuj od: „wszystko”).' : '.') });
+}
 
 TOOLS.push(
   { name: 'tor', title: 'Tor sztangi i prędkość',
@@ -678,6 +697,16 @@ export async function run(name, a, api, o) {
       const content = [{ type: 'text', text: JSON.stringify(head) }];
       x.klatki.forEach(k => { content.push({ type: 'text', text: 'klatka ' + String(k.t).replace('.', ',') + ' s' }); content.push({ type: 'image', data: k.jpg, mimeType: 'image/jpeg' }); });
       return { __content: content, __structured: head };
+    }
+    case 'wnioski': {
+      const id = cid(a), q = s(a.od);
+      let od = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : '';
+      if (!q) { const k = await api('trKlient', id), bl = ((k && k.blocks) || []).filter(b => s(b.blok) && s(b.blok) !== '(bez bloku)').sort((x, y) => s(y.od).localeCompare(s(x.od)))[0]; od = bl ? s(bl.od).slice(0, 10) : ''; }
+      return wnioski(await api('trWnioski', id, nz({ od: od || undefined, cwiczenie: s(a.cwiczenie) || undefined })), od);
+    }
+    case 'wnioski_filmu': {
+      const r = refParse(need(a, 'ref')), x = await api('trWnioskiFilm', r.id, r.week, r.day, r.order, r.set, String(a.tekst === undefined ? '' : a.tekst));
+      return { zapisano: true, wnioski: s(x && x.text), widzi_klient: false };
     }
     case 'komentarz_filmu': {
       const r = refParse(need(a, 'ref')), also = (Array.isArray(a.refy) ? a.refy : []).map(refParse);

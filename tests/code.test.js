@@ -3626,3 +3626,37 @@ test('sufit podpowiedzi ciężaru (29.11.2026): Klienci AA sufit_kg, Plan „suf
   assert.deepEqual(plain(C.trPlanVal_('ceil', '')), { v: '', c: '' });
   assert.match(C.trPlanVal_('ceil', 'abc').error, /Sufit/);
 });
+
+test('prywatne wnioski trenera (30.11): wnioski_, trWnioskiFilm, tylko panel, nigdy klient ani asystent AI', () => {
+  // czysta: grupy po ćwiczeniu, najnowsze pierwsze, zakres od daty i jednego ćwiczenia, puste pominięte
+  const L = (w, ex, set, data, t, film) => ({ tydzien: w, jednostka: 'D1', nr_cw: 1, cwiczenie: ex, seria: set, data, kg: 70, powt: '1', notatka_trenera: t, film_link: film || '' });
+  const logs = [L(3, 'Rwanie', 1, '2026-09-10', 'Stare.'), L(9, 'Rwanie', 2, '2026-11-20', 'Łokcie spięte.', 'https://x'), L(9, 'Rwanie', 3, '2026-11-20', '  '),
+    L(10, 'Podrzut', 1, '2026-11-22', 'Pchnięcie za krótkie.'), L(10, 'rwanie', 1, '2026-11-24', 'Lepiej.')];
+  const g = C.wnioski_(logs, { od: '2026-10-12' });
+  assert.deepEqual(g.map(x => [x.ex, x.last, x.items.map(i => i.text).join(' | ')]), [['Rwanie', '2026-11-24', 'Lepiej. | Łokcie spięte.'], ['Podrzut', '2026-11-22', 'Pchnięcie za krótkie.']]);
+  assert.equal(g[0].items[1].film, true);
+  assert.equal(C.wnioski_(logs, {}).reduce((n, x) => n + x.items.length, 0), 4);
+  assert.deepEqual(C.wnioski_(logs, { cwiczenie: 'podrzut' }).map(x => x.ex), ['Podrzut']);
+  // zapis: tylko Log.notatka_trenera tej serii, komentarz dla klienta nietknięty
+  const S = require('./load-code')(), H = Array.from(S.LOG_HEADERS), cp = H.indexOf('notatka_trenera'), ck = H.indexOf('komentarz_trenera');
+  const row = set => { const r = H.map(() => ''); r[0] = 'bartek|4|T2|1|' + set; r[ck] = 'Dla klienta.'; return r; };
+  const F = fakeSheets({ Klienci: [['klucz', 'klient_id', 'imie'], ['kabc', 'bartek', 'Bartek']], Log: [H, row(1), row(2)] });
+  S.SpreadsheetApp = { getActive: () => F.ss };
+  S.LockService = { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) };
+  assert.equal(S.trWnioskiFilm('bartek', 4, 'T2', 1, 2, ' To był podrzut.\r\n') .text, 'To był podrzut.');
+  assert.equal(F.sheets.Log.grid[2][cp], 'To był podrzut.'); assert.equal(F.sheets.Log.grid[2][ck], 'Dla klienta.'); assert.equal(F.sheets.Log.grid[1][cp], '');
+  S.trWnioskiFilm('bartek', 4, 'T2', 1, 2, '=1+1'); assert.equal(F.formulas().length, 0);   // tekst, nigdy formuła
+  S.trWnioskiFilm('bartek', 4, 'T2', 1, 2, ''); assert.equal(F.sheets.Log.grid[2][cp], '');
+  assert.throws(() => S.trWnioskiFilm('bartek', 4, 'T2', 1, 9, 'x'), /Nie ma tej serii/);
+  assert.throws(() => S.trWnioskiFilm('bartek', 4, 'T2', 1, 2, 'x'.repeat(2001)), /za długie/);
+  // tylko panel trenera: ani klucz klienta, ani „Prowadź”, ani bot klienta
+  for (const n of ['trWnioski', 'trWnioskiFilm']) { assert.ok(C.TR_FNS[n], n); assert.ok(!C.API_FNS[n] && !C.LIVE_FNS[n] && !C.AGENT_FNS[n], n); }
+  assert.ok(C.TR_MCP_ZAPIS.includes('trWnioskiFilm') && !C.TR_MCP_ZAPIS.includes('trWnioski'));
+  // dane klienta: getData i asystent AI czytają Log tylko przez liveView_(…, false), który usuwa notatka_trenera
+  const fs = require('fs'), path = require('path'), src = f => fs.readFileSync(path.join(__dirname, '..', 'apps-script', f), 'utf8');
+  assert.match(src('Code.gs'), /return liveView_\(d, LIVE_\);\n\}/);
+  const ag = src('Agent.gs').match(/.{0,10}clientData_\(/g) || [];
+  assert.ok(ag.length >= 1); ag.forEach(m => assert.match(m, /liveView_\(clientData_\($/, 'Agent.gs: ' + m));
+  const cl = C.liveView_({ cfg: {}, logs: [{ notatka_trenera: 'tylko ja', komentarz_trenera: 'k' }] }, false);
+  assert.equal(JSON.stringify(cl).indexOf('tylko ja'), -1);
+});

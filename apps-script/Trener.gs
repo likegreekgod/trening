@@ -77,6 +77,8 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trUstawAI,
   trUsunJednostke,
   trWczytajPlan,
+  trWnioski,
+  trWnioskiFilm,
   trZakoncz,
   trZasady,
   trZasadyUstaw,
@@ -92,7 +94,7 @@ const TR_ODP_DNI = 14;                // odpowiedzi klientów na komentarze na p
  * Pośrednik woła te same TR_FNS z biletem trenera i dopisuje src: 'mcp'. Zapisy z tej listy trafiają do zakładki API
  * (jak akcje botów klientów), żeby było widać, co zmienił Claude. Odczyty nie są zapisywane.
  */
-const TR_MCP_ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trDopisz', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
+const TR_MCP_ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trDopisz', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trWnioskiFilm', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
 /** Czysta: zapytanie → wiersz dziennika API [klient, akcja, ok, opis] albo null (nie z Claude albo odczyt). */
 function mcpLogRow_(req, ok, why) {
   if (!req || req.src !== 'mcp' || TR_MCP_ZAPIS.indexOf(req.fn) < 0) return null;
@@ -187,7 +189,7 @@ function ustawPanel() {
 function trPulpit() {
   const tz = Session.getScriptTimeZone(), localDay = t => Utilities.formatDate(new Date(t), tz, 'yyyy-MM-dd');
   const log = pgTable_('Log', ['klient', 'zapisano', 'tydzien', 'jednostka', 'nr_cw', 'cwiczenie', 'seria', 'kg', 'powt', 'rpe', 'film_link',
-    'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana']);
+    'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana', 'notatka_trenera']);
   const ses = pgTable_('Sesje', ['klient', 'tydzien', 'jednostka', 'start', 'czas_min', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at']);
   const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'cwiczenie', 'serie', 'zrodlo', 'pominieta', 'okno']);
   const pk = pkgAll_(tableOf_('Pakiety'));
@@ -293,7 +295,8 @@ function trPulpit_(t, o) {
     rpe: l.rpe === '' ? '' : l.rpe, ocena: String(l.ocena || ''), typ: String(l.typ || ''), note: String(l.uwagi || ''), swap: String(l.zamiana || ''),
     file: fileIdOf_(l.film_link), link: String(l.film_link), kom: [l.komentarz_dysk, l.komentarz_trenera].filter(x => !blank_(x)).map(String).join('\n'),
     komT: blank_(l.komentarz_trenera) ? '' : String(l.komentarz_trenera), komD: blank_(l.komentarz_dysk) ? '' : String(l.komentarz_dysk),
-    rep: blank_(l.odpowiedz_klienta) ? '' : String(l.odpowiedz_klienta).trim(), repAt: d10(l.odpowiedz_at) }))
+    rep: blank_(l.odpowiedz_klienta) ? '' : String(l.odpowiedz_klienta).trim(), repAt: d10(l.odpowiedz_at),
+    pn: blank_(l.notatka_trenera) ? '' : String(l.notatka_trenera) }))
     .filter(v => v.at && Math.round((day_(o.today) - day_(v.at)) / 864e5) < TR_FILM_DNI && Math.round((day_(o.today) - day_(v.at)) / 864e5) >= 0)
     .sort((a, b) => b.at.localeCompare(a.at) || a.name.localeCompare(b.name) || Number(a.order) - Number(b.order) || a.set.localeCompare(b.set));
 
@@ -546,6 +549,53 @@ function trKomentarzFilm(id, week, day, order, set, text, also) {
     rows.forEach((r, i) => { sh.getRange(r, col).setValue(plain_(news[i])); out.push({ week: others[i].week, day: others[i].day, order: others[i].order, set: others[i].set, text: news[i] }); });
   } finally { lock.releaseLock(); }
   return { text: text, at: new Date().toISOString(), also: out };
+}
+
+/* ---------- prywatne wnioski trenera przy serii (30.11.2026, docs/zmiany/2026-11-30-wnioski-trenera.md) ----------
+ * Log.notatka_trenera: ta sama kolumna co „🔒 tylko ja” w „Prowadź” i wnioski przy wgrywaniu filmu z komputera.
+ * Klient jej nigdy nie dostaje: getData → liveView_ usuwa ją poza trybem trenera, API asystenta AI czyta dane przez liveView_.
+ * trWnioskiFilm zapisuje wniosek przy serii (pusty = usuń), trWnioski zbiera wnioski klienta do planowania (panel, Claude).
+ */
+const TR_WN_MAX = 2000;
+function trWnioskiFilm(id, week, day, order, set, text) {
+  id = String(id || '').trim().toLowerCase();
+  text = String(text === undefined || text === null ? '' : text).replace(/\r\n?/g, '\n').trim();
+  if (text.length > TR_WN_MAX) throw new Error('Wnioski są za długie (najwyżej ' + TR_WN_MAX + ' znaków).');
+  trRow_(id);
+  const lid = trLogId_(id, week, day, order, set);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = sheet_('Log', LOG_HEADERS);
+    const col = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].indexOf('notatka_trenera') + 1;
+    const hit = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 1).createTextFinder(lid).matchEntireCell(true).findNext();
+    if (!hit || col < 1) throw new Error('Nie ma tej serii w zakładce Log (' + lid + ').');
+    sh.getRange(hit.getRow(), col).setValue(plain_(text));
+  } finally { lock.releaseLock(); }
+  return { text: text, at: new Date().toISOString() };
+}
+
+/** Czysta: logi klienta (clientData_) → wnioski trenera pogrupowane po ćwiczeniu, najnowsze ćwiczenie i wpis pierwsze.
+ * opt: {od: 'RRRR-MM-DD', cwiczenie: nazwa (bez wielkości liter)}. Seria 0 (pominięcie) też, bo trener mógł tam opisać powód. */
+function wnioski_(logs, opt) {
+  opt = opt || {};
+  const od = String(opt.od || ''), q = String(opt.cwiczenie || '').trim().toLowerCase(), by = {};
+  (logs || []).forEach(l => {
+    const t = String(l.notatka_trenera === undefined || l.notatka_trenera === null ? '' : l.notatka_trenera).trim(); if (!t) return;
+    const ex = String(l.cwiczenie || '').trim(), dd = String(l.data || '').slice(0, 10) || String(l.zapisano || '').slice(0, 10);
+    if (od && dd && dd < od) return;
+    if (q && ex.toLowerCase() !== q) return;
+    const k = ex.toLowerCase(), g = by[k] = by[k] || { ex: ex, last: '', items: [] };
+    g.items.push({ date: dd, week: Number(l.tydzien), day: String(l.jednostka || ''), order: Number(l.nr_cw), set: String(l.seria),
+      kg: l.kg === '' || l.kg === undefined ? '' : l.kg, reps: String(l.powt === undefined ? '' : l.powt), film: !blank_(l.film_link), text: t });
+    if (dd > g.last) g.last = dd;
+  });
+  return Object.keys(by).map(k => by[k]).map(g => Object.assign(g, { items: g.items.sort((a, b) => b.date.localeCompare(a.date) || a.week - b.week || String(a.set).localeCompare(String(b.set))) }))
+    .sort((a, b) => b.last.localeCompare(a.last) || a.ex.localeCompare(b.ex));
+}
+function trWnioski(id, opt) {
+  const row = trRow_(id), d = clientData_(clientOf_(row), Date.now());
+  return { name: String(d.cfg && d.cfg.name || id), groups: wnioski_(d.logs, opt) };
 }
 
 /* ---------- film z komputera do serii, tor sztangi i wnioski (panel → Filmy → Wgraj z komputera, 27.11.2026) ----------
@@ -1173,6 +1223,9 @@ function trPlanCtx_(d, blok, opt) {
   });
   const ds = plan.map(r => str(r.date)).filter(Boolean).sort(), od = ds[0] || '', doo = ds[ds.length - 1] || '';
   const st = (d.stan || []).filter(s => { const t = str(s.data).slice(0, 10); return od && t >= od && t <= (doo || t) && Number(s.ocena) > 0; });
+  const wn = wnioski_(d.logs, { od: od });
+  if (wn.length) out.push('', 'Wnioski trenera z filmów i treningów w tym bloku (prywatne, bierz je pod uwagę przy doborze ćwiczeń i akcentów):',
+    ...wn.slice(0, 12).map(g => '- ' + g.ex + ': ' + g.items.slice(0, 4).map(i => i.date + ' s.' + i.set + ' „' + i.text.replace(/\s+/g, ' ').slice(0, 200) + '”').join('; ')));
   if (st.length) out.push('', 'Stan ciała (ból / napięcie zgłoszone poza treningiem): ' + st.slice(-12).map(s => str(s.data).slice(0, 10) + ' ' + str(s.miejsce) + (str(s.strona) ? ' ' + str(s.strona) : '') + ' ' + num(s.ocena) + '/10' + (str(s.kontekst) ? ' (' + str(s.kontekst) + (str(s.cwiczenie) ? ': ' + str(s.cwiczenie) : '') + ')' : '')).join('; ') + '.');
   opt = opt || {};
   out.push('', 'Zadanie: ułóż następny blok: ' + opt.weeks + ' tyg. (numery tygodni ' + opt.w0 + '–' + (opt.w0 + opt.weeks - 1) + '), start w poniedziałek ' + str(opt.start) + '. Każda lista "tygodnie" i "notatki" ma dokładnie ' + opt.weeks + ' elementów.');

@@ -141,6 +141,10 @@ const GSI = `window.google = { accounts: { id: {
 // tor sztangi z filmu (Log vbt_ms, wysokosc_cm, sciezka) w przysiadzie: 4 tygodnie, 2. seria, prędkość rośnie, tor coraz bliżej pionu
 const vbtLogs = d => { d.logs.filter(l => l.cwiczenie === 'Przysiad tylny' && l.seria === 2).slice(-4).forEach((l, i) => Object.assign(l, { vbt_ms: [0.52, 0.55, 0.57, 0.61][i], vbt_peak: [0.9, 0.95, 0.98, 1.04][i], wysokosc_cm: 58,
   sciezka: JSON.stringify(Array.from({ length: 12 }, (_, k) => [Math.round(Math.sin(k / 3) * (4 - i) * 10) / 10, k * 5])), notatka_trenera: i === 3 ? 'Kolana mniej do środka.' : '' })); return d; };
+// prywatne wnioski trenera (Log.notatka_trenera) w bloku B2 i jeden starszy z B1
+const wnLogs = d => { const at = (w, day, nr, set, t) => { const l = d.logs.find(x => x.tydzien === w && x.jednostka === day && x.nr_cw === nr && x.seria === set); if (l) Object.assign(l, { notatka_trenera: t, film_link: set === 2 ? 'https://drive.google.com/file/d/f' + w + '/view' : '' }); };
+  at(11, 'T1', 1, 2, 'Kolana uciekają do środka przy wyjściu. Następny blok: przysiad z pauzą 2 s.'); at(9, 'T1', 1, 3, 'Ostatnie powtórzenie wolne, ale tor prosty.');
+  at(10, 'T2', 1, 2, 'Łokcie za szeroko, bark boli przy 3. serii. Rozważyć wąski chwyt.'); at(3, 'T1', 1, 1, 'Pięty odrywają się, mobilność skokowa do pracy.'); return d; };
 const untick = d => { d.logs.forEach(l => { if (l.data === TODAY) { l.wykonane = ''; if (l.film_link) { l.kg = ''; l.powt = ''; l.rpe = ''; } } }); return d; };
 // syntetyczny fragment „moov” MP4: tabela stsd z jednym wpisem wideo (fourcc, szerokość, wysokość), opcjonalnie hvcC (profil) i colr nclx (krzywa)
 const mp4Stsd = (cc, w, h, prof, tr) => {
@@ -176,7 +180,7 @@ async function page(calls, opt = {}) {
         else if (f.mode === 'korekta') { const d = Number(f.k); k.left += d; k.used -= d; k.hist.unshift({ date: f.date || TODAY, typ: 'korekta', d, txt: (f.note || 'trening') + ' · dopisany ręcznie' }); }
         else k.show = !!f.show;
         out = { ok: true, result: st.pkg }; } }
-    else if (b.fn === 'trKlient') out = b.args[0] === 'ania' ? { ok: true, result: Object.assign(opt.noSets ? Object.assign(klient(), { logs: [] }) : opt.unticked ? untick(klient()) : opt.vbt ? vbtLogs(klient()) : klient(), opt.pkg ? { pkg: PKG.ania } : {}) } : { ok: false, error: 'Nie ma klienta: ' + b.args[0] };
+    else if (b.fn === 'trKlient') out = b.args[0] === 'ania' ? { ok: true, result: Object.assign(opt.noSets ? Object.assign(klient(), { logs: [] }) : opt.unticked ? untick(klient()) : opt.wn ? wnLogs(klient()) : opt.vbt ? vbtLogs(klient()) : klient(), opt.pkg ? { pkg: PKG.ania } : {}) } : { ok: false, error: 'Nie ma klienta: ' + b.args[0] };
     else if (b.fn === 'trTytul') { await new Promise(res => setTimeout(res, 100)); const t = String(b.args[1].title).replace(/\s+/g, ' ').trim();
       out = t.length > 40 ? { ok: false, error: 'Nazwa: najwyżej 40 znaków.' } : { ok: true, result: { title: t, n: 2 } }; }
     else if (b.fn === 'trKomentarz') out = { ok: true, result: { text: String(b.args[3]).trim(), at: TODAY + 'T19:52:00.000Z' } };
@@ -193,6 +197,7 @@ async function page(calls, opt = {}) {
     else if (b.fn === 'trFilm') { st.nFilm = (st.nFilm || 0) + 1; if (st.nFilm > 1) st.fresh = true; out = { ok: true, result: { token: 'tok-film', exp: Date.now() + 3e6 } }; }
     else if (b.fn === 'trKomentarzFilm') { await new Promise(res => setTimeout(res, 100)); out = { ok: true, result: { text: String(b.args[5]).trim(), at: TODAY + 'T20:00:00.000Z',
       also: (b.args[6] || []).map(a => Object.assign({}, a, { text: String(b.args[5]).split('\n').filter(l => !/^\s*\d{1,3}:[0-5]\d/.test(l)).join('\n').trim() })) } }; }
+    else if (b.fn === 'trWnioskiFilm') { await new Promise(res => setTimeout(res, 60)); out = { ok: true, result: { text: String(b.args[5]).trim(), at: TODAY + 'T20:00:00.000Z' } }; }
     else if (b.fn === 'trFilmWgraj') { st.wg = b.args; out = { ok: true, result: { url: 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=test-wg' } }; }
     else if (b.fn === 'trFilmSeria') { await new Promise(res => setTimeout(res, 60)); (st.fs = st.fs || []).push(b.args); out = { ok: true, result: { id: b.args[0] + '|x', added: false } }; }
     else if (b.fn === 'trKalendarz') out = { ok: true, result: kalendarz(b.args[0], b.args[1], opt.skip) };
@@ -1228,6 +1233,31 @@ test('panel: odtwarzacz filmu (klatka, prędkość, pętla, powiększenie, pełn
   assert.equal(await s3.p.getAttribute('.pv .pmsg a', 'href'), 'https://drive.google.com/file/d/film1/view');
   assert.deepEqual(s3.p.errors, []);
   await s3.ctx.close();
+});
+
+test('panel: prywatne wnioski trenera przy filmie i „Twoje wnioski” w Blokach (30.11)', async () => {
+  const calls = [], { ctx, p } = await page(calls, { loggedIn: true, wn: true, vp: { width: 1180, height: 820 } });
+  await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('[data-vk="film1|3"]');
+  await p.click('[data-vk="film1|3"]'); await p.waitForSelector('#kf-pn-txt');
+  assert.match(await p.textContent('#kf-pn'), /klient tego nie widzi/);
+  await p.fill('#kf-txt', 'Łokcie wysoko.');
+  await p.fill('#kf-pn-txt', 'Kolana do środka w 3 seriach. Następny blok: przysiad z pauzą.');
+  assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wysoko.');                       // dwa osobne pola, osobny zapis
+  await p.click('#kf-pn-save'); await p.waitForSelector('#kf-pn .saved');
+  const save = calls.filter(c => c.fn === 'trWnioskiFilm').pop();
+  assert.deepEqual(save.args, ['ania', 12, 'T1', 1, 3, 'Kolana do środka w 3 seriach. Następny blok: przysiad z pauzą.']);
+  assert.equal(calls.filter(c => c.fn === 'trKomentarzFilm').length, 0);              // komentarz dla klienta nie poszedł
+  assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wysoko.');                       // szkic komentarza został
+  await p.$eval('#kf-pn', el => el.scrollIntoView({ block: 'center' }));
+  await shot(p, 'trener-filmy-wnioski.png');
+  // karta klienta → Bloki: zbiór wniosków po ćwiczeniach, zakres blok B2 / wszystkie
+  await p.goto(base + 'trener.html#k/ania/bloki'); await p.waitForSelector('#wn');
+  assert.match(await p.textContent('[data-wna="0"]'), /Blok B2 od \d{2}\.\d{2} · 3/);
+  assert.deepEqual(await p.$$eval('#wn .wng > b', a => a.map(x => x.firstChild.textContent)), ['Przysiad tylny', 'Wyciskanie na ławce']);
+  assert.doesNotMatch(await p.textContent('#wn'), /Pięty odrywają/);                     // B1 dopiero pod „Wszystkie”
+  await shot(p, 'trener-bloki-wnioski.png');
+  await p.click('[data-wna="1"]'); assert.match(await p.textContent('#wn'), /Pięty odrywają/);
+  await ctx.close();
 });
 
 test('panel: ta sama uwaga do kilku serii, „Jak w serii N” i ostatnie uwagi do ćwiczenia (29.11)', async () => {
