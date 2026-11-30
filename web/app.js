@@ -61,7 +61,7 @@ const $ = s => document.querySelector(s);
 const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, localDate,
   addDays, dayDiff, ddmm, weekday, monthShort, units, lightWeeks, blockInfo, unitStats,
   RIR_OPTS, rirOfRpe, rpeOfRir, rirMin, plateZone, lastTop, exHistory, planEdit, restSec, fmtClock, plates,
-  isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap,
+  isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, loadKind, bandOf, loadKg, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
   doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
@@ -1930,8 +1930,34 @@ const swKey = ex => cur.week + '|' + cur.day + '|' + ex.order;
 function withSwap(ex){
   const m = swGet(), k = swKey(ex);
   let s = k in m ? m[k] : null;
-  if (!(k in m)) { const l = Object.values(exLogs(ex)).find(x => x.zamiana); s = l ? parseSwap(l.zamiana) : null; }
+  if (!(k in m)) { const l = Object.values(exLogs(ex)).find(x => x.zamiana && !isEasySwap(x.zamiana)); s = l ? parseSwap(l.zamiana) : null; }
   return s && s.to ? Object.assign({}, ex, { name: s.to, swap: s }) : ex;
+}
+/* ---------- łatwiejsza wersja (30.11): „⇣ Łatwiej: B” od następnej niezapisanej serii; zapisane serie zostają jako A (ez_<klucz>, Log „A → B | łatwiej”) ---------- */
+const EZK = 'ez_' + KEY;
+function ezGet(){ try { return JSON.parse(localStorage.getItem(EZK) || '{}'); } catch (e) { return {}; } }
+/** {to, from} albo null: telefon (także cofnięta = null) ma pierwszeństwo przed Logiem */
+function easyOf(ex){ const m = ezGet(), k = swKey(ex); return k in m ? m[k] : easyFromLogs(exLogs(ex)); }
+function setEasy(ex, e){ const m = ezGet(); m[swKey(ex)] = e; try { localStorage.setItem(EZK, JSON.stringify(m)); } catch (err) {} }
+/** łatwiejsza wersja z planu (kolumna latwiej) albo bazy; nie przy zamianie całego ćwiczenia, boju, pominięciu ani własnym treningu */
+const easyName = ex => !ex.swap && !ex.own && !isOly(ex) && String(ex.easy || '').trim() && String(ex.easy).trim().toLowerCase() !== String(ex.name).trim().toLowerCase() ? String(ex.easy).trim() : '';
+/** pierwsza robocza / dodatkowa seria bez zapisu (od niej zaczyna się łatwiejsza wersja) */
+function easyStart(ex){ const L0 = exLogs(ex); let n = 1; while (L0[n] && L0[n].wykonane === 'TAK') n++; return n; }
+function easyLine(ex){
+  const to = easyName(ex), e = easyOf(ex); if (!to && !e) return '';
+  if (e) return `<div class="easy on" data-ez="${ex.order}"><span><b>⇣ ${esc(e.to)}</b><small>od serii ${e.from} · łatwiejsza wersja</small></span><button type="button" class="btn sm" data-ezu="${ex.order}">↶ Wróć</button></div>`;
+  return `<div class="easy" data-ez="${ex.order}"><button type="button" class="ghost ezb" data-eza="${ex.order}"><i aria-hidden="true">⇣</i><span>Za trudno? <b>${esc(to)}</b></span></button></div>`;
+}
+/** włącza / cofa łatwiejszą wersję: niezapisane serie od „from” dostają nową nazwę; zapisane nie zmieniają się (cofnięcie zapisuje je jeszcze raz bez zamiany) */
+function easySet0(ex, on){
+  const e = on ? { to: easyName(ex), from: easyStart(ex) } : null, old = easyOf(ex);
+  setEasy(ex, e);
+  if (!on && old) { const L0 = exLogs(ex), s0 = curExs()[0] || {};
+    Object.keys(L0).forEach(set => { const l = L0[set]; if (!l || l.deleted || !isEasySwap(l.zamiana)) return;
+      const row = document.querySelector(`.set[data-o="${ex.order}"][data-s="${set}"]`); if (!row) return;
+      const p = Object.assign(payloadOf(row, ex, s0), { name: ex.name, swap: '' }); putLocal(ex, p); send('logSet', p).catch(() => {}); }); }
+  toast(on ? 'Od serii ' + e.from + ': ' + e.to + '. Zrobione serie zostają jako ' + ex.name + '.' : 'Wracasz do: ' + ex.name + '.');
+  renderTrening();
 }
 /** nazwa ćwiczenia z dzisiejszą zamianą (pasek „Następne”, zakładka pary) */
 const swName = ex => ex ? withSwap(ex).name || '' : '';
@@ -2057,9 +2083,10 @@ function bindLen(){
   return () => v;
 }
 /** rodzaj ćwiczenia w oknie dodawania / zmiany planu: ciężar (kg albo masa ciała „BW”) i miara (powtórzenia albo sekundy „30 s”) */
-const isBW = kg => /^\s*bw\s*$/i.test(String(kg === undefined || kg === null ? '' : kg));
 const secOf = reps => timeUnit(reps) === 's' ? String(reps).replace(/^\s*(\d+(?:[.,]\d+)?).*$/, '$1') : String(reps === undefined || reps === null ? '' : reps);
-const kindSeg = (bw, tm) => `<div class="ed-k"><div class="seg" role="group" aria-label="Ciężar"><button type="button" data-kbw="0" aria-pressed="${!bw}">Z ciężarem</button><button type="button" data-kbw="1" aria-pressed="${!!bw}">Masa ciała (BW)</button></div>
+/** rodzaj obciążenia (lib loadKind): Z ciężarem / Masa ciała (BW) / Guma (pomoc: kolor gumy jako tekst, bez tonażu) */
+const LOAD_SEG = [['kg', 'Z ciężarem'], ['bw', 'Masa ciała'], ['band', 'Guma (pomoc)']];
+const kindSeg = (lk, tm) => `<div class="ed-k"><div class="seg" role="group" aria-label="Ciężar">${LOAD_SEG.map(([k, t]) => `<button type="button" data-kbw="${k}" aria-pressed="${k === lk}">${t}</button>`).join('')}</div>
     <div class="seg" role="group" aria-label="Powtórzenia czy czas"><button type="button" data-ktm="0" aria-pressed="${!tm}">Powtórzenia</button><button type="button" data-ktm="1" aria-pressed="${!!tm}">⏱ Na czas</button></div></div>`;
 /** tryb trenera: priorytet ćwiczenia (A główne / B opcjonalne / K korekcja) i „⛓ Połącz z poprzednim” (obwód, serie łączone) */
 const PRIOS = [['A', 'Główne'], ['B', 'Opcjonalne'], ['K', 'Korekcja']];
@@ -2076,22 +2103,27 @@ function bindPrio(pr, on){
 }
 /** obwody jednostki po połączeniu (on) albo rozłączeniu ćwiczenia z poprzednim → [{order, circuit}] tylko zmienione (lib circuitLink) */
 const linkChanges = (exs, order, on) => circuitLink(exs, order, on);
-/** przełączniki z kindSeg w otwartym oknie; kg / reps = pola, rl = podpis pola powt.; zwraca {set(bw, tm), kg(), reps()} do zapisu */
+/** przełączniki z kindSeg w otwartym oknie; kg / reps = pola, rl = podpis pola powt.; zwraca {set(kind, tm), kg(), reps()} do zapisu.
+ *  set(kind, tm, v): kind 'kg' | 'bw' | 'band' (true / false = bw / kg), v = kg z planu do pola (guma → sam kolor) */
 function bindKind(kg, reps, rl){
-  let bw = false, tm = false, kgMem = '';
+  let lk = 'kg', tm = false;
+  const mem = { kg: '', band: '' }, kl = kg.parentElement.querySelector('.kl');
   const draw = () => {
-    document.querySelectorAll('#sheet [data-kbw]').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.kbw === '1') === bw)));
+    document.querySelectorAll('#sheet [data-kbw]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.kbw === lk)));
     document.querySelectorAll('#sheet [data-ktm]').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.ktm === '1') === tm)));
-    if (bw && !kg.disabled) { kgMem = kg.value; kg.value = ''; } else if (!bw && kg.disabled) kg.value = kgMem;
-    kg.disabled = bw; kg.placeholder = bw ? 'BW' : '—';
+    kg.value = lk === 'bw' ? '' : mem[lk]; kg.disabled = lk === 'bw';
+    kg.placeholder = lk === 'bw' ? 'BW' : lk === 'band' ? 'np. czerwona' : '—'; kg.inputMode = lk === 'band' ? 'text' : 'decimal';
+    if (kl) kl.textContent = lk === 'band' ? 'Guma' : 'Kg';
     rl.textContent = tm ? 'Sekundy' : 'Powt.'; reps.inputMode = tm ? 'numeric' : 'text';
   };
-  const set = (b, t) => { if (b !== undefined) bw = !!b; if (t !== undefined) tm = !!t; draw(); };
-  document.querySelectorAll('#sheet [data-kbw]').forEach(b => b.onclick = () => set(b.dataset.kbw === '1'));
+  const keep = () => { if (lk !== 'bw') mem[lk] = kg.value; };
+  const set = (k, t, v) => { keep(); if (k !== undefined) lk = k === true ? 'bw' : k === false ? 'kg' : k; if (t !== undefined) tm = !!t;
+    if (v !== undefined) { const vk = loadKind(v); if (vk === 'band') mem.band = bandOf(v); else if (vk === 'kg') mem.kg = v === '' ? '' : String(fmtKg(v)); } draw(); };
+  document.querySelectorAll('#sheet [data-kbw]').forEach(b => b.onclick = () => set(b.dataset.kbw));
   document.querySelectorAll('#sheet [data-ktm]').forEach(b => b.onclick = () => set(undefined, b.dataset.ktm === '1'));
   draw();
   return { set,
-    kg: () => bw ? 'BW' : kg.value.trim(),
+    kg: () => loadKg(lk, kg.value),
     // na czas: sama liczba = sekundy („30 s”); wpisane z jednostką („1 min”) zostaje jak jest
     reps: () => { const v = reps.value.trim(); return tm && /^\d+(?:[.,]\d+)?$/.test(v) ? v + ' s' : v; } };
 }
@@ -2103,8 +2135,8 @@ function openAdd(){
     <label class="fl">Szukaj ćwiczenia<input id="ed-q" autocomplete="off" placeholder="np. wykroki, curl, plank"></label>
     <div id="ed-res" class="ow-res"></div>
     <p class="sub" id="ed-sel" aria-live="polite"></p>
-    <div class="ed-3"><label class="fl">Serie<input id="ed-sets" inputmode="numeric" value="3"></label><label class="fl"><span id="ed-rl">Powt.</span><input id="ed-reps" value="10"></label><label class="fl">Kg<input id="ed-kg" inputmode="decimal" placeholder="—"></label></div>
-    ${kindSeg(false, false)}
+    <div class="ed-3"><label class="fl">Serie<input id="ed-sets" inputmode="numeric" value="3"></label><label class="fl"><span id="ed-rl">Powt.</span><input id="ed-reps" value="10"></label><label class="fl"><span class="kl">Kg</span><input id="ed-kg" inputmode="decimal" placeholder="—"></label></div>
+    ${kindSeg('kg', false)}
     ${LIVE ? prioSeg('A') + linkBtn(addPrev(), false) : ''}
     ${lenSeg('Na stałe = także w kolejnych tygodniach tego treningu (' + esc(cur.day) + '), do końca obecnego planu.')}
     <p class="hint" id="ed-err" role="alert" hidden></p>
@@ -2113,7 +2145,7 @@ function openAdd(){
   const kind = bindKind($('#ed-kg'), $('#ed-reps'), $('#ed-rl')), pri = bindPrio('A', false);
   const q = $('#ed-q'), pick = n => {
     name = n; const last = PLAN.slice().reverse().find(r => r.name === n);
-    if (last) { $('#ed-sets').value = last.sets; $('#ed-reps').value = secOf(last.reps); $('#ed-kg').value = last.kg === '' || isBW(last.kg) ? '' : String(fmtKg(last.kg)); kind.set(isBW(last.kg), timeUnit(last.reps) === 's'); }
+    if (last) { $('#ed-sets').value = last.sets; $('#ed-reps').value = secOf(last.reps); kind.set(loadKind(last.kg), timeUnit(last.reps) === 's', last.kg); }
     q.value = ''; Object.assign(PK, { reg: '', part: '', more: 0, pv: '' }); res(''); $('#ed-sel').textContent = 'Wybrane: ' + n; $('#ed-ok').disabled = false;
     $('#ed-sel').scrollIntoView({ block: 'center' });
   };
@@ -2551,8 +2583,11 @@ function ordBind(box, st, redraw){
     const f = box.querySelector(sel + `[data-d="${d}"]:not([disabled])`) || box.querySelector(sel + ':not([disabled])'); if (f) f.focus();
   });
 }
+const OWN_LK = { kg: 'z ciężarem', bw: 'masa ciała', band: 'z gumą' };   // przełącznik ciężaru w kreatorze (kolejność = kolejne dotknięcia)
 function ownList(){
   const box = $('#ow-list'), L = OWN.list;
+  // rodzaj obciążenia nowych ćwiczeń (kg / BW / guma): z wartości kg przy pierwszym rysowaniu, w polu sam kolor gumy
+  L.forEach(e => { if (e.old || e.k) return; e.k = loadKind(e.kg); if (e.k === 'band') e.kg = bandOf(e.kg); else if (e.k === 'bw') e.kg = ''; });
   // kompleks z poprzednim: oba nowe (niezapisane), żadne na czas ani w obwodzie, nazwa mieści się w 80 znakach (limit Planu)
   const canJoin = i => { const a = L[i - 1], b = L[i]; return !!a && !a.old && !b.old && !a.t && !b.t && !a.c && !b.c && (a.name + ' + ' + b.name).length <= 80; };
   // obwód z poprzednim: to ćwiczenie nowe i jeszcze bez obwodu; poprzednie może być już zapisane (dopisanie do niezakończonego treningu), bez EMOM
@@ -2569,13 +2604,14 @@ function ownList(){
     return `<div class="ow-it ${e.c ? 'in' : ''}">${OWN.ren === i ? ordNameIn(i, e.name) : `<div class="ow-nm"><b>${esc(nm)}</b>${ordRenBtn(i, e.name)}${ordMvBtns(mvL, i, false, e.name)}</div>`}
         <div class="ow-row">${cx ? `<span class="ow-tag">kompleks</span><button type="button" class="ow-tm" data-split="${i}" aria-label="Rozłącz kompleks ${esc(e.name)}">Rozłącz</button>`
           : `<button type="button" class="ow-tm" data-tm="${i}" aria-pressed="${!!e.t}" aria-label="${esc(e.name)}: ćwiczenie na czas">⏱ na czas</button>`}
+          <button type="button" class="ow-tm" data-lk="${i}" aria-label="${esc(e.name)}: ciężar ${OWN_LK[e.k || 'kg']}, dotknij, aby zmienić">${OWN_LK[e.k || 'kg']}</button>
           ${e.c && oldHead(i) ? `<button type="button" class="ow-tm" data-unlink="${i}" aria-label="Rozłącz ${esc(e.name)} z obwodu ${esc(e.c)}">Rozłącz</button>` : ''}
           ${link ? `<button type="button" class="ow-tm" data-link="${i}" aria-expanded="${OWN.pick === i}" aria-label="Połącz ${esc(e.name)} z poprzednim: ${esc(L[i - 1].name)}">⛓ Połącz z poprzednim</button>` : ''}</div>
         ${link && OWN.pick === i ? `<div class="ow-ch">${canJoin(i) ? `<button type="button" class="opt" data-join="${i}"><b>Kompleks</b><small>Jedno po drugim bez odkładania ciężaru. Jedno ćwiczenie „A + B”, powt. „1+1”.</small></button>` : ''}
           ${canCirc(i) ? `<button type="button" class="opt" data-circ="${i}"><b>Obwód / superseria</b><small>Na zmianę: po serii jednego od razu następne, przerwa po całej rundzie.</small></button>` : ''}</div>` : ''}<span></span>
         ${e.c ? '' : `<label>serie<input inputmode="numeric" data-i="${i}" data-f="sets" value="${esc(String(e.sets))}"></label>`}
         <label>${e.t ? 'sek.' : 'powt.'}<input ${e.t ? 'inputmode="numeric" ' : ''}${cx ? 'placeholder="1+1" ' : ''}data-i="${i}" data-f="reps" value="${esc(e.reps)}"></label>
-        <label>kg<input inputmode="decimal" data-i="${i}" data-f="kg" value="${esc(e.kg)}" placeholder="—"></label>
+        ${e.k === 'bw' ? '<label>kg<input value="BW" disabled aria-label="masa ciała"></label>' : e.k === 'band' ? `<label>guma<input data-i="${i}" data-f="kg" value="${esc(e.kg)}" placeholder="kolor"></label>` : `<label>kg<input inputmode="decimal" data-i="${i}" data-f="kg" value="${esc(e.kg)}" placeholder="—"></label>`}
         <button type="button" class="ow-rm" data-rm="${i}" aria-label="Usuń ${esc(e.name)}">✕</button></div>`;
   };
   box.innerHTML = !L.length ? '<p class="sub">Jeszcze nic. Wyszukaj ćwiczenie powyżej i dotknij, żeby dodać.</p>'
@@ -2585,6 +2621,10 @@ function ownList(){
       item(e, i) + (last(i) && size(e.c) > 1 ? '</div>' : '')).join('');
   box.querySelectorAll('input[data-i]').forEach(inp => inp.oninput = () => { L[+inp.dataset.i][inp.dataset.f] = inp.value; $('#ow-err').hidden = true; });
   box.querySelectorAll('input[data-rounds]').forEach(inp => inp.oninput = () => { L.forEach(e => { if (e.c === inp.dataset.rounds && !e.old) e.sets = inp.value; }); $('#ow-err').hidden = true; });
+  box.querySelectorAll('[data-lk]').forEach(b => b.onclick = () => {             // ciężar: kg → masa ciała → guma → kg
+    const e = L[+b.dataset.lk], ks = Object.keys(OWN_LK), k = ks[(ks.indexOf(e.k || 'kg') + 1) % ks.length];
+    if (e.k !== 'bw') e['kg_' + (e.k || 'kg')] = e.kg; e.k = k; e.kg = k === 'bw' ? '' : e['kg_' + k] || ''; ownList();
+  });
   box.querySelectorAll('[data-tm]').forEach(b => b.onclick = () => {             // powtórzenia ⇄ czas: domyślnie 30 s / 10 powt.
     const e = L[+b.dataset.tm]; e.t = !e.t;
     if (e.t && (e.reps === '10' || !/^\d+$/.test(String(e.reps).trim()))) e.reps = '30'; else if (!e.t && e.reps === '30') e.reps = '10';
@@ -2622,7 +2662,7 @@ function ownSave(){
     OWN.date = d; OWN.title = $('#ow-title').value.trim(); OWN.week = ownWeek(PLAN, d); OWN.day = LIVE ? TL.liveNextDay(PLAN) : ownNextDay(PLAN, OWN.week);
   }
   const u = { week: OWN.week, day: OWN.day, date: OWN.date, title: OWN.title,
-    exercises: OWN.list.map(e => ({ name: e.name, sets: +e.sets, reps: e.t && !e.old ? parseInt(e.reps) + ' s' : String(e.reps).trim(), kg: String(e.kg || '').trim(), ...(e.c ? { circuit: e.c } : {}), ...(e.tempo ? { tempo: e.tempo } : {}) })) };
+    exercises: OWN.list.map(e => ({ name: e.name, sets: +e.sets, reps: e.t && !e.old ? parseInt(e.reps) + ' s' : String(e.reps).trim(), kg: e.old ? String(e.kg || '').trim() : loadKg(e.k, e.kg), ...(e.c ? { circuit: e.c } : {}), ...(e.tempo ? { tempo: e.tempo } : {}) })) };
   applyOwn(u, true);
   send('addOwnUnit', u).catch(() => {});
   closeSheet();
@@ -3094,8 +3134,8 @@ function openTPlan(order){
   const ex = curExs().find(x => x.order === order); if (!ex) return;
   const v = x => x === null || x === undefined ? '' : esc(String(typeof x === 'number' ? fmtKg(x) : x));
   openSheet(`<h2 id="sheet-t">Zmień plan</h2><p class="sub">${esc(ex.name)} · ${esc(ex.title || cur.day)}</p>
-    <div class="ed-3"><label class="fl">Serie<input id="tp-sets" inputmode="numeric" value="${v(ex.sets)}"></label><label class="fl"><span id="tp-rl">Powt.</span><input id="tp-reps" value="${v(secOf(ex.reps))}"></label><label class="fl">Kg<input id="tp-kg" inputmode="decimal" value="${isBW(ex.kg) ? '' : v(ex.kg)}"></label></div>
-    ${kindSeg(isBW(ex.kg), timeUnit(ex.reps) === 's')}
+    <div class="ed-3"><label class="fl">Serie<input id="tp-sets" inputmode="numeric" value="${v(ex.sets)}"></label><label class="fl"><span id="tp-rl">Powt.</span><input id="tp-reps" value="${v(secOf(ex.reps))}"></label><label class="fl"><span class="kl">Kg</span><input id="tp-kg" inputmode="decimal"></label></div>
+    ${kindSeg(loadKind(ex.kg), timeUnit(ex.reps) === 's')}
     ${prioSeg(ex.prio)}
     ${tpPrev(ex) ? linkBtn(tpPrev(ex), tpLinked(ex)) : ''}
     <label class="fl">RPE max (puste = bez)<input id="tp-rpe" inputmode="decimal" value="${v(ex.rpe)}"></label>
@@ -3105,7 +3145,7 @@ function openTPlan(order){
     <button type="button" class="btn p" id="tp-ok">Zapisz w planie</button>
     <button type="button" class="btn" data-close>Anuluj</button>`);
   const kind = bindKind($('#tp-kg'), $('#tp-reps'), $('#tp-rl'));
-  kind.set(isBW(ex.kg), timeUnit(ex.reps) === 's');
+  kind.set(loadKind(ex.kg), timeUnit(ex.reps) === 's', ex.kg);
   const pri = bindPrio(ex.prio, tpLinked(ex));
   $('#tp-ok').onclick = () => {
     const err = t => { const e = $('#tp-err'); e.textContent = t; e.hidden = false; };
@@ -3284,14 +3324,15 @@ function rowHtml(ex, set, kind, def){
   // pole puste + propozycja (z planu, z poprzedniej serii, drop ~80%) jako szary placeholder; zapisana seria = wartość z Logu
   const kg = blank(l.kg) ? '' : l.kg, reps = blank(l.powt) ? '' : l.powt;
   const kgP = kind === 'p' ? ex.kg : (blank(d.kg) ? '' : d.kg);
-  const repsP = kind === 'p' ? (repsDefault(ex.reps) || '') : (blank(d.reps) ? '' : d.reps);
+  const rr = kind === 'p' || kind === 'x' ? repRange(ex.reps) : null;          // zakres „8-12”: podpowiedź „8–12” bez wartości, klient wpisuje, ile zrobił
+  const repsP = kind === 'p' ? (rr ? '' : repsDefault(ex.reps) || '') : (blank(d.reps) ? '' : d.reps);
   const fail = /FAIL/.test(l.typ || ''), st = l.wykonane !== 'TAK' ? '' : fail ? 'x' : 'ok';
   const drop = (kind === 'p' || kind === 'x') && /DROP/.test(l.typ || '');
   const lk = !!ex.led && !LIVE && !!l.id && !/^local/.test(l.id) && l.autor !== 'klient' ? ' lk' : '';   // seria trenera w treningu z trenerem: klient jej nie zmienia
   const phAttr = (v, lbl) => blank(v) ? ` placeholder="${lbl}" data-ph=""` : ` placeholder="${esc(fmtKg(v))}" data-ph="${esc(fmtKg(v))}"`;
   const kgIn = `<input inputmode="decimal" class="kg${blank(kgP) ? '' : ' ph'}" value="${esc(fmtKg(kg))}"${phAttr(kgP, 'kg')} aria-label="kg">`;
   const rl = repsLabel(ex.reps);                                               // ćwiczenie na czas („30 s”): w polu sekundy zamiast powtórzeń
-  const repsIn = `<input inputmode="decimal" class="reps${blank(repsP) ? '' : ' ph'}" value="${esc(fmtKg(reps))}"${phAttr(repsP, rl)} data-u="${rl}" aria-label="${rl === 'powt.' ? 'powtórzenia' : rl === 'min' ? 'minuty' : 'sekundy'}">`;
+  const repsIn = `<input inputmode="decimal" class="reps${blank(repsP) ? '' : ' ph'}" value="${esc(fmtKg(reps))}"${phAttr(repsP, rr && blank(repsP) ? rr.lo + '–' + rr.hi : rl)} data-u="${rl}"${rr ? ` data-rr="${rr.lo}–${rr.hi}"` : ''} aria-label="${rl === 'powt.' ? 'powtórzenia' : rl === 'min' ? 'minuty' : 'sekundy'}">`;
   // seria na czas („45 s”): niezapisana = przycisk stopera ▶ (pole sekund schowane, „Wpiszę ręcznie” je pokazuje); zapisana = zwykłe pole
   const goal = kind !== 'w' && !isOly(ex) ? stwGoal(ex.reps) : null;
   const repsCell = !goal ? repsIn : `<div class="rw">${repsIn}<button type="button" class="stw" aria-label="Stoper: seria ${setLabel(set, kind)}, cel ${goal.sec} s${goal.sides ? ' na stronę' : ''}"><i aria-hidden="true">▶</i><b>${goal.sec}</b></button></div>`;
@@ -3313,7 +3354,8 @@ function rowHtml(ex, set, kind, def){
       <button type="button" class="lt ${queued(ex, set) ? 'pend' : ''}" aria-label="Ocena: ${q ? RATE[q].label : 'brak'} – dotknij, aby ocenić">${lightsHtml(q)}<small>${q ? RATE[q].label : 'oceń'}</small></button>
       ${camCell}
     </div>`;
-  return `<div class="set ${cls}${lk} k-${kind} ${fail ? 'fail' : ''} ${drop ? 't-d' : ''}" data-o="${ex.order}" data-s="${set}" data-k="${kind}" data-st="${st}" data-rpe="${esc(String(rpe0))}">
+  const ez = kind !== 'w' && easySet(easyOf(ex), set) ? ' ez' : '';
+  return `<div class="set ${cls}${lk} k-${kind} ${fail ? 'fail' : ''} ${drop ? 't-d' : ''}${ez}" data-o="${ex.order}" data-s="${set}" data-k="${kind}" data-st="${st}" data-rpe="${esc(String(rpe0))}">
       <div class="n">${num0}</div>
       ${kgIn}
       ${repsCell}
@@ -3324,7 +3366,7 @@ function rowHtml(ex, set, kind, def){
 }
 /** pole serii: wartość wpisana, a gdy puste — propozycja z placeholdera (z planu albo z poprzedniej serii) */
 const fv = el => !el ? '' : el.value.trim() !== '' ? el.value : (el.dataset.ph || '');
-const setPh = (el, v) => { v = v === undefined || v === null ? '' : String(v); el.dataset.ph = v; el.placeholder = v || (el.classList.contains('kg') ? 'kg' : el.dataset.u || 'powt.'); el.classList.toggle('ph', !!v); };
+const setPh = (el, v) => { v = v === undefined || v === null ? '' : String(v); el.dataset.ph = v; el.placeholder = v || (el.classList.contains('kg') ? 'kg' : el.dataset.rr || el.dataset.u || 'powt.'); el.classList.toggle('ph', !!v); };
 const setLabel = (set, kind) => (kind === 'w' || kind === 'd' || SIMPLE) ? set : 'S' + set;
 /** proponowana rozgrzewka (lib warmupSets): tylko ćwiczenie główne (A) z liczbą kg w planie, nie na czas */
 const warmPlan = ex => ex.prio !== 'A' || timeUnit(ex.reps) || (ex.skip && !ex.sets) ? []
@@ -3481,6 +3523,7 @@ function card(ex, tag){
     ${tempoBox(ex)}
     ${lastLine(ex)}
     ${SIMPLE ? hintSimple(ex) : ''}
+    ${easyLine(ex)}
     ${dropInfo}
     ${ex.note ? `<div class="note">${esc(ex.note)}</div>` : ''}
     ${emom ? emomBox(ex) : ''}
@@ -3488,7 +3531,7 @@ function card(ex, tag){
     ${head}
     <div class="sets">${rows}</div>
     ${tools}
-    ${SIMPLE && !oly ? `<button class="btn all" data-all="${ex.order}" ${allDone ? 'hidden' : ''}>✓ Wszystko jak w planie</button>` : ''}
+    ${SIMPLE && !oly && !repRange(ex.reps) ? `<button class="btn all" data-all="${ex.order}" ${allDone ? 'hidden' : ''}>✓ Wszystko jak w planie</button>` : ''}
     ${noteBox}
     ${LIVE ? liveNoteBox(ex) : ''}
     </div>
@@ -3626,7 +3669,7 @@ function nextDraft(){
   const exs = curExs(), done = {};
   raw.forEach(r => { const ex = exs.find(x => x.order === r.order); if (!ex) return; const L2 = exLogs(ex);
     done[r.order] = Object.keys(L2).filter(k => /^\d+$/.test(k) && +k > 0).map(k => L2[k]).filter(l => l.wykonane === 'TAK' || /FAIL/.test(l.typ || ''))
-      .map(l => ({ kg: num(l.kg), rpe: num(l.rpe), fail: /FAIL/.test(l.typ || '') })); });
+      .map(l => ({ kg: num(l.kg), reps: num(l.powt), rpe: num(l.rpe), fail: /FAIL/.test(l.typ || ''), easy: isEasySwap(l.zamiana) })); });
   const t0 = target[0], date = t0 ? t0.date || '' : addDays(curDate(), 7);
   return { week, day: cur.day, title: (t0 || raw[0]).title || cur.day, date, exists: !!target.length,
     items: nextUnit(raw.map(r => ({ order: r.order, name: r.name, sets: r.sets, reps: r.reps, kg: r.kg, rpe: r.rpe, prio: r.prio })), done, target.length ? target : null) };
@@ -4002,11 +4045,12 @@ function payloadOf(row, ex, s0){
   const set = setKey(row.dataset.s), prev = getLog(ex, set) || {}, st = row.dataset.st, lt = !!row.querySelector('.lt');
   const fail = st === 'x', drop = row.dataset.k === 'd' || row.classList.contains('t-d');
   const ocena = lt && st ? row.dataset.rate || '' : '';
-  return { week: cur.week, day: cur.day, date: s0.date, order: ex.order, name: ex.name, set,
+  const e = easyOf(ex), ez = easySet(e, set);
+  return { week: cur.week, day: cur.day, date: s0.date, order: ex.order, name: ez ? e.to : ex.name, set,
     kg: num(fv(row.querySelector('.kg'))), reps: num(fv(row.querySelector('.reps'))),
     rpe: fail || !st || !isNum(num(row.dataset.rpe)) ? '' : num(row.dataset.rpe), vbt: blank(prev.vbt_ms) ? '' : prev.vbt_ms,
     vbtPeak: blank(prev.vbt_peak) ? '' : prev.vbt_peak, height: blank(prev.wysokosc_cm) ? '' : prev.wysokosc_cm, path: prev.sciezka || '',
-    done: st !== '', video: prev.film_link || '', typ: [drop ? 'DROP' : '', fail ? 'FAIL' : ''].filter(Boolean).join('+'), ocena, swap: swapText(ex.swap), note: exNote(ex),
+    done: st !== '', video: prev.film_link || '', typ: [drop ? 'DROP' : '', fail ? 'FAIL' : ''].filter(Boolean).join('+'), ocena, swap: ez ? swapText({ from: ex.name, to: e.to, why: EASY_WHY }) : swapText(ex.swap), note: exNote(ex),
     ...tempoField(ex, set, prev) };
 }
 /* ---------- tempo (28.11): plakietka „⏱ 6-0-1-0” w recepcie, fazy po dotknięciu, „⋯ → Tempo nie wyszło” = Log.tempo „-” w seriach roboczych ---------- */
@@ -4062,6 +4106,11 @@ function bindRow(row, ex, s0){
     const t0 = tGet()[skey()];
     if (st && t0 && !curSess().id && (Date.now() - t0 > STALE_H * 3600000 || Date.now() - t0 > LATE_START_MIN * 60000 && !document.querySelector('.set[data-st]:not([data-st=""])'))) {
       restartClock(); toast('Czas treningu liczę od teraz.');
+    }
+    const ri = row.querySelector('.reps');
+    if (st === 'ok' && ri && ri.dataset.rr && ri.value.trim() === '' && !ri.dataset.ph) {   // zakres: liczba powtórzeń od klienta, nigdy z planu
+      ri.classList.remove('need'); void ri.offsetWidth; ri.classList.add('need'); ri.focus();
+      toast('Wpisz liczbę zrobionych powtórzeń (plan ' + ri.dataset.rr + ').'); return;
     }
     markStart();
     const was = row.dataset.st, wasDone = cardDone(ex.order);
@@ -4160,6 +4209,8 @@ function bind(exs, s0){
   document.querySelectorAll('[data-tmp]').forEach(b => b.onclick = () => { const o = +b.dataset.tmp, box = document.querySelector(`[data-tmpx="${o}"]`), open = !TMO.has(o);
     if (open) TMO.add(o); else TMO.delete(o); b.setAttribute('aria-expanded', String(open)); if (box) box.hidden = !open; });
   document.querySelectorAll('[data-tmpu]').forEach(b => b.onclick = () => setTempoMiss(exOf(b.dataset.tmpu), false));
+  document.querySelectorAll('[data-eza]').forEach(b => b.onclick = () => easySet0(exOf(b.dataset.eza), true));
+  document.querySelectorAll('[data-ezu]').forEach(b => b.onclick = () => easySet0(exOf(b.dataset.ezu), false));
   exs.filter(ex => isEmom(ex) && !(ex.skip && !ex.sets)).forEach(ex => bindEmom(ex, s0, { rowsOf, rowOf, addRow, refreshDel }));
   // tryb prosty: zaznacz wszystkie niezapisane serie robocze ćwiczenia
   document.querySelectorAll('[data-all]').forEach(b => b.onclick = () => {

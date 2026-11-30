@@ -712,7 +712,7 @@ test('ownRows_: walidacja i wiersze Planu własnej jednostki', () => {
   assert.equal(C.ownRows_('anna', Object.assign({}, u, { day: 'W1' }), [{ klient: 'anna', tydzien: 2, jednostka: 'W1' }]).error, 'Ta jednostka jest w planie trenera.');
   assert.equal(C.ownRows_('anna', Object.assign({}, u, { exercises: Array(21).fill({ name: 'X', sets: 1, reps: 1 }) }), plan).error, 'Najwyżej 20 ćwiczeń.');
   assert.ok(C.API_FNS.addOwnUnit);
-  assert.deepEqual(Array.from(C.PLAN_HEADERS.slice(-13)), ['zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod', 'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta', 'okno', 'sufit', 'kolejnosc']);   // nowe kolumny na końcu
+  assert.deepEqual(Array.from(C.PLAN_HEADERS.slice(-14)), ['zrodlo', 'tryb', 'ciecie', 'serie_min', 'obwod', 'uwagi_jedn', 'sekcja', 'z_pliku', 'tempo', 'pominieta', 'okno', 'sufit', 'kolejnosc', 'latwiej']);   // nowe kolumny na końcu
 });
 
 test('unitsDone_: zrobiona = Sesje albo seria A/B z ✓ lub FAIL; korekcja K, rozgrzewka, pominięcie i wyzerowana seria się nie liczą', () => {
@@ -822,7 +822,7 @@ test('Ćwiczenia: kolumna „glowna” robi z nazwy klienta alias; exNames_ do w
   assert.deepEqual(plain(C.exNames_(rows)), [['Hammer Curl', 'https://example.test/hc', 'biceps', ''], ['Pull-up', '', 'plecy', 'podciąganie']]);
   assert.deepEqual(plain(C.cwMerge_(rows)), { aliases: [{ i: 0, value: 'młotki' }, { i: 3, value: 'podciąganie; drążek' }], drop: [1, 4] });
   assert.deepEqual(Array.from(C.missingExercises_([{ cwiczenie: 'młotki' }, { cwiczenie: 'coś' }], rows)), ['coś']);
-  assert.equal(C.CW_HEADERS[C.CW_HEADERS.length - 1], 'glowna');
+  assert.equal(C.CW_HEADERS[C.CW_HEADERS.length - 2], 'glowna');
 });
 
 test('errRow_, errRecent_: błędy z aplikacji w zakładce Błędy i w Przeglądzie', () => {
@@ -1035,7 +1035,7 @@ test('obwod: walidacja planu (litera, ≥ 2 ćwiczenia po sobie, bez EMOM) i wł
   assert.match(C.validatePlan_([R(1, { obwod: 'AB' }), R(2, { obwod: 'AB' })])[0], /jedna litera/);
   assert.match(C.validatePlan_([R(1, { obwod: 'A', tryb: 'EMOM' }), R(2, { obwod: 'A' })])[0], /EMOM/);
   assert.deepEqual(Array.from(C.validatePlan_([R(1, { obwod: 'A' }), R(2, { obwod: 'A' }), R(1, { jednostka: 'T2', obwod: 'A' }), R(2, { jednostka: 'T2', obwod: 'A' })])), []);   // litera liczy się w obrębie jednostki
-  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 9], 'obwod');                // nowe kolumny na końcu (potem uwagi_jedn, sekcja, z_pliku, tempo, pominieta, okno, sufit, kolejnosc)
+  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 10], 'obwod');                // nowe kolumny na końcu (potem uwagi_jedn, sekcja, z_pliku, tempo, pominieta, okno, sufit, kolejnosc)
   assert.deepEqual(['a', 'B ', 'AB', '', null, 1].map(C.circuit_), ['A', 'B', '', '', '', '']);
   const E = (name, circuit) => ({ name, sets: 3, reps: '10', kg: '', circuit });
   const own = C.ownRows_('robert', { week: 1, day: 'W1', date: d(1, 0), exercises: [E('Pompki', 'A'), E('Wiosłowanie', 'a'), E('Plank', 'B'), E('Curl'), E('Dipy', 'x1')] }, []);
@@ -1964,7 +1964,7 @@ test('trNextUnit_: „Zaplanuj następną” – zmiana jednostki w tyg. + 1 alb
   // błędy
   assert.match(C.trNextUnit_(plan, 'ania', { week: 7, day: 'W1', ex: [] }).error, /własny trening/);
   assert.match(C.trNextUnit_(plan, 'ania', { week: 9, day: 'T1', ex: [] }).error, /Nie ma takiej jednostki/);
-  assert.match(C.trNextUnit_(plan, 'ania', { week: 7, day: 'T1', ex: [{ order: 1, kg: 'x'.repeat(20) }] }).error, /Back Squat: kg/);
+  assert.match(C.trNextUnit_(plan, 'ania', { week: 7, day: 'T1', ex: [{ order: 1, kg: 'x'.repeat(30) }] }).error, /Back Squat: kg/);
   assert.ok(C.TR_FNS.trNastepna && !C.LIVE_FNS.trNastepna && !C.API_FNS.trNastepna);
 });
 
@@ -2314,7 +2314,7 @@ test('cwFilm_, linkProbe_, linkStan_: zapis linku trenera do bazy i ocena odpowi
   const rows = [{ cwiczenie: 'Back Squat' }, { cwiczenie: 'Stary', glowna: 'Back Squat' }, { cwiczenie: 'Face  Pull' }];
   assert.deepEqual(plain(C.cwFilm_(rows, 'face pull', ' https://youtu.be/x ')), { i: 2, value: 'https://youtu.be/x' });
   assert.deepEqual(plain(C.cwFilm_(rows, 'Back Squat', '')), { i: 0, value: '' });                 // pusty = usuń film
-  assert.deepEqual(plain(C.cwFilm_(rows, 'Nowe  ćwiczenie', 'https://a.test/v')).add, ['Nowe ćwiczenie', '', 'https://a.test/v', '', '', '', '']);
+  assert.deepEqual(plain(C.cwFilm_(rows, 'Nowe  ćwiczenie', 'https://a.test/v')).add, ['Nowe ćwiczenie', '', 'https://a.test/v', '', '', '', '', '']);
   assert.deepEqual(plain(C.cwFilm_(rows, 'Stary', 'https://a.test/v')).add[0], 'Stary');           // wiersz z „glowna” nie dostaje filmu
   assert.throws(() => C.cwFilm_(rows, 'Back Squat', 'javascript:alert(1)'), /https/);
   assert.throws(() => C.cwFilm_(rows, 'Back Squat', '=HYPERLINK("x")'), /https/);
@@ -2829,7 +2829,7 @@ test('mcpLogRow_: zapisy z Claude (pośrednik MCP) do dziennika API, odczyty i p
 
 test('sekcja: walidacja planu (R/G/K), obwód w jednej sekcji, ostrzeżenia o pseudo-ćwiczeniach, Biblioteka bez „Rozgrzewki”', () => {
   const R = (nr, x) => Object.assign({ klient: 'robert', tydzien: 1, jednostka: 'T1', tytul: 'A', nr, cwiczenie: 'Ćw ' + nr, prio: 'B', serie: 3, powt: '10' }, x || {});
-  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 7], 'sekcja');               // nowa kolumna na końcu (potem z_pliku, tempo, pominieta, okno, sufit, kolejnosc)
+  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 8], 'sekcja');               // nowa kolumna na końcu (potem z_pliku, tempo, pominieta, okno, sufit, kolejnosc)
   assert.deepEqual(['R', 'g', ' k ', 'rozgrzewka', 'Główne', 'korekcyjne', ''].map(C.sekcja_), ['R', 'G', 'K', 'R', 'G', 'K', '']);
   assert.equal(C.sekcja_('X'), null);
   assert.deepEqual(Array.from(C.validatePlan_([R(1, { sekcja: 'R', prio: 'K' }), R(2, { sekcja: 'G' }), R(3, { sekcja: 'k' }), R(4)])), []);   // ze sekcją i bez niej
@@ -3137,7 +3137,7 @@ test('cwiczenia w Claude: szukanie w bazie (cwSzukaj_), propozycje, alias (cwAli
   assert.throws(() => C.cwDodaj_(mini, { nazwa: 'Landmine Press', grupa: 'X' }), /Grupa/);
   assert.throws(() => C.cwDodaj_(mini, { nazwa: 'Landmine Press', film: 'javascript:alert(1)' }), /https/);
   const d = C.cwDodaj_(mini, { nazwa: 'Landmine Press', aliasy: ['Wyciskanie landmine', 'Landmine Press'], partie: ['Barki', 'klata'], film: 'https://example.test/lp' });
-  assert.deepEqual(plain(d.row), ['Landmine Press', 'Wyciskanie landmine', 'https://example.test/lp', 'barki; klata', '', '', '']);
+  assert.deepEqual(plain(d.row), ['Landmine Press', 'Wyciskanie landmine', 'https://example.test/lp', 'barki; klata', '', '', '', '']);
   assert.equal(d.i, undefined);
   assert.match(d.warn.join(' '), /klata/);
   assert.equal(C.cwDodaj_(mini, { nazwa: 'Wyciskanie z gumą', partie: ['barki'] }).i, 2, 'zaślepka');
@@ -3262,7 +3262,7 @@ test('tempo 4-cyfrowe: normalizacja jak w aplikacji, walidacja i ostrzeżenia pl
   assert.match(w[0], /dopisano 0/); assert.match(w[1], /boju/); assert.match(w[2], /na czas/); assert.match(w[3], /EMOM/); assert.match(w[4], /tempo w nazwie/);
   // odcisk z_pliku: puste tempo nie zmienia skrótu (odciski sprzed kolumny zostają ważne), wpisane tempo zmienia
   const unit = [R(1), R(2, { cwiczenie: 'Wiosło' })];
-  const legacy = rows => { const H = Array.from(C.PLAN_HEADERS).filter(h => Array.from(C.SIG_SKIP).indexOf(h) < 0 && h !== 'tempo' && h !== 'sufit');
+  const legacy = rows => { const H = Array.from(C.PLAN_HEADERS).filter(h => Array.from(C.SIG_SKIP).indexOf(h) < 0 && h !== 'tempo' && h !== 'sufit' && h !== 'latwiej');
     const txt = rows.map(r => H.map(h => C.sigVal_(r[h])).join('\u0001')).join('\u0002'); let h = 0x811c9dc5;
     for (let i = 0; i < txt.length; i++) { h ^= txt.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return ('0000000' + h.toString(16)).slice(-8); };
   assert.equal(C.planSigHash_(unit), legacy(unit));
@@ -3670,6 +3670,41 @@ test('prywatne wnioski trenera (30.11): wnioski_, trWnioskiFilm, tylko panel, ni
   assert.ok(ag.length >= 1); ag.forEach(m => assert.match(m, /liveView_\(clientData_\($/, 'Agent.gs: ' + m));
   const cl = C.liveView_({ cfg: {}, logs: [{ notatka_trenera: 'tylko ja', komentarz_trenera: 'k' }] }, false);
   assert.equal(JSON.stringify(cl).indexOf('tylko ja'), -1);
+});
+
+test('łatwiejsza wersja i guma (30.11.2026): Plan / Ćwiczenia „latwiej”, walidacja, panel, kg tekstem', () => {
+  const R = (nr, x) => Object.assign({ klient: 'ola', tydzien: 1, jednostka: 'A', data: '2026-12-01', nr, cwiczenie: 'Pompki', prio: 'A', serie: 3, powt: '8-12', kg: 'BW', blok: 'B1' }, x || {});
+  assert.equal(C.latwiej_('  Pompki   na kolanach '), 'Pompki na kolanach');
+  assert.equal(C.latwiej_(null), '');
+  assert.deepEqual(Array.from(C.validatePlan_([R(1, { latwiej: 'Pompki na kolanach' })])), []);
+  assert.match(C.validatePlan_([R(1, { latwiej: 'x'.repeat(81) })])[0], /latwiej/);
+  assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 1], 'latwiej', 'nowa kolumna na końcu');
+  assert.equal(C.CW_HEADERS[C.CW_HEADERS.length - 1], 'latwiej');
+  // odcisk z_pliku: puste „latwiej” nie zmienia skrótu
+  assert.equal(C.planSigHash_([R(1)]), C.planSigHash_([R(1, { latwiej: '' })]));
+  assert.notEqual(C.planSigHash_([R(1)]), C.planSigHash_([R(1, { latwiej: 'Pompki na kolanach' })]));
+  // baza: domyślna łatwiejsza wersja; wiersz z samą łatwiejszą wersją nie jest zaślepką
+  const cw = [{ cwiczenie: 'Push-Up', aliasy: 'Pompki', instruktaz: '', partia: 'klatka', zamienniki: '', grupa: '', glowna: '', latwiej: 'Pompki na kolanach' },
+    { cwiczenie: 'Pull-Up', latwiej: 'Band Assisted Pull-Up' }];
+  const ix = C.exIndex_(cw);
+  assert.equal(C.exInfo_(ix, 'Pompki').easy, 'Pompki na kolanach');
+  assert.equal(C.exInfo_(ix, 'Pull-Up').easy, 'Band Assisted Pull-Up');
+  assert.equal(C.exInfo_(ix, 'Przysiad').easy, undefined);
+  // Claude cwiczenie_zmien: latwiej ustawia i czyści, ta sama nazwa = błąd, spoza bazy = ostrzeżenie
+  const z = C.cwZmien_(cw, { nazwa: 'Pompki', latwiej: 'Incline Push-Up' });
+  assert.equal(z.set.latwiej, 'Incline Push-Up');
+  assert.match(z.warn.join(' '), /nie ma w bazie/);
+  assert.equal(C.cwZmien_(cw, { nazwa: 'Pompki', latwiej: '' }).set.latwiej, '');
+  assert.throws(() => C.cwZmien_(cw, { nazwa: 'Push-Up', latwiej: 'pompki' }), /innym ćwiczeniem/);
+  // panel / Claude zmien_plan: pole easy → kolumna latwiej
+  assert.equal(C.TR_PLAN_F.easy, 'latwiej');
+  assert.deepEqual(plain(C.trPlanVal_('easy', ' Pompki  na kolanach ')), { v: 'Pompki na kolanach', c: 'Pompki na kolanach' });
+  assert.deepEqual(plain(C.trPlanVal_('easy', '')), { v: '', c: '' });
+  assert.match(C.trPlanVal_('easy', 'x'.repeat(81)).error, /Łatwiejsza/);
+  // kg tekstem: „guma czerwona” mieści się (dawniej 10 znaków)
+  assert.deepEqual(plain(C.trPlanVal_('kg', 'guma czerwona')), { v: 'guma czerwona', c: 'guma czerwona' });
+  assert.match(C.trPlanVal_('kg', 'x'.repeat(25)).error, /kg/);
+  assert.equal(C.KG_TXT_MAX, require('../web/lib.js').KG_TXT);
 });
 
 test('rysunki trenera na filmie (30.11): rysunkiNorm_ = lib rysNorm, trRysunki, tylko panel', () => {

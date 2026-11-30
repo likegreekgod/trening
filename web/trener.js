@@ -1715,7 +1715,7 @@ function kwBody(u, d){
       .map(x => '<div class="st"><b>' + esc(x[0]) + '</b><span>' + x[1] + '</span></div>').join('') + '</div>';
   }
   if (ex.length) h += '<div class="card"><h3>' + (s ? 'Wykonanie' : 'Zapisane serie') + '</h3>' + ex.map(e => { const r = Object.values(P).find(x => x.name === e.name || (e.swap && x.name === e.swap.from)) || {};
-    return '<div class="kwe"><div><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + tmpTxt(e) + (e.note ? '<small>„' + esc(e.note) + '”</small>' : '') + '</div>' +
+    return '<div class="kwe"><div><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + (e.note ? '<small>„' + esc(e.note) + '”</small>' : '') + '</div>' +
       '<span class="mono muted">' + esc(r.name ? [r.sets + ' × ' + r.reps, nf(r.kg) > 0 ? pl(r.kg) + ' kg' : r.kg || '', r.rpe ? 'RPE ≤ ' + pl(r.rpe) : ''].filter(Boolean).join(' · ') : '') + '</span><span class="sets">' + setsShort(e.sets) + '</span></div>'; }).join('') + ndNote(ex) + '</div>';
   const left = rows.filter(r => !ex.some(e => e.name === r.name || (e.swap && e.swap.from === r.name)));
   if (!s && left.length) h += '<div class="card"><h3>' + (ex.length ? 'Jeszcze do zrobienia' : 'Plan') + '</h3>' + left.map(puLine).join('') + (rows[0] && rows[0].unote ? '<p class="note"><span class="eb">Notatka do jednostki</span><br>' + esc(rows[0].unote) + '</p>' : '') + '</div>';
@@ -2133,7 +2133,9 @@ function setsOf(d, u){
   const by = {};
   (d.logs || []).filter(l => uKey(l.tydzien, l.jednostka) === u && logged(l)).forEach(l => {
     const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null, tempo: r.tempo || '', tmiss: false };
-    e.sets.push(l); if (sv(l.tempo) === '-' && !/^R/i.test(sv(l.seria))) e.tmiss = true; if (!e.swap && sv(l.zamiana)) { e.swap = TL.parseSwap(l.zamiana); if (e.swap) e.name = e.swap.to; } });
+    e.sets.push(l); if (sv(l.tempo) === '-' && !/^R/i.test(sv(l.seria))) e.tmiss = true; const z = sv(l.zamiana) ? TL.parseSwap(l.zamiana) : null;
+    if (z && z.why === TL.EASY_WHY) { const n = +sv(l.seria); if (n > 0 && (!e.easy || n < e.easy.from)) e.easy = { to: z.to, from: n }; }   // łatwiejsza wersja od serii n (nazwa ćwiczenia z planu zostaje)
+    else if (!e.swap && z) { e.swap = z; e.name = z.to; } });
   const pos = k => { const r = P[u + '|' + k]; return r && r.pos ? r.pos : +k; };   // kolejność wyświetlania (Plan „kolejnosc”), bez niej nr
   return Object.keys(by).sort((a, b) => pos(a) - pos(b) || a - b).map(k => by[k]);
 }
@@ -2150,6 +2152,8 @@ const tmpTxt = e => e.tempo || e.tmiss ? '<br><span class="tmpt' + (e.tmiss ? ' 
 const tutPl = r => { const s = TL.tempoTut(r.tempo, r.reps); return s ? ' · ' + TL.tutTxt(s) + ' pod napięciem' : ''; };
 /** zamiana ćwiczenia przez klienta (Log „zamiana” = „oryginał → zamiennik | powód”) */
 const swapTxt = sw => sw ? '<span class="swp">⇄ zamiast ' + esc(sw.from) + (sw.why ? ' · ' + esc(sw.why) : '') + '</span>' : '';
+/** łatwiejsza wersja w trakcie (Log „A → B | łatwiej” od serii n): „⇣ łatwiej od s.3: Pompki na kolanach” */
+const easyTxt = e => e.easy ? '<span class="swp">⇣ łatwiej od s.' + e.easy.from + ': ' + esc(e.easy.to) + '</span>' : '';
 const ndNote = ex => ex.some(e => e.sets.some(l => !ticked(l))) ? '<p class="hint" style="margin:6px 0 0"><span class="nd">szare</span> = klient nagrał albo wpisał serię, ale jej nie odhaczył w aplikacji.</p>' : '';
 function przeglad(d, c, sets, dates, today, rd){
   const ss = sessRows(d, dates), wk = ss.filter(x => x.day >= TL.addDays(today, -6) && x.day <= today);
@@ -2169,7 +2173,7 @@ function przeglad(d, c, sets, dates, today, rd){
     const meta = [x.s.czas_min ? esc(x.s.czas_min) + ' min' : '', nf(x.s.rpe_sesji) >= 0 ? 'RPE ' + pl(x.s.rpe_sesji) : '',
       isFinite(p[1]) && p[1] > 0 ? '<span class="' + (p[1] > 3 ? 'bad' : 'warn') + '">ból ' + pl(p[1]) + (p[0] ? ' ' + esc(p[0]) : '') + '</span>' : 'bez bólu'].filter(Boolean).join(' · ');
     return '<a class="sr" href="#k/' + encodeURIComponent(d.cfg.id) + '/sesje"><b>' + esc(dowDm(x.day)) + ' · ' + esc(x.s.jednostka) + (x.title ? ' ' + esc(x.title) : '') + '</b><small>' + meta + '</small>' +
-      main.map(e => '<span class="sx"><i>' + esc(e.name) + '</i> ' + setsShort(e.sets) + (e.swap ? ' ' + swapTxt(e.swap) : '') + '</span>').join('') +
+      main.map(e => '<span class="sx"><i>' + esc(e.name) + '</i> ' + setsShort(e.sets) + (e.swap ? ' ' + swapTxt(e.swap) : '') + (e.easy ? ' ' + easyTxt(e) : '') + '</span>').join('') +
       (x.s.uwagi ? '<q>' + esc(x.s.uwagi) + '</q>' : '') + '</a>'; }).join('') : '<p class="muted">Brak zapisanych sesji.</p>') + '</div>';
   const recs = TL.records(sets).slice(0, 4);
   const sila = '<div class="card"><h2>Siła · ' + (recs.some(r => !r.oly) ? 'szacowane maksimum' : 'najlepsze kg') + '</h2>' + (recs.length ? recs.map(r => {
@@ -2197,7 +2201,7 @@ function sesList(d, dates){
     return '<details class="ses"' + (i === 0 || TN[x.u] ? ' open' : '') + '><summary>' + sesHead(x) +
       '<span class="muted">' + [x.s.czas_min ? x.s.czas_min + ' min' : '', nf(x.s.rpe_sesji) >= 0 ? 'RPE ' + pl(x.s.rpe_sesji) : '', nf(x.s.samopoczucie) > 0 ? 'samopoczucie ' + x.s.samopoczucie + '/5' : '', isFinite(p[1]) && p[1] > 0 ? 'ból ' + pl(p[1]) + (p[0] ? ' ' + p[0] : '') : '', sv(x.s.odpowiedz_klienta) ? '↩ odpowiedź klienta' : ''].filter(Boolean).map(esc).join(' · ') + '</span></summary>' +
       snBox(x) +
-      '<div class="tw"><table><tbody>' + ex.map(e => '<tr><td><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + tmpTxt(e) + '</td><td class="sets">' + e.sets.map(setTxt).join(', ') + '</td><td>' + esc(e.note) + '</td></tr>').join('') + '</tbody></table></div>' + ndNote(ex) +
+      '<div class="tw"><table><tbody>' + ex.map(e => '<tr><td><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + '</td><td class="sets">' + e.sets.map(setTxt).join(', ') + '</td><td>' + esc(e.note) + '</td></tr>').join('') + '</tbody></table></div>' + ndNote(ex) +
       (x.s.uwagi ? '<p class="note"><span class="eb">Uwagi klienta</span><br>' + esc(x.s.uwagi) + '</p>' : '') +
       komBox(x.s, ex.length) + '</details>';
   }).join('') + '</div>';

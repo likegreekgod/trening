@@ -21,6 +21,17 @@
   };
   /** ćwiczenie na czas: „30 s”, „45 sek” → 's', „2 min” → 'min', inaczej '' (wtedy w polu serii zamiast powtórzeń wpisuje się czas) */
   L.timeUnit = v => { const m = /^\s*\d+(?:[.,]\d+)?\s*(sekund|sek|sec|s|min)(?![a-ząćęłńóśźż])/i.exec(String(v === undefined || v === null ? '' : v)); return !m ? '' : /^min/i.test(m[1]) ? 'min' : 's'; };
+  /** zakres powtórzeń z planu: „8-12”, „8–12” → {lo: 8, hi: 12}; liczba, kompleks, „/str”, czas → null (klient wpisuje, ile zrobił) */
+  L.repRange = v => { const m = /^\s*(\d+)\s*[-–]\s*(\d+)\s*$/.exec(String(v === undefined || v === null ? '' : v)); return m && +m[2] > +m[1] ? { lo: +m[1], hi: +m[2] } : null; };
+  /* ---------- rodzaj obciążenia (30.11): ciężar w kg, masa ciała „BW”, guma z pomocą „guma czerwona” (tekst: bez tonażu i e1RM) ---------- */
+  L.KG_TXT = 24;                                                        // najdłuższy tekst w kg (= KG_TXT_MAX w Code.gs)
+  /** kg z planu / Logu → 'bw' | 'band' | 'kg' */
+  L.loadKind = v => { const t = String(v === undefined || v === null ? '' : v).trim(); return /^bw$/i.test(t) ? 'bw' : /^guma\b/i.test(t) ? 'band' : 'kg'; };
+  /** „guma czerwona” → „czerwona”, „guma” → '' */
+  L.bandOf = v => L.loadKind(v) === 'band' ? String(v).trim().replace(/^guma\b[\s:·-]*/i, '').trim() : '';
+  /** rodzaj + pole → wartość kg do zapisu: bw → „BW”, band → „guma” + kolor, kg → pole bez zmian */
+  L.loadKg = (kind, v) => { const t = String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim();
+    return kind === 'bw' ? 'BW' : kind === 'band' ? ('guma ' + t.replace(/^guma\b[\s:·-]*/i, '')).trim().slice(0, L.KG_TXT) : t; };
   L.repsLabel = v => ({ s: 'sek.', min: 'min' }[L.timeUnit(v)] || 'powt.');
   /* ---------- stoper serii na czas (29.11): cel z planu, przygotowanie, odliczanie, dalej na plusie, strony L/P ---------- */
   L.STW_PREP = 5;                                                       // s na przygotowanie przed startem (pomijalne)
@@ -121,7 +132,9 @@
       const sets = (done && done[e.order]) || [], lights = sets.map(x => L.lightOf(x.rpe, x.fail ? 'FAIL' : ''));
       const kgs = sets.filter(x => !x.fail && typeof x.kg === 'number' && x.kg > 0).map(x => x.kg), today = kgs.length ? Math.max(...kgs) : NaN;
       const base = t ? t : e, planKg = base.kg;
-      const up = /^[AB]$/.test(e.prio || '') && lights.length > 0 && lights.every(q => q === 'L') && isFinite(today) && !L.timeUnit(e.reps)
+      // zakres („8-12”): podwójna progresja = +2,5 kg dopiero, gdy każda seria doszła do górnej granicy; inaczej same 🟢
+      const rr = L.repRange(base.reps), top = rr && sets.length > 0 && sets.every(x => !x.fail && +x.reps >= rr.hi);
+      const up = /^[AB]$/.test(e.prio || '') && (rr ? top : lights.length > 0 && lights.every(q => q === 'L')) && !sets.some(x => x.easy) && isFinite(today) && !L.timeUnit(e.reps)
         && (typeof planKg === 'number' || planKg === '' || planKg === null || planKg === undefined);
       const prop = up ? L.floor25(today + 2.5) : NaN;
       const kg = up && !(num(planKg) >= prop) ? prop : planKg;
@@ -742,6 +755,18 @@
   };
   /** „Przysiad → Leg press | Ból” ↔ {from, to, why} (kolumna Log „zamiana”) */
   L.swapText = s => s && s.to ? `${s.from} → ${s.to} | ${s.why}` : '';
+  /** łatwiejsza wersja ćwiczenia (regresja w trakcie): w Logu zamiana „A → B | łatwiej” w seriach od wybranej; nie jest zamianą całego ćwiczenia */
+  L.EASY_WHY = 'łatwiej';
+  L.isEasySwap = t => { const s = L.parseSwap(t); return !!s && s.why === L.EASY_WHY; };
+  /** wpisy Logu ćwiczenia {seria: log} → {to, from: pierwsza seria robocza z łatwiejszą wersją} albo null */
+  L.easyFromLogs = logs => {
+    let r = null;
+    Object.keys(logs || {}).forEach(k => { const l = logs[k], s = l && L.parseSwap(l.zamiana);
+      if (s && s.why === L.EASY_WHY && /^\d+$/.test(k) && +k > 0 && (!r || +k < r.from)) r = { to: s.to, from: +k }; });
+    return r;
+  };
+  /** czy seria idzie jako łatwiejsza wersja: robocze / dodatkowe od e.from i drop sety; rozgrzewka nie */
+  L.easySet = (e, set) => !!e && (/^\d+$/.test(String(set)) ? +set >= e.from : /^D/i.test(String(set)));
   L.parseSwap = t => { const m = /^(.+?) → (.+?)(?: \| (.*))?$/.exec(String(t || '').trim()); return m ? { from: m[1], to: m[2], why: m[3] || '' } : null; };
 
   /* ---------- ścieżka sztangi i VBT z filmu (wczesna wersja; walidacja z czujnikiem – patrz docs/ui-v2-spec.md) ---------- */
@@ -889,7 +914,7 @@
       if (!name) return { error: 'Podaj nazwę ćwiczenia.' };
       if (!(sets >= 1 && sets <= L.SETS_MAX) || !reps) return { error: 'Serie 1–' + L.SETS_MAX + ' i powtórzenia.' };
       const kv = String(e.kg === undefined || e.kg === null ? '' : e.kg).trim(), kn = parseFloat(kv.replace(',', '.'));
-      const kg = kv === '' ? '' : isFinite(Number(kv.replace(',', '.'))) ? kn : kv.slice(0, 10);
+      const kg = kv === '' ? '' : isFinite(Number(kv.replace(',', '.'))) ? kn : kv.slice(0, L.KG_TXT);
       weeks.forEach(w => {
         const rows = plan.filter(r => inU(r, w));
         // już jest: w kolejnych tygodniach dowolne ćwiczenie o tej nazwie, w tej jednostce wcześniej dodane (ponowne naniesienie tej samej zmiany nic nie dubluje)
