@@ -1967,9 +1967,18 @@ test('Własny trening: Plan → wyszukiwarka z bazy, własna nazwa, zapis W1, tr
   assert.equal((await p.$$('.card[data-card="2"] a.inf')).length, 0);
   await p.click('.set[data-o="1"][data-s="1"] .ok'); await p.waitForTimeout(80);
   assert.deepEqual((({ day, order, set, name }) => ({ day, order, set, name }))(lastSet(calls)), { day: 'W1', order: 1, set: 1, name: 'Hammer Curl' });
+  // „Dodaj ćwiczenie” widoczne w trzech miejscach: karta pod listą, „⋯” jednostki, tryb skupienia (na każdym kroku)
+  assert.match(await p.textContent('#own-add'), /Dodaj ćwiczenie/);
+  await p.click('#umore'); await p.click('#u-add');
+  assert.equal(await p.textContent('#sheet-t'), 'Dodaj ćwiczenie');
+  await p.evaluate(() => closeSheet()); await p.waitForSelector('#sheet', { state: 'hidden' });
+  await p.evaluate(() => fxSet(true)); await p.waitForSelector('#fx-add');
+  await p.click('#fx-add'); assert.equal(await p.textContent('#sheet-t'), 'Dodaj ćwiczenie');
+  await p.evaluate(() => closeSheet()); await p.waitForSelector('#sheet', { state: 'hidden' });
+  await p.evaluate(() => fxSet(false));
   await p.click('#own-add');
   assert.equal(await p.textContent('#sheet-t'), 'Dodaj ćwiczenie');
-  assert.equal((await p.$$('#ow-list .ow-it.old')).length, 2);                   // istniejących nie da się usunąć
+  assert.equal((await p.$$('#ow-list .ow-it.old')).length, 2);                  // istniejących nie da się usunąć
   await p.fill('#ow-q', 'pull'); await p.dispatchEvent('#ow-q', 'input'); await p.click('#ow-res .ow-add[data-n="Pull-up"]');
   // przeglądanie po partii (kafle regionów → lista; z planu najpierw, potem z filmem) i ćwiczenie na czas
   assert.deepEqual(await p.$$eval('#ow-res [data-pkr]', b => b.map(x => x.dataset.pkr)), ['plecy', 'ramiona', 'brzuch']);
