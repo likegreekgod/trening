@@ -996,7 +996,7 @@ function todayDraw(){
   $('#main').classList.remove('slim');
   const box = $('#today'); if (!box) return;
   const exs = curExs(); if (!exs.length) return;
-  const t = todayInfo(exs.map(ex => ({ order: ex.order, name: ex.name, prio: ex.prio, sets: ex.skip && !ex.sets ? 0 : ex.sets,
+  const t = todayInfo(exs.map(ex => ({ order: ex.order, name: swName(ex), prio: ex.prio, sets: ex.skip && !ex.sets ? 0 : ex.sets,
     done: document.querySelectorAll(`.set[data-o="${ex.order}"][data-k="p"]:not([data-st=""])`).length })), curDate(), localDate(), unitList().some(u => u.date === localDate()));
   const d = weekday(curDate()) + ' ' + ddmm(curDate()), W = winCur();
   const eye = W ? `<span>Ten tydzień</span><em>${W.info.done} z ${W.info.n}</em>`
@@ -1867,6 +1867,8 @@ function withSwap(ex){
   if (!(k in m)) { const l = Object.values(exLogs(ex)).find(x => x.zamiana); s = l ? parseSwap(l.zamiana) : null; }
   return s && s.to ? Object.assign({}, ex, { name: s.to, swap: s }) : ex;
 }
+/** nazwa ćwiczenia z dzisiejszą zamianą (pasek „Następne”, zakładka pary) */
+const swName = ex => ex ? withSwap(ex).name || '' : '';
 function setSwap(ex, s){
   const m = swGet(); m[swKey(ex)] = s;
   try { localStorage.setItem(SWK, JSON.stringify(m)); } catch (e) {}
@@ -3755,7 +3757,7 @@ function fxDraw(){
     <div class="fx-seg" role="img" aria-label="Zrobione ${done.length} z ${exs.length} ćwiczeń">${exs.map(ex => `<i class="${done.includes(ex.order) ? 'd' : show.includes(ex.order) ? 'c' : ''}"></i>`).join('')}</div>`;
   $('#fx-list').onclick = () => fxSet(false);
   const nx = steps[FXI + 1], nav = $('#fx-nav');
-  const nxName = nx ? (nx.grp ? (nx.orders.length === 2 ? 'Superseria ' : 'Obwód ') + nx.grp : (exs.find(ex => ex.order === nx.orders[0]) || {}).name || '') : 'Podsumowanie';
+  const nxName = nx ? (nx.grp ? (nx.orders.length === 2 ? 'Superseria ' : 'Obwód ') + nx.grp : swName(exs.find(ex => ex.order === nx.orders[0]))) : 'Podsumowanie';
   const add = LIVE && EDIT && exs[0] && !exs[0].own && !sessDone(cur.week, cur.day) ? '<button type="button" class="fx-add" id="fx-add">+ Ćwiczenie</button>' : '';
   nav.innerHTML = add + (st
     ? `<button type="button" id="fx-prev" aria-label="Poprzednie ćwiczenie" ${FXI ? '' : 'disabled'}>‹</button><button type="button" class="n" id="fx-next"><small>${nx ? 'Następne' : 'Dalej'}</small><span>${esc(nxName)} ›</span></button>`
@@ -3766,7 +3768,7 @@ function fxDraw(){
   tlDraw(steps, exs, done);
   if (EMB && !tlOn()) tlLights();   // para obok siebie (pół ekranu = układ telefonu): światła też od razu pod serią
   if (EMB) { const rows = [...document.querySelectorAll('#main .card[data-card] .set')].filter(r => /^[px]$/.test(r.dataset.k || ''));
-    embSay({ sets: [rows.filter(r => r.dataset.st).length, rows.length], ex: st ? (show.length > 1 ? title : (exs.find(ex => ex.order === show[0]) || {}).name || '') : 'Podsumowanie' }); }
+    embSay({ sets: [rows.filter(r => r.dataset.st).length, rows.length], ex: st ? (show.length > 1 ? title : swName(exs.find(ex => ex.order === show[0]))) : 'Podsumowanie' }); }
 }
 /* ---------- tablet w trybie „Prowadź” (szerokość ≥ 768 px, tryb skupienia; docs/zmiany/2026-11-29-prowadz-tablet.md):
    #tl = lista ćwiczeń jednostki (poziom: kolumna po lewej, pion: pasek nad kartą), #tr = przerwa (#rest przeniesiony, tylko ≥ 1000 px),
