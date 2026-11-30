@@ -61,7 +61,7 @@ const $ = s => document.querySelector(s);
 const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, localDate,
   addDays, dayDiff, ddmm, weekday, monthShort, units, lightWeeks, blockInfo, unitStats,
   RIR_OPTS, rirOfRpe, rpeOfRir, rirMin, plateZone, lastTop, exHistory, planEdit, restSec, fmtClock, plates,
-  isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap,
+  isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
   doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
@@ -1857,8 +1857,34 @@ const swKey = ex => cur.week + '|' + cur.day + '|' + ex.order;
 function withSwap(ex){
   const m = swGet(), k = swKey(ex);
   let s = k in m ? m[k] : null;
-  if (!(k in m)) { const l = Object.values(exLogs(ex)).find(x => x.zamiana); s = l ? parseSwap(l.zamiana) : null; }
+  if (!(k in m)) { const l = Object.values(exLogs(ex)).find(x => x.zamiana && !isEasySwap(x.zamiana)); s = l ? parseSwap(l.zamiana) : null; }
   return s && s.to ? Object.assign({}, ex, { name: s.to, swap: s }) : ex;
+}
+/* ---------- łatwiejsza wersja (30.11): „⇣ Łatwiej: B” od następnej niezapisanej serii; zapisane serie zostają jako A (ez_<klucz>, Log „A → B | łatwiej”) ---------- */
+const EZK = 'ez_' + KEY;
+function ezGet(){ try { return JSON.parse(localStorage.getItem(EZK) || '{}'); } catch (e) { return {}; } }
+/** {to, from} albo null: telefon (także cofnięta = null) ma pierwszeństwo przed Logiem */
+function easyOf(ex){ const m = ezGet(), k = swKey(ex); return k in m ? m[k] : easyFromLogs(exLogs(ex)); }
+function setEasy(ex, e){ const m = ezGet(); m[swKey(ex)] = e; try { localStorage.setItem(EZK, JSON.stringify(m)); } catch (err) {} }
+/** łatwiejsza wersja z planu (kolumna latwiej) albo bazy; nie przy zamianie całego ćwiczenia, boju, pominięciu ani własnym treningu */
+const easyName = ex => !ex.swap && !ex.own && !isOly(ex) && String(ex.easy || '').trim() && String(ex.easy).trim().toLowerCase() !== String(ex.name).trim().toLowerCase() ? String(ex.easy).trim() : '';
+/** pierwsza robocza / dodatkowa seria bez zapisu (od niej zaczyna się łatwiejsza wersja) */
+function easyStart(ex){ const L0 = exLogs(ex); let n = 1; while (L0[n] && L0[n].wykonane === 'TAK') n++; return n; }
+function easyLine(ex){
+  const to = easyName(ex), e = easyOf(ex); if (!to && !e) return '';
+  if (e) return `<div class="easy on" data-ez="${ex.order}"><span><b>⇣ ${esc(e.to)}</b><small>od serii ${e.from} · łatwiejsza wersja</small></span><button type="button" class="btn sm" data-ezu="${ex.order}">↶ Wróć</button></div>`;
+  return `<div class="easy" data-ez="${ex.order}"><button type="button" class="ghost ezb" data-eza="${ex.order}"><i aria-hidden="true">⇣</i><span>Za trudno? <b>${esc(to)}</b></span></button></div>`;
+}
+/** włącza / cofa łatwiejszą wersję: niezapisane serie od „from” dostają nową nazwę; zapisane nie zmieniają się (cofnięcie zapisuje je jeszcze raz bez zamiany) */
+function easySet0(ex, on){
+  const e = on ? { to: easyName(ex), from: easyStart(ex) } : null, old = easyOf(ex);
+  setEasy(ex, e);
+  if (!on && old) { const L0 = exLogs(ex), s0 = curExs()[0] || {};
+    Object.keys(L0).forEach(set => { const l = L0[set]; if (!l || l.deleted || !isEasySwap(l.zamiana)) return;
+      const row = document.querySelector(`.set[data-o="${ex.order}"][data-s="${set}"]`); if (!row) return;
+      const p = Object.assign(payloadOf(row, ex, s0), { name: ex.name, swap: '' }); putLocal(ex, p); send('logSet', p).catch(() => {}); }); }
+  toast(on ? 'Od serii ' + e.from + ': ' + e.to + '. Zrobione serie zostają jako ' + ex.name + '.' : 'Wracasz do: ' + ex.name + '.');
+  renderTrening();
 }
 function setSwap(ex, s){
   const m = swGet(); m[swKey(ex)] = s;
@@ -3158,13 +3184,14 @@ function rowHtml(ex, set, kind, def){
   // pole puste + propozycja (z planu, z poprzedniej serii, drop ~80%) jako szary placeholder; zapisana seria = wartość z Logu
   const kg = blank(l.kg) ? '' : l.kg, reps = blank(l.powt) ? '' : l.powt;
   const kgP = kind === 'p' ? ex.kg : (blank(d.kg) ? '' : d.kg);
-  const repsP = kind === 'p' ? (repsDefault(ex.reps) || '') : (blank(d.reps) ? '' : d.reps);
+  const rr = kind === 'p' || kind === 'x' ? repRange(ex.reps) : null;          // zakres „8-12”: podpowiedź „8–12” bez wartości, klient wpisuje, ile zrobił
+  const repsP = kind === 'p' ? (rr ? '' : repsDefault(ex.reps) || '') : (blank(d.reps) ? '' : d.reps);
   const fail = /FAIL/.test(l.typ || ''), st = l.wykonane !== 'TAK' ? '' : fail ? 'x' : 'ok';
   const drop = (kind === 'p' || kind === 'x') && /DROP/.test(l.typ || '');
   const phAttr = (v, lbl) => blank(v) ? ` placeholder="${lbl}" data-ph=""` : ` placeholder="${esc(fmtKg(v))}" data-ph="${esc(fmtKg(v))}"`;
   const kgIn = `<input inputmode="decimal" class="kg${blank(kgP) ? '' : ' ph'}" value="${esc(fmtKg(kg))}"${phAttr(kgP, 'kg')} aria-label="kg">`;
   const rl = repsLabel(ex.reps);                                               // ćwiczenie na czas („30 s”): w polu sekundy zamiast powtórzeń
-  const repsIn = `<input inputmode="decimal" class="reps${blank(repsP) ? '' : ' ph'}" value="${esc(fmtKg(reps))}"${phAttr(repsP, rl)} data-u="${rl}" aria-label="${rl === 'powt.' ? 'powtórzenia' : rl === 'min' ? 'minuty' : 'sekundy'}">`;
+  const repsIn = `<input inputmode="decimal" class="reps${blank(repsP) ? '' : ' ph'}" value="${esc(fmtKg(reps))}"${phAttr(repsP, rr && blank(repsP) ? rr.lo + '–' + rr.hi : rl)} data-u="${rl}"${rr ? ` data-rr="${rr.lo}–${rr.hi}"` : ''} aria-label="${rl === 'powt.' ? 'powtórzenia' : rl === 'min' ? 'minuty' : 'sekundy'}">`;
   // seria na czas („45 s”): niezapisana = przycisk stopera ▶ (pole sekund schowane, „Wpiszę ręcznie” je pokazuje); zapisana = zwykłe pole
   const goal = kind !== 'w' && !isOly(ex) ? stwGoal(ex.reps) : null;
   const repsCell = !goal ? repsIn : `<div class="rw">${repsIn}<button type="button" class="stw" aria-label="Stoper: seria ${setLabel(set, kind)}, cel ${goal.sec} s${goal.sides ? ' na stronę' : ''}"><i aria-hidden="true">▶</i><b>${goal.sec}</b></button></div>`;
@@ -3186,7 +3213,8 @@ function rowHtml(ex, set, kind, def){
       <button type="button" class="lt ${queued(ex, set) ? 'pend' : ''}" aria-label="Ocena: ${q ? RATE[q].label : 'brak'} – dotknij, aby ocenić">${lightsHtml(q)}<small>${q ? RATE[q].label : 'oceń'}</small></button>
       ${camCell}
     </div>`;
-  return `<div class="set ${cls} k-${kind} ${fail ? 'fail' : ''} ${drop ? 't-d' : ''}" data-o="${ex.order}" data-s="${set}" data-k="${kind}" data-st="${st}" data-rpe="${esc(String(rpe0))}">
+  const ez = kind !== 'w' && easySet(easyOf(ex), set) ? ' ez' : '';
+  return `<div class="set ${cls} k-${kind} ${fail ? 'fail' : ''} ${drop ? 't-d' : ''}${ez}" data-o="${ex.order}" data-s="${set}" data-k="${kind}" data-st="${st}" data-rpe="${esc(String(rpe0))}">
       <div class="n">${num0}</div>
       ${kgIn}
       ${repsCell}
@@ -3197,7 +3225,7 @@ function rowHtml(ex, set, kind, def){
 }
 /** pole serii: wartość wpisana, a gdy puste — propozycja z placeholdera (z planu albo z poprzedniej serii) */
 const fv = el => !el ? '' : el.value.trim() !== '' ? el.value : (el.dataset.ph || '');
-const setPh = (el, v) => { v = v === undefined || v === null ? '' : String(v); el.dataset.ph = v; el.placeholder = v || (el.classList.contains('kg') ? 'kg' : el.dataset.u || 'powt.'); el.classList.toggle('ph', !!v); };
+const setPh = (el, v) => { v = v === undefined || v === null ? '' : String(v); el.dataset.ph = v; el.placeholder = v || (el.classList.contains('kg') ? 'kg' : el.dataset.rr || el.dataset.u || 'powt.'); el.classList.toggle('ph', !!v); };
 const setLabel = (set, kind) => (kind === 'w' || kind === 'd' || SIMPLE) ? set : 'S' + set;
 /** proponowana rozgrzewka (lib warmupSets): tylko ćwiczenie główne (A) z liczbą kg w planie, nie na czas */
 const warmPlan = ex => ex.prio !== 'A' || timeUnit(ex.reps) || (ex.skip && !ex.sets) ? []
@@ -3354,6 +3382,7 @@ function card(ex, tag){
     ${tempoBox(ex)}
     ${lastLine(ex)}
     ${SIMPLE ? hintSimple(ex) : ''}
+    ${easyLine(ex)}
     ${dropInfo}
     ${ex.note ? `<div class="note">${esc(ex.note)}</div>` : ''}
     ${emom ? emomBox(ex) : ''}
@@ -3361,7 +3390,7 @@ function card(ex, tag){
     ${head}
     <div class="sets">${rows}</div>
     ${tools}
-    ${SIMPLE && !oly ? `<button class="btn all" data-all="${ex.order}" ${allDone ? 'hidden' : ''}>✓ Wszystko jak w planie</button>` : ''}
+    ${SIMPLE && !oly && !repRange(ex.reps) ? `<button class="btn all" data-all="${ex.order}" ${allDone ? 'hidden' : ''}>✓ Wszystko jak w planie</button>` : ''}
     ${noteBox}
     ${LIVE ? liveNoteBox(ex) : ''}
     </div>
@@ -3498,7 +3527,7 @@ function nextDraft(){
   const exs = curExs(), done = {};
   raw.forEach(r => { const ex = exs.find(x => x.order === r.order); if (!ex) return; const L2 = exLogs(ex);
     done[r.order] = Object.keys(L2).filter(k => /^\d+$/.test(k) && +k > 0).map(k => L2[k]).filter(l => l.wykonane === 'TAK' || /FAIL/.test(l.typ || ''))
-      .map(l => ({ kg: num(l.kg), rpe: num(l.rpe), fail: /FAIL/.test(l.typ || '') })); });
+      .map(l => ({ kg: num(l.kg), reps: num(l.powt), rpe: num(l.rpe), fail: /FAIL/.test(l.typ || ''), easy: isEasySwap(l.zamiana) })); });
   const t0 = target[0], date = t0 ? t0.date || '' : addDays(curDate(), 7);
   return { week, day: cur.day, title: (t0 || raw[0]).title || cur.day, date, exists: !!target.length,
     items: nextUnit(raw.map(r => ({ order: r.order, name: r.name, sets: r.sets, reps: r.reps, kg: r.kg, rpe: r.rpe, prio: r.prio })), done, target.length ? target : null) };
@@ -3874,11 +3903,12 @@ function payloadOf(row, ex, s0){
   const set = setKey(row.dataset.s), prev = getLog(ex, set) || {}, st = row.dataset.st, lt = !!row.querySelector('.lt');
   const fail = st === 'x', drop = row.dataset.k === 'd' || row.classList.contains('t-d');
   const ocena = lt && st ? row.dataset.rate || '' : '';
-  return { week: cur.week, day: cur.day, date: s0.date, order: ex.order, name: ex.name, set,
+  const e = easyOf(ex), ez = easySet(e, set);
+  return { week: cur.week, day: cur.day, date: s0.date, order: ex.order, name: ez ? e.to : ex.name, set,
     kg: num(fv(row.querySelector('.kg'))), reps: num(fv(row.querySelector('.reps'))),
     rpe: fail || !st || !isNum(num(row.dataset.rpe)) ? '' : num(row.dataset.rpe), vbt: blank(prev.vbt_ms) ? '' : prev.vbt_ms,
     vbtPeak: blank(prev.vbt_peak) ? '' : prev.vbt_peak, height: blank(prev.wysokosc_cm) ? '' : prev.wysokosc_cm, path: prev.sciezka || '',
-    done: st !== '', video: prev.film_link || '', typ: [drop ? 'DROP' : '', fail ? 'FAIL' : ''].filter(Boolean).join('+'), ocena, swap: swapText(ex.swap), note: exNote(ex),
+    done: st !== '', video: prev.film_link || '', typ: [drop ? 'DROP' : '', fail ? 'FAIL' : ''].filter(Boolean).join('+'), ocena, swap: ez ? swapText({ from: ex.name, to: e.to, why: EASY_WHY }) : swapText(ex.swap), note: exNote(ex),
     ...tempoField(ex, set, prev) };
 }
 /* ---------- tempo (28.11): plakietka „⏱ 6-0-1-0” w recepcie, fazy po dotknięciu, „⋯ → Tempo nie wyszło” = Log.tempo „-” w seriach roboczych ---------- */
@@ -3934,6 +3964,11 @@ function bindRow(row, ex, s0){
     const t0 = tGet()[skey()];
     if (st && t0 && !curSess().id && (Date.now() - t0 > STALE_H * 3600000 || Date.now() - t0 > LATE_START_MIN * 60000 && !document.querySelector('.set[data-st]:not([data-st=""])'))) {
       restartClock(); toast('Czas treningu liczę od teraz.');
+    }
+    const ri = row.querySelector('.reps');
+    if (st === 'ok' && ri && ri.dataset.rr && ri.value.trim() === '' && !ri.dataset.ph) {   // zakres: liczba powtórzeń od klienta, nigdy z planu
+      ri.classList.remove('need'); void ri.offsetWidth; ri.classList.add('need'); ri.focus();
+      toast('Wpisz liczbę zrobionych powtórzeń (plan ' + ri.dataset.rr + ').'); return;
     }
     markStart();
     const was = row.dataset.st, wasDone = cardDone(ex.order);
@@ -4031,6 +4066,8 @@ function bind(exs, s0){
   document.querySelectorAll('[data-tmp]').forEach(b => b.onclick = () => { const o = +b.dataset.tmp, box = document.querySelector(`[data-tmpx="${o}"]`), open = !TMO.has(o);
     if (open) TMO.add(o); else TMO.delete(o); b.setAttribute('aria-expanded', String(open)); if (box) box.hidden = !open; });
   document.querySelectorAll('[data-tmpu]').forEach(b => b.onclick = () => setTempoMiss(exOf(b.dataset.tmpu), false));
+  document.querySelectorAll('[data-eza]').forEach(b => b.onclick = () => easySet0(exOf(b.dataset.eza), true));
+  document.querySelectorAll('[data-ezu]').forEach(b => b.onclick = () => easySet0(exOf(b.dataset.ezu), false));
   exs.filter(ex => isEmom(ex) && !(ex.skip && !ex.sets)).forEach(ex => bindEmom(ex, s0, { rowsOf, rowOf, addRow, refreshDel }));
   // tryb prosty: zaznacz wszystkie niezapisane serie robocze ćwiczenia
   document.querySelectorAll('[data-all]').forEach(b => b.onclick = () => {

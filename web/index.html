@@ -893,6 +893,17 @@
   .hpb u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
   .hp b{font:500 15px var(--f-mono);color:var(--ink);text-align:right}
   .hp small{font-size:12px;color:var(--muted)}
+  .easy{margin:4px 0 8px}
+  .easy .ezb{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;text-align:left;font-size:15px;padding:6px 12px;border:1px dashed var(--line);border-radius:var(--r)}
+  .easy .ezb i{font-style:normal;font-weight:700;color:var(--accent)}
+  .easy .ezb b{color:var(--ink)}
+  .easy.on{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border-radius:var(--r);background:var(--surface-2);box-shadow:inset 4px 0 0 var(--accent)}
+  .easy.on>span{flex:1;display:grid;gap:2px;font-size:15px}
+  .easy.on small{font-size:12px;color:var(--muted)}
+  .set.ez{box-shadow:inset 3px 0 0 var(--accent)}
+  .reps.need{outline:2px solid var(--accent);animation:need .3s 2}
+  @keyframes need{50%{transform:translateX(3px)}}
+  @media (prefers-reduced-motion: reduce){.reps.need{animation:none}}
   .swapped{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;font-size:14px;color:var(--ink-2);border-left:4px solid var(--accent);padding:2px 0 2px 10px}
   .opts{display:grid;gap:4px}
   .opts.why{grid-template-columns:1fr 1fr}
