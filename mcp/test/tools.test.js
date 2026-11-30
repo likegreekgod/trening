@@ -1,7 +1,7 @@
 // Testy pośrednika MCP (czyste funkcje, dane syntetyczne): node --test mcp/test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TOOLS, run, d10, dzis, klient, jednostka, tutS, kalendarz, kalZakres, kalWidok, planBloku, cwLine, setTxt, light, ZAPIS, klientNowy, karta, e1rm, filmy, filmRef, refParse, tor, przesunTxt } from '../src/tools.js';
+import { TOOLS, run, d10, dzis, klient, jednostka, tutS, kalendarz, kalZakres, kalWidok, planBloku, cwLine, setTxt, light, ZAPIS, klientNowy, karta, e1rm, filmy, filmRef, refParse, tor, przesunTxt, wnioski } from '../src/tools.js';
 import { handle, handleBody, VERSIONS, rec } from '../src/mcp.js';
 import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, UI_KAL, UI_PLAN, KLIENT_HTML, FILM_HTML, TOR_HTML, KAL_HTML, PLAN_HTML } from '../src/ui.js';
 
@@ -625,4 +625,23 @@ test('sufit podpowiedzi ciężaru (29.11): w planie jednostki i w zmien_plan', a
   const calls = [], api = async (fn, ...args) => { calls.push([fn, ...args]); return { n: 1, weeks: [3] }; };
   await run('zmien_plan', { id: 'ania', tydzien: 3, jednostka: 'B', zmiany: [{ nr: 1, sufit: 'plan' }, { nr: 2, sufit: '' }] }, api);
   assert.deepEqual(calls[0][2].ex, [{ order: 1, ceil: 'plan' }, { order: 2, ceil: '' }]);
+});
+
+test('wnioski trenera: od początku bloku, „wszystko”, zapis przy filmie (prywatne, w ZAPIS)', async () => {
+  const calls = [], api = async (fn, ...a) => { calls.push([fn, ...a]);
+    if (fn === 'trKlient') return { blocks: [{ blok: 'B1', od: '2026-08-31' }, { blok: 'B2', od: '2026-10-12' }, { blok: '(bez bloku)', od: '2026-12-01' }] };
+    if (fn === 'trWnioski') return { name: 'Ola', groups: [{ ex: 'Rwanie', last: '2026-11-22', items: [{ date: '2026-11-22', week: 5, day: 'D4', set: '2', kg: 77.5, reps: '1', film: true, text: 'To był podrzut, nie rwanie.' }] }] };
+    if (fn === 'trWnioskiFilm') return { text: String(a[5]).trim() };
+    return {}; };
+  const r = await run('wnioski', { id: 'Ola' }, api);
+  assert.deepEqual(calls.find(c => c[0] === 'trWnioski'), ['trWnioski', 'ola', { od: '2026-10-12' }]);       // bieżący blok, bez „(bez bloku)”
+  assert.deepEqual(r, { klient: 'Ola', od: '2026-10-12', cwiczenia: [{ cwiczenie: 'Rwanie', ostatnio: '2026-11-22', wpisy: [{ data: '2026-11-22', tydzien: 5, jednostka: 'D4', seria: '2', wykonanie: '77.5×1', film: 'tak', tekst: 'To był podrzut, nie rwanie.' }] }], razem: 1 });
+  calls.length = 0; await run('wnioski', { id: 'ola', od: 'wszystko', cwiczenie: 'Rwanie' }, api);
+  assert.deepEqual(calls, [['trWnioski', 'ola', { cwiczenie: 'Rwanie' }]]);
+  assert.match(wnioski({ name: 'Ola', groups: [] }, '2026-10-12').uwaga, /wszystko/);
+  assert.deepEqual(await run('wnioski_filmu', { ref: 'ola|5|D4|1|2', tekst: ' Podrzut. ' }, api), { zapisano: true, wnioski: 'Podrzut.', widzi_klient: false });
+  assert.deepEqual(calls.pop(), ['trWnioskiFilm', 'ola', 5, 'D4', 1, '2', ' Podrzut. ']);
+  assert.ok(ZAPIS.includes('trWnioskiFilm') && !ZAPIS.includes('trWnioski'));
+  // „filmy” pokazuje wniosek przy filmie
+  assert.equal(filmy({ videos: [{ id: 'ola', name: 'Ola', at: '2026-11-22', week: 5, day: 'D4', order: 1, ex: 'Rwanie', set: '2', kom: 'x', pn: 'Podrzut.' }] }, '', true).filmy[0].wnioski_trenera, 'Podrzut.');
 });

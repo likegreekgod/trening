@@ -608,7 +608,8 @@ function komFilmDraw(v, who){
     (like && !likeBig ? '<button class="b" type="button" id="kf-like"' + dis + ' title="' + esc(like.komT) + '">↺ Jak w serii ' + esc(like.set) + '</button>' : '') + '<span class="sp"></span>' +
     (st.ok ? '<span class="saved" role="status">✓ Zapisano' + (st.okSets ? ' przy seriach ' + esc(st.okSets) : '') + '</span>' : '') + '<button class="b p" type="button" id="kf-save"' + dis + '>' + (st.busy ? 'Zapisuję…' : n ? 'Zapisz do ' + (n + 1) + ' filmów' : 'Zapisz') + '</button></div>' +
     (st.err ? '<p class="err" role="alert">' + esc(st.err) + '</p>' : '') + repBox(v.rep, v.repAt, v.name) +
-    '<p class="hint" style="margin-top:8px">Klient zobaczy komentarz przy tej serii w zakładce Trener. Linia zaczynająca się od „0:03,5” (albo „0:03”) to chwila filmu z dokładnością do 1/10 s: w panelu pokazuje się jako kreska na pasku, którą możesz kliknąć.</p>';
+    '<p class="hint" style="margin-top:8px">Klient zobaczy komentarz przy tej serii w zakładce Trener. Linia zaczynająca się od „0:03,5” (albo „0:03”) to chwila filmu z dokładnością do 1/10 s: w panelu pokazuje się jako kreska na pasku, którą możesz kliknąć.</p>' +
+    pnBox(v);
   const ta = $('#kf-txt');
   const label = () => { const sv = $('#kf-save'), sh = TL.komShared(ta.value), m = sh ? sibs.filter(x => st.also.indexOf(vKey(x)) >= 0).length : 0; if (sv && !st.busy) sv.textContent = m ? 'Zapisz do ' + (m + 1) + ' filmów' : 'Zapisz'; };
   ta.oninput = () => { st.text = ta.value; st.ok = false; marks(); label(); };
@@ -632,7 +633,38 @@ function komFilmDraw(v, who){
     if (location.hash.startsWith('#filmy') && VSEL === k) { komFilmDraw(v, who);
       [v].concat(others).forEach(x => document.querySelectorAll('[data-vk="' + CSS.escape(vKey(x)) + '"] b').forEach(b => { const n = b.querySelector('.new'); if (n && x.kom) { n.className = 'new done'; n.textContent = '✓ skomentowany'; } })); marks(); }
   };
+  pnBind(v);
   marks();
+}
+/* Prywatne wnioski trenera przy serii (30.11.2026, docs/zmiany/2026-11-30-wnioski-trenera.md): Log.notatka_trenera,
+ * ta sama kolumna co „🔒 tylko ja” w „Prowadź”. Klient jej nie dostaje (getData → liveView_). Zbiór: karta klienta → Bloki
+ * („Twoje wnioski”, wnCard), szkic AI następnego bloku i Claude (narzędzie „wnioski”). Stan pola w PN, tylko w pamięci strony. */
+const PN = {};
+const pnRecent = (v, text) => { const have = new Set(String(text || '').split('\n').map(l => l.trim())), out = [];
+  PUL.videos.filter(x => x !== v && x.pn && x.id === v.id && String(x.ex).toLowerCase() === String(v.ex).toLowerCase()).sort((a, b) => String(b.at).localeCompare(String(a.at)))
+    .forEach(x => String(x.pn).split('\n').map(l => l.trim()).filter(Boolean).forEach(l => { if (!have.has(l) && out.indexOf(l) < 0) out.push(l); }));
+  return out.slice(0, 4); };
+function pnBox(v){
+  const st = PN[vKey(v)] = PN[vKey(v)] || {}, text = (st.text !== undefined ? st.text : v.pn) || '', dis = st.busy ? ' disabled' : '', rec = pnRecent(v, text);
+  return '<div class="pn" id="kf-pn"><div class="t">🔒 Twoje wnioski<small>tylko Ty · klient tego nie widzi</small></div>' +
+    '<textarea id="kf-pn-txt" aria-label="Twoje wnioski, niewidoczne dla klienta" placeholder="Np. Łokcie opóźnione w 3 seriach z rzędu. W następnym bloku: high pull i tall snatch."' + dis + '>' + esc(text) + '</textarea>' +
+    (rec.length ? '<div class="kq" role="group" aria-label="Twoje wcześniejsze wnioski"><div class="eb">Wcześniej u ' + esc(v.name) + ' · ' + esc(v.ex) + '</div>' + rec.map((t, i) => '<button type="button" data-pnq="' + i + '"' + dis + '>+ ' + esc(t) + '</button>').join('') + '</div>' : '') +
+    '<div class="row2"><span class="sp"></span>' + (st.ok ? '<span class="saved" role="status">✓ Zapisano wnioski</span>' : '') +
+    '<button class="b" type="button" id="kf-pn-save"' + dis + '>' + (st.busy ? 'Zapisuję…' : 'Zapisz wnioski') + '</button></div>' +
+    (st.err ? '<p class="err" role="alert">' + esc(st.err) + '</p>' : '') +
+    '<p class="hint">Zbierają się w karcie klienta → Bloki („Twoje wnioski”), w szkicu AI następnego bloku i w Claude. Klient, jego aplikacja i jego asystent AI ich nie dostają.</p></div>';
+}
+function pnBind(v){
+  const k = vKey(v), st = PN[k] = PN[k] || {}, ta = $('#kf-pn-txt'); if (!ta) return;
+  const rec = pnRecent(v, ta.value), redraw = () => { const box = $('#kf-pn'); if (box) { box.outerHTML = pnBox(v); pnBind(v); } };
+  ta.oninput = () => { st.text = ta.value; st.ok = false; const ok = $('#kf-pn .saved'); if (ok) ok.remove(); };
+  document.querySelectorAll('[data-pnq]').forEach(b => b.onclick = () => { const cur = ta.value.replace(/\s+$/, ''); st.text = cur ? cur + '\n' + rec[+b.dataset.pnq] : rec[+b.dataset.pnq]; st.ok = false; redraw(); const a = $('#kf-pn-txt'); a.focus(); a.setSelectionRange(a.value.length, a.value.length); });
+  $('#kf-pn-save').onclick = async () => {
+    st.busy = true; st.err = ''; st.text = ta.value; redraw();
+    try { const r = await guard(api('trWnioskiFilm', v.id, v.week, v.day, v.order, v.set, st.text)); v.pn = r.text; PN[k] = { ok: true }; if (CK[v.id]) delete CK[v.id]; }
+    catch (e) { st.busy = false; if (!e.auth) st.err = e.message; }
+    if (VSEL === k) redraw();
+  };
 }
 
 /* ---------- bloki ---------- */
@@ -2202,11 +2234,35 @@ document.addEventListener('click', async e => {
     if (CID === cid) komDraw(s);
   }
 });
+/* „Twoje wnioski” (30.11.2026): Log.notatka_trenera klienta (wnioski z filmów i „🔒 tylko ja” z „Prowadź”) pogrupowane po
+ * ćwiczeniu, najnowsze na górze; ten sam podział co wnioski_ w Trener.gs. Zakres: od początku ostatniego bloku albo wszystko (WNA). */
+let WNA = false;
+function wnGroups(logs, od){
+  const by = {};
+  (logs || []).forEach(l => { const t = sv(l.notatka_trenera).trim(); if (!t) return;
+    const ex = sv(l.cwiczenie).trim(), dd = sv(l.data).slice(0, 10) || sv(l.zapisano).slice(0, 10); if (od && dd && dd < od) return;
+    const g = by[ex.toLowerCase()] = by[ex.toLowerCase()] || { ex, last: '', items: [] };
+    g.items.push({ dd, w: l.tydzien, day: sv(l.jednostka), set: sv(l.seria), kg: sv(l.kg), reps: sv(l.powt), film: sv(l.film_link), t }); if (dd > g.last) g.last = dd; });
+  return Object.values(by).map(g => (g.items.sort((a, b) => b.dd.localeCompare(a.dd) || a.set.localeCompare(b.set)), g)).sort((a, b) => b.last.localeCompare(a.last) || a.ex.localeCompare(b.ex));
+}
+function wnCard(d, b){
+  const od = !WNA && b ? sv(b.od).slice(0, 10) : '', gs = wnGroups(d.logs, od), all = wnGroups(d.logs, '').reduce((n, g) => n + g.items.length, 0);
+  const n = gs.reduce((s, g) => s + g.items.length, 0);
+  return '<div class="card wn" id="wn"><h2>🔒 Twoje wnioski</h2>' +
+    (b ? '<div class="chips" role="group" aria-label="Zakres" style="margin:0 0 6px"><button class="chip" type="button" data-wna="0" aria-pressed="' + !WNA + '">Blok ' + esc(b.blok) + ' od ' + esc(dm(b.od)) + ' · ' + (WNA ? wnGroups(d.logs, sv(b.od).slice(0, 10)).reduce((s, g) => s + g.items.length, 0) : n) + '</button><button class="chip" type="button" data-wna="1" aria-pressed="' + WNA + '">Wszystkie · ' + all + '</button></div>' : '') +
+    (gs.length ? gs.map(g => '<div class="wng"><b>' + esc(g.ex) + '<small>' + g.items.length + ' · ostatnio ' + esc(dm(g.last)) + '</small></b><ul>' +
+      g.items.slice(0, 6).map(i => '<li><span class="d">' + esc(dm(i.dd)) + ' · s.' + esc(i.set) + (i.kg ? ' · ' + esc(i.kg) + (i.reps ? '×' + esc(i.reps) : '') : '') + '</span><p>' + esc(i.t) + '</p>' +
+        (i.film ? '<a href="' + esc(i.film) + '" target="_blank" rel="noopener">▶ film</a>' : '') + '</li>').join('') +
+      (g.items.length > 6 ? '<li class="muted">… i ' + (g.items.length - 6) + ' starszych</li>' : '') + '</ul></div>').join('')
+      : '<p class="muted" style="margin:4px 0">' + (all ? 'W tym bloku nie ma wniosków. Starsze są pod „Wszystkie”.' : 'Jeszcze nic. Wnioski wpisujesz przy filmie (Filmy → „🔒 Twoje wnioski”) albo w „Prowadź” jako notatkę „🔒 tylko ja”.') + '</p>') +
+    '<p class="legend">Klient ich nie widzi. Bierze je pod uwagę „✦ Szkic AI” następnego bloku, a w Claude pokazuje je narzędzie „wnioski”.</p></div>';
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-wna]'); if (!b || !CUR) return; WNA = b.dataset.wna === '1'; const el = $('#wn'); if (el) el.outerHTML = wnCard(CUR, blokLast(CUR)); });
 function blokList(d){
   const bl = (d.blocks || []).filter(b => String(b.blok) !== '(bez bloku)').sort((a, b) => String(b.od).localeCompare(String(a.od)));
-  if (!bl.length) return '<div class="card es"><b>Brak bloków</b>Zakładka Bloki w arkuszu nie ma jeszcze wierszy tego klienta (liczy je „Przelicz teraz”).</div>';
+  if (!bl.length) return wnCard(d, null) + '<div class="card es"><b>Brak bloków</b>Zakładka Bloki w arkuszu nie ma jeszcze wierszy tego klienta (liczy je „Przelicz teraz”).</div>';
   const f = (k, v) => v === '' || v === null || v === undefined ? '' : '<div><span class="eb">' + k + '</span><br>' + esc(v) + '</div>';
-  return nbCard(d, bl[0]) + bl.map(b => '<div class="card"><h2>Blok ' + esc(b.blok) + ' · ' + esc(dm(b.od)) + '–' + esc(dm(b.do)) + '</h2><div class="g3" style="font-size:14px">' +
+  return wnCard(d, bl[0]) + nbCard(d, bl[0]) + bl.map(b => '<div class="card"><h2>Blok ' + esc(b.blok) + ' · ' + esc(dm(b.od)) + '–' + esc(dm(b.do)) + '</h2><div class="g3" style="font-size:14px">' +
     f('Tygodnie / jednostki', [b.tygodnie, b.jednostki].filter(x => x !== '').join(' / ')) + f('Wykonanie', b['wykonanie_%'] !== '' ? b['wykonanie_%'] + '%' : '') + f('Tonaż', nf(b.tonaz_kg) > 0 ? fmt1(nf(b.tonaz_kg) / 1000) + ' t' : '') +
     f('Zmiana e1RM', b.e1RM_zm) + f('Najlepsze boje', b.najlepsze_boje) + f('sRPE śr. / samopoczucie', [b.sRPE_sr, b.samopocz_sr].filter(x => x !== '').join(' / ')) +
     f('Dyspozycja', b.dyspozycja) + f('Ból max', b.bol_max) + f('Statusy', b.statusy) + '</div>' +
