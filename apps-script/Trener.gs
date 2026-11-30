@@ -54,6 +54,7 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trMail,
   trMailProba,
   trMailUstaw,
+  trMojTrening,
   trNastepna,
   trObwod,
   trPakiet,
@@ -192,9 +193,10 @@ function trPulpit() {
     'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana', 'notatka_trenera']);
   const ses = pgTable_('Sesje', ['klient', 'tydzien', 'jednostka', 'start', 'czas_min', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at']);
   const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'cwiczenie', 'serie', 'zrodlo', 'pominieta', 'okno']);
-  const pk = pkgAll_(tableOf_('Pakiety'));
-  const out = trPulpit_({ prz: tableOf_('Przegląd'), sum: tableOf_('Podsumowanie'), bloki: tableOf_('Bloki'), klienci: tableOf_('Klienci'), log: log, ses: ses, plan: plan },
+  const pk = pkgAll_(tableOf_('Pakiety')), kl = tableOf_('Klienci');
+  const out = trPulpit_({ prz: tableOf_('Przegląd'), sum: tableOf_('Podsumowanie'), bloki: tableOf_('Bloki'), klienci: kl, log: log, ses: ses, plan: plan },
     { today: today_(), localDay: localDay, at: PropertiesService.getScriptProperties().getProperty('PODSUM_AT') || '' });
+  out.ja = trJa_(kl, PropertiesService.getScriptProperties().getProperty('TRENER_KLIENT'));   // „Mój trening” trenera
   out.dysk = dysk_();                    // miejsce na Dysku: mało = czerwony wpis w „Wymaga uwagi” (Kopia.gs)
   out.clients.forEach(c => { if (pk[c.id]) c.pkg = pk[c.id]; });
   const names = {}; out.clients.forEach(c => { names[c.id] = c.name; });
@@ -1591,6 +1593,30 @@ function trKlientLink(id) {
     sh.getRange(i + 2, 5).setValue(plain_(r[4]));
     return trKlientOf_(r, base);
   } finally { lock.releaseLock(); }
+}
+
+/* ---------- „Mój trening” (30.11.2026): który klient w zakładce Klienci to sam trener ----------
+ * Właściwość skryptu TRENER_KLIENT = klient_id. trPulpit zwraca `ja`, panel zapamiętuje klucz na urządzeniu trenera (tr_own),
+ * a aplikacja na tym urządzeniu zawsze wraca do planu trenera; link klienta otwiera się jako „Widok klienta” bez nadpisania klucza.
+ */
+/** Czysta funkcja: aktywny klient o tym id (bez wielkości liter) → {id, name, key}; inaczej null. */
+function trJa_(klienci, id) {
+  const lc = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase(), want = lc(id);
+  if (!want) return null;
+  const k = (klienci || []).find(r => lc(r.klient_id) === want && lc(r.aktywny) !== 'nie' && lc(r.klucz));
+  return k ? { id: String(k.klient_id).trim(), name: String(k.imie || k.klient_id).trim(), key: String(k.klucz).trim() } : null;
+}
+
+/** Panel → Ustawienia → Mój trening: zapis (id) albo usunięcie (''); → {ja, opcje: [{id, name}]} */
+function trMojTrening(id) {
+  const p = PropertiesService.getScriptProperties(), kl = tableOf_('Klienci');
+  if (id !== undefined && id !== null) {
+    if (String(id).trim() === '') p.deleteProperty('TRENER_KLIENT');
+    else { const ja = trJa_(kl, id); if (!ja) throw new Error('Nie ma aktywnego klienta o tym ID.'); p.setProperty('TRENER_KLIENT', ja.id); }
+  }
+  const opcje = kl.filter(r => trJa_([r], r.klient_id)).map(r => ({ id: String(r.klient_id).trim(), name: String(r.imie || r.klient_id).trim() }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  return { ja: trJa_(kl, p.getProperty('TRENER_KLIENT')), opcje: opcje };
 }
 
 /* ---------- poranny mail (Mail.gs): godzina, wynik dnia, mail próbny do trenera ---------- */

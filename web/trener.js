@@ -57,8 +57,11 @@ async function start(){
   $('#main').innerHTML = '<div class="pg"><div class="es">Ładowanie…</div></div>';
   try { PUL = await guard(api('trPulpit')); } catch (e) { if (!e.auth) $('#main').innerHTML = errBox(e); return; }
   try { localStorage.setItem('tr_dev', '1'); } catch (e) {}   // to urządzenie trenera: aplikacja pokaże „Panel trenera” (zostaje po wylogowaniu)
+  ownSync(PUL.ja);
   route();
 }
+/** „Mój trening”: klucz własnego planu trenera na jego urządzeniu (tr_own; aplikacja wraca do niego zamiast do ostatnio otwartego linku klienta) */
+function ownSync(ja){ try { if (ja && ja.key) localStorage.setItem('tr_own', ja.key); else localStorage.removeItem('tr_own'); } catch (e) {} }
 function errBox(e){ return '<div class="pg"><div class="card es"><b>Nie udało się wczytać danych</b><span class="err">' + esc(e.message) + '</span><p><button class="b" data-retry>Spróbuj ponownie</button></p></div></div>'; }
 function route(){
   if (!PUL) return;
@@ -119,7 +122,7 @@ document.addEventListener('click', e => {
   const r = e.target.closest('tr.row[data-k]'); if (r && !e.target.closest('a,button')) location.hash = '#k/' + encodeURIComponent(r.dataset.k);
   if (e.target.closest('[data-retry]')) start();
 });
-async function recalc(){ try { PUL = await guard(api('trPrzelicz')); Object.keys(CK).forEach(k => delete CK[k]); Object.keys(KAL).forEach(k => delete KAL[k]); PKA = null; SZ = null; route(); } catch (e) { if (!e.auth) alertBox(e); } }
+async function recalc(){ try { PUL = await guard(api('trPrzelicz')); if ('ja' in PUL) ownSync(PUL.ja); Object.keys(CK).forEach(k => delete CK[k]); Object.keys(KAL).forEach(k => delete KAL[k]); PKA = null; SZ = null; route(); } catch (e) { if (!e.auth) alertBox(e); } }
 function logout(){ tokenSet(''); try { google.accounts.id.disableAutoSelect(); } catch (e) {} PUL = null; login('Wylogowano.'); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && VWIN && !document.querySelector('.pv.fs') && document.querySelector('.vids.open')) { const x = document.querySelector('.vwh [data-vx]'); if (x) x.click(); } });
 window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#filmy')) VWIN = false; });
@@ -885,12 +888,12 @@ async function renderPakiety(){
 /* ---------- ustawienia: klucz Claude API (trAI, trUstawAI); panel widzi tylko końcówkę klucza ---------- */
 let AIS = null, AIM = { ok: '', err: '', busy: false, del: false };
 /** Ustawienia panelu w sekcjach (#ustawienia/<ai|maile|dane>) */
-const US = [['ai', 'Asystent AI', 'klucz Claude API i zasady'], ['maile', 'Maile', 'godzina i wyniki'], ['dane', 'Dane i kopie', 'Dysk, kopia arkusza']];
+const US = [['ai', 'Asystent AI', 'klucz Claude API i zasady'], ['ja', 'Mój trening', 'Twój plan w aplikacji'], ['maile', 'Maile', 'godzina i wyniki'], ['dane', 'Dane i kopie', 'Dysk, kopia arkusza']];
 const usSec = () => { const s = location.hash.split('/')[1] || ''; return US.some(u => u[0] === s) ? s : 'ai'; };
 const usNav = sec => '<nav class="snav" aria-label="Ustawienia panelu">' + US.map(u => '<a href="#ustawienia/' + u[0] + '" aria-current="' + (u[0] === sec ? 'page' : 'false') + '">' + u[1] + '<small>' + u[2] + '</small></a>').join('') + '</nav>';
 async function renderUstawienia(){
   if (!AIS) { $('#main').innerHTML = head('Panel trenera', 'Ustawienia') + '<div class="pg"><div class="es">Ładowanie…</div></div>';
-    try { [AIS, MS, DY, ZS] = await Promise.all([guard(api('trAI')), guard(api('trMail')), guard(api('trDysk')), guard(api('trZasady'))]); ZD = null; } catch (e) { if (!e.auth) $('#main').innerHTML = head('Panel trenera', 'Ustawienia') + errBox(e); return; }
+    try { [AIS, MS, DY, ZS, MJ] = await Promise.all([guard(api('trAI')), guard(api('trMail')), guard(api('trDysk')), guard(api('trZasady')), guard(api('trMojTrening'))]); ZD = null; } catch (e) { if (!e.auth) $('#main').innerHTML = head('Panel trenera', 'Ustawienia') + errBox(e); return; }
     if (!location.hash.startsWith('#ustawienia')) return; }
   const a = AIS, m = AIM, dis = m.busy ? ' disabled' : '';
   const sec = usSec(), aiCard = '<div class="card" id="aikey-card" style="max-width:640px"><h2>Szkic AI · klucz Claude API</h2>' +
@@ -901,7 +904,7 @@ async function renderUstawienia(){
     (m.ok ? '<p class="saved" role="status">' + esc(m.ok) + '</p>' : '') + (m.err ? '<p class="err" role="alert">' + esc(m.err) + '</p>' : '') +
     '<p class="legend">Klucz założysz na <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> → API Keys → Create Key. Przed zapisem sprawdzam go w Anthropic (bez opłaty). ' +
     'Klucz trafia do ustawień skryptu arkusza, nie do arkusza ani do tej strony: tutaj widać tylko 4 ostatnie znaki.</p></div>' + '';
-  const body = sec === 'maile' ? mailCard() : sec === 'dane' ? dyskCard() : aiCard + zasadyCard();
+  const body = sec === 'maile' ? mailCard() : sec === 'dane' ? dyskCard() : sec === 'ja' ? jaCard() : aiCard + zasadyCard();
   $('#main').innerHTML = head('Panel trenera', 'Ustawienia') + '<div class="pg"><div class="sgrid">' + usNav(sec) + '<div class="stack" id="us-' + sec + '">' + body + '</div></div></div>';
   const save = async key => {
     Object.assign(AIM, { busy: true, ok: '', err: '', del: false }); renderUstawienia();
@@ -913,6 +916,7 @@ async function renderUstawienia(){
   if ($('#aikey-save')) $('#aikey-save').onclick = () => { const k = $('#aikey').value.trim(); if (!k) { Object.assign(AIM, { err: 'Wklej klucz.', ok: '' }); renderUstawienia(); return; } save(k); };
   const del = $('#aikey-del'); if (del) del.onclick = () => { if (!AIM.del) { Object.assign(AIM, { del: true, ok: '', err: '' }); renderUstawienia(); return; } save(''); };
   if (sec === 'ai') zasadyBind();
+  if (sec === 'ja') jaBind();
   const kb = $('#kopia-go'); if (kb) kb.onclick = async () => {
     if (DYM.busy) return; DYM = { busy: true, ok: '', err: '' }; renderUstawienia();
     try { DY = await guard(api('trKopia')); DYM = { busy: false, ok: '✓ Kopia zapisana.', err: '' }; }
@@ -928,6 +932,30 @@ async function renderUstawienia(){
   });
 }
 let MH = { busy: false, ok: '', err: '' };
+/* ---------- „Mój trening” (trMojTrening): który klient to Ty; aplikacja na Twoich urządzeniach wraca do tego planu ---------- */
+let MJ = null, MJM = { busy: false, ok: '', err: '' };   // {ja, opcje} i stan zapisu, tylko w pamięci strony
+function jaCard(){
+  const ja = MJ && MJ.ja, m = MJM, dis = m.busy ? ' disabled' : '', ops = (MJ && MJ.opcje) || [];
+  return '<div class="card" id="ja-card" style="max-width:640px"><h2>Mój trening</h2>' +
+    '<p class="kstat"><span class="dot' + (ja ? ' on' : '') + '"></span><span>' + (ja ? 'Twój plan: <b>' + esc(ja.name) + '</b>' : 'Nie wskazano, który klient to Ty.') + '</span></p>' +
+    '<div class="keyf"><label for="ja-sel">Twoje konto w zakładce Klienci</label><select id="ja-sel"' + dis + '><option value="">— nie trenuję w aplikacji —</option>' +
+    ops.map(o => '<option value="' + esc(o.id) + '"' + (ja && ja.id === o.id ? ' selected' : '') + '>' + esc(o.name) + ' (' + esc(o.id) + ')</option>').join('') + '</select></div>' +
+    '<div class="row"><button class="b p" type="button" id="ja-save"' + dis + '>' + (m.busy ? 'Zapisuję…' : 'Zapisz') + '</button></div>' +
+    (m.ok ? '<p class="saved" role="status">' + esc(m.ok) + '</p>' : '') + (m.err ? '<p class="err" role="alert">' + esc(m.err) + '</p>' : '') +
+    '<p class="legend">Na każdym urządzeniu, na którym logujesz się do panelu, „Mój trening ›” otwiera ten plan, a przycisk „Panel trenera” widać tylko w nim. ' +
+    'Link klienta otwarty u Ciebie pokazuje pasek „Widok klienta” i nie zastępuje Twojego planu. Klienci niczego nie zauważą.</p></div>';
+}
+function jaBind(){
+  const b = $('#ja-save'); if (!b) return;
+  b.onclick = async () => {
+    if (MJM.busy) return; const id = $('#ja-sel').value;
+    MJM = { busy: true, ok: '', err: '' }; renderUstawienia();
+    try { MJ = await guard(api('trMojTrening', id)); ownSync(MJ.ja); if (PUL) PUL.ja = MJ.ja;
+      MJM = { busy: false, ok: MJ.ja ? '✓ Zapisano. „Mój trening” otwiera teraz plan: ' + MJ.ja.name + '.' : '✓ Zapisano. Nie wskazano planu.', err: '' }; }
+    catch (e) { MJM = { busy: false, ok: '', err: e.auth ? '' : e.message }; }
+    if (location.hash.startsWith('#ustawienia')) renderUstawienia();
+  };
+}
 /* ---------- asystent AI klienta (Agent.gs): zasady trenera w Ustawieniach, klucz API i uprawnienia w ustawieniach klienta ---------- */
 let ZS = null, ZD = null, ZM = { busy: false, ok: '', err: '' };      // zasady (trZasady), szkic, stan zapisu; tylko w pamięci strony
 const AGS = {}, AGD = {};                                               // klient → ustawienia API (trAgent) i szkic zmian
