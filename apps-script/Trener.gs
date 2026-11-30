@@ -70,6 +70,7 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trPrzelicz,
   trPrzesun,
   trPulpit,
+  trRysunki,
   trSerie,
   trSzablon,
   trSzablony,
@@ -190,7 +191,7 @@ function ustawPanel() {
 function trPulpit() {
   const tz = Session.getScriptTimeZone(), localDay = t => Utilities.formatDate(new Date(t), tz, 'yyyy-MM-dd');
   const log = pgTable_('Log', ['klient', 'zapisano', 'tydzien', 'jednostka', 'nr_cw', 'cwiczenie', 'seria', 'kg', 'powt', 'rpe', 'film_link',
-    'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana', 'notatka_trenera']);
+    'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana', 'notatka_trenera', 'rysunki']);
   const ses = pgTable_('Sesje', ['klient', 'tydzien', 'jednostka', 'start', 'czas_min', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at']);
   const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'cwiczenie', 'serie', 'zrodlo', 'pominieta', 'okno']);
   const pk = pkgAll_(tableOf_('Pakiety')), kl = tableOf_('Klienci');
@@ -298,7 +299,7 @@ function trPulpit_(t, o) {
     file: fileIdOf_(l.film_link), link: String(l.film_link), kom: [l.komentarz_dysk, l.komentarz_trenera].filter(x => !blank_(x)).map(String).join('\n'),
     komT: blank_(l.komentarz_trenera) ? '' : String(l.komentarz_trenera), komD: blank_(l.komentarz_dysk) ? '' : String(l.komentarz_dysk),
     rep: blank_(l.odpowiedz_klienta) ? '' : String(l.odpowiedz_klienta).trim(), repAt: d10(l.odpowiedz_at),
-    pn: blank_(l.notatka_trenera) ? '' : String(l.notatka_trenera) }))
+    pn: blank_(l.notatka_trenera) ? '' : String(l.notatka_trenera), rys: blank_(l.rysunki) ? '' : String(l.rysunki) }))
     .filter(v => v.at && Math.round((day_(o.today) - day_(v.at)) / 864e5) < TR_FILM_DNI && Math.round((day_(o.today) - day_(v.at)) / 864e5) >= 0)
     .sort((a, b) => b.at.localeCompare(a.at) || a.name.localeCompare(b.name) || Number(a.order) - Number(b.order) || a.set.localeCompare(b.set));
 
@@ -551,6 +552,56 @@ function trKomentarzFilm(id, week, day, order, set, text, also) {
     rows.forEach((r, i) => { sh.getRange(r, col).setValue(plain_(news[i])); out.push({ week: others[i].week, day: others[i].day, order: others[i].order, set: others[i].set, text: news[i] }); });
   } finally { lock.releaseLock(); }
   return { text: text, at: new Date().toISOString(), also: out };
+}
+
+/* ---------- rysunki trenera na filmie (30.11.2026, docs/zmiany/2026-11-30-rysowanie-film.md) ----------
+ * Log.rysunki (ostatnia kolumna) = JSON {v: 1, items}: linie, kąty, okręgi, strzałki i napisy Pencilem w panelu, każdy z chwilą
+ * filmu i czasem widoczności. Klient widzi je na swoim filmie (getData → logs, lib coachNotes, web/rys.js). Walidacja = lib rysNorm.
+ */
+const RYS_K_ = ['pen', 'hl', 'line', 'arrow', 'angle', 'vert', 'circle', 'text'];
+const RYS_MAX_ = { items: 60, pts: 400, txt: 80, len: 40000, d: 600, t: 36000 };
+/** Czysta: dowolne wejście → tekst JSON do Log.rysunki albo '' (bez rysunków). Złe elementy wypadają, nadmiar przycięty. */
+function rysunkiNorm_(raw) {
+  let o = raw;
+  if (typeof o === 'string') { const t = o.trim(); if (!t) return ''; try { o = JSON.parse(t); } catch (e) { throw new Error('Rysunki: zły format.'); } }
+  const list = Array.isArray(o) ? o : o && Array.isArray(o.items) ? o.items : [], M = RYS_MAX_, r = (v, k) => Math.round(v * k) / k;
+  if (list.length > M.items) throw new Error('Najwyżej ' + M.items + ' rysunków na film.');
+  const need = { pen: 2, hl: 2, line: 2, arrow: 2, angle: 3, vert: 2, circle: 2, text: 1 }, items = [];
+  list.forEach(it => {
+    if (!it || RYS_K_.indexOf(it.k) < 0) return;
+    const pts = (Array.isArray(it.p) ? it.p : []).slice(0, M.pts).map(q => Array.isArray(q) && isFinite(q[0]) && isFinite(q[1])
+      ? [r(Math.min(1.5, Math.max(-0.5, +q[0])), 1e4), r(Math.min(1.5, Math.max(-0.5, +q[1])), 1e4)].concat(isFinite(q[2]) && q[2] !== null && q[2] !== '' ? [r(Math.min(1, Math.max(0, +q[2])), 100)] : []) : null).filter(Boolean);
+    if (pts.length < need[it.k]) return;
+    const s = it.k === 'text' ? String(it.s === undefined || it.s === null ? '' : it.s).replace(/\s+/g, ' ').trim().slice(0, M.txt) : '';
+    if (it.k === 'text' && !s) return;
+    const fixed = ['angle', 'vert', 'line', 'arrow', 'circle', 'text'].indexOf(it.k) >= 0;
+    const out = { k: it.k, c: Math.min(3, Math.max(0, Math.round(+it.c) || 0)), w: Math.min(30, Math.max(1, r(+it.w || 4, 10))),
+      t: Math.min(M.t, Math.max(0, r(+it.t || 0, 10))), d: Math.min(M.d, Math.max(0, r(it.d === undefined || it.d === null || it.d === '' ? 1.5 : +it.d || 0, 10))),
+      p: fixed ? pts.slice(0, need[it.k] === 3 ? 3 : it.k === 'text' ? 1 : 2) : pts };
+    if (s) out.s = s;
+    items.push(out);
+  });
+  if (!items.length) return '';
+  const txt = JSON.stringify({ v: 1, items: items });
+  if (txt.length > M.len) throw new Error('Rysunki są za duże (najwyżej ' + M.len + ' znaków). Usuń część odręcznych kresek.');
+  return txt;
+}
+/** Zapis wszystkich rysunków jednej serii (zastępuje poprzednie; puste = usuń). */
+function trRysunki(id, week, day, order, set, rys) {
+  id = String(id || '').trim().toLowerCase();
+  const txt = rysunkiNorm_(rys);
+  trRow_(id);
+  const lid = trLogId_(id, week, day, order, set);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = sheet_('Log', LOG_HEADERS);
+    const col = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].indexOf('rysunki') + 1;
+    const hit = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 1).createTextFinder(lid).matchEntireCell(true).findNext();
+    if (!hit || col < 1) throw new Error('Nie ma tej serii w zakładce Log (' + lid + ').');
+    sh.getRange(hit.getRow(), col).setValue(plain_(txt));
+  } finally { lock.releaseLock(); }
+  return { rys: txt, n: txt ? JSON.parse(txt).items.length : 0, at: new Date().toISOString() };
 }
 
 /* ---------- prywatne wnioski trenera przy serii (30.11.2026, docs/zmiany/2026-11-30-wnioski-trenera.md) ----------
