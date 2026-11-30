@@ -9,7 +9,7 @@ const SCREENS = path.join(__dirname, 'screens');   // zrzuty 390×844 do przejrz
 const DATA = {
   cfg: { name: 'Robert', pain: false, simple: true, extra: 1 },
   plan: [
-    { week: 1, day: 'T1', title: 'FBW A', date: '2026-10-06', order: 1, name: 'Wyciskanie sztangi na ławce płaskiej', prio: 'A', sets: 3, reps: '6–8', pct: null, kg: 50, rpe: 8, note: '', extra: null, drop: 0 },
+    { week: 1, day: 'T1', title: 'FBW A', date: '2026-10-06', order: 1, name: 'Wyciskanie sztangi na ławce płaskiej', prio: 'A', sets: 3, reps: '6', pct: null, kg: 50, rpe: 8, note: '', extra: null, drop: 0 },
     { week: 1, day: 'T1', title: 'FBW A', date: '2026-10-06', order: 2, name: 'Zarzut i podrzut', prio: 'A', sets: 2, reps: '1+1', pct: 0.7, kg: 70, rpe: '', note: '', extra: 0, drop: 0 }
   ],
   logs: [], sessions: []
@@ -2506,7 +2506,7 @@ test('Karta v4: „+ seria (n)” wyszarza się po zużyciu limitu, pusty koment
 
 test('Rekord po zamknięciu ćwiczenia (nie między seriami): pasek pod najlepszą serią ćwiczenia głównego (PRO z liczbami, PROSTY bez), znika po cofnięciu', async () => {
   const N = 'Wyciskanie sztangi na ławce płaskiej';
-  const R = (w, d, o, name, x) => Object.assign({ week: w, day: 'T1', title: 'FBW A', date: d, order: o, name, prio: 'A', sets: 3, reps: '6–8', pct: null, kg: 50, rpe: 8, note: '', extra: null, drop: 0 }, x || {});
+  const R = (w, d, o, name, x) => Object.assign({ week: w, day: 'T1', title: 'FBW A', date: d, order: o, name, prio: 'A', sets: 3, reps: '6', pct: null, kg: 50, rpe: 8, note: '', extra: null, drop: 0 }, x || {});
   const G = (o, name, s, kg) => ({ id: `robert|1|T1|${o}|${s}`, zapisano: '2026-11-08T17:00:00.000Z', cwiczenie: name, tydzien: 1, jednostka: 'T1', data: '2026-11-08', nr_cw: o, seria: s, kg, powt: 8, rpe: 8, wykonane: 'TAK', typ: '' });
   const mk = simple => ({ cfg: { name: 'Robert', pain: false, simple, extra: 1 },
     plan: [R(1, '2026-11-08', 1, N), R(1, '2026-11-08', 2, 'Uginanie ramion', { prio: 'B', kg: 10 }),
@@ -4476,15 +4476,16 @@ test('„Dodaj ćwiczenie”: rodzaj obciążenia z ciężarem / masa ciała / g
   const api = b => b.fn === 'getExNames' ? [['Podciąganie', '', 'plecy'], ['Pompki', '', 'klatka']] : null;
   const calls = []; const { ctx, p } = await page(calls, false, { data: D, api });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"][data-s="1"]');
-  await p.click('#ed-add'); await p.fill('#ed-q', 'podci'); await p.waitForSelector('#ed-res [data-n]'); await p.click('#ed-res [data-n]');
+  await p.click('#ed-add'); await p.waitForSelector('#ed-q'); await p.waitForFunction(() => EXN.list.length > 0);
+  await p.fill('#ed-q', 'podci'); await p.dispatchEvent('#ed-q', 'input'); await p.waitForSelector('#ed-res [data-n]'); await p.click('#ed-res [data-n]');
   await p.click('[data-kbw="band"]');
   assert.equal(await p.textContent('#sheet .kl'), 'Guma');
   await p.fill('#ed-kg', 'czerwona'); await p.fill('#ed-reps', '6');
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'dodaj-guma.png') }); }
-  await p.click('#ed-ok'); await p.waitForSelector('.set[data-o="2"]');
+  await p.click('#ed-ok'); await p.waitForSelector('.set[data-o="51"]');
   const ed = calls.find(c => c.fn === 'editPlan').args[0];
   assert.equal(ed.kg, 'guma czerwona'); assert.equal(ed.name, 'Podciąganie');
-  assert.equal(await p.getAttribute('.set[data-o="2"][data-s="1"] .kg', 'placeholder'), 'guma czerwona');
+  assert.equal(await p.getAttribute('.set[data-o="51"][data-s="1"] .kg', 'placeholder'), 'guma czerwona');
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
