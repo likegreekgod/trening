@@ -285,7 +285,7 @@ function cwDodaj_(rows, f) {
   if (odd.length) warn.push('Partie spoza bazy (literówka?): ' + odd.join(', ') + '. Znane: ' + Object.keys(known).sort().join(', ') + '.');
   const u = exStr_(f.film).trim();
   if (u && !linkOk_(u)) throw new Error('Link do filmu musi zaczynać się od https:// (najwyżej ' + LINK_MAX + ' znaków).');
-  const val = { cwiczenie: n, aliasy: al.join('; '), instruktaz: u, partia: parts.join('; '), zamienniki: '', grupa: g, glowna: '' };
+  const val = { cwiczenie: n, aliasy: al.join('; '), instruktaz: u, partia: parts.join('; '), zamienniki: '', grupa: g, glowna: '', latwiej: latwiej_(f.latwiej) };
   const out = { row: CW_HEADERS.map(h => val[h]), name: n, warn: warn };
   const ph = (rows || []).findIndex(r => exKey_(r.cwiczenie) === exKey_(n) && cwEmpty_(r));   // zaślepka z „Uzupełnij listę ćwiczeń”
   if (ph >= 0) out.i = ph;
@@ -322,6 +322,12 @@ function cwZmien_(rows, f) {
     if (u && !linkOk_(u)) throw new Error('Link do filmu musi zaczynać się od https:// (najwyżej ' + LINK_MAX + ' znaków).');
     set.instruktaz = u; zm.push(u ? 'film: nowy link' : 'film: usunięty');
   }
+  if (f.latwiej !== undefined) {                                             // łatwiejsza wersja (30.11): domyślna dla każdego planu, plan ma pierwszeństwo
+    const l = latwiej_(f.latwiej);
+    if (l && (exKey_(l) === exKey_(name) || (ix.k[exKey_(l)] && ix.k[exKey_(l)].name === e.name))) throw new Error('Łatwiejsza wersja musi być innym ćwiczeniem niż „' + name + '”.');
+    set.latwiej = l; zm.push('łatwiej: ' + (latwiej_(r.latwiej) || '–') + ' → ' + (l || '–'));
+    if (l && !ix.k[exKey_(l)]) warn.push('„' + l + '” nie ma w bazie: zapisze się bez filmu i partii (cwiczenie_dodaj albo cwiczenie_alias).');
+  }
   [].concat(f.usun_aliasy || []).forEach(v => {
     const a = exStr_(v).replace(/\s+/g, ' ').trim(), j = al.map(exKey_).indexOf(exKey_(a));
     if (j < 0) throw new Error('„' + a + '” nie jest aliasem „' + name + '” w kolumnie aliasy' + (ix.k[exKey_(a)] && ix.k[exKey_(a)].name !== e.name ? ' (wskazuje na „' + ix.k[exKey_(a)].name + '”)' : '') + '.');
@@ -338,7 +344,7 @@ function cwZmien_(rows, f) {
       if ((rows || []).some(x => exKey_(x.glowna) === exKey_(e.name))) warn.push('Wiersze z „glowna” = „' + e.name + '” dalej trafiają w to ćwiczenie, bo stara nazwa jest aliasem.');
     }
   }
-  if (!zm.length) throw new Error('Nic do zmiany: podaj partie, grupa, film, usun_aliasy albo nowa_nazwa.');
+  if (!zm.length) throw new Error('Nic do zmiany: podaj partie, grupa, film, latwiej, usun_aliasy albo nowa_nazwa.');
   return { i: i, set: set, name: name, zmiany: zm, warn: warn };
 }
 

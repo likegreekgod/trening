@@ -1663,7 +1663,7 @@ function trMailProba(id) {
  * next = także kolejne tygodnie tej jednostki w tym samym bloku, niezrobione (ćwiczenie po nazwie):
  * kg i % o tę samą różnicę (gdy obie wartości są liczbami), pozostałe pola tak samo. Notatka do jednostki tylko w tym tygodniu.
  */
-const TR_PLAN_F = { name: 'cwiczenie', sets: 'serie', reps: 'powt', kg: 'kg', pct: 'procent', rpe: 'rpe_max', note: 'uwagi', prio: 'prio', circuit: 'obwod', section: 'sekcja', tempo: 'tempo', ceil: 'sufit' };
+const TR_PLAN_F = { name: 'cwiczenie', sets: 'serie', reps: 'powt', kg: 'kg', pct: 'procent', rpe: 'rpe_max', note: 'uwagi', prio: 'prio', circuit: 'obwod', section: 'sekcja', tempo: 'tempo', ceil: 'sufit', easy: 'latwiej' };
 const TR_UNOTE_MAX = 500;
 
 /** Czysta funkcja: wartość z panelu → {v: do arkusza, c: do wiersza planu w panelu} albo {error}. */
@@ -1673,7 +1673,7 @@ function trPlanVal_(f, raw) {
   if (f === 'reps') return t && t.length <= 12 ? { v: t, c: t } : { error: 'Powtórzenia: np. 5, 6-8, 8/str, 30 s.' };
   if (f === 'name') { const n = t.replace(/\s+/g, ' '); return n && n.length <= 80 ? { v: n, c: n } : { error: 'Nazwa ćwiczenia: od 1 do 80 znaków.' }; }
   if (f === 'kg') { if (!t) return { v: '', c: '' }; if (isFinite(x)) return x >= 0 && x <= 500 ? { v: x, c: x } : { error: 'kg: liczba 0–500.' };
-    return t.length <= 10 ? { v: t, c: t } : { error: 'kg: liczba albo krótki tekst (BW, guma).' }; }
+    return t.length <= KG_TXT_MAX ? { v: t, c: t } : { error: 'kg: liczba albo krótki tekst (BW, guma czerwona).' }; }
   if (f === 'pct') { if (!t) return { v: '', c: null }; if (!(x > 0 && x <= 150)) return { error: '%: liczba 1–150 albo puste.' };
     const fr = Math.round(x * 100) / 10000; return { v: fr, c: fr }; }
   if (f === 'rpe') { if (!t) return { v: '', c: '' }; return x >= 5 && x <= 10 && Math.round(x * 2) === x * 2 ? { v: x, c: x } : { error: 'RPE: 5–10 co 0,5 albo puste.' }; }
@@ -1682,6 +1682,7 @@ function trPlanVal_(f, raw) {
   if (f === 'section') { const x = sekcja_(t); return x === null ? { error: 'Sekcja: Rozgrzewka, Główne, Korekcyjne albo puste.' } : { v: x, c: x }; }
   if (f === 'tempo') { if (!t || t === '-') return { v: '', c: '' }; const x = tempoNorm_(t); return x.err ? { error: x.err } : { v: x.t, c: x.t }; }
   if (f === 'ceil') { const x = sufitPlan_(t); return x.err ? { error: 'Sufit: „plan” (bez dokładania) albo kg ponad plan 0–' + SUFIT_MAX + ', puste = jak u klienta.' } : { v: x.v, c: x.v }; }
+  if (f === 'easy') return t.length <= LATWIEJ_MAX ? { v: latwiej_(t), c: latwiej_(t) } : { error: 'Łatwiejsza wersja: nazwa do ' + LATWIEJ_MAX + ' znaków albo puste.' };
   if (f === 'circuit') return !t || /^[A-Z]$/i.test(t) ? { v: t.toUpperCase(), c: t.toUpperCase() } : { error: 'Obwód: jedna litera A–Z albo puste.' };
   return { error: 'Nieznane pole: ' + f };
 }
@@ -2219,7 +2220,7 @@ function trPomin(id, m) {
   } finally { lock.releaseLock(); }
 }
 
-const TR_COPY_COLS = ['dod_serie', 'drop', 'grupa', 'zamienniki', 'tryb', 'ciecie', 'serie_min', 'sekcja', 'tempo', 'sufit'];   // kopiowane z ćwiczenia źródłowego poza polami trUnitEdit_
+const TR_COPY_COLS = ['dod_serie', 'drop', 'grupa', 'zamienniki', 'tryb', 'ciecie', 'serie_min', 'sekcja', 'tempo', 'sufit', 'latwiej'];   // kopiowane z ćwiczenia źródłowego poza polami trUnitEdit_
 /**
  * Czysta funkcja: e = {week, day, del: [nr], add: [{after (nr, za którym wstawić; 0 = na początek; brak = na koniec), name, prio, sets, reps, kg, pct (% jak w panelu, np. 75),
  * rpe, note, section, tempo, from: {week, day, order} (kopia ćwiczenia z innej jednostki)}], next};
