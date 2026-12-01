@@ -29,7 +29,7 @@
   function scrollLockWatch(sel){
     SEL = sel;
     new MutationObserver(later).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class'] });
-    window.addEventListener('resize', later);   // okno filmów w panelu jest oknem tylko od 761 px
+    window.addEventListener('resize', later);   // okno filmów w panelu jest oknem tylko od 768 px
     scrollLockSync();
   }
   window.scrollLockSync = scrollLockSync;

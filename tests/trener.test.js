@@ -154,7 +154,7 @@ const mp4Stsd = (cc, w, h, prof, tr) => {
   return Buffer.concat([Buffer.from('....ftypisomavc1mp41....mdat'), Buffer.alloc(64), e]);   // „avc1” w ftyp nie może zmylić
 };
 async function page(calls, opt = {}) {
-  const ctx = await browser.newContext({ viewport: opt.vp || { width: 1440, height: 900 }, colorScheme: opt.scheme || 'light', reducedMotion: 'reduce', ...(opt.ua ? { userAgent: opt.ua } : {}) });
+  const ctx = await browser.newContext({ viewport: opt.vp || { width: 1440, height: 900 }, colorScheme: opt.scheme || 'light', reducedMotion: 'reduce', ...(opt.ua ? { userAgent: opt.ua } : {}), ...(opt.touch ? { hasTouch: true } : {}) });
   const st = { authFail: 0 };
   await ctx.route('**/macros/**', async r => {
     const b = JSON.parse(r.request().postData() || '{}'); calls.push(b);
@@ -357,6 +357,7 @@ test('panel: logowanie przyciskiem Google → ekran Dziś (liczby, kto dziś tre
     ['Ania', 'Góra · 5 ćwiczeń · czeka', '▶ Prowadź', './?prowadz=ania&j=12%7CT2'],
     ['Bartek', 'FBW · zrobiony, 55 min, RPE 8', 'Sesja', '#k/bartek/sesje']]);
   assert.equal(await p.$$eval('.dr .dbar', a => a.length), 1);
+  assert.deepEqual(await p.$$eval('.dr .sb', a => a.map(x => x.classList.contains('acc'))), [true, false, false]);   // jeden główny na ekranie: pierwszy do poprowadzenia
   // „Skrzynka”: czerwony sygnał, filmy, blok, koniec planu (odpowiedzi klientów w osobnej karcie)
   const todo = await p.$$eval('.todo .it b', a => a.map(x => x.textContent));
   assert.deepEqual(todo, ['Ania: ból 5/10 kolano', 'Ania: 2 filmy bez komentarza', 'Bartek: blok B1 do zamknięcia', 'Bartek: plan kończy się za 5 dni']);
@@ -1588,7 +1589,8 @@ test('panel: karta klienta → Plan, szybka zmiana kg / serii w niezrobionej jed
     assert.match(await p.textContent('.wkh'), /Tydzień 12\s*16\.11–22\.11 · blok B2 · 1 z 2 zrobione/);
     assert.match(await p.textContent('.pdn'), /✓T1 · Nogi\s*zrobiona wt 17\.11\s*Sesja ›/);           // zrobiona jednostka tygodnia: jedna linia do sesji
     assert.match(await p.textContent('.pu'), /cz 19\.11\s*T2 · Góra▶ ProwadźEdytuj[\s\S]*Wyciskanie na ławce3 × 5 · 47 kg · RPE ≤ 8[\s\S]*Podciąganie3 × 5 · RPE ≤ 8/);
-    assert.equal(await p.getAttribute('.pu a.sb.acc', 'href'), './?prowadz=ania&j=12%7CT2');
+    assert.equal(await p.getAttribute('.pu a.sb', 'href'), './?prowadz=ania&j=12%7CT2');
+    assert.equal(await p.$('.pu a.sb.acc'), null);                              // główny (akcent) jest w nagłówku karty: przy jednostkach zwykłe ▶ Prowadź
     await p.click('.pu [data-pe="edit"]');
     const kg = '.pu input[data-pf="kg"][data-o="1"]', sets = '.pu input[data-pf="sets"][data-o="2"]', save = '.pu [data-pe="save"]';
     assert.equal(await p.evaluate(() => document.activeElement.dataset.pf), 'kg');      // od razu kursor w kg
@@ -1976,21 +1978,38 @@ test('panel: rysowanie po filmie (✎ Rysuj: linia, kąt, cofnij, zapis do Log.r
 // Czytelność głównych ekranów panelu (1.12, przegląd po #195, D6): kontrast tekstu wg WCAG 1.4.3, czcionki ≥ 12 px, bez poziomego przewijania,
 // a na telefonie i iPadzie (dotyk) także cele ≥ 44 px. KNOWN = problemy znane z przeglądu, do poprawy w PR „panel na wspólnych częściach”;
 // lista tylko maleje (nowy problem przerywa test). A11Y_DUMP=plik zapisuje pełną listę.
-const A11Y_KNOWN_PANEL = [
-  'czcionka 11 px: #at', 'czcionka 11 px: #recalc', 'cel dotyku < 44 px: #recalc',   // „dane z … · przelicz” w lewym menu
-  'czcionka 11 px: text',                                                              // podpisy osi wykresów SVG (Siła, tonaż)
-  /^czcionka 10\.8 px: small „\d+”/, 'kontrast < 4.5: i.ok „✓”', 'kontrast < 4.5: i.lv',   // Kalendarz: licznik serii, ✓ zrobionej, „● w trakcie”
-  /^kontrast < 4\.5: small „\d+ ćw\./,                                                   // Kalendarz i Plan: „4 ćw. · 12 serii · …” na kolorze klienta
-  'kontrast < 4.5: span.pill.lv-bad',                                                  // czerwone pigułki sygnałów w jasnym motywie (4,3:1)
-  'czcionka 11.5 px: span.new',                                                        // Filmy: „bez komentarza”
-  'cel dotyku < 44 px: summary', 'cel dotyku < 44 px: button.cp', 'cel dotyku < 44 px: #pk-show.sw', 'cel dotyku < 44 px: button.sren'   // „Historia”, „Obciążenie”, pakiet, ✎ nazwy sesji
-];
+const A11Y_KNOWN_PANEL = [];
+// PR 5 przeglądu po #195: panel składa się z tych samych przycisków co aplikacja (web/styl.html). Panel jest gęstszy (wysokość, odstęp),
+// ale krój, rozmiar, kolory, obrys i zaokrąglenie mają być te same: zwykły (.b, .sb), główny (.b.p, .sb.acc), niszczący (.cp.danger / .b.x).
+test('panel = aplikacja: przyciski zwykły, główny i niszczący wyglądają tak samo (jasny i ciemny)', { timeout: 60000 }, async () => {
+  const PROPS = ['fontFamily', 'fontSize', 'fontWeight', 'textTransform', 'letterSpacing', 'borderTopStyle', 'borderTopWidth', 'borderTopColor', 'backgroundColor', 'color', 'borderTopLeftRadius'];
+  const look = (p, sel) => p.$eval(sel, (e, props) => { const cs = getComputedStyle(e); return Object.fromEntries(props.map(k => [k, cs[k]])); }, PROPS);
+  for (const scheme of ['light', 'dark']) {
+    const { ctx, p } = await page([], { loggedIn: true, scheme, pkg: true });
+    await p.goto(base + 'styl.html'); await p.waitForSelector('#s-main');
+    const app = { main: await look(p, '#s-main'), std: await look(p, '#s-std'), bad: await look(p, '#s-bad') };
+    await p.goto(base + 'trener.html#dzis'); await p.waitForSelector('.dr .sb.acc');
+    assert.deepEqual(await look(p, '.dr .sb.acc'), app.main, scheme + ': ▶ Prowadź = przycisk główny');
+    assert.deepEqual(await look(p, '.dz-para'), app.std, scheme + ': ⇆ Prowadź parę = przycisk zwykły');
+    assert.deepEqual(await look(p, '.todo .sb'), app.std, scheme + ': Skrzynka = przycisk zwykły');
+    await p.goto(base + 'trener.html#k/ania/przeglad'); await p.waitForSelector('.kgo');
+    const kgo = await look(p, '.kgo'); delete kgo.borderTopStyle; delete kgo.borderTopWidth; delete kgo.borderTopColor;
+    const m = Object.assign({}, app.main); delete m.borderTopStyle; delete m.borderTopWidth; delete m.borderTopColor;
+    assert.deepEqual(kgo, m, scheme + ': ▶ Prowadź trening w nagłówku karty = przycisk główny');
+    await p.goto(base + 'trener.html#k/ania/ustawienia/rodo'); await p.waitForSelector('#rodo-del');
+    const bad = await look(p, '#rodo-del'), b2 = Object.assign({}, app.bad);
+    for (const k of ['borderTopStyle', 'borderTopWidth', 'borderTopColor', 'color']) assert.equal(bad[k], b2[k], scheme + ': Usuń dane klienta = niszczący (' + k + ')');
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
+
 test('panel: czytelność Dziś, Kalendarz, Klienci, karta klienta, Filmy, Ustawienia (telefon, iPad, komputer; jasny i ciemny)', { timeout: 240000 }, async () => {
   const { probe, unknown } = require('./a11y');
   const bad = [];
   const routes = ['dzis', 'kalendarz', 'klienci', 'k/ania/przeglad', 'k/ania/plan', 'k/ania/sesje', 'filmy', 'ustawienia'];
   for (const [vp, width, height, touch] of [['tel', 390, 844, true], ['ipad', 820, 1180, true], ['komputer', 1440, 900, false]]) for (const scheme of ['light', 'dark']) {
-    const { ctx, p } = await page([], { loggedIn: true, scheme, vp: { width, height }, pkg: true, agent: true });
+    const { ctx, p } = await page([], { loggedIn: true, scheme, vp: { width, height }, pkg: true, agent: true, touch });   // ekran dotykowy: (pointer: coarse)
     for (const r of routes) {
       await p.goto(base + 'trener.html#' + r); await p.waitForSelector('#main h1, #main h2, #main .kh'); await p.waitForTimeout(300);
       unknown(await probe(p, { targets: touch }), A11Y_KNOWN_PANEL).forEach(x => bad.push(`${vp} ${scheme} ${r} · ${x}`));

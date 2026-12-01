@@ -10,7 +10,11 @@ const MAIL_GODZ = 6;                    // domyślna godzina wysyłki
 const MAIL_GODZINY = [5, 6, 7, 8, 9];   // do wyboru w panelu
 const MAIL_NADAWCA = 'Siła z Ruchu';
 const MAIL_DNI = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
-const MAIL_C = { bg: '#f4f2ea', card: '#ffffff', ink: '#17241d', muted: '#5f6b58', line: '#e3e0d4', acc: '#e0a34a', brand: '#17241d', A: '#c2552d', B: '#3d6b8c', K: '#6b7f3a' };
+// Kolory maila = tokeny aplikacji (web/tokens.css, jasny motyw; mail nie zna zmiennych CSS, więc wartości wpisane).
+// Test „kolory maila i kart w Claude = tokeny” porównuje je z tokens.css: zmiana palety = zmiana w tokens.css i tutaj.
+// Przycisk = główny (--cta), notatka trenera z paskiem --ink-2 (jak w aplikacji), nagłówek w kolorach marki (--intro-*).
+const MAIL_C = { bg: '#edf4f2', card: '#ffffff', ink: '#17221c', ink2: '#31473a', muted: '#5f6649', olive: '#7c8363', line: '#c9d4cf',
+  cta: '#a9542a', onCta: '#ffffff', brand: '#17241d', brandAcc: '#e0a34a', brandInk: '#f3f1e8', A: '#31473a', onA: '#ffffff' };
 
 /** Czysta: „2026-11-24” → „wtorek 24.11”. */
 function plDay_(iso) {
@@ -19,6 +23,11 @@ function plDay_(iso) {
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   return MAIL_DNI[d.getUTCDay()] + ' ' + (+m[3]) + '.' + m[2];
 }
+
+/** Czysta: plakietka priorytetu jak w aplikacji: A wypełnione, B obrys --ink-2, K obrys --olive z tekstem --muted. */
+const mailBadge_ = p => p === 'A' ? 'background:' + MAIL_C.A + ';color:' + MAIL_C.onA + ';border:1px solid ' + MAIL_C.A
+  : p === 'K' ? 'background:transparent;color:' + MAIL_C.muted + ';border:1px solid ' + MAIL_C.olive
+  : 'background:transparent;color:' + MAIL_C.ink2 + ';border:1px solid ' + MAIL_C.ink2;
 
 const mailEsc_ = s => String(s === undefined || s === null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const mailNum_ = v => { const n = Number(String(v === undefined || v === null ? '' : v).replace(',', '.')); return String(v).trim() !== '' && isFinite(n) ? n : null; };
@@ -101,21 +110,21 @@ function rannyMail_(c, units, o) {
   const line = x => [x.sets && x.reps ? x.sets + ' × ' + x.reps : x.sets ? x.sets + ' serie' : '', kgTxt(x.kg), !c.simple && x.pct !== null ? mailPl_(x.pct <= 1.5 ? x.pct * 100 : x.pct) + '%' : '', effort(x.rpe)].filter(Boolean).join(' · ');
   const unitHtml = u => '<div style="font:800 24px/1.15 Arial,sans-serif;color:' + C.ink + ';margin-top:2px">' + e(u.title) + '</div>' +
     '<div style="font:14px Arial,sans-serif;color:' + C.muted + ';margin-top:4px">' + e(u.meta) + '</div>' +
-    (u.note ? '<div style="margin:16px 0 0;padding:12px 14px;border-left:4px solid ' + C.acc + ';background:' + C.bg + ';border-radius:6px;font:15px/1.4 Arial,sans-serif;color:' + C.ink + '">' +
+    (u.note ? '<div style="margin:16px 0 0;padding:12px 14px;border-left:4px solid ' + C.ink2 + ';background:' + C.bg + ';border-radius:6px;font:15px/1.4 Arial,sans-serif;color:' + C.ink + '">' +
       '<div style="font:700 12px Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:' + C.muted + ';margin-bottom:4px">Od trenera</div>' + e(u.note) + '</div>' : '') +
     '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin-top:14px">' + u.ex.map(x =>
-      '<tr><td style="padding:10px 0;border-top:1px solid ' + C.line + ';vertical-align:top;width:30px"><span style="display:inline-block;min-width:22px;padding:2px 0;border-radius:6px;background:' + (C[x.prio] || C.B) + ';color:#ffffff;font:700 12px Arial,sans-serif;text-align:center">' + e(x.prio) + '</span></td>' +
+      '<tr><td style="padding:10px 0;border-top:1px solid ' + C.line + ';vertical-align:top;width:30px"><span style="display:inline-block;min-width:22px;padding:2px 0;border-radius:6px;' + mailBadge_(x.prio) + ';font:700 12px Arial,sans-serif;text-align:center">' + e(x.prio) + '</span></td>' +
       '<td style="padding:10px 0 10px 8px;border-top:1px solid ' + C.line + ';font:15px/1.35 Arial,sans-serif;color:' + C.ink + '"><b>' + e(x.name) + '</b>' +
       (line(x) ? '<div style="color:' + C.muted + ';font-size:14px;margin-top:2px">' + e(line(x)) + '</div>' : '') + '</td></tr>').join('') + '</table>';
   const html = '<div style="background:' + C.bg + ';padding:16px 10px">' +
     '<table role="presentation" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%;margin:0 auto;border-collapse:collapse">' +
-    '<tr><td style="background:' + C.brand + ';border-radius:12px 12px 0 0;padding:14px 18px;font:800 15px Arial,sans-serif;letter-spacing:.14em;color:#f3f1e8">SIŁA <span style="color:' + C.acc + '">Z</span> RUCHU</td></tr>' +
+    '<tr><td style="background:' + C.brand + ';border-radius:12px 12px 0 0;padding:14px 18px;font:800 15px Arial,sans-serif;letter-spacing:.14em;color:' + C.brandInk + '">SIŁA <span style="color:' + C.brandAcc + '">Z</span> RUCHU</td></tr>' +
     '<tr><td style="background:' + C.card + ';border-radius:0 0 12px 12px;padding:18px 18px 20px">' +
     '<div style="font:15px Arial,sans-serif;color:' + C.ink + '">Cześć ' + e(c.name) + '!</div>' +
     groups.map(g => '<div style="font:700 13px Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:' + C.muted + ';margin-top:14px">' + e(g.h) + '</div>' +
       (g.sub ? '<div style="font:14px/1.4 Arial,sans-serif;color:' + C.ink + ';margin-top:4px">' + e(g.sub) + '</div>' : '') +
       g.u.map(unitHtml).join('<div style="height:22px"></div>')).join('<div style="height:26px"></div>') +
-    (o.url ? '<div style="text-align:center;margin:20px 0 6px"><a href="' + e(o.url) + '" style="display:inline-block;background:' + C.acc + ';color:' + C.brand + ';text-decoration:none;font:700 16px Arial,sans-serif;padding:14px 28px;border-radius:10px">Otwórz trening</a></div>' : '') +
+    (o.url ? '<div style="text-align:center;margin:20px 0 6px"><a href="' + e(o.url) + '" style="display:inline-block;background:' + C.cta + ';color:' + C.onCta + ';text-decoration:none;font:700 16px Arial,sans-serif;padding:14px 28px;border-radius:10px">Otwórz trening</a></div>' : '') +
     '<div style="font:13px/1.4 Arial,sans-serif;color:' + C.muted + ';text-align:center">' + (fixed.length ? 'Inny dzień pasuje lepiej? W aplikacji przytrzymaj trening w pasku tygodnia i przesuń.' : 'Wybierz dni, które Ci pasują: aplikacja podpowie następny trening.') + '</div>' +
     '</td></tr>' +
     '<tr><td style="padding:14px 8px 0;font:12px/1.45 Arial,sans-serif;color:' + C.muted + ';text-align:center">Przycisk otwiera Twoją aplikację: nie przesyłaj tego maila dalej.<br>Nie chcesz porannych maili? Odpisz na tę wiadomość.</td></tr>' +
@@ -232,14 +241,14 @@ function komMail_(c, units, o) {
   const C = MAIL_C, e = mailEsc_, n = units.reduce((a, u) => a + u.items.length, 0);
   const unitHtml = u => '<div style="font:700 13px Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:' + C.muted + '">' + e(plDay_(u.day)) + '</div>' +
     '<div style="font:800 20px/1.2 Arial,sans-serif;color:' + C.ink + ';margin-top:2px">' + e(u.title) + '</div>' +
-    u.items.map(t => '<div style="margin:10px 0 0;padding:10px 12px;border-left:4px solid ' + C.acc + ';background:' + C.bg + ';border-radius:6px;font:15px/1.4 Arial,sans-serif;color:' + C.ink + '">' + e(t) + '</div>').join('');
+    u.items.map(t => '<div style="margin:10px 0 0;padding:10px 12px;border-left:4px solid ' + C.ink2 + ';background:' + C.bg + ';border-radius:6px;font:15px/1.4 Arial,sans-serif;color:' + C.ink + '">' + e(t) + '</div>').join('');
   const html = '<div style="background:' + C.bg + ';padding:16px 10px">' +
     '<table role="presentation" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%;margin:0 auto;border-collapse:collapse">' +
-    '<tr><td style="background:' + C.brand + ';border-radius:12px 12px 0 0;padding:14px 18px;font:800 15px Arial,sans-serif;letter-spacing:.14em;color:#f3f1e8">SIŁA <span style="color:' + C.acc + '">Z</span> RUCHU</td></tr>' +
+    '<tr><td style="background:' + C.brand + ';border-radius:12px 12px 0 0;padding:14px 18px;font:800 15px Arial,sans-serif;letter-spacing:.14em;color:' + C.brandInk + '">SIŁA <span style="color:' + C.brandAcc + '">Z</span> RUCHU</td></tr>' +
     '<tr><td style="background:' + C.card + ';border-radius:0 0 12px 12px;padding:18px 18px 20px">' +
     '<div style="font:15px Arial,sans-serif;color:' + C.ink + ';margin-bottom:14px">Cześć ' + e(c.name) + '! Trener ' + (n === 1 ? 'napisał komentarz' : 'napisał komentarze') + ' do Twojego treningu.</div>' +
     units.map(unitHtml).join('<div style="height:18px"></div>') +
-    (o.url ? '<div style="text-align:center;margin:20px 0 6px"><a href="' + e(o.url) + '" style="display:inline-block;background:' + C.acc + ';color:' + C.brand + ';text-decoration:none;font:700 16px Arial,sans-serif;padding:14px 28px;border-radius:10px">Przeczytaj w aplikacji</a></div>' : '') +
+    (o.url ? '<div style="text-align:center;margin:20px 0 6px"><a href="' + e(o.url) + '" style="display:inline-block;background:' + C.cta + ';color:' + C.onCta + ';text-decoration:none;font:700 16px Arial,sans-serif;padding:14px 28px;border-radius:10px">Przeczytaj w aplikacji</a></div>' : '') +
     '<div style="font:13px/1.4 Arial,sans-serif;color:' + C.muted + ';text-align:center">W aplikacji zobaczysz cały komentarz i możesz odpowiedzieć.</div>' +
     '</td></tr>' +
     '<tr><td style="padding:14px 8px 0;font:12px/1.45 Arial,sans-serif;color:' + C.muted + ';text-align:center">Przycisk otwiera Twoją aplikację: nie przesyłaj tego maila dalej.<br>Nie chcesz tych maili? Odpisz na tę wiadomość.</td></tr>' +
