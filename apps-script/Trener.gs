@@ -191,7 +191,7 @@ function ustawPanel() {
 function trPulpit() {
   const tz = Session.getScriptTimeZone(), localDay = t => Utilities.formatDate(new Date(t), tz, 'yyyy-MM-dd');
   const log = pgTable_('Log', ['klient', 'zapisano', 'tydzien', 'jednostka', 'nr_cw', 'cwiczenie', 'seria', 'kg', 'powt', 'rpe', 'film_link',
-    'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana', 'notatka_trenera', 'rysunki']);
+    'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana', 'notatka_trenera', 'rysunki', 'strony']);
   const ses = pgTable_('Sesje', ['klient', 'tydzien', 'jednostka', 'start', 'czas_min', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at']);
   const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'cwiczenie', 'serie', 'zrodlo', 'pominieta', 'okno']);
   const pk = pkgAll_(tableOf_('Pakiety')), kl = tableOf_('Klienci');
@@ -294,7 +294,7 @@ function trPulpit_(t, o) {
   // filmy z ostatnich 14 dni (po dniu zapisu), najnowsze pierwsze
   const videos = (t.log || []).filter(l => !blank_(l.film_link) && fileIdOf_(l.film_link)).map(l => ({
     id: lc(l.klient), name: names[lc(l.klient)] || String(l.klient), at: d10(l.zapisano), week: l.tydzien, day: String(l.jednostka || ''),
-    order: l.nr_cw, ex: String(l.cwiczenie || ''), set: String(l.seria), kg: l.kg === '' ? '' : l.kg, reps: String(l.powt === undefined ? '' : l.powt),
+    order: l.nr_cw, ex: String(l.cwiczenie || ''), set: String(l.seria), kg: l.kg === '' ? '' : l.kg, reps: sidesOf_(l.strony) ? String(l.strony).replace(' ', '/') : String(l.powt === undefined ? '' : l.powt),
     rpe: l.rpe === '' ? '' : l.rpe, ocena: String(l.ocena || ''), typ: String(l.typ || ''), note: String(l.uwagi || ''), swap: String(l.zamiana || ''),
     file: fileIdOf_(l.film_link), link: String(l.film_link), kom: [l.komentarz_dysk, l.komentarz_trenera].filter(x => !blank_(x)).map(String).join('\n'),
     komT: blank_(l.komentarz_trenera) ? '' : String(l.komentarz_trenera), komD: blank_(l.komentarz_dysk) ? '' : String(l.komentarz_dysk),
@@ -823,7 +823,7 @@ function trSzkicCtx_(d, week, day) {
   const OC = { L: 'łatwo', S: 'średnio', W: 'walka', X: 'spalone' };
   const setTxt = l => {
     const kg = str(l.kg), rp = str(l.rpe), oc = OC[str(l.ocena).toUpperCase()];
-    return (/^D/i.test(str(l.seria)) || /DROP/.test(str(l.typ)) ? 'drop ' : '') + (kg && kg !== '0' ? numTxt(kg) + (isFinite(Number(kg.replace(',', '.'))) ? ' kg' : '') + '×' : '') + str(l.powt) +
+    return (/^D/i.test(str(l.seria)) || /DROP/.test(str(l.typ)) ? 'drop ' : '') + (kg && kg !== '0' ? numTxt(kg) + (isFinite(Number(kg.replace(',', '.'))) ? ' kg' : '') + '×' : '') + (sidesOf_(l.strony) ? str(l.strony).replace(' ', '/') : str(l.powt)) +
       (oc ? ' (' + oc + ')' : rp ? ' @' + numTxt(rp) : '') + (/FAIL/.test(str(l.typ)) ? ' nieudana' : '') +
       (trTicked_(l) ? '' : str(l.kg) || str(l.powt) ? ' (nieodhaczona)' : 'seria ' + str(l.seria) + ' tylko z filmem, bez wpisu');
   };
@@ -1097,7 +1097,7 @@ function trBlokCtx_(d, blok) {
     weeks.forEach(w => {
       const days = plan.filter(r => Number(r.week) === w).map(r => r.day).filter((x, i, a) => a.indexOf(x) === i);
       const sw = ses.filter(s => Number(s.tydzien) === w), lw = logs.filter(l => Number(l.tydzien) === w && work(l));
-      const ton = lw.reduce((a, l) => { const kg = Number(str(l.kg).replace(',', '.')), r = Number(str(l.powt).replace(',', '.')); return a + (kg > 0 && r > 0 && !/s$/.test(str(l.powt)) ? kg * r : 0); }, 0);
+      const ton = lw.reduce((a, l) => { const kg = Number(str(l.kg).replace(',', '.')), sd = sidesOf_(l.strony), r = sd ? sd.l + sd.p : Number(str(l.powt).replace(',', '.')); return a + (kg > 0 && r > 0 && !/s$/.test(str(l.powt)) ? kg * r : 0); }, 0);
       const rp = sw.map(s => Number(s.rpe_sesji)).filter(x => x >= 0 && str(x) !== ''), fe = sw.map(s => Number(s.samopoczucie)).filter(x => x > 0), pm = sw.map(s => Number(s.bol_max)).filter(x => x >= 0);
       const avg = a => num(Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10);
       out.push('- tydzień ' + w + ': jednostki ' + sw.filter(s => days.indexOf(s.jednostka) >= 0).length + '/' + days.length + (ton ? ', tonaż ' + Math.round(ton) + ' kg' : '') +

@@ -3218,7 +3218,8 @@ test(`Pomoc pod ? (${mode}, ${scheme}): tematy wg trybu, wyszukiwarka, słownicz
   assert.equal(await p.evaluate(() => document.activeElement.id), 'sheet-t'); // bez klawiatury na start
   assert.match(await p.textContent('#sheet-in .nw'), new RegExp(POMOC.nowe[0].h.replace(/[?]/g, '\\?')));
   assert.equal(await p.$('#help-b.dot'), null);                               // obejrzane
-  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('nw_kabc'))), [POMOC.nowe[0].id]);
+  assert.deepEqual((await p.evaluate(() => JSON.parse(localStorage.getItem('nw_kabc')))).sort(), POMOC.nowe.map(x => x.id).sort());   // wszystkie nieprzeczytane naraz
+  assert.equal(await p.$$eval('#sheet-in .nw', a => a.length), POMOC.nowe.length);
   const txt = await p.textContent('#hp-l');
   assert.match(txt, /Słowniczek/);
   if (simple) { assert.match(txt, /Wszystko jak w planie/); assert.doesNotMatch(txt, /\bRPE\b|\bRIR\b|e1RM/); }
@@ -3227,7 +3228,7 @@ test(`Pomoc pod ? (${mode}, ${scheme}): tematy wg trybu, wyszukiwarka, słownicz
   await p.fill('#hp-q', 'stoper');
   assert.equal(await p.$eval('[data-hp="stoper"]', d => d.open && !d.hidden), true);
   assert.equal(await p.isHidden('[data-hp="film"]'), true);
-  assert.equal(await p.isHidden('#sheet-in .nw'), true);
+  assert.equal(await p.isHidden('#hp-nw'), true);
   await p.fill('#hp-q', 'qqqzzz'); assert.equal(await p.isVisible('#hp-none'), true);
   await p.fill('#hp-q', ''); assert.equal(await p.$$eval('#hp-l details[open]', a => a.length), 0);
   await p.setViewportSize({ width: 320, height: 640 });
@@ -3246,7 +3247,7 @@ test('„Co nowego” na ekranie Dziś: karta raz („Rozumiem”), „Zobacz”
   await p.goto(base + '?k=kabc'); await p.waitForSelector('#main .dz-nx'); await p.waitForSelector('#nw-slot .nw');
   await p.click('#nw-see'); await p.waitForSelector('#hp-q'); await p.click('#sheet-in [data-close]');
   assert.equal(await p.$('#nw-slot .nw'), null);                              // otwarta pomoc = przeczytane
-  await p.evaluate(() => { localStorage.removeItem('nw_kabc'); render(); }); await p.waitForSelector('#nw-slot .nw');
+  await p.evaluate(ids => { localStorage.setItem('nw_kabc', JSON.stringify(ids)); render(); }, POMOC.nowe.slice(1).map(x => x.id)); await p.waitForSelector('#nw-slot .nw');   // jedna nowa
   await p.click('#nw-ok'); assert.equal(await p.$('#nw-slot .nw'), null);
   await p.reload(); await p.waitForSelector('#main .dz-nx'); await p.waitForTimeout(200);
   assert.equal(await p.$('#nw-slot .nw'), null);
@@ -4647,17 +4648,45 @@ test('Stoper: ▶ przy serii „45 s”, przygotowanie, odliczanie, dalej na plu
   await p.click('[data-sw="go"]'); await p.clock.runFor(22000); await p.click('[data-sw="stop"]');
   assert.match(await p.textContent('#stfs .ef-mn'), /Strona P/);
   await p.clock.runFor(5000 + 18000); await p.click('[data-sw="stop"]');
-  const t18 = parseInt(await p.textContent('#stfs .sw-t'));
-  assert.ok(t18 >= 17 && t18 <= 19, String(t18));
-  assert.match(await p.textContent('#stfs .sw-lp'), /^L 2[1-3] s · P 1[7-9] s$/);
+  const lp = /^L(\d+) P(\d+)$/.exec(await p.textContent('#stfs .sw-t')), tl = +lp[1], t18 = +lp[2];   // strony L/P (1.12): oba czasy, każdy z poprawką
+  assert.ok(tl >= 21 && tl <= 23 && t18 >= 17 && t18 <= 19, lp[0]);
+  assert.match(await p.textContent('#stfs .sw-lp'), /słabsza: prawa/);
+  await p.click('[data-sw="P+1"]');
+  assert.equal(await p.textContent('#stfs .sw-t'), 'L' + tl + ' P' + (t18 + 1));
   await p.click('[data-swq=""]');
   s = calls.filter(c => c.fn === 'logSet').pop().args[0];
-  assert.deepEqual([s.order, s.reps, s.rpe, s.done], [2, t18, '', true]);
+  assert.deepEqual([s.order, s.reps, s.rpe, s.done, s.sides], [2, t18 + 1, '', true, 'L' + tl + ' P' + (t18 + 1)]);   // powt = słabsza strona
+  assert.deepEqual([await p.inputValue('.set[data-o="2"][data-s="1"] .sdl'), await p.inputValue('.set[data-o="2"][data-s="1"] .sdr')], [String(tl), String(t18 + 1)]);
   // „Wpiszę czas ręcznie”: pole sekund wraca
   await p.click('.set[data-o="1"][data-s="2"] .stw'); await p.click('[data-sw="hand"]');
   assert.equal(await p.isHidden('#stfs'), true);
   assert.equal(await p.isVisible('.set[data-o="1"][data-s="2"] .reps'), true);
   await ctx.close();
+});
+
+// --- 1.12: strony L/P przy „/str” ---
+test('Strony L/P: „10/str” = dwa pola w serii, ✓ pusty wpisuje plan na obie strony, powt = słabsza strona, Log.strony; tonaż L + P (PROSTY i PRO)', async () => {
+  for (const simple of [true, false]) {
+    const R = (o, name, reps, kg) => ({ week: 1, day: 'T1', title: 'Nogi', date: '2026-10-06', order: o, name, prio: 'B', sets: 2, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B1', group: '', swaps: [], infos: [] });
+    const D = Object.assign({}, DATA, { cfg: Object.assign({}, DATA.cfg, { simple }), logs: [], sessions: [], plan: [R(1, 'Wykroki z hantlami', '10/str', 14), R(2, 'Przysiad', '5', 80)] });
+    const calls = []; const { ctx, p } = await page(calls, false, { data: D });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"][data-s="1"] .sdl');
+    const s = n => `.set[data-o="1"][data-s="${n}"]`;
+    assert.equal(await p.$('.set[data-o="2"] .sdl'), null);                                  // bez „/str”: jedno pole
+    assert.match(await p.textContent('.set-head.sd'), /L · P/);
+    assert.equal(await p.isHidden(s(1) + ' .reps'), true);
+    assert.deepEqual([await p.getAttribute(s(1) + ' .sdl', 'placeholder'), await p.getAttribute(s(1) + ' .sdr', 'placeholder')], ['10', '10']);
+    await p.fill(s(1) + ' .sdl', '10'); await p.fill(s(1) + ' .sdr', '8'); await p.click(s(1) + ' .ok'); await p.waitForTimeout(150);
+    let a = lastSet(calls); assert.deepEqual([a.set, a.kg, a.reps, a.sides], [1, 14, 8, 'L10 P8']);
+    assert.match(await p.getAttribute(s(2) + ' .sdr', 'placeholder'), /^8$/);                  // następna seria: propozycja z poprzedniej
+    await p.click(s(2) + ' .ok'); await p.waitForTimeout(150);
+    a = lastSet(calls); assert.deepEqual([a.set, a.reps, a.sides], [2, 8, 'L10 P8']);
+    // poprawka zapisanej serii: zmiana jednej strony zapisuje od razu
+    await p.fill(s(1) + ' .sdr', '9'); await p.locator(s(1) + ' .sdr').dispatchEvent('change'); await p.waitForTimeout(150);
+    a = lastSet(calls); assert.deepEqual([a.set, a.reps, a.sides], [1, 9, 'L10 P9']);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
 });
 
 test('Zakres powtórzeń i łatwiejsza wersja: „8–12” jako podpowiedź, ✓ bez liczby prosi o wpis, „Za trudno?” od następnej serii, „↶ Wróć” (PROSTY i PRO)', async () => {

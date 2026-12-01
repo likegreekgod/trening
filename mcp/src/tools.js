@@ -38,7 +38,7 @@ export function light(rpe, typ) {
 /** Seria w skrócie: „80×5 🟢”, „BW×10”, „pominięte (powód)”. */
 export function setTxt(l) {
   if (s(l.seria) === '0') return 'pominięte' + (s(l.uwagi) ? ' (' + s(l.uwagi) + ')' : '');
-  const kg = s(l.kg), reps = s(l.powt), done = s(l.wykonane) === 'TAK' || /FAIL/.test(s(l.typ));
+  const kg = s(l.kg), sd = /^L\s*([\d.,]+)\s*P\s*([\d.,]+)$/i.exec(s(l.strony)), reps = sd ? 'L' + sd[1] + '/P' + sd[2] : s(l.powt), done = s(l.wykonane) === 'TAK' || /FAIL/.test(s(l.typ));
   const base = (kg ? kg + '×' : '') + (reps || '?');
   const tag = /^D/.test(s(l.seria)) || /DROP/.test(s(l.typ)) ? ' drop' : '';
   return (base + tag + (light(l.rpe, l.typ) ? ' ' + light(l.rpe, l.typ) : '') + (done ? '' : ' (nieodhaczona)')).trim();
@@ -448,7 +448,8 @@ TOOLS.push(
     description: 'Zapisuje serie w jednostce planu trenera (S1, T2…), gdy klient robi plan z trenerem obok (jak zapis serii w aplikacji). wszystkie_wg_planu = wszystkie serie robocze z kg i powt z planu, podane serie nadpisują. Zakres („6-8”) w planie wymaga podania powt. Do treningu poza planem użyj „prowadzony_start”. ' + ZAP,
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY, wszystkie_wg_planu: { type: 'boolean' },
       serie: { type: 'array', maxItems: 200, items: { type: 'object', properties: Object.assign({ nr: { type: 'integer', description: 'nr ćwiczenia (z „jednostka”)' }, uwagi: { type: 'string' } }, SERIA.properties,
-        { seria: { type: 'string', description: '1, 2, … robocza; R1… rozgrzewka; D1… drop' }, powt: { type: 'string', description: 'puste = z planu (gdy plan ma jedną liczbę)' } }),
+        { seria: { type: 'string', description: '1, 2, … robocza; R1… rozgrzewka; D1… drop' }, powt: { type: 'string', description: 'puste = z planu (gdy plan ma jedną liczbę)' },
+          strony: { type: 'string', description: 'ćwiczenie „/str”: lewa i prawa osobno, np. „L10 P8” (powt. albo sekundy); powt = słabsza strona' } }),
         required: ['nr', 'seria'], additionalProperties: false } } },
       required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
     annotations: RW },
@@ -784,7 +785,7 @@ export async function run(name, a, api, o) {
       return Object.assign({ zapisano: true, tydzien: r.week, jednostka: r.day }, cwTxt(r));
     }
     case 'zapisz_serie': {
-      const sets = (a.serie || []).map(x => nz({ nr: x.nr, seria: s(x.seria), kg: x.kg === undefined ? '' : String(x.kg), powt: x.powt === undefined ? '' : String(x.powt), swiatlo: x.swiatlo, rpe: x.rpe, typ: x.typ, uwagi: x.uwagi }));
+      const sets = (a.serie || []).map(x => nz({ nr: x.nr, seria: s(x.seria), kg: x.kg === undefined ? '' : String(x.kg), powt: x.powt === undefined ? '' : String(x.powt), swiatlo: x.swiatlo, rpe: x.rpe, typ: x.typ, uwagi: x.uwagi, strony: x.strony === undefined ? '' : String(x.strony) }));
       if (!sets.length && !a.wszystkie_wg_planu) throw new Error('Podaj „serie” albo „wszystkie_wg_planu”.');
       const r = await api('trSerie', cid(a), { week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), sets, all: !!a.wszystkie_wg_planu });
       return { zapisano: true, serii: r.n, cwiczenia: r.cwiczenia };

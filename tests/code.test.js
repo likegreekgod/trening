@@ -661,7 +661,7 @@ test('anchorSec_, commentLines_, fileIdOf_: komentarze Dysku z czasem w filmie',
   assert.deepEqual(plain(C.commentLines_([])), { text: '', raw: '' });
   // kolumny komentarzy zostają na swoich miejscach, odpowiedź klienta dopisana na końcu (stare wiersze się nie przesuwają)
   assert.deepEqual([C.LOG_HEADERS.slice(22), C.SES_HEADERS.slice(16), C.LOG_HEADERS.length, C.SES_HEADERS.length].map(x => plain(x)),
-    [['komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo', 'autor', 'rysunki'], ['komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at', 'prowadzil'], 30, 20]);
+    [['komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo', 'autor', 'rysunki', 'strony'], ['komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at', 'prowadzil'], 31, 20]);
 });
 
 test('filmPart: kawałki filmu tylko dla serii klienta (v98)', () => {
@@ -1778,7 +1778,7 @@ test('Prowadź trening: doPost z biletem trenera i klient_id woła API klienta w
   } finally { Object.assign(C, saved); C.LIVE_ = false; }
   assert.equal(saved.API_FNS.liveNote, undefined);
   for (const k of Object.keys(C.LIVE_FNS)) { assert.equal(C.TR_FNS[k], undefined, k); if (k !== 'liveNote' && k !== 'saveTemplate') assert.ok(C.API_FNS[k], k); }
-  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 4], 'notatka_trenera');       // nowe kolumny na końcu (potem tempo, autor, rysunki)
+  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 5], 'notatka_trenera');       // nowe kolumny na końcu (potem tempo, autor, rysunki, strony)
   assert.equal(C.SES_HEADERS[C.SES_HEADERS.length - 1], 'prowadzil');
   try { C.LIVE_ = false; assert.throws(() => C.liveNote('k', {}), /Brak dostępu/); } finally { C.LIVE_ = false; }
 });
@@ -2932,7 +2932,7 @@ test('trening prowadzony (P): poza wykonaniem planu, Blokami, zaległymi i impor
   assert.match(C.ledSetErr_(false, 'P1', { autor: '' }), /zapisał trener/);           // seria trenera (też sprzed znacznika)
   assert.equal(C.ledSetErr_(true, 'P1', { autor: '' }), '');                          // trener w „Prowadź”
   assert.equal(C.ledSetErr_(false, 'S1', { autor: '' }), '');                         // jednostka planu bez zmian
-  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 2], 'autor');                     // nowa kolumna na końcu Logu (po niej rysunki)
+  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 3], 'autor');                     // nowa kolumna na końcu Logu (po niej rysunki, strony)
   // tydzień i kod: ciągła numeracja P, tydzień jak ownWeek; otwarta jednostka tego dnia
   const plan2 = [R('S1', 1, { data: '2026-11-17' }), R('S1', 2, { tydzien: 2, data: '2026-11-24' }), led];
   assert.equal(C.ledWeek_(plan2, 'maciek', '2026-11-27'), 2);
@@ -3721,7 +3721,7 @@ test('rysunki trenera na filmie (30.11): rysunkiNorm_ = lib rysNorm, trRysunki, 
   assert.throws(() => C.rysunkiNorm_({ items: Array(60).fill({ k: 'pen', p: Array(400).fill([0.12345, 0.54321, 0.5]) }) }), /za duże/);
   // zapis: tylko Log.rysunki tej serii, komentarz nietknięty, tekst zamiast formuły
   const S = require('./load-code')(), H = Array.from(S.LOG_HEADERS), cr = H.indexOf('rysunki'), ck = H.indexOf('komentarz_trenera');
-  assert.equal(cr, H.length - 1);                                   // nowa kolumna na końcu
+  assert.equal(cr, H.length - 2);                                   // nowa kolumna na końcu (po niej strony)
   const row = set => { const r = H.map(() => ''); r[0] = 'bartek|4|T2|1|' + set; r[ck] = 'Dla klienta.'; return r; };
   const F = fakeSheets({ Klienci: [['klucz', 'klient_id', 'imie'], ['kabc', 'bartek', 'Bartek']], Log: [H, row(1), row(2)] });
   S.SpreadsheetApp = { getActive: () => F.ss };
@@ -3732,4 +3732,25 @@ test('rysunki trenera na filmie (30.11): rysunkiNorm_ = lib rysNorm, trRysunki, 
   assert.equal(S.trRysunki('bartek', 4, 'T2', 1, 2, null).n, 0); assert.equal(F.sheets.Log.grid[2][cr], '');
   assert.throws(() => S.trRysunki('bartek', 4, 'T2', 1, 9, raw), /Nie ma tej serii/);
   assert.ok(C.TR_FNS.trRysunki); assert.ok(!C.API_FNS.trRysunki && !C.LIVE_FNS.trRysunki && !C.AGENT_FNS.trRysunki);
+});
+
+test('strony L/P („/str”): sidesNorm_, tonaż L + P, stare wpisy × 2, Claude zapisuje strony', () => {
+  assert.deepEqual([undefined, null, '', 'L10 P8', 'l 32,5 p 30', { l: 10, p: '8' }, 'L10', 'zle', { l: '', p: 3 }].map(C.sidesNorm_),
+    [undefined, undefined, '', 'L10 P8', 'L32,5 P30', 'L10 P8', '', '', '']);
+  assert.deepEqual(C.sidesOf_('L10 P8'), { l: 10, p: 8 }); assert.equal(C.sidesOf_(''), null);
+  for (const [v, t] of [['8/str', true], ['30 s/str', true], ['8 na stronę', true], ['8', false], ['6-8', false]]) assert.equal(C.perSide_(v), t, v);
+  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 1], 'strony');                 // nowa kolumna na końcu
+  const R = (nr, x) => Object.assign({ klient: 'robert', tydzien: 1, jednostka: 'T1', data: d(1, 0), nr, cwiczenie: 'Wykroki', prio: 'B', serie: 2, powt: '10/str', kg: 20, blok: 'B1' }, x || {});
+  const plan = [R(1), R(2, { cwiczenie: 'Przysiad', powt: '5', kg: 100 })];
+  const L = (nr, s, kg, powt, cw, strony) => ({ klient: 'robert', tydzien: 1, jednostka: 'T1', data: d(1, 0), nr_cw: nr, cwiczenie: cw, seria: s, kg, powt, rpe: 8, wykonane: 'TAK', typ: '', strony: strony || '' });
+  const log = [L(1, 1, 20, 8, 'Wykroki', 'L10 P8'), L(1, 2, 20, 10, 'Wykroki'), L(2, 1, 100, 5, 'Przysiad')];
+  const sum = C.computeSummary_(plan, log, [], []), H = C.SUM_HEADERS;
+  assert.equal(sum.rows[0][H.indexOf('tonaz_kg')], 20 * 18 + 20 * 20 + 500);   // L + P; stary wpis „10” przy „10/str” = 2 × 10
+  const ses = [{ klient: 'robert', tydzien: 1, jednostka: 'T1', start: d(1, 0) + 'T17:00:00Z' }];
+  assert.equal(C.computeBlocks_(plan, log, ses, [], [], {})[0][C.BLOK_HEADERS.indexOf('tonaz_kg')], 1260);
+  // Claude (zapisz_serie): strony → powt = słabsza strona, zła wartość = błąd
+  const pl = [{ klient: 'robert', tydzien: 1, jednostka: 'S1', nr: 1, cwiczenie: 'Wykroki', serie: 2, powt: '10/str', kg: 20 }, { klient: 'robert', tydzien: 1, jednostka: 'S1', nr: 2, cwiczenie: 'Deska bokiem', serie: 1, powt: '30 s/str', kg: 'BW' }];
+  const sr = C.trSerieRows_(pl, [{ nr: 1, seria: '1', strony: 'L10 P8', swiatlo: 'srednio' }, { nr: 2, seria: '1', strony: 'L32 P27' }], false, false);
+  assert.deepEqual(sr.sets.map(x => [x.order, x.reps, x.timed, x.sides]), [[1, 8, false, 'L10 P8'], [2, 27, true, 'L32 P27']]);
+  assert.match(C.trSerieRows_(pl, [{ nr: 1, seria: '1', strony: 'lewa 10' }], false, false).error, /L10 P8/);
 });

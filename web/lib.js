@@ -33,6 +33,20 @@
   L.loadKg = (kind, v) => { const t = String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim();
     return kind === 'bw' ? 'BW' : kind === 'band' ? ('guma ' + t.replace(/^guma\b[\s:·-]*/i, '')).trim().slice(0, L.KG_TXT) : t; };
   L.repsLabel = v => ({ s: 'sek.', min: 'min' }[L.timeUnit(v)] || 'powt.');
+  /* ---------- strony L/P (1.12): seria „/str” = lewa i prawa osobno; Log.strony „L10 P8”, Log.powt = słabsza strona ---------- */
+  /** plan „8/str”, „30 s/str”, „8 na stronę”, „8 każda” → true (= perSide_ w Code.gs) */
+  L.perSide = v => /\/\s*str|na\s+stron|każd/i.test(String(v === undefined || v === null ? '' : v));
+  const sideNum = v => { const t = String(v === undefined || v === null ? '' : v).trim().replace(',', '.'); const n = t === '' ? NaN : Number(t); return isFinite(n) && n >= 0 && n <= 9999 ? n : NaN; };
+  /** „L10 P8”, „L 32,5 P 30” → {l: 10, p: 8}; inaczej null (= sidesOf_ w Code.gs) */
+  L.sidesOf = v => { const m = /^\s*L\s*([\d.,]+)\s*[·/;,]?\s*P\s*([\d.,]+)\s*$/i.exec(String(v === undefined || v === null ? '' : v)); if (!m) return null;
+    const l = sideNum(m[1]), p = sideNum(m[2]); return isNaN(l) || isNaN(p) ? null : { l, p }; };
+  /** dwie wartości → „L10 P8” (przecinek dziesiętny); któraś pusta albo zła = '' (= sidesNorm_ w Code.gs dla {l, p}) */
+  L.sidesTxt = (l, p) => { const a = sideNum(l), b = sideNum(p); return isNaN(a) || isNaN(b) ? '' : 'L' + String(a).replace('.', ',') + ' P' + String(b).replace('.', ','); };
+  /** widok „L10 / P8” albo '' */
+  L.sidesShow = v => { const s = L.sidesOf(v); return s ? 'L' + String(s.l).replace('.', ',') + ' / P' + String(s.p).replace('.', ',') : ''; };
+  /** powtórzenia do tonażu: strony z Logu = L + P; plan „/str” bez stron (stare wpisy) = 2 × powt; inaczej powt (= tonReps_ w Code.gs) */
+  L.tonReps = (l, planReps) => { const s = L.sidesOf(l && l.strony); if (s) return s.l + s.p;
+    const r = sideNum(l && l.powt); return isNaN(r) ? NaN : L.perSide(planReps) ? 2 * r : r; };
   /* ---------- stoper serii na czas (29.11): cel z planu, przygotowanie, odliczanie, dalej na plusie, strony L/P ---------- */
   L.STW_PREP = 5;                                                       // s na przygotowanie przed startem (pomijalne)
   /** cel stopera z planu: „45 s” → {sec: 45, sides: false}, „30 s/str” → {sec: 30, sides: true}; minuty, zakres i powtórzenia → null */
@@ -40,7 +54,7 @@
     const t = String(v === undefined || v === null ? '' : v);
     if (L.timeUnit(t) !== 's') return null;
     const sec = Math.round(parseFloat(t.replace(',', '.')));
-    return sec > 0 ? { sec, sides: /\/\s*str|na\s+stron|każd/i.test(t) } : null;
+    return sec > 0 ? { sec, sides: L.perSide(t) } : null;
   };
   /** stan stopera w chwili now (ms): s = {prep: koniec przygotowania (ms) | 0, t0: start biegu (ms) | 0, acc: sekundy sprzed pauzy, run: czy biegnie}
    *  → {phase: 'prep' | 'run' | 'pause' | 'idle', prep: ile s przygotowania zostało, sec: sekundy biegu, left: do celu, over: ponad cel} */
@@ -552,7 +566,7 @@
         const l = L2[s];
         if (l.wykonane !== 'TAK' || /^R/i.test(s)) return;
         if (/^\d+$/.test(s) && +s <= ex.sets) done++;
-        const kg = parseFloat(String(l.kg).replace(',', '.')), reps = parseFloat(String(l.powt).replace(',', '.'));
+        const kg = parseFloat(String(l.kg).replace(',', '.')), reps = L.tonReps(l, ex.reps);
         if (kg > 0 && reps > 0 && !L.timeUnit(ex.reps) && L.sectionOf(ex) !== 'R') ton += kg * reps;   // na czas i sekcja Rozgrzewka: bez tonażu
       });
     });
@@ -984,7 +998,7 @@
       const rows = u.rows.slice().sort((a, b) => ord(a.seria) - ord(b.seria)), ok = rows.filter(l => !/FAIL/.test(l.typ || ''));
       const t = ok.slice().sort((a, b) => (nf(b.kg) || 0) - (nf(a.kg) || 0) || (nf(b.powt) || 0) - (nf(a.powt) || 0))[0];
       const runs = [];
-      rows.forEach(l => { const kg = kgOf(l), last = runs[runs.length - 1], r = /FAIL/.test(l.typ || '') ? '✕' : String(l.powt === undefined || l.powt === null ? '' : l.powt);
+      rows.forEach(l => { const kg = kgOf(l), last = runs[runs.length - 1], r = /FAIL/.test(l.typ || '') ? '✕' : L.sidesShow(l.strony).replace(' / ', '/') || String(l.powt === undefined || l.powt === null ? '' : l.powt);
         if (last && last.kg === kg) last.reps.push(r); else runs.push({ kg, reps: [r] }); });
       return { week: u.week, day: u.day, date: u.date, runs,
         top: t ? { kg: kgOf(t), reps: t.powt, rpe: t.rpe, ocena: String(t.ocena || '').toUpperCase() } : null };
@@ -1028,7 +1042,7 @@
       const p = P[l.tydzien + '|' + l.jednostka + '|' + l.nr_cw] || {}, kg = nf(l.kg), reps = nf(l.powt), rpe = nf(l.rpe);
       const name = String(l.cwiczenie || p.name || ''), date = dates[l.tydzien + '|' + l.jednostka] || String(l.data || '').slice(0, 10);
       const one = p.pct > 0 && typeof p.kg === 'number' && p.kg > 0 ? p.kg / p.pct : NaN;
-      return { name, date, week: +l.tydzien, block: p.block || '', prio: p.prio || '', grp: L.groupOf(p.group, name), kg, reps, rpe,
+      return { name, date, week: +l.tydzien, block: p.block || '', prio: p.prio || '', grp: L.groupOf(p.group, name), kg, reps, rpe, tr: L.tonReps(l, p.reps),
         fail: /FAIL/.test(l.typ || ''), drop: /DROP/.test(l.typ || '') || /^D/i.test(String(l.seria)), plan: String(p.name || ''),
         rel: kg > 0 && one > 0 ? kg / one : NaN };
     }).filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s.date));
@@ -1054,7 +1068,7 @@
   };
   /** tonaż tygodniowy (pon–niedz), ostatnie n tygodni do tygodnia z dziś włącznie, tygodnie bez treningu = 0 */
   L.weeklyTonnage = (sets, today, n = 12) => {
-    const t = {}; sets.forEach(s => { if (s.kg > 0 && s.reps > 0) { const w = mondayOf(s.date); t[w] = (t[w] || 0) + s.kg * s.reps; } });
+    const t = {}; sets.forEach(s => { if (s.kg > 0 && s.reps > 0) { const w = mondayOf(s.date); t[w] = (t[w] || 0) + s.kg * (s.tr || s.reps); } });
     const end = mondayOf(today), out = [];
     for (let i = n - 1; i >= 0; i--) { const w = L.addDays(end, -7 * i); out.push({ week: w, ton: Math.round(t[w] || 0) }); }
     return out;
@@ -1072,7 +1086,7 @@
    */
   L.loadCalendar = (sessions, sets, today, weeks = 12) => {
     const load = {}, ton = {};
-    sets.forEach(s => { if (s.kg > 0 && s.reps > 0) ton[s.date] = (ton[s.date] || 0) + s.kg * s.reps; });
+    sets.forEach(s => { if (s.kg > 0 && s.reps > 0) ton[s.date] = (ton[s.date] || 0) + s.kg * (s.tr || s.reps); });
     sessions.forEach(s => { const r = nf(s.rpe), m = nf(s.min); if (s.date && r >= 0 && m > 0) load[s.date] = (load[s.date] || 0) + r * m; });
     Object.keys(ton).forEach(d => { if (!(load[d] > 0)) load[d] = ton[d] / 100; });
     const start = L.addDays(mondayOf(today), -7 * (weeks - 1)), days = [];
@@ -1243,7 +1257,7 @@
     const us = (d.units || []).filter(u => inW(u.date || (u.win && !u.done ? u.win : ''))), plan = us.filter(u => !u.own && !u.led && !(u.skip && !u.done));   // pominięta przez trenera: poza wykonaniem
     const pk = {}; plan.forEach(u => { pk[u.week + '|' + u.day] = 1; });
     const planSets = (d.plan || []).reduce((n, r) => n + (pk[r.week + '|' + r.day] ? Number(r.sets) || 0 : 0), 0);
-    const sets = (d.sets || []).filter(x => inW(x.date)), tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 ? x.kg * x.reps : 0), 0));
+    const sets = (d.sets || []).filter(x => inW(x.date)), tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 ? x.kg * (x.tr || x.reps) : 0), 0));
     const prev = [1, 2, 3, 4].map(i => { const m = L.addDays(mon, -7 * i), e = L.addDays(m, 6); return tonOf((d.sets || []).filter(x => x.date >= m && x.date <= e)); }).filter(t => t > 0);
     // rekordy: najlepszy wynik w tym tygodniu lepszy od wszystkiego wcześniej (pierwszy wynik w historii to jeszcze nie rekord)
     const names = [...new Set((d.sets || []).filter(x => x.prio === 'A').map(x => x.name))], recs = [];
@@ -1355,7 +1369,7 @@
     const shift = k => { const t = new Date(Date.UTC(y, m - 1 + k, 1)); return t.toISOString().slice(0, 7); };
     const kind = L.trainKind, done = L.trainings(d);
     const inM = (x, mm) => !!x && x.slice(0, 7) === mm;
-    const tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed ? x.kg * x.reps : 0), 0));
+    const tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed ? x.kg * (x.tr || x.reps) : 0), 0));
     const sum = mm => {
       const us = done.filter(u => inM(u.date, mm)), withMin = us.filter(u => u.min);
       const sets = (d.sets || []).filter(x => inM(x.date, mm));
@@ -1433,7 +1447,7 @@
       let ton = 0, date = '';
       logs.forEach(l => {
         if (!ok(l) || Number(l.tydzien) !== w || String(l.jednostka) !== day) return;
-        const kg = nf(l.kg), reps = nf(l.powt);
+        const kg = nf(l.kg), reps = L.tonReps(l, (P[l.nr_cw] || {}).reps);
         if (kg > 0 && reps > 0 && !L.timeUnit((P[l.nr_cw] || {}).reps)) ton += kg * reps;
         if (!date) date = String(l.data || '').slice(0, 10);
       });
@@ -1478,7 +1492,7 @@
       const u = l.tydzien + '|' + l.jednostka, b = P['u|' + u], s = String(l.seria); if (!b || /^R/i.test(s)) return;
       const r = P[u + '|' + l.nr_cw] || {}, kg = nf(l.kg), reps = L.timeUnit(r.reps) ? 0 : nf(l.powt), rpe = nf(l.rpe), fail = /FAIL/.test(l.typ || '');
       if (!r.own && !r.added && !(String(r.prio).toUpperCase() === 'B' && SK[u + '|' + l.nr_cw]) && /^\d+$/.test(s) && +s >= 1 && +s <= (Number(r.sets) || 0)) b.sets.done++;
-      if (kg > 0 && reps > 0) b.ton += kg * reps;
+      if (kg > 0 && reps > 0) b.ton += kg * L.tonReps(l, r.reps);
       if (fail || String(r.prio).toUpperCase() !== 'A' || !(kg > 0)) return;
       const name = String(l.cwiczenie || r.name || ''), g = L.groupOf(r.group, name);
       if (g === 'R' || g === 'P') { b.oly[name] = Math.max(b.oly[name] || 0, kg); return; }

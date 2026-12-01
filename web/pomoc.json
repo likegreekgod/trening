@@ -1,6 +1,8 @@
 {
   "_": "Pomoc klienta (ekran „Pomoc” pod ? w górnym pasku, docs/wyglad.md). Tekst zwykły, **pogrubienie** w gwiazdkach. t = oba tryby, prosty / pro = dopisek tylko w tym trybie. nowe: najnowsze na górze, id nie zmieniaj (pamięć „przeczytane” w telefonie).",
   "nowe": [
+    { "id": "2026-12-01-strony", "d": "2026-12-01", "h": "Lewa i prawa strona osobno",
+      "t": ["Ćwiczenie „na stronę” (np. 10/str) ma w serii dwa pola: **L** i **P**. Wpisz, ile zrobiła każda strona. Stoper przy serii na czas mierzy obie strony po kolei."] },
     { "id": "2026-12-01", "d": "2026-12-01", "h": "Pomoc i słowniczek pod ?",
       "t": ["Pod **?** w górnym pasku jest teraz pomoc: krótkie odpowiedzi i słowniczek. Najważniejszy przycisk na ekranie jest jeden i wyróżniony kolorem."] }
   ],
@@ -24,6 +26,9 @@
       { "id": "stoper", "h": "Ćwiczenie na czas", "k": "stoper czas sekundy deska plank",
         "t": ["Seria na czas, np. 45 s, ma przycisk **▶ 45**. Po 5 s przygotowania stoper liczy do celu, daje sygnał 3-2-1 i liczy dalej. **Stop** kończy, potem oceniasz serię.",
               "Wolisz wpisać czas sam? **Wpiszę czas ręcznie**."] },
+      { "id": "strony", "h": "Lewa i prawa strona", "k": "strona str lewa prawa jednostronne L P",
+        "t": ["Przy ćwiczeniu „na stronę” (np. **10/str**, **30 s/str**) seria ma dwa pola: **L** (lewa) i **P** (prawa). Puste pole przy ✓ = tyle, ile w planie.",
+              "Seria na czas: **▶ L → P** mierzy najpierw lewą, po 5 s prawą. Na końcu poprawisz każdą stronę osobno."] },
       { "id": "film", "h": "Film z serii", "k": "film kamera nagranie wideo",
         "t": ["Ikona kamery przy serii nagrywa film albo wybiera go z galerii. Film trafia do trenera razem z tą serią. Najlepiej krótki, w 720p.",
               "Wysyłka wymaga zasięgu. Bez niego aplikacja powie, żeby spróbować później."] },
