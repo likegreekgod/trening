@@ -55,6 +55,7 @@ const DEV = (() => { try { let d = localStorage.getItem('dev');
   return d; } catch (e) { return ''; } })();
 const dataArgs = () => LIVE || !DEV ? [] : [{ dev: DEV }];
 const PULPIT_MQ = matchMedia('(min-width: 1024px)');   // tablet w poziomie i komputer: Postęp → Pulpit (1.12)
+let PWS = null, PWA = true;   // Postęp → Tydzień: pokazany poniedziałek; pusty bieżący tydzień pokazuje poprzedni, dopóki klient sam nie przełączy tygodnia
 let PT = PULPIT_MQ.matches ? 'pulpit' : 'tyd', PEX = '', PWK = null, PBL = null, PMO = null, PMD = null;   // zakładka, ćwiczenie, tydzień (poniedziałek; null = bieżący), blok (null = ostatni), miesiąc 'RRRR-MM' (null = bieżący) i dotknięty dzień kalendarza miesiąca na ekranie Postęp
 let lastMove = null;   // ostatnie przesunięcie jednostki → propozycja „przesuń też kolejne”
 const $ = s => document.querySelector(s);
@@ -1268,14 +1269,14 @@ function renderDysp(){
       ${reasons}<p>${collecting && v.lvl !== 'none' ? 'Na razie trenuj według planu. Mierz codziennie tak samo, żeby średnia była wiarygodna.' : lite && v.lvl === 'none' ? 'Odpowiedz na 4 pytania o sen, stres, zmęczenie i mięśnie. Zajmie to minutę.' : v.advice}</p></section>`;
   const sumLine = [isFinite(v.hs) ? 'Ankieta ' + v.hs : '', isFinite(sp.avg) ? CMJW() + ' ' + f1(sp.avg) + ' cm' : '', isNum(num(rd.vbt)) ? f2(num(rd.vbt)) + ' m/s' : ''].filter(Boolean).join(' · ');
   if (rd.saved && !rd.edit) {
-    $('#dysp').innerHTML = verdictCard + `<section class="card dsum"><div><div class="lbl">Zapisane dziś</div><b>${esc(sumLine || '–')}</b></div><button type="button" class="btn" id="rd-edit">Edytuj</button></section>
-      <p class="sub">To wskazówka do rozmowy z trenerem, nie diagnoza.</p><div id="stanbox"></div>` + readyHistory();
+    $('#dysp').innerHTML = verdictCard + `<div class="rd-col"><section class="card dsum"><div><div class="lbl">Zapisane dziś</div><b>${esc(sumLine || '–')}</b></div><button type="button" class="btn" id="rd-edit">Edytuj</button></section>
+      <p class="sub">To wskazówka do rozmowy z trenerem, nie diagnoza.</p></div><div class="rd-col"><div id="stanbox"></div>` + readyHistory() + '</div>';
     $('#rd-edit').onclick = () => { rd.edit = true; renderDysp(); };
     renderStan();
     return;
   }
   const odd = sp.out.filter(i => !rd.excl[i]);
-  $('#dysp').innerHTML = verdictCard + `
+  $('#dysp').innerHTML = verdictCard + `<div class="rd-col">
     <section class="card"><div class="cn">${lite ? 'Jak się dziś czujesz?' : '1 · Ankieta'}</div><div class="sub">Skala 1–7. Sen: wyżej = lepiej. Pozostałe: wyżej = gorzej.${isFinite(v.hs) ? ' Suma dziś: <b>' + v.hs + '</b>' + (isFinite(base.hooper) && !collecting ? ', średnio ' + Math.round(base.hooper) : '') + '.' : ''}</div>
       ${HOOPER.map(([k, nm, hint, rev]) => `<div class="q"><div class="plbl">${nm} <small>${hint}</small></div><div class="scale s7" data-q="${k}" role="group" aria-label="${nm}">` +
         [1, 2, 3, 4, 5, 6, 7].map(n => { const i = rev ? 8 - n : n; return `<button type="button" class="pv n ${rd.hooper[k] === i ? 'on' : ''}" data-v="${i}" aria-pressed="${rd.hooper[k] === i}">${n}</button>`; }).join('') + '</div></div>').join('')}</section>
@@ -1291,7 +1292,7 @@ function renderDysp(){
       <div class="kv"><span>Twoja średnia (5 pomiarów)</span><b>${collecting ? '–' : f2(base.vbt) + ' m/s'}</b></div></section>
     ${lite ? '</details>' : ''}
     <button type="button" class="btn p" id="rd-save">${rd.saved ? 'Zapisz zmiany' : 'Zapisz dyspozycję'}</button>
-    <p class="sub">${rd.saved ? 'Dzisiejsza dyspozycja jest zapisana.' : 'Pomiary zostają w telefonie, dopóki nie dotkniesz „Zapisz”.'} To wskazówka do rozmowy z trenerem, nie diagnoza.</p><div id="stanbox"></div>` + readyHistory();
+    <p class="sub">${rd.saved ? 'Dzisiejsza dyspozycja jest zapisana.' : 'Pomiary zostają w telefonie, dopóki nie dotkniesz „Zapisz”.'} To wskazówka do rozmowy z trenerem, nie diagnoza.</p></div><div class="rd-col"><div id="stanbox"></div>` + readyHistory() + '</div>';
   renderStan();
   const keep = () => { const y = window.scrollY; rd.saved = false; rd.edit = true; rdKeep(); renderDysp(); window.scrollTo(0, y); };
   document.querySelectorAll('#dysp .scale[data-q] button').forEach(b => b.onclick = () => { rd.hooper[b.parentElement.dataset.q] = +b.dataset.v; keep(); });
@@ -1517,12 +1518,14 @@ function unitDays(){
 }
 /** Postęp → Tydzień: wykonanie, rekordy, odczucia, pominięte, komentarze trenera; tydzień kalendarzowy z ◀ ▶ */
 function weekCards(sets, dates, today){
-  const now = mondayOf(today), mon = PWK || now, list = unitList(), t = wkTitle(mon, list);
-  const w = weekSummary(mon, { units: list, plan: PLAN, sets, sessions: (DATA && DATA.sessions) || [], ready: readyRows(), logs: vLogs(), notes: cnAll(), dates });
+  const now = mondayOf(today), list = unitList(), sum = m => weekSummary(m, { units: list, plan: PLAN, sets, sessions: (DATA && DATA.sessions) || [], ready: readyRows(), logs: vLogs(), notes: cnAll(), dates });
+  let mon = PWK || now, w = sum(mon), prev = false;
+  if (!PWK && PWA && w.empty) { const p = sum(addDays(now, -7)); if (!p.empty) { mon = addDays(now, -7); w = p; prev = true; } }   // pusty bieżący tydzień (np. poniedziałek rano): pokaż poprzedni
+  PWS = mon; const t = wkTitle(mon, list);
   const nav = `<section class="wk" aria-label="Tydzień ${t.range}"><div class="wk-h"><button type="button" class="wk-a" data-pw="-1" aria-label="Poprzedni tydzień">◀</button>
       <div class="wk-t"><b>${esc(t.t)}</b><small>${t.range}</small></div>
       <button type="button" class="wk-a" data-pw="1" aria-label="Następny tydzień" ${mon >= now ? 'disabled' : ''}>▶</button>
-      <button type="button" class="btn sm wk-now" data-pw="0" ${mon === now ? 'aria-pressed="true"' : ''}>Dziś</button></div></section>`;
+      <button type="button" class="btn sm wk-now" data-pw="0" ${mon === now ? 'aria-pressed="true"' : ''}>Dziś</button></div>${prev ? '<p class="wk-hint">W tym tygodniu jeszcze nic, więc pokazuję poprzedni.</p>' : ''}</section>`;
   const kv = (k, v, sm) => `<div class="kv"><span>${k}${sm ? `<small> · ${sm}</small>` : ''}</span><b>${v}</b></div>`;
   const ulist = w.units.list.map(u => esc(u.day) + (u.done ? ' ✓' : '')).join(' · ');
   if (w.empty) return nav + `<section class="card"><div class="cn">${mon > now ? 'Ten tydzień przed Tobą' : mon === now ? 'W tym tygodniu jeszcze nic' : 'Tydzień bez zapisów'}</div>
@@ -1739,9 +1742,9 @@ function pulpitCards(sets, dates, today, bodyOf){
   const list = unitList();
   if (!sets.length && !list.some(u => u.done)) return bodyOf('tyd');
   const pick = html => { const t = document.createElement('template'); t.innerHTML = html; return [...t.content.querySelectorAll('section.card:not(.es)')].map(x => x.outerHTML); };
-  const keep = [PWK, PMO]; PWK = null; PMO = null;
+  const keep = [PWK, PMO, PWA]; PWK = null; PMO = null; PWA = false;   // Pulpit: zawsze bieżący tydzień i miesiąc
   const sila = pick(bodyOf('sila')), mies = pick(bodyOf('mies')), obj = pick(bodyOf('obj')), tyd = pick(bodyOf('tyd'));
-  [PWK, PMO] = keep;
+  [PWK, PMO, PWA] = keep;
   const M = monthSummary(today.slice(0, 7), { units: list, sessions: (DATA && DATA.sessions) || [], sets, dates, today });
   const w = weekSummary(mondayOf(today), { units: list, plan: PLAN, sets, sessions: (DATA && DATA.sessions) || [], ready: readyRows(), logs: vLogs(), notes: cnAll(), dates });
   const r = records(sets, SIMPLE).find(x => x.name === PEX) || records(sets, SIMPLE)[0];
@@ -1813,16 +1816,18 @@ function renderPostep(){
   $('#postep').classList.toggle('pd', PT === 'pulpit');
   $('#postep').innerHTML = `<div class="row tabs" role="tablist">${(PULPIT_MQ.matches ? [['pulpit', 'Pulpit']] : []).concat([['tyd', 'Tydzień'], ['mies', 'Miesiąc'], ['blok', 'Blok'], ['sila', 'Siła'], ['obj', SIMPLE ? 'Ile pracy' : 'Objętość'], ['dys', 'Dyspozycja']]).concat(bodyOn() ? [['cialo', 'Ciało']] : []).map(([k, n]) =>
     `<button class="chip ${PT === k ? 'on' : ''}" data-pt="${k}" role="tab" aria-selected="${PT === k}">${n}</button>`).join('')}</div>` + body;
+  $('#postep').classList.toggle('p2', PT !== 'pulpit');   // szeroki ekran: dwie kolumny kart (Pulpit ma własną siatkę)
   document.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { PT = b.dataset.pt; renderPostep(); });
   document.querySelectorAll('#postep [data-go]').forEach(b => b.onclick = () => { TAB = b.dataset.go; WK = null; render(); window.scrollTo(0, 0); });
   const sel = $('#p-ex'); if (sel) sel.onchange = () => { PEX = sel.value; renderPostep(); };
   if (PT === 'cialo' && bodyOn()) cialoBind(today);
   const on = document.querySelector('#postep .tabs .on'), tb = on && on.parentNode;   // wybrana zakładka widoczna, gdy pasek się przewija
   if (tb && (on.offsetLeft + on.offsetWidth > tb.scrollLeft + tb.clientWidth || on.offsetLeft < tb.scrollLeft)) tb.scrollLeft = on.offsetLeft - 16;
+  if (tb) { const fade = () => { tb.classList.toggle('fl', tb.scrollLeft > 2); tb.classList.toggle('fr', tb.scrollLeft + tb.clientWidth < tb.scrollWidth - 2); }; tb.onscroll = fade; fade(); }   // zanikanie na krawędzi = dalej są zakładki
   document.querySelectorAll('#postep [data-pb]').forEach(b => b.onclick = () => { PBL = b.dataset.pb; renderPostep(); });
   document.querySelectorAll('#postep [data-pw]').forEach(b => b.onclick = () => {
-    const d = +b.dataset.pw, now = mondayOf(localDate()), m = d ? addDays(PWK || now, 7 * d) : now;
-    PWK = m >= now ? null : m; renderPostep();
+    const d = +b.dataset.pw, now = mondayOf(localDate()), m = d ? addDays(PWS || PWK || now, 7 * d) : now;
+    PWK = m >= now ? null : m; PWA = false; renderPostep();
   });
   if (PT === 'mies' || PT === 'pulpit') monthBind(today);
   const gt = $('#pw-cn'); if (gt) gt.onclick = () => { CNEW = new Set(); TAB = 'trener'; render(); window.scrollTo(0, 0); };
@@ -2478,15 +2483,18 @@ function navDot(){
   if (n && !d) b.insertAdjacentHTML('beforeend', '<i class="nd" aria-hidden="true"></i>'); else if (!n && d) d.remove();
 }
 /** nowe komentarze = karta na górze Treningu; wszystkie są w zakładce Trener */
-function notesCard(){
+let CNX = false;   // start Treningu: komentarze zwinięte do jednej linii, dopóki klient ich nie rozwinie (tylko w pamięci strony)
+function notesCard(short){
   if (LIVE) return '';                                            // trener prowadzi trening: komentarze są dla klienta
   const fresh = cnFresh(); if (!fresh.length) return '';
+  if (short && !CNX) return `<section class="cnote cn1" aria-label="Nowe komentarze trenera"><button type="button" class="cn-line" id="cn-open" aria-expanded="false"><span><b>Trener skomentował</b><small>${fresh.length} ${plural(fresh.length, 'nowy komentarz', 'nowe komentarze', 'nowych komentarzy')} · dotknij, żeby przeczytać</small></span><i aria-hidden="true">›</i></button></section>`;
   return `<section class="cnote" aria-label="Nowe komentarze trenera"><h3>Trener skomentował</h3>${cnList(fresh)}
     <p class="cn-s">Dotknij ▶ przy komentarzu, żeby obejrzeć swój film od tej chwili.</p>
     <div class="row"><button type="button" class="btn" id="cn-ok">Przeczytane</button><button type="button" class="btn" id="cn-all">Wszystkie komentarze</button></div></section>`;
 }
 function bindNotes(){
-  const ok = $('#cn-ok'), all = $('#cn-all');
+  const ok = $('#cn-ok'), all = $('#cn-all'), op = $('#cn-open');
+  if (op) op.onclick = () => { CNX = true; renderTrening(); const c = $('#main .cnote'); if (c) c.scrollIntoView({ block: 'nearest' }); };
   if (ok) ok.onclick = () => { cnMark(cnAll().map(n => n.key)); renderTrening(); navDot(); };
   if (all) all.onclick = () => { CNEW = new Set(); TAB = 'trener'; render(); window.scrollTo(0, 0); };
 }
@@ -2894,7 +2902,7 @@ function renderTrening(){
   embSay({ scale: SIMPLE ? '' : SCALE });
   const open = !sessDone(cur.week, cur.day) && !ro;
   const fx = FX && exs.length > 1;
-  let h = sbNote() + (fx ? '<section class="fx" id="fx" aria-label="Tryb skupienia"></section>' : '') + unoteCard(exs) + (open ? '<section class="today" id="today" aria-label="Ten trening" hidden></section><div class="wkm" id="wkm"></div>' : '') + weekBar('t') + notesCard() + readyBanner()
+  let h = sbNote() + (fx ? '<section class="fx" id="fx" aria-label="Tryb skupienia"></section>' : '') + unoteCard(exs) + (open ? '<section class="today" id="today" aria-label="Ten trening" hidden></section><div class="wkm" id="wkm"></div>' : '') + weekBar('t') + notesCard(open && !unitEntries().length) + readyBanner()
     + (skipU ? '<section class="card ledro skipro"><b>Trener pominął ten trening</b><p class="sub">' + esc(skipU) + '</p><p class="sub">Nie zapisujesz w nim serii i nie liczy się jako zaległy.' + (LIVE ? ' Przywrócisz go w panelu (okno jednostki) albo w Claude.' : ' Jeśli chcesz go jednak zrobić, napisz do trenera.') + '</p></section>'
       : ledC ? '<section class="card ledro"><b>Trening z trenerem</b><p class="sub">Ten trening prowadził trener. Serie, które zapisał (🔒), zostają bez zmian; możesz dopisać swoje (niezrobione serie i „+ seria”). Liczy się do Twojego Postępu, ale nie do planu.</p></section>' : '');
   const grps = circuitGroups(exs), gOf = o => grps.find(g => g.orders.includes(o));
@@ -4017,7 +4025,7 @@ function sekBind(){
 /* ---------- tryb skupienia (lib focusSteps, focusStart): wszystkie karty zostają w DOM, widać jeden krok; przełącznik pod „⋯” górnego paska, wybór w fx_<klucz> ---------- */
 const FXK = 'fx_' + KEY;
 let FX = false, FXI = null, FXU = '', FXM = false;                // włączony, numer kroku (liczba kroków = podsumowanie), jednostka, której dotyczy krok, klient sam zmienił krok
-try { const v = localStorage.getItem(FXK); FX = v === null ? !!LIVE : v === '1'; } catch (e) {}   // prowadzony trening: domyślnie jedno ćwiczenie na ekranie
+try { const v = localStorage.getItem(FXK); FX = v === null ? !!LIVE || matchMedia('(min-width: 768px)').matches : v === '1'; } catch (e) {}   // prowadzony trening i tablet (od 768 px, 1.12): domyślnie jedno ćwiczenie na ekranie; wybór klienta zapamiętany
 const fxOn = () => !!$('#fx');
 function fxSet(on){
   const st = focusSteps(curExs(), CIRC)[FXI], o = fxOn() && st ? st.orders[0] : 0;
@@ -4100,7 +4108,7 @@ const TL_MQ = matchMedia('(min-width: 768px)'), TL_WIDE = matchMedia('(min-width
 const tlOn = () => !!(TL_MQ.matches && TAB === 'trening' && $('#fx'));   // tablet: trener w „Prowadź” i klient (30.11) w trybie skupienia
 function tlDraw(steps, exs, done){
   const on = tlOn() && !!steps, rest = $('#rest');
-  document.body.classList.toggle('tl', on);
+  if (document.body.classList.contains('tl') !== on) { document.body.classList.toggle('tl', on); stickDraw(); }   // układ tabletu zmienia wysokość górnego paska: przypięta nazwa ćwiczenia pod nowym paskiem
   let l = $('#tl'), r = $('#tr');
   if (!on) { if (l) l.remove(); if (r) r.remove(); if (rest.parentNode !== document.body) document.body.insertBefore(rest, $('#wel')); return; }
   if (!l) { l = document.createElement('aside'); l.id = 'tl'; l.setAttribute('aria-label', 'Ćwiczenia jednostki'); $('#main').before(l); }
@@ -4108,13 +4116,15 @@ function tlDraw(steps, exs, done){
   document.body.style.setProperty('--hh', $('header').offsetHeight + 'px');
   const byO = o => exs.find(ex => ex.order === o) || {}, kgT = v => typeof v === 'number' ? fmtKg(v) + ' kg' : esc(v);
   const sub = ex => [ex.prio, (ex.sets || '') + ' × ' + esc(String(ex.reps)), ex.kg === '' || ex.kg === null || ex.kg === undefined ? '' : kgT(ex.kg)].filter(Boolean).join(' · ');
-  l.innerHTML = `<div class="tl-h">Jednostka · ${exs.length} ${plural(exs.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}</div>` + steps.map((st, i) => {
+  const runs = sectionRuns(exs), sek = st => { const r = runs.length > 1 && runs.find(x => x.orders[0] === st.orders[0]); return r ? `<div class="tl-s">${esc(r.name)}</div>` : ''; };   // sekcje (na telefonie etykieta w pasku #fx)
+  l.innerHTML = `<div class="tl-h"><span>${exs.length} ${plural(exs.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}</span><button type="button" class="fx-l tl-all" id="tl-all">☰ Cała lista</button></div>` + steps.map((st, i) => {
     const xs = st.orders.map(byO), sd = unitStats(xs, exLogs), ok = st.orders.every(o => done.includes(o));
     const name = st.grp ? (st.orders.length === 2 ? 'Superseria ' : 'Obwód ') + st.grp : xs[0].name;
-    return `<button type="button" class="tl-i ${i === FXI ? 'on' : ''} ${ok ? 'ok' : ''}" data-tl="${i}" ${i === FXI ? 'aria-current="step"' : ''}><i>${i + 1}</i>
-      <span><b>${esc(name)}</b><small>${st.grp ? xs.map(x => esc(x.name)).join(' + ') : sub(xs[0])}</small></span><em>${ok ? '✓' : sd.done + '/' + sd.all}</em></button>`;
+    return sek(st) + `<button type="button" class="tl-i ${i === FXI ? 'on' : ''} ${ok ? 'dn' : ''}" data-tl="${i}" ${i === FXI ? 'aria-current="step"' : ''}><i>${ok ? '✓' : i + 1}</i>
+      <span><b>${esc(name)}</b><small>${st.grp ? xs.map(x => esc(x.name)).join(' + ') : sub(xs[0])}</small></span><em>${sd.done + '/' + sd.all}</em></button>`;
   }).join('') + tlDay(exs) + `<button type="button" class="tl-i tl-end ${FXI >= steps.length ? 'on' : ''}" data-tl="${steps.length}"><i>✓</i><span><b>Podsumowanie</b><small>zakończ i zapisz</small></span><em></em></button>`;
   l.querySelectorAll('[data-tl]').forEach(b => b.onclick = () => { const i = +b.dataset.tl; if (i !== FXI) fxGo(i, 0); });
+  $('#tl-all').onclick = () => fxSet(false);
   // prawa kolumna: przerwa (poziom), historia ćwiczenia z kroku, sygnały klienta z dziś
   if (TL_WIDE.matches) { if (rest.parentNode !== r) r.prepend(rest); } else if (rest.parentNode !== document.body) document.body.insertBefore(rest, $('#wel'));
   const st = steps[FXI], ex = st ? byO(st.orders[0]) : null;
@@ -4138,7 +4148,7 @@ function tlDraw(steps, exs, done){
   const box = r.querySelector('.tr-dyn') || r.appendChild(Object.assign(document.createElement('div'), { className: 'tr-dyn' }));
   box.innerHTML = hx + (sig && LIVE ? `<section class="tr-c"><div class="tr-h">Od klienta · ostatnie 3 dni</div>${sig}</section>` : '');
   const hb = $('#tr-hist'); if (hb) hb.onclick = () => openHist(ex);
-  const hw = $('#tr-how'); if (hw) hw.onclick = () => { const b = document.querySelector(`#main .card[data-card="${ex.order}"] .infb:not(span)`); if (b) b.click(); };
+  const hw = $('button#tr-how'); if (hw) hw.onclick = () => { const b = document.querySelector(`#main .card[data-card="${ex.order}"] .infb:not(span)`); if (b) b.click(); };
   tlLights();
 }
 /** tablet, lewa kolumna: postęp jednostki (zrobione serie z planu, ile zostało, następne ćwiczenie; lib todayInfo jak karta „dziś”) */
@@ -4160,10 +4170,10 @@ function tlChart(ser, name){
 /** tablet, prawa kolumna: ostatni komentarz trenera do tego ćwiczenia (z filmu albo serii) i „Jak wykonać” (ten sam przycisk co ▶ w karcie) */
 function tlCoach(ex){
   const nm = String(swName(ex)).trim().toLowerCase(), n = cnAll().find(x => x.kind === 'L' && x.ex.toLowerCase() === nm);
-  const how = document.querySelector(`#main .card[data-card="${ex.order}"] .infb:not(span)`);
+  const how = document.querySelector(`#main .card[data-card="${ex.order}"] .infb:not(span)`), a = how && how.matches('a[href]');   // jeden film = prawdziwy link: iPad (Safari) nie otwiera nowej karty z a.click() wywołanego przez inny przycisk
   if (!n && !how) return '';
   return `<section class="tr-c"><div class="tr-h">Od trenera</div>${n ? `<p class="tr-q">${n.lines.map(l => esc((l.t ? l.t + ' ' : '') + l.txt)).join('<br>')}<small>${n.video ? 'do filmu' : 'do serii ' + esc(n.set)} · ${n.date ? weekday(n.date) + ' ' + ddmm(n.date) : ''}</small></p>` : ''}
-    ${how ? `<button type="button" class="tr-how" id="tr-how"><i aria-hidden="true">▶</i><span><b>Jak wykonać</b><small>${how.matches('[data-fx]') ? 'zdjęcia i opis' : 'film'}</small></span></button>` : ''}</section>`;
+    ${how ? `${a ? `<a class="tr-how" id="tr-how" href="${esc(how.getAttribute('href'))}" target="_blank" rel="noopener">` : '<button type="button" class="tr-how" id="tr-how">'}<i aria-hidden="true">▶</i><span><b>Jak wykonać</b><small>${how.matches('[data-fx]') ? 'zdjęcia i opis' : 'film'}</small></span>${a ? '</a>' : '</button>'}` : ''}</section>`;
 }
 [TL_MQ, TL_WIDE].forEach(m => m.addEventListener('change', () => { if (TAB === 'trening') fxDraw(); }));
 PULPIT_MQ.addEventListener('change', () => { if (PULPIT_MQ.matches && PT === 'tyd') PT = 'pulpit'; if (TAB === 'postep') renderPostep(); });   // obrót tabletu   // obrót tabletu, Split View

@@ -50,6 +50,8 @@ async function page(calls, offline, opt = {}) {
   p.external = []; p.on('request', q => { if (!q.url().startsWith(base) && !/\/macros\//.test(q.url())) p.external.push(q.url()); });
   return { ctx, p };
 }
+// start Treningu (1.12): nowe komentarze trenera są jedną linią „Trener skomentował · n nowe”; dotknięcie rozwija kartę w miejscu
+const notesOpen = async p => { const b = await p.$('#cn-open'); if (b) { await b.click(); await p.waitForSelector('.cnote .cn-l'); } };
 // pole serii: wartość wpisana albo propozycja (placeholder z planu / poprzedniej serii)
 const fval = (p, sel) => p.$eval(sel, i => i.value || i.dataset.ph || '');
 // telefon chowa aplikację (inna aplikacja, blokada ekranu) albo pokazuje ją z powrotem: przeglądarka testowa sama tego nie robi,
@@ -1538,8 +1540,10 @@ for (const scheme of ['light', 'dark']) test(`Postęp → Tydzień ${scheme}: wy
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
   await p.click('#nav [data-tab="postep"]');
   assert.equal(await p.$eval('[data-pt="tyd"]', b => b.getAttribute('aria-selected')), 'true');
-  assert.equal(await p.$eval('[data-pw="1"]', b => b.disabled), true);              // dalej niż bieżący tydzień się nie da
-  for (let i = 0; i < back; i++) await p.click('[data-pw="-1"]');
+  const auto = !!(await p.$('#postep .wk-hint'));                                    // pusty bieżący tydzień: od razu poprzedni (1.12)
+  if (auto) assert.match(await p.textContent('#postep .wk-hint'), /W tym tygodniu jeszcze nic, więc pokazuję poprzedni/);
+  if (!auto) assert.equal(await p.$eval('[data-pw="1"]', b => b.disabled), true);   // dalej niż bieżący tydzień się nie da
+  for (let i = auto ? 1 : 0; i < back; i++) await p.click('[data-pw="-1"]');
   const t = (await p.$$eval('#postep .kv', r => r.map(x => x.querySelector('span').textContent + ' = ' + x.querySelector('b').textContent))).join('\n');
   assert.match(t, /^Treningi z planu · T1 ✓ = 1 z 1$/m);
   assert.match(t, /^Serie · w planie = 6 z 6$/m);
@@ -1726,6 +1730,9 @@ test('Komentarze trenera: karta z nowymi, „Przeczytane”, zakładka Trener z 
     sessions: PROG.sessions.map((s, i) => i === 0 ? Object.assign({}, s, { komentarz_trenera: 'Dobry trening <b>!</b>' }) : s) });
   const { ctx, p } = await page([], false, { data: mk('0:15 Łokcie wyżej\nOgólnie dobrze') });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.cnote');
+  assert.match(await p.textContent('.cnote.cn1 #cn-open'), /Trener skomentował\s*2 nowe komentarze · dotknij, żeby przeczytać/);   // przed pierwszą serią: jedna linia
+  assert.equal(await p.$('.cnote .cn-l'), null);
+  await notesOpen(p);
   assert.equal(await p.$eval('.cnote h3', e => e.textContent), 'Trener skomentował');
   const items = await p.$$eval('.cnote .cn-l li', li => li.map(x => [x.querySelector('.cn-h').textContent.replace(/ · \d\d\.\d\d$/, ''), [...x.querySelectorAll('p')].map(q => q.textContent)]));
   assert.deepEqual(items.sort(), [['Przysiad tylny · seria 1', ['0:15 Łokcie wyżej', 'Ogólnie dobrze']], ['Trening T1', ['Dobry trening <b>!</b>']]]);   // treść jako tekst, nie HTML
@@ -1746,7 +1753,7 @@ test('Komentarze trenera: karta z nowymi, „Przeczytane”, zakładka Trener z 
   await ctx.close();
   // nowy komentarz: kropka, wejście w zakładkę = „NOWE” do wyjścia, potem przeczytane
   const t3 = await page([], false, { data: mk('0:20 Kolana na zewnątrz') });
-  await t3.p.goto(base + '?k=kabc'); await t3.p.waitForSelector('.cnote');
+  await t3.p.goto(base + '?k=kabc'); await t3.p.waitForSelector('.cnote'); await notesOpen(t3.p);
   await t3.p.click('#cn-all');
   assert.equal(await t3.p.$eval('#title', e => e.textContent), 'Trener');
   assert.equal((await t3.p.$$('#trener .cw-new')).length, 2);
@@ -1774,7 +1781,7 @@ test('Film z komentarza trenera: ▶ Film i chwile otwierają odtwarzacz (filmPa
   const data = Object.assign({}, PROG, { logs: PROG.logs.map((l, i) => i === 0 ? Object.assign({}, l, { komentarz_trenera: '0:01,5 Kolano do środka\nBez czasu', film_link: 'https://drive.google.com/file/d/abcdefghijklmnopqrstuv/view' }) : l) });
   const calls = [], api = b => b.fn === 'filmPart' ? { b64: FILMB.subarray(b.args[0].start, b.args[0].start + half).toString('base64'), start: b.args[0].start, size: FILMB.length, type: 'video/webm' } : null;
   const { ctx, p } = await page(calls, false, { data, api });
-  await p.goto(base + '?k=kabc'); await p.waitForSelector('.cnote');
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.cnote'); await notesOpen(p);
   assert.equal(await p.textContent('.cnote .cn-fb'), '▶ Film');
   assert.equal(await p.textContent('.cnote .cn-tb'), '▶ 0:01,5');
   await p.click('.cnote .cn-tb'); await p.waitForSelector('#fv-v:not([hidden])');
@@ -1826,7 +1833,7 @@ test('Odpowiedź na komentarz trenera: pisanie, wysyłka (replyNote), zmiana, us
     sessions: PROG.sessions.map((s, i) => i === 0 ? Object.assign({}, s, { komentarz_trenera: 'Dobry trening', odpowiedz_klienta: 'Dzięki <b>!</b>', odpowiedz_at: '2026-10-01T10:00:00.000Z' }) : s) });
   const calls = [];
   const { ctx, p } = await page(calls, false, { data });
-  await p.goto(base + '?k=kabc'); await p.waitForSelector('.cnote');
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.cnote'); await notesOpen(p);
   await p.click('#nav [data-tab="trener"]'); await p.waitForSelector('#trener .cn-rep');
   const sesId = data.sessions[0].id, logId = data.logs[0].id;
   const rep = id => '#trener .cn-rep[data-rk="' + id + '"]';
@@ -1858,14 +1865,14 @@ test('Odpowiedź na komentarz trenera: pisanie, wysyłka (replyNote), zmiana, us
   await ctx.close();
   // bez sieci: odpowiedź czeka w kolejce i jest widoczna po ponownym otwarciu (dane z pamięci telefonu bez odpowiedzi)
   const t2 = await page([], false, { data });
-  await t2.p.goto(base + '?k=kabc'); await t2.p.waitForSelector('.cnote');
+  await t2.p.goto(base + '?k=kabc'); await t2.p.waitForSelector('.cnote'); await notesOpen(t2.p);
   await t2.ctx.unroute('**/macros/**'); await t2.ctx.route('**/macros/**', r => r.abort());
   await t2.p.click('.cnote .cn-rep[data-rk="L|' + logId + '"] [data-rep-ed]');
   await t2.p.keyboard.type('Bez sieci');
   await t2.p.click('.cnote .cn-rep[data-rk="L|' + logId + '"] [data-rep-go]');
   await t2.p.waitForFunction(() => /Brak sieci/.test(document.querySelector('#toast').textContent));
   await t2.p.evaluate(k => { const d = JSON.parse(localStorage.getItem(k)); d.logs[0].odpowiedz_klienta = ''; localStorage.setItem(k, JSON.stringify(d)); }, 'd_kabc');
-  await t2.p.reload(); await t2.p.waitForSelector('.cnote');
+  await t2.p.reload(); await t2.p.waitForSelector('.cnote'); await notesOpen(t2.p);
   assert.match(await t2.p.textContent('.cnote .cn-rep[data-rk="L|' + logId + '"]'), /Bez sieci/);
   assert.equal(await t2.p.evaluate(() => JSON.parse(localStorage.getItem('q_kabc')).filter(q => q.fn === 'replyNote').length), 1);
   assert.deepEqual(t2.p.errors, []);
@@ -3247,6 +3254,27 @@ test(`Pomoc pod ? (${mode}, ${scheme}): tematy wg trybu, wyszukiwarka, słownicz
   await ctx.close();
 });
 
+test('Okno na iPadzie (1.12): Pomoc to karta nad dolnym menu, przewija się w środku, „Zamknij” widać nad menu; telefon bez zmian', async () => {
+  const { ctx, p } = await page([], false, { data: DATA, scheme: 'dark', touch: true });
+  await p.setViewportSize({ width: 1180, height: 820 });                // iPad w poziomie, zakładka Trener (zrzut Damiana)
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#nav:not([hidden])');
+  await p.click('#nav button:last-child'); await p.click('#help-b'); await p.waitForSelector('#hp-q');
+  const box = () => p.evaluate(() => { const s = document.querySelector('#sheet-in'), r = s.getBoundingClientRect(), n = document.querySelector('#nav').getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, nav: n.top, vh: innerHeight, scroll: s.scrollHeight > s.clientHeight }; });
+  for (const [w, h] of [[1180, 820], [820, 1180]]) {
+    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(50);
+    const b = await box();
+    assert.ok(b.top >= 16 && b.bottom <= b.nav - 12, `${w}×${h}: okno ${b.top}–${b.bottom}, menu od ${b.nav}`);
+    assert.ok(b.scroll, 'Pomoc dłuższa niż okno: przewija się w środku');
+  }
+  await p.$eval('#sheet-in', e => { e.scrollTop = 1e6; });
+  const z = await p.$eval('#sheet-in > [data-close]', (c) => { const r = c.getBoundingClientRect(), n = document.querySelector('#nav').getBoundingClientRect(); return [r.bottom, n.top]; });
+  assert.ok(z[0] <= z[1], '„Zamknij” nad menu: ' + z);
+  await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(50);
+  const t = await box(); assert.equal(Math.round(t.bottom), t.vh, 'telefon: arkusz od dolnej krawędzi jak dotąd');
+  await ctx.close();
+});
+
 test('„Co nowego” na ekranie Dziś: karta raz („Rozumiem”), „Zobacz” otwiera pomoc; nowy klient jej nie dostaje', async () => {
   const { ctx, p } = await page([], false, { data: HOMED(), home: true });
   await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('nw0')) { sessionStorage.setItem('nw0', '1'); localStorage.removeItem('nw_kabc'); } } catch (e) {} });   // tylko przy pierwszym wejściu
@@ -4396,14 +4424,53 @@ test('Prowadź na tablecie: lista ćwiczeń obok karty, światła od razu pod se
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }
-  // klient na tablecie w widoku listy: bez kolumn (układ tabletu tylko w trybie skupienia)
+  // klient na tablecie: domyślnie tryb skupienia z kolumnami (1.12); wybrana „Cała lista” = bez kolumn (układ tabletu tylko w trybie skupienia)
   const { ctx, p } = await page([], false, { data: Object.assign({}, LD, { cfg: Object.assign({}, LD.cfg, { live: false }) }) });
   await p.setViewportSize({ width: 1180, height: 820 });
-  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#tl .tl-i');
+  await p.evaluate(() => localStorage.setItem('fx_kabc', '0')); await p.reload(); await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
   assert.equal(await p.$('#tl'), null);
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
+test('iPad klienta (1.12, PR 6 przeglądu): tryb skupienia domyślnie, zrobiony krok z ✓, dwie kolumny kart od 1024 px, telefon bez zmian', async () => {
+  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
+  const D = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true },
+    plan: [ex(1, 'Przysiad tylny', 'A', 85, '5', 2), ex(2, 'Rumuński martwy ciąg', 'A', 70, '8'), ex(3, 'Plank', 'K', 'BW', '30 s')],
+    logs: [1, 2].map(s => ({ id: 'ania|13|T1|1|' + s, tydzien: 13, jednostka: 'T1', data: day(0), nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: s, kg: 85, powt: 5, rpe: 8, wykonane: 'TAK', typ: '', zapisano: day(0) + 'T07:00:00.000Z' })), sessions: [] };
+  for (const scheme of ['light', 'dark']) {
+    const { ctx, p } = await page([], false, { data: D, scheme, touch: true });
+    await p.setViewportSize({ width: 1180, height: 820 });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('#tl .tl-i');                 // bez wyboru klienta: od razu tryb skupienia
+    const done = await p.$eval('#tl [data-tl="0"]', b => ({ cls: [...b.classList], i: b.querySelector('i').textContent, h: Math.round(b.getBoundingClientRect().height), em: b.querySelector('em').textContent }));
+    assert.ok(done.cls.includes('dn') && !done.cls.includes('ok'), 'zrobiony krok = .dn (nie .ok, czyli nie przycisk ✓ serii)');
+    assert.equal(done.i, '✓'); assert.equal(done.em, '2/2'); assert.ok(done.h < 100, 'zrobiony krok bez obrysu i wysokości przycisku ✓');
+    assert.match(await p.textContent('#tl .tl-i.on'), /Rumuński martwy ciąg/);
+    assert.deepEqual(await a11y(p), []);
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `ipad-klient-skupienie-${scheme}.png`) }); }
+    // Plan, Trener i Postęp: dwie kolumny kart; Dyspozycja: pomiary po lewej, ból i historia po prawej
+    await p.click('#nav [data-tab="plan"]'); assert.equal(await p.$eval('#plan', m => getComputedStyle(m).columnCount), '2');
+    await p.click('#nav [data-tab="dysp"]');
+    const [l, r] = await p.$$eval('#dysp > .rd-col', c => c.map(x => Math.round(x.getBoundingClientRect().left)));
+    assert.ok(l < r, 'Dyspozycja w dwóch kolumnach');
+    assert.ok(await p.$('#dysp > .rd-col:first-child, #dysp > .rd-col #rd-save'), 'Zapisz w kolumnie z pomiarami');
+    await p.click('#nav [data-tab="postep"]'); await p.click('[data-pt="tyd"]');
+    assert.equal(await p.$eval('#postep', m => getComputedStyle(m).columnCount), '2');
+    await p.click('[data-pt="pulpit"]'); assert.equal(await p.$eval('#postep', m => getComputedStyle(m).columnCount), 'auto');   // Pulpit ma własną siatkę
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'bez przewijania w bok');
+    // telefon: jedna kolumna, lista ćwiczeń jak dotąd
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.click('#nav [data-tab="plan"]'); assert.equal(await p.$eval('#plan', m => getComputedStyle(m).columnCount), 'auto');
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+  const { ctx, p } = await page([], false, { data: D });                                   // telefon bez wyboru: lista
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="2"]');
+  assert.equal(await p.$('#fx'), null);
+  await ctx.close();
+});
+
 test('Postęp na tablecie w poziomie: Pulpit (kafle, siła, kalendarz, tonaż, wykonanie) domyślnie; telefon bez Pulpitu', async () => {
   // stała data w środku miesiąca: Pulpit pokazuje tylko bieżący miesiąc, a dzień sprzed 7 dni w dniach 1–7 leżałby w poprzednim
   const NOW = new Date('2026-11-19T12:00:00');
@@ -4463,23 +4530,41 @@ test('Klient na tablecie w trybie skupienia: trzy kolumny, wykres siły, „Od t
     assert.match(await p.textContent('#tl .tl-day'), /Dziś · 1 z 7 serii.*następne: Przysiad tylny/s);
     assert.match(await p.textContent('#tr .tr-ch'), /Siła · 3 treningi.*▲ \+6 kg od/s);
     assert.ok(await p.$('#tr .tr-ch svg'), 'wykres');
+    assert.equal(await p.isVisible('#main > .fx'), false, 'bez paska „Ćwiczenie n z m” (lista po lewej)');
+    assert.ok(await p.evaluate(() => { const c = document.querySelector('.card.fxc'); return c.querySelector('.ch').getBoundingClientRect().bottom <= c.querySelector('.rx').getBoundingClientRect().top + 1; }), 'nazwa ćwiczenia nie zasłania recepty (--stick po zmianie układu)');
     assert.match(await p.textContent('#tr'), /Od trenera.*Kolana na zewnątrz\..*do serii 1/s);
     assert.doesNotMatch(await p.textContent('#tr'), /Od klienta|Dyspozycja: Uwaga/);   // sygnały tylko dla trenera w „Prowadź”
     assert.equal(await p.getAttribute('.card[data-card="1"] a.infb', 'href'), 'https://example.com/film');
-    assert.ok(await p.$('#tr-how'), '„Jak wykonać” w prawej kolumnie');
+    // jeden film = ten sam link co ▶ w karcie (a.click() z przycisku nie otwiera nowej karty na iPadzie)
+    assert.equal(await p.getAttribute('#tr a#tr-how', 'href'), 'https://example.com/film', '„Jak wykonać” w prawej kolumnie');
+    assert.equal(await p.getAttribute('#tr a#tr-how', 'target'), '_blank');
     // światła od razu pod serią, zapis jak w „Prowadź”
     await p.click('.set[data-o="1"][data-s="2"] + .efp [data-q="S"]');
     await p.waitForFunction(() => document.querySelector('.set[data-o="1"][data-s="2"]').dataset.st === 'ok');
     assert.equal(calls.filter(c => c.fn === 'logSet').pop().args[0].rpe, 8);
     await p.waitForFunction(() => /2 z 7/.test(document.querySelector('#tl .tl-day').textContent));
+    // w przerwie pasek „‹ · Następne” da się przewinąć cały nad dolne menu (1.12: był pod menu i strona odbijała w dół)
+    await p.waitForFunction(() => document.body.classList.contains('resting'));
+    await p.evaluate(() => window.scrollTo(0, 1e6));
+    assert.ok(await p.evaluate(() => document.querySelector('#fx-nav').getBoundingClientRect().bottom <= document.querySelector('#nav').getBoundingClientRect().top), 'pasek kroków nad dolnym menu w przerwie');
     if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `klient-tablet-poziom-${scheme}.png`) }); }
     // pion: pasek ćwiczeń u góry, bez karty postępu
     await p.setViewportSize({ width: 820, height: 1180 });
     await p.waitForFunction(() => document.querySelector('#rest').parentNode === document.body);
     assert.equal(await p.isVisible('#tl .tl-day'), false);
+    // bez paska „Ćwiczenie n z m” (lista kroków go zastępuje); „☰ Cała lista” pierwszym kafelkiem listy (komentarz Damiana 1.12)
+    assert.equal(await p.isVisible('#main > .fx'), false);
+    const [ta, t1] = await p.evaluate(() => [document.querySelector('#tl-all'), document.querySelector('#tl .tl-i')].map(e => e.getBoundingClientRect().x));
+    assert.ok(ta < t1, '„Cała lista” przed ćwiczeniami');
     if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, `klient-tablet-pion-${scheme}.png`) });
     await p.setViewportSize({ width: 390, height: 844 });
     await p.waitForFunction(() => !document.querySelector('#tl') && !document.body.classList.contains('tl'));
+    assert.equal(await p.isVisible('#main > .fx'), true, 'telefon: pasek „Ćwiczenie n z m” zostaje');
+    // tablet: „☰ Cała lista” z listy kroków wyłącza tryb skupienia
+    await p.setViewportSize({ width: 1180, height: 820 }); await p.waitForSelector('#tl-all');
+    assert.equal(await p.isVisible('#main > .fx'), false);
+    await p.click('#tl-all'); await p.waitForFunction(() => !document.querySelector('#tl'));
+    assert.equal(await p.evaluate(() => localStorage.getItem('fx_kabc')), '0');
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }
@@ -4757,7 +4842,7 @@ test('Rysunki trenera na filmie klienta (30.11): linia „✎ rysunek trenera”
   const data = Object.assign({}, PROG, { logs: PROG.logs.map((l, i) => i === 0 ? Object.assign({}, l, { komentarz_trenera: '', rysunki: rys, film_link: 'https://drive.google.com/file/d/abcdefghijklmnopqrstuv/view' }) : l) });
   const calls = [], api = b => b.fn === 'filmPart' ? { b64: FILMB.subarray(b.args[0].start, b.args[0].start + half).toString('base64'), start: b.args[0].start, size: FILMB.length, type: 'video/webm' } : null;
   const { ctx, p } = await page(calls, false, { data, api });
-  await p.goto(base + '?k=kabc'); await p.waitForSelector('.cnote');
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.cnote'); await notesOpen(p);
   assert.match(await p.textContent('.cnote'), /0:00,8.*rysunek trenera/);                 // sam rysunek też jest komentarzem
   await p.click('.cnote .cn-fb'); await p.waitForSelector('#fv-v:not([hidden])');
   await p.waitForSelector('#fv-c:not([hidden])');

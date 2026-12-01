@@ -115,8 +115,10 @@ Dwa progi wspólne dla aplikacji, panelu i pary (od 1.12, PR 5 przeglądu): **76
 | Szerokość | Aplikacja | Panel | Para |
 | --- | --- | --- | --- |
 | do 767 px (telefon) | lista albo tryb skupienia | pasek u góry, menu na dole, Klienci jako karty | krótkie zakładki |
-| 768–1023 px (tablet, iPad w pionie) | tryb skupienia w 2 kolumnach | wąskie menu z ikonami, Klienci jako karty | |
-| od 1024 px (iPad w poziomie, komputer) | 3 kolumny, Postęp → Pulpit, stoper z zegarem obok | menu po lewej z listą klientów | obie osoby obok siebie |
+| 768–1023 px (tablet, iPad w pionie) | tryb skupienia domyślnie (pasek kroków u góry, bez paska „Ćwiczenie n z m”) | wąskie menu z ikonami, Klienci jako karty | |
+| od 1024 px (iPad w poziomie, komputer) | Trening w 3 kolumnach; Plan, Postęp (poza Pulpitem) i Trener w 2 kolumnach kart, Dyspozycja: pomiary obok bólu i historii; Postęp → Pulpit; stoper z zegarem obok | menu po lewej z listą klientów | obie osoby obok siebie |
+
+Tryb skupienia od 768 px jest domyślny, dopóki klient sam nie wybierze „Cała lista” (`fx_<klucz>`). Zrobiony krok listy kroków ma klasę `.dn` (zielone kółko z ✓, licznik serii), nie `.ok`, bo `.ok` to przycisk ✓ serii. Dwie kolumny kart to `column-count: 2` z `break-inside: avoid` (kolejność czytania w dół kolumny), Dyspozycja ma siatkę z dwoma `.rd-col`. Okno `#sheet` od 768 px to karta zaokrąglona ze wszystkich stron, 16 px nad dolnym menu, z przewijaniem w środku (`max-height` z `dvh`); na telefonie arkusz od dolnej krawędzi.
 
 Wyjątek: 399 px dla małych telefonów (iPhone SE / mini). Media query nie zna zmiennych CSS, więc liczby są wpisane; test „progi szerokości” odrzuca inne wartości. Ekran dotykowy (`(pointer: coarse)`, telefon i iPad) dostaje w panelu cele 44 px; z myszą panel zostaje gęstszy.
 
