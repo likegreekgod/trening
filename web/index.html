@@ -109,7 +109,11 @@
   .tl-i em{font:500 13px var(--f-mono);font-style:normal;color:var(--muted)}
   .tl-i.on{background:var(--surface);border:2px solid var(--accent)}
   .tl-i.on i,.tl-i.on em{color:var(--accent)}
-  .tl-i.ok em,.tl-i.ok i{color:var(--ok)}
+  /* zrobiony krok: zielone kółko z ✓ zamiast numeru, spokojne tło, bez ramki (klasa .dn, bo .ok to przycisk ✓ serii z obrysem i wysokością 44 px) */
+  .tl-i.dn{background:color-mix(in srgb,var(--ok) 10%,var(--surface-2))}
+  .tl-i.dn i{width:24px;height:24px;border-radius:50%;background:var(--ok);color:var(--surface);font:700 14px/24px var(--f-body);justify-self:center}
+  .tl-i.dn b{color:var(--ink-2)}.tl-i.dn em{color:var(--ok);font-weight:600}
+  .tl-i.dn.on{background:var(--surface)}
   .tl-end{border-style:dashed;border-color:var(--line);background:transparent}
   .tr-c{background:var(--surface);border-radius:var(--rc);box-shadow:var(--shadow);padding:12px 14px}
   .tr-r{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
@@ -146,13 +150,16 @@
   .tr-up.dn{color:var(--warn)}
   .tr-q{font-size:var(--fs-3);line-height:1.4;margin:2px 0 8px;padding-left:10px;border-left:3px solid var(--ink-2)}
   .tr-q small{display:block;color:var(--muted);font-size:var(--fs-1);margin-top:4px}
-  .tr-how{display:flex;gap:10px;align-items:center;width:100%;min-height:48px;padding:8px 12px;border-radius:var(--r);border:1px solid var(--line);background:transparent;color:var(--ink);text-align:left}
+  .tr-how{display:flex;gap:10px;align-items:center;width:100%;min-height:48px;padding:8px 12px;border-radius:var(--r);border:1px solid var(--line);background:transparent;color:var(--ink);text-align:left;text-decoration:none;box-sizing:border-box}
   .tr-how i{font-style:normal;flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--on-accent,#fff);font-size:13px}
   .tr-how b{display:block;font-weight:600}.tr-how small{display:block;color:var(--muted);font-size:var(--fs-1)}
   @media (min-width:768px){
     body.tl main#main{max-width:760px;padding-bottom:16px}
     body.tl #tl{display:flex;gap:8px;max-width:760px;margin:10px auto 0;padding:0 16px;overflow-x:auto;scrollbar-width:none}
-    body.tl #tl .tl-h{display:none}
+    /* pasek „Ćwiczenie n z m” znika (lista kroków już go pokazuje), „☰ Cała lista” jest pierwszym kafelkiem listy (pion) albo w jej nagłówku (poziom) */
+    body.tl #main>.fx,body.tl #tl .tl-s{display:none}
+    body.tl #tl .tl-h{display:contents}body.tl #tl .tl-h>span{display:none}
+    body.tl #tl .tl-all{order:-1;flex:none;width:76px;min-height:52px;padding:4px 8px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);line-height:1.2;text-align:center}
     body.tl #tl .tl-i{flex:1 0 140px;min-height:52px}
     body.tl #tl .tl-i small,body.tl #tl .tl-end,body.tl #tl .tl-day{display:none}
     body.tl #tl .tl-i b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -183,7 +190,9 @@
     body.tl main#main{max-width:none;margin:0 calc(var(--trw) + 28px) 0 calc(var(--tlw) + 28px);padding:4px 0 var(--tlb)}
     body.tl #tl{position:fixed;left:14px;top:var(--tlt);bottom:var(--tlb);width:var(--tlw);flex-direction:column;overflow-y:auto;margin:0;padding:12px;
                 background:var(--surface);border-radius:var(--rc);box-shadow:var(--shadow)}
-    body.tl #tl .tl-h{display:block}
+    body.tl #tl .tl-h{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:-6px;margin-bottom:2px}body.tl #tl .tl-h>span{display:inline}
+    body.tl #tl .tl-s{display:block;font:600 12px/1.3 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:6px 2px 0}
+    body.tl #tl .tl-all{order:0;width:auto;min-height:44px;border:0;background:none;padding:0 2px 0 8px;text-transform:none;letter-spacing:0}
     body.tl #tl .tl-i{flex:none;min-height:60px}
     body.tl #tl .tl-i small{display:block}
     body.tl #tl .tl-end{display:grid}
@@ -192,7 +201,8 @@
     body.tl #tl .tl-end{margin-top:auto}
     body.tl #tr{position:fixed;right:14px;top:var(--tlt);bottom:var(--tlb);width:var(--trw);display:flex;flex-direction:column;gap:12px;overflow-y:auto;margin:0;padding:0}
     body.tl .tr-dyn{grid-template-columns:1fr}
-    body.tl.resting main#main,body.tl.resting #tr{padding-bottom:0}
+    /* przerwa jest w prawej kolumnie, więc bez wysokiego zapasu z telefonu, ale pasek „‹ · + Ćwiczenie · Następne” dalej nad dolnym menu */
+    body.tl.resting main#main{padding-bottom:var(--tlb)}body.tl.resting #tr{padding-bottom:0}
     body.tl #tr #rest{position:static;flex:none;border-radius:var(--rc);padding:14px 16px 12px;grid-template-columns:1fr;overflow:hidden}
     body.tl #tr .rbar{grid-row:2;margin:6px 0 4px}
     body.tl #tr .rtime{font-size:64px}
@@ -223,6 +233,18 @@
   .chip.on{color:var(--ink-2);border-bottom-color:var(--accent)}
   .chip small{display:block;font:500 12px/1.2 var(--f-mono);letter-spacing:0;text-transform:none}
   main{padding:6px 16px calc(104px + env(safe-area-inset-bottom,0px));max-width:640px;margin:0 auto}
+  /* szeroki ekran (od 1024 px, iPad w poziomie, komputer; 1.12, PR 6 przeglądu): Plan, Dyspozycja, Trener i Postęp (poza Pulpitem) w dwóch kolumnach kart;
+     karty płyną z góry na dół (najpierw lewa kolumna), nagłówki i paski zakładek na całą szerokość */
+  @media (min-width:1024px){
+    main#plan,main#dysp,main#trener,main#postep{max-width:1120px;padding-left:24px;padding-right:24px}
+    main#plan,main#trener,main#postep.p2{column-count:2;column-gap:var(--gap)}
+    main#plan>*,main#trener>*,main#postep.p2>*{break-inside:avoid;margin-top:0;margin-bottom:var(--gap)}
+    main#plan>.wk,main#postep.p2>.tabs,main#postep.p2>.wk{column-span:all}
+    /* Dyspozycja: pomiary z „Zapisz” po lewej, ból / napięcie i historia po prawej */
+    main#dysp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:var(--gap);align-items:start}
+    main#dysp>.verdict{grid-column:1/-1}
+    main#postep.p2>.tabs{margin-bottom:var(--gap)}
+  }
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
   /* dolne menu: zakładka aktywna = pasek akcentu u góry */
@@ -357,6 +379,9 @@
 
   /* ekran Plan */
   .tabs{border-bottom:1px solid var(--line);margin:8px 0 0}
+  .tabs.fr{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
+  .tabs.fl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px);mask-image:linear-gradient(90deg,transparent,#000 40px)}
+  .tabs.fl.fr{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent)}
   .strip{display:flex;gap:4px;margin:10px 0 2px;overflow-x:auto;scrollbar-width:none}
   .dayb{flex:1 0 52px;min-height:64px;border:1px solid var(--line);border-radius:var(--r);background:transparent;color:var(--ink);
         display:grid;justify-items:center;align-content:center;gap:2px;padding:4px}
@@ -800,7 +825,7 @@
   .verdict.lv-ok{box-shadow:inset 6px 0 0 var(--ok),var(--shadow)}.verdict.lv-warn{box-shadow:inset 6px 0 0 var(--warn),var(--shadow)}.verdict.lv-bad{box-shadow:inset 6px 0 0 var(--bad),var(--shadow)}
   .verdict h2{margin:0;font:800 30px/1 var(--f-display);text-transform:uppercase;letter-spacing:.01em;color:var(--ink)}
   .verdict ul{list-style:none;margin:8px 0;padding:0;display:grid;gap:4px;font-size:13px;line-height:1.35;color:var(--ink)}
-  .verdict + .card{margin-top:18px}
+  .verdict + .card,.verdict + .rd-col>.card:first-child{margin-top:18px}
   .verdict.lv-none{box-shadow:inset 6px 0 0 var(--line),var(--shadow)}
   .vcount{font:500 13px var(--f-mono);color:var(--ink-2);margin:6px 0 0!important}
   .sbnote{margin-top:10px;background:var(--surface);border:1px solid var(--warn);border-radius:var(--rc);box-shadow:inset 5px 0 0 var(--warn),var(--shadow);padding:12px 16px 12px 20px;display:grid;gap:6px;font-size:14px;color:var(--ink-2)}
@@ -950,6 +975,11 @@
   .fv-m.on{border-color:var(--accent);box-shadow:inset 4px 0 0 var(--accent)}
   .fv-p{margin:0 0 8px;font-size:16px;line-height:1.4}
   .cnote .row{display:flex;gap:8px;flex-wrap:wrap}
+  /* start Treningu (przed pierwszą serią): komentarze w jednej linii nad dyspozycją, rozwinięcie w miejscu */
+  .cnote.cn1{padding:0}
+  .cn-line{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 16px 10px 20px;background:transparent;border:0;color:var(--ink);text-align:left;font:inherit}
+  .cn-line span{flex:1;min-width:0}.cn-line b{display:block;font:800 var(--fs-4)/1.1 var(--f-display);text-transform:uppercase}
+  .cn-line small{display:block;color:var(--muted);font-size:var(--fs-2);margin-top:2px}.cn-line i{font-style:normal;font-size:24px;color:var(--muted)}
   .cnote .row .btn{flex:1 1 140px}
   /* zakładka Trener: tydzień = karta, starsze zwinięte; nowy komentarz z paskiem akcentu */
   details.cw > summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px}
