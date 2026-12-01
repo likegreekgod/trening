@@ -46,6 +46,7 @@ test('światła i serie w skrócie', () => {
   assert.equal(setTxt({ seria: '1', kg: 80, powt: 5, rpe: 8, wykonane: 'TAK' }), '80×5 🟡');
   assert.equal(setTxt({ seria: '2', kg: '', powt: 10, wykonane: '' }), '10 (nieodhaczona)');
   assert.equal(setTxt({ seria: 'D1', kg: 60, powt: 8, typ: 'DROP', wykonane: 'TAK' }), '60×8 drop');
+  assert.equal(setTxt({ seria: '1', kg: 20, powt: 8, strony: 'L10 P8', rpe: 8, wykonane: 'TAK' }), '20×L10/P8 🟡');   // strony L/P
   assert.equal(setTxt({ seria: '0', uwagi: 'brak czasu' }), 'pominięte (brak czasu)');
 });
 

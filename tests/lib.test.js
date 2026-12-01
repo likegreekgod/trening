@@ -602,8 +602,9 @@ test('ownWeek, ownNextDay, exSearch: własny trening klienta', () => {
   assert.deepEqual(L.exSearch(['Back Squat', 'Pull-up'], bp, '', 12, 'biceps').map(r => r.name), ['Pull-up', 'Hammer Curl']);   // partia bez zapytania: swoje, potem baza
   assert.deepEqual(L.exSearch([], bp, 'curl', 12, 'plecy').map(r => r.name), []);
   assert.deepEqual(L.exSearch([], bp, 'squat', 12, 'Czworogłowe').map(r => r.name), ['Back Squat']);
-  assert.deepEqual(['30 s', '45sek', '30 sek.', '2 min', '10', '8/str', '10 m', '6-8', '5 serii', ''].map(L.timeUnit), ['s', 's', 's', 'min', '', '', '', '', '', '']);
-  assert.deepEqual(['30 s', '2 min', '8'].map(L.repsLabel), ['sek.', 'min', 'powt.']);
+  assert.deepEqual(['30 s', '45sek', '30 sek.', '2 min', '10', '8/str', '10 m', '20 m/str', '6-8', '5 serii', '10 mm', ''].map(L.timeUnit), ['s', 's', 's', 'min', '', '', 'm', 'm', '', '', '', '']);
+  assert.deepEqual(['30 s', '2 min', '20 m', '8'].map(L.repsLabel), ['sek.', 'min', 'metry', 'powt.']);
+  assert.equal(L.stwGoal('20 m'), null, 'dystans bez stopera');
   assert.equal(L.unitStats([{ sets: 1, reps: '30 s' }, { sets: 1, reps: '5' }], () => ({ 1: { wykonane: 'TAK', kg: 20, powt: 30 } })).ton, 600);   // czas nie liczy się do tonażu
   assert.equal(L.exSearch([], base.concat(Array.from({ length: 30 }, (_, i) => ['Curl ' + i, 0])), 'curl').length, 12);
   assert.deepEqual([...L.lightWeeks([{ week: 1, sets: 3, reps: '5', kg: 100 }, { week: 2, sets: 3, reps: '5', kg: 100 }, { week: 2, sets: 9, reps: '10', kg: 50, own: true }])], []);
@@ -686,6 +687,10 @@ test('weekDays i pickUnit: pasek Pn–Nd ze stanami, domyślna jednostka', () =>
   const d = L.weekDays(list, '2026-10-19', '2026-10-21');
   assert.deepEqual(d.map(x => x.items.map(i => i.day + ':' + i.st).join(',')), ['S1:done', 'T1:late', 'S2:today', '', 'T2:plan,W1:plan', '', '']);
   assert.equal(d[6].date, '2026-10-25');
+  // taśma dni: pełne tygodnie z jednostkami, dziś ± 2 tyg. i oglądany tydzień; bez historii starszej niż pół roku
+  assert.deepEqual(L.stripWeeks(list.map(u => u.date), '2026-10-21'), ['2026-10-05', '2026-10-12', '2026-10-19', '2026-10-26', '2026-11-02']);
+  assert.deepEqual(L.stripWeeks(['2026-12-20'], '2026-10-21', '2026-09-21').slice(0, 1).concat(L.stripWeeks(['2026-12-20'], '2026-10-21').slice(-1)), ['2026-09-21', '2026-12-14']);
+  assert.equal(L.stripWeeks(['2025-01-06'], '2026-10-21')[0], '2026-10-05');
   assert.equal(L.pickUnit(list, '2026-10-21').day, 'S2');
   assert.equal(L.pickUnit(list, '2026-10-22').day, 'T2');                         // najbliższa następna
   assert.equal(L.pickUnit(list.slice(0, 1), '2026-10-30').day, 'S1');             // nic dalej: ostatnia
@@ -1503,4 +1508,29 @@ test('rysunki trenera (30.11): rysNorm, rysAt, kąty, prosta / okrąg z odręczn
   const s1 = cn.find(x => x.set === '1'), s2 = cn.find(x => x.set === '2'), s3 = cn.find(x => x.set === '3');
   assert.deepEqual(s1.lines.map(l => [l.t, l.txt]), [['0:03,0', 'kolana na zewnątrz'], ['0:01,2', '✎ rysunek trenera']]);
   assert.equal(s1.rys.length, 2); assert.equal(s2.lines.length, 2); assert.ok(!s3.rys);
+});
+
+test('strony L/P („/str”): perSide, sidesOf, sidesTxt, tonReps, tonaż jednostki', () => {
+  assert.deepEqual(['8/str', '30 s/str', '8 na stronę', '8', '6-8', ''].map(L.perSide), [true, true, true, false, false, false]);
+  assert.deepEqual(L.sidesOf('L10 P8'), { l: 10, p: 8 }); assert.deepEqual(L.sidesOf('L 32,5 / P 30'), { l: 32.5, p: 30 }); assert.equal(L.sidesOf('10'), null);
+  assert.equal(L.sidesTxt(10, '8'), 'L10 P8'); assert.equal(L.sidesTxt('32,5', 30), 'L32,5 P30'); assert.equal(L.sidesTxt('', 8), '');
+  assert.equal(L.sidesShow('L10 P8'), 'L10 / P8'); assert.equal(L.sidesShow(''), '');
+  assert.equal(L.tonReps({ powt: 8, strony: 'L10 P8' }, '10/str'), 18);   // L + P
+  assert.equal(L.tonReps({ powt: 10 }, '10/str'), 20);                    // stary wpis przy „/str”: liczba na stronę
+  assert.equal(L.tonReps({ powt: 5 }, '5'), 5);
+  const sets = L.doneSets([{ tydzien: 1, jednostka: 'T1', nr_cw: 1, seria: 1, kg: 20, powt: 8, strony: 'L10 P8', wykonane: 'TAK', data: '2026-11-30' }],
+    [{ week: 1, day: 'T1', order: 1, name: 'Wykroki', reps: '10/str' }]);
+  assert.equal(sets[0].reps, 8); assert.equal(sets[0].tr, 18);           // e1RM ze słabszej strony, tonaż z obu
+  assert.equal(L.weeklyTonnage(sets, '2026-11-30', 1)[0].ton, 360);
+});
+
+test('dystans („20 m”, od 1.12): serie się liczą, metry nie wchodzą do tonażu, siły ani rekordów', () => {
+  const plan = [{ week: 1, day: 'S1', order: 1, name: 'Single-Arm Farmer Carry', prio: 'A', reps: '20 m/str', kg: 28 },
+    { week: 1, day: 'S1', order: 2, name: 'Przysiad', prio: 'A', reps: '5', kg: 100 }];
+  const lg = (nr, s, kg, powt, cw, x) => Object.assign({ tydzien: 1, jednostka: 'S1', data: '2026-11-30', nr_cw: nr, cwiczenie: cw, seria: s, kg, powt, rpe: 8, wykonane: 'TAK', typ: '' }, x || {});
+  const sets = L.doneSets([lg(1, 1, 28, '20', 'Single-Arm Farmer Carry', { strony: 'L20 P20' }), lg(2, 1, 100, '5', 'Przysiad')], plan);
+  assert.equal(sets[0].timed, true); assert.equal(sets[1].timed, false);
+  assert.equal(L.weeklyTonnage(sets, '2026-11-30', 1)[0].ton, 500, 'tylko przysiad');
+  assert.deepEqual(L.strengthSeries(sets, 'Single-Arm Farmer Carry'), []);
+  assert.deepEqual(L.records(sets).map(r => r.name), ['Przysiad']);
 });

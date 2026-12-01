@@ -267,12 +267,22 @@
   .wk-a:disabled{opacity:.35}
   #pw-cn{width:100%;margin-top:var(--gap)}
   .wk-now[aria-pressed="true"]{border-color:var(--line);color:var(--muted)}
-  .wk-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:4px 0 0;touch-action:pan-y}
-  .wk-d{min-width:0;min-height:76px;border:1px solid transparent;border-radius:var(--r);background:transparent;color:var(--ink);padding:4px 0;
-        display:flex;flex-direction:column;align-items:center;gap:2px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .wk-s{position:relative;display:flex;align-items:center;gap:4px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;
+        padding:6px calc(50% - 30px) 4px;scrollbar-width:none;touch-action:pan-x pan-y;
+        -webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
+  .wk-s::-webkit-scrollbar{display:none}
+  .wk-d{flex:none;width:46px;min-height:72px;scroll-snap-align:center;border:1px solid transparent;border-radius:var(--r);background:transparent;color:var(--ink);padding:5px 0;
+        display:flex;flex-direction:column;align-items:center;gap:3px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .wk-d.mon{margin-left:9px;position:relative}
+  .wk-d.mon::before{content:"";position:absolute;left:-8px;top:10%;bottom:10%;border-left:1px dashed var(--line)}
   .wk-d.free{color:var(--muted);cursor:default}      /* bez przezroczystości: kontrast tekstu ≥ 4,5:1 (D1) */
-  .wk-d.now{border:2px solid var(--accent)}
-  .wk-d.cur{background:var(--surface-2)}
+  .wk-d.has{background:var(--surface-2)}
+  .wk-d:not(.in) .wk-dd{color:var(--ink-2)}
+  .wk-d.now{width:60px;min-height:88px;border:2px solid var(--accent);background:var(--surface)}
+  .wk-d.now .wk-wd{color:var(--ink);font-weight:700}
+  .wk-d.now .wk-dd{font-size:var(--fs-6);color:var(--ink)}
+  .wk-d.cur{box-shadow:inset 0 0 0 2px var(--ink-2)}
+  @media (min-width:768px){ .wk-s{padding-inline:calc(50% - 38px)} .wk-d{width:58px;min-height:80px} .wk-d.now{width:76px;min-height:96px} }
   .wk-wd{font:600 12px/1 var(--f-body);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
   .wk-dd{font:700 20px/1 var(--f-display)}
   .wk-u{display:flex;align-items:center;gap:1px;font:600 12px/1.1 var(--f-mono);border-radius:6px;padding:2px 3px;background:var(--surface-2);color:var(--ink-2);max-width:100%;overflow:hidden}
@@ -1348,6 +1358,23 @@
   .in-tag{margin-top:14px;font:500 13px var(--f-body);letter-spacing:.24em;text-transform:uppercase;color:var(--intro-muted);opacity:0}
   #intro.sm .in-tag{display:none}                               /* niski ekran: całość pomniejszona, podpis byłby poniżej 12 px */
   @media (prefers-reduced-motion: reduce){ #intro{display:none} }
+  /* strony L/P (1.12): seria „/str” = dwa pola w kolumnie powtórzeń (lewa, prawa); ukryte .reps = słabsza strona; stoper ▶ L → P */
+  .sets .set.sd,.sets .set.sd:has(.rw){grid-template-columns:44px minmax(0,.9fr) minmax(0,1.5fr) 62px 44px 44px}
+  .sets .set.simple.sd,.sets .set.simple.sd:has(.rw){grid-template-columns:44px minmax(0,.9fr) minmax(0,1.5fr) 72px 44px 44px}
+  .set .sdh{display:none}
+  .sdw,.set.sd .rw{display:grid;min-width:0}
+  .sdp{display:grid;grid-template-columns:1fr 1fr;gap:4px;min-width:0}
+  .sdx{display:flex;align-items:center;min-width:0;min-height:44px;border-radius:var(--r);background:var(--surface-2);cursor:text}
+  .sdx i{font:700 12px/1 var(--f-mono);font-style:normal;color:var(--muted);padding-left:6px}
+  .set .sdx input{padding:0 2px 0 0}
+  .set.sd[data-st=""]:not(.man) .rw .sdp{display:none}
+  .stw small{display:block;font:600 12px/1 var(--f-body);color:var(--muted);letter-spacing:.02em;margin-left:4px}
+  #stfs .sw-lp2{white-space:nowrap;font-size:min(22vw,120px)}
+  @media (max-width:399px){
+    .sets .set.sd,.sets .set.sd:has(.rw){grid-template-columns:44px minmax(0,.9fr) minmax(0,1.5fr) 58px 44px 44px}
+    .sets .set.simple.sd,.sets .set.simple.sd:has(.rw){grid-template-columns:44px minmax(0,.9fr) minmax(0,1.5fr) 66px 44px 44px}
+    .sdp{gap:3px} .sdx i{padding-left:4px}
+  }
 </style>
 </head>
 <body>

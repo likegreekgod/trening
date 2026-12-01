@@ -22,7 +22,7 @@ const PODGLAD_STAN = 'Stan ciała';
 const PODGLAD_STAN_DNI = 28;
 const PODGLAD_STAN_HEADERS = ['data', 'klient', 'miejsce', 'strona', 'ocena', 'kontekst', 'cwiczenie', 'notatka'];
 const PG_LOG_COLS = ['zapisano', 'klient', 'tydzien', 'jednostka', 'data', 'nr_cw', 'cwiczenie', 'seria', 'kg', 'powt',
-  'rpe', 'wykonane', 'uwagi', 'typ', 'zamiana', 'tempo'];   // bez „sciezka” (duży JSON)
+  'rpe', 'wykonane', 'uwagi', 'typ', 'zamiana', 'tempo', 'strony'];   // bez „sciezka” (duży JSON)
 
 /** Czysta funkcja: wiersze widoku (bez nagłówka). opts: { localDay, limit (sesji na osobę) }. */
 function podglad_(plan, log, ses, klienci, opts) {
@@ -103,7 +103,7 @@ function podglad_(plan, log, ses, klienci, opts) {
       const wrpe = !rpes.length ? '' : lo === hi ? num(lo) : num(lo) + '–' + num(hi);
       const det = sets.map(l => {
         const t = String(l.typ || ''), d = /^D/i.test(s_(l.seria)) || /DROP/.test(t);
-        return (d ? 'D ' : '') + num(l.kg) + '×' + txt_(l.powt) + (/FAIL/.test(t) ? ' FAIL' : !blank_(l.rpe) ? ' @' + num(l.rpe) : '');
+        return (d ? 'D ' : '') + num(l.kg) + '×' + (sidesOf_(l.strony) ? txt_(l.strony).replace(' ', '/') : txt_(l.powt)) + (/FAIL/.test(t) ? ' FAIL' : !blank_(l.rpe) ? ' @' + num(l.rpe) : '');
       }).join('; ');
       // notatki
       const note = (e.l.find(l => !/SKIP/.test(String(l.typ || '')) && s_(l.uwagi)) || {}).uwagi;

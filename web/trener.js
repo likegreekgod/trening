@@ -1711,7 +1711,7 @@ function kwBody(u, d){
   const c = PUL.clients.find(x => x.id === u.id);
   let h = '';
   if (s) {
-    const p = painOf(s), ton = ex.reduce((a, e) => a + e.sets.reduce((t, l) => t + (nf(l.kg) > 0 && nf(l.powt) > 0 ? nf(l.kg) * nf(l.powt) : 0), 0), 0);
+    const p = painOf(s), ton = ex.reduce((a, e) => a + (TL.timeUnit(e.reps) ? 0 : e.sets.reduce((t, l) => t + (nf(l.kg) > 0 && nf(l.powt) > 0 ? nf(l.kg) * (TL.tonReps(l, e.reps) || nf(l.powt)) : 0), 0)), 0);   // na czas / dystans: bez tonażu
     h += '<div class="card stats kws">' + [[s.czas_min ? s.czas_min + ' min' : '–', 'czas'], [nf(s.rpe_sesji) >= 0 ? pl(s.rpe_sesji) : '–', 'RPE sesji'], [nf(s.samopoczucie) > 0 ? s.samopoczucie + '/5' : '–', 'samopoczucie'],
       [u.done + '/' + u.sets, 'serii'], [ton ? Math.round(ton).toLocaleString('pl-PL') + ' kg' : '–', 'tonaż']].concat(isFinite(p[1]) && p[1] > 0 ? [[(p[0] ? p[0] + ' ' : '') + pl(p[1]) + '/10', 'ból']] : [])
       .map(x => '<div class="st"><b>' + esc(x[0]) + '</b><span>' + x[1] + '</span></div>').join('') + '</div>';
@@ -2134,14 +2134,14 @@ function setsOf(d, u){
   const P = {}; (d.plan || []).forEach(r => { P[uKey(r.week, r.day) + '|' + r.order] = r; });
   const by = {};
   (d.logs || []).filter(l => uKey(l.tydzien, l.jednostka) === u && logged(l)).forEach(l => {
-    const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null, tempo: r.tempo || '', tmiss: false };
+    const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null, tempo: r.tempo || '', reps: r.reps || '', tmiss: false };
     e.sets.push(l); if (sv(l.tempo) === '-' && !/^R/i.test(sv(l.seria))) e.tmiss = true; const z = sv(l.zamiana) ? TL.parseSwap(l.zamiana) : null;
     if (z && z.why === TL.EASY_WHY) { const n = +sv(l.seria); if (n > 0 && (!e.easy || n < e.easy.from)) e.easy = { to: z.to, from: n }; }   // łatwiejsza wersja od serii n (nazwa ćwiczenia z planu zostaje)
     else if (!e.swap && z) { e.swap = z; e.name = z.to; } });
   const pos = k => { const r = P[u + '|' + k]; return r && r.pos ? r.pos : +k; };   // kolejność wyświetlania (Plan „kolejnosc”), bez niej nr
   return Object.keys(by).sort((a, b) => pos(a) - pos(b) || a - b).map(k => by[k]);
 }
-const setTxt = l => { const t = (nf(l.kg) > 0 ? pl(l.kg) + '×' : '') + esc(l.powt) + (l.ocena ? ' ' + esc(l.ocena) : nf(l.rpe) >= 0 ? ' @' + pl(l.rpe) : '') + (/FAIL/.test(l.typ || '') ? ' ✕' : '');
+const setTxt = l => { const t = (nf(l.kg) > 0 ? pl(l.kg) + '×' : '') + esc(TL.sidesShow(l.strony) || l.powt) + (l.ocena ? ' ' + esc(l.ocena) : nf(l.rpe) >= 0 ? ' @' + pl(l.rpe) : '') + (/FAIL/.test(l.typ || '') ? ' ✕' : '');
   return ticked(l) ? t + (l.film_link ? ' ▶' : '') : '<span class="nd" title="Seria nie odhaczona w aplikacji">' + (t || 's. ' + esc(sv(l.seria))) + (l.film_link ? ' ▶' : '') + '</span>'; };
 /** serie w skrócie: ten sam ciężar i powtórzenia co poprzednia = sama ocena („84×5 @7,5 · @8 · @8,5”) */
 const setsShort = ss => ss.map((l, i) => { const p = ss[i - 1];
@@ -2790,7 +2790,7 @@ function wgSets(d, x, e){
   Object.keys(L).filter(k => !/^\d+$/.test(k)).sort().forEach(k => out.push({ set: k, log: L[k] }));
   return { list: out, next: String(mx + 1) };
 }
-const wgSetTxt = l => !l ? 'bez wpisu' : [(nf(l.kg) > 0 ? pl(l.kg) + ' kg' : sv(l.kg)) + (sv(l.powt) ? ' × ' + esc(l.powt) : ''), l.ocena ? esc(l.ocena) : nf(l.rpe) >= 0 ? 'RPE ' + pl(l.rpe) : '', /FAIL/.test(l.typ || '') ? 'nieudana' : ''].filter(Boolean).join(' · ') + (l.film_link ? ' ▶' : '') + (nf(l.vbt_ms) > 0 ? ' · ' + pl(l.vbt_ms) + ' m/s' : '');
+const wgSetTxt = l => !l ? 'bez wpisu' : [(nf(l.kg) > 0 ? pl(l.kg) + ' kg' : sv(l.kg)) + (sv(l.powt) ? ' × ' + esc(TL.sidesShow(l.strony) || l.powt) : ''), l.ocena ? esc(l.ocena) : nf(l.rpe) >= 0 ? 'RPE ' + pl(l.rpe) : '', /FAIL/.test(l.typ || '') ? 'nieudana' : ''].filter(Boolean).join(' · ') + (l.film_link ? ' ▶' : '') + (nf(l.vbt_ms) > 0 ? ' · ' + pl(l.vbt_ms) + ' m/s' : '');
 const wgMB = n => pl((n / 1048576).toFixed(n < 104857600 ? 1 : 0)) + ' MB';
 function renderWgraj(who){
   if (!WG) WG = { id: '', file: null, url: '', u: '', order: 0, set: '', nw: {}, res: null, note: '', fc: '', st: '', pct: 0, msg: '', kg: '' };
