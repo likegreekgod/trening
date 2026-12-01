@@ -258,7 +258,7 @@ test('Plan: zmiana dnia jednostki (widoczne dni, komunikat), „przesuń też ko
   assert.match(await p.textContent('[data-shift]'), /\+1 dzień/);
   // przytrzymanie dnia w pasku = zmiana dnia; zrobionej nie przesuwamy (komunikat zamiast martwego przycisku)
   await p.dispatchEvent('#plan .wk-d[data-date="2026-10-05"]', 'pointerdown'); await p.waitForTimeout(700);
-  assert.match(await p.textContent('#toast'), /zrobiona/);
+  assert.match(await p.textContent('#toast'), /zrobiony/);
   // bez sieci: kolejne jednostki przesunięte lokalnie i w kolejce
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.click('[data-shift]'); await p.waitForTimeout(200);
@@ -1536,7 +1536,7 @@ for (const scheme of ['light', 'dark']) test(`Postęp → Tydzień ${scheme}: wy
   assert.equal(await p.$eval('[data-pw="1"]', b => b.disabled), true);              // dalej niż bieżący tydzień się nie da
   for (let i = 0; i < back; i++) await p.click('[data-pw="-1"]');
   const t = (await p.$$eval('#postep .kv', r => r.map(x => x.querySelector('span').textContent + ' = ' + x.querySelector('b').textContent))).join('\n');
-  assert.match(t, /^Jednostki z planu · T1 ✓ = 1 z 1$/m);
+  assert.match(t, /^Treningi z planu · T1 ✓ = 1 z 1$/m);
   assert.match(t, /^Serie · w planie = 6 z 6$/m);
   assert.match(t, /^Tonaż · ▲ \d+% wobec śr\. 4 tyg\. = [\d\s]+ kg$/m);
   assert.match(t, /^Czas = 1 h 0 min$/m);
@@ -4299,7 +4299,9 @@ test('Prowadź na tablecie: lista ćwiczeń obok karty, światła od razu pod se
   await ctx.close();
 });
 test('Postęp na tablecie w poziomie: Pulpit (kafle, siła, kalendarz, tonaż, wykonanie) domyślnie; telefon bez Pulpitu', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  // stała data w środku miesiąca: Pulpit pokazuje tylko bieżący miesiąc, a dzień sprzed 7 dni w dniach 1–7 leżałby w poprzednim
+  const NOW = new Date('2026-11-19T12:00:00');
+  const day = n => { const x = new Date(NOW); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   const ex = (w, d, order, name, prio, kg) => ({ week: w, day: 'T1', title: 'Nogi', date: day(d), order, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const plan = [], logs = [], sessions = [];
   [[10, -21, 77.5], [11, -14, 80], [12, -7, 82.5]].forEach(([w, d, kg]) => {
@@ -4311,6 +4313,7 @@ test('Postęp na tablecie w poziomie: Pulpit (kafle, siła, kalendarz, tonaż, w
   const D = { cfg: { name: 'Ola', pain: true, simple: false, extra: 1 }, plan, logs, sessions, readiness: [], stan: [] };
   for (const scheme of ['light', 'dark']) {
     const { ctx, p } = await page([], false, { data: D, scheme });
+    await p.clock.install({ time: NOW });
     await p.setViewportSize({ width: 1180, height: 820 });
     await p.goto(base + '?k=kabc'); await p.waitForSelector('.set', { state: 'attached' });
     await p.click('#nav [data-tab="postep"]'); await p.waitForSelector('#postep .pd-k');

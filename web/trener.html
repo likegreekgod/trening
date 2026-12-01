@@ -65,8 +65,8 @@
   aside{background:var(--bar);color:var(--bar-ink);padding:18px 12px 14px;display:flex;flex-direction:column;gap:3px;border-right:3px solid var(--accent);position:sticky;top:0;height:100vh;overflow-y:auto}
   aside .brand{font:800 22px/1 var(--f-display);text-transform:uppercase;margin:0 10px 16px}
   aside nav{display:flex;flex-direction:column;gap:3px}
-  aside a,aside .lnk{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;border-radius:var(--r);color:var(--bar-muted);font:600 14px var(--f-body);text-decoration:none;background:none;border:0;text-align:left;width:100%}
-  aside a:hover,aside .lnk:hover{color:var(--bar-ink)}
+  aside a,aside button.lnk{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;border-radius:var(--r);color:var(--bar-muted);font:600 14px var(--f-body);text-decoration:none;background:none;border:0;text-align:left;width:100%}
+  aside a:hover,aside button.lnk:hover{color:var(--bar-ink)}
   aside a[aria-current="page"]{background:var(--bar-ink);color:var(--bar)}
   aside em,.bnav em,.mo em{font:500 12px var(--f-mono);font-style:normal;background:var(--accent);color:var(--on-accent);border-radius:8px;padding:0 6px;min-width:18px;text-align:center}
   aside em{margin-left:auto}
@@ -460,15 +460,16 @@
     .pet:not(.ed) .per .pv-note .lb{display:none}.pet:not(.ed) .per .pv-note.muted{display:none}
   }
   @media (max-width:1100px){.kgrid{grid-template-columns:minmax(0,1fr)}}
-  @media (max-width:760px){.kl .hide-m{display:none}
-    /* lista klientów na telefonie: karta na klienta zamiast tabeli (imię, ostatni trening, ustawienia jako pigułki, przyciski w rzędzie) */
+  @media (max-width:1100px){.kl .hide-m{display:none}
+    /* lista klientów na telefonie i tablecie (do 1100 px od 1.12: w tabeli na iPadzie w pionie nie mieściły się przyciski): karta na klienta zamiast tabeli (imię, ostatni trening, ustawienia jako pigułki, przyciski w rzędzie) */
     .kl,.kl tbody,.kl tr,.kl td{display:block;width:auto}.kl thead{display:none}
     .kl tr{padding:14px 0;border-top:1px solid var(--line)}.kl tr:first-child{border-top:0;padding-top:4px}.kl td{padding:0;border:0}
     .kl .who{white-space:normal;font-size:17px}.kl .km{display:block;margin-top:4px;font-size:13.5px;color:var(--muted)}.kl .km b{color:var(--ink);font-weight:600}
     .kl td.flags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.kl td.flags .sp{display:none}
     .kl .fl{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12.5px;line-height:1.35;color:var(--ink);background:var(--surface)}
     .kl tr.off .fl{color:var(--muted)}.kl .fl b{color:var(--bad)}
-    .kl td.nw{margin-top:10px}.kl .lk{justify-content:stretch;gap:8px}.kl .lk .cp{flex:1 1 0;justify-content:center;min-height:44px;padding:0 8px}.fr{grid-template-columns:minmax(0,1fr)}.fr .seg,.fr .num,.fr .sw{justify-self:start}}
+    .kl td.nw{margin-top:10px}.kl .lk{justify-content:stretch;gap:8px}.kl .lk .cp{flex:1 1 0;justify-content:center;min-height:44px;padding:0 8px}}
+  @media (max-width:760px){.fr{grid-template-columns:minmax(0,1fr)}.fr .seg,.fr .num,.fr .sw{justify-self:start}}
   @media (max-width:1100px){.dz{grid-template-columns:minmax(0,1fr) 320px}.cols,.vids{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:minmax(0,1fr)}}
   .vids.one{grid-template-columns:minmax(0,1fr)}
   /* chowanie menu jak w Claude (≥ 761 px; docs/zmiany/2026-11-29-panel-tablet.md): przycisk w nagłówku menu, potem pływający w lewym górnym rogu; wybór w localStorage „tr_menu” */
@@ -492,7 +493,7 @@
   @media (max-width:760px){.app{display:block;padding-bottom:84px}
     aside,#mopen{display:none!important}.ab,.bnav{display:flex}
     .stats{grid-template-columns:repeat(4,minmax(0,1fr))}.st5{display:none}.st b{font-size:21px}.st span{font-size:12px}
-    .dz{grid-template-columns:minmax(0,1fr)}.dz .stack{display:contents}.dz-tr{order:1}.todo{order:2}.reps{order:3}.dz-l > .card:nth-child(2){order:4}.heatc{order:5}
+    .dz{grid-template-columns:minmax(0,1fr)}.dz .stack{display:contents}.dz-tr{order:1}.todo{order:2}.dz .asy{order:2}.reps{order:3}.dz-l > .card:nth-child(2){order:4}.heatc{order:5}
     .hide-m{display:none}.kt .sigs{max-width:none}
     .vsw{display:flex}.vids .vlist{display:none}.pv .stage{height:min(58vh,520px)}
     .top,.pg{padding-left:16px;padding-right:16px}.tabs{padding:0 16px}.search{width:100%}}
@@ -503,13 +504,13 @@
     aside{padding:14px 8px 12px;gap:2px}
     aside .brand{font-size:16px;line-height:1.05;margin:0 4px 12px;text-align:center;flex-direction:column;align-items:center}aside .brand .mtg{margin:6px 0 0;order:-1}
     aside nav{gap:2px}
-    aside a,aside .lnk{position:relative;flex-direction:column;justify-content:center;gap:4px;min-height:54px;padding:5px 2px;font-size:12px;line-height:1.15;text-align:center}
+    aside a,aside button.lnk{position:relative;flex-direction:column;justify-content:center;gap:4px;min-height:54px;padding:5px 2px;font-size:12px;line-height:1.15;text-align:center}
     aside .ico{width:22px;height:22px}
     aside em{position:absolute;top:4px;right:12px;margin:0}
     aside .rl,aside #rail-kl{display:none}
     aside #nav2{margin-top:8px;padding-top:8px;border-top:1px solid var(--bar-line)}
     aside .sy{flex-direction:column;justify-content:center;text-align:center;gap:0;padding:6px 0 0;font-size:0}aside .sy span,aside .sy button{font-size:11px}
-    .dz{grid-template-columns:minmax(0,1fr)}.dz .stack{display:contents}.dz-tr{order:1}.todo{order:2}.reps{order:3}.dz-l > .card:nth-child(2){order:4}.heatc{order:5}}
+    .dz{grid-template-columns:minmax(0,1fr)}.dz .stack{display:contents}.dz-tr{order:1}.todo{order:2}.dz .asy{order:2}.reps{order:3}.dz-l > .card:nth-child(2){order:4}.heatc{order:5}}
   .nb h3{margin:2px 0 6px;font-size:16px}
   .nbform{display:grid;grid-template-columns:110px 190px minmax(0,1fr);gap:10px;align-items:start}
   .nbform label{display:grid;gap:4px}.nbform input,.nbfix input{min-height:40px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);padding:0 10px;font-size:15px}
