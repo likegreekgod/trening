@@ -2370,7 +2370,7 @@ test('wieczorny mail po komentarzu (komNowe_, komMail_, komPierwsze_) i „ostat
   assert.deepEqual([k.mailKom, k.seen, k.devs], [true, '2026-11-23T10:00:00.000Z', 2]);
   assert.equal(C.trKlientVals_(Object.assign({}, C.KL_DOMYSLNE, { email: 'a@b.pl', mailKom: true })).vals[19], 'TAK');
   assert.match(C.trKlientVals_(Object.assign({}, C.KL_DOMYSLNE, { mailKom: true })).error, /Mail po komentarzu/);
-  assert.deepEqual(C.KL_HEAD.concat(C.KL_EXTRA).slice(15), ['mail_rano', 'max_rwanie', 'max_podrzut', 'start', 'mail_kom', 'otwarta', 'urzadzenia', 'cialo', 'api_klucz', 'api_ustawienia', 'ograniczenia_ai', 'sufit_kg']);
+  assert.deepEqual(C.KL_HEAD.concat(C.KL_EXTRA).slice(15), ['mail_rano', 'max_rwanie', 'max_podrzut', 'start', 'mail_kom', 'otwarta', 'urzadzenia', 'cialo', 'api_klucz', 'api_ustawienia', 'ograniczenia_ai', 'sufit_kg', 'kom_czytane']);
   // „Sprawdź arkusz”: mail po komentarzu bez wyzwalacza = błąd
   const dg = C.diagnose_({ pwaUrl: 'x', triggers: ['podsumowanie', 'wczytajPlany', 'kopiaArkusza'], klienci: [{ klucz: 'kaaaaaaaaaa1', klient_id: 'ania', imie: 'Ania', aktywny: 'TAK', mail_kom: 'TAK', email: 'a@b.pl' }], plan: [], log: [] });
   assert.ok(dg.some(x => /wieczornyMail/.test(x[1])), JSON.stringify(dg));
@@ -3637,6 +3637,25 @@ test('sufit podpowiedzi ciężaru (29.11.2026): Klienci AA sufit_kg, Plan „suf
   assert.deepEqual(plain(C.trPlanVal_('ceil', '0')), { v: 'plan', c: 'plan' });
   assert.deepEqual(plain(C.trPlanVal_('ceil', '')), { v: '', c: '' });
   assert.match(C.trPlanVal_('ceil', 'abc').error, /Sufit/);
+});
+
+test('przeczytane komentarze trenera (1.12): Klienci AB kom_czytane, knMerge_, readNotes, cfg.cnRead', () => {
+  assert.deepEqual(plain(C.knList_('')), []);
+  assert.deepEqual(plain(C.knList_('nie json')), []);
+  assert.deepEqual(plain(C.knList_('["L|anna|1|A|1|1|abc", 5, "X|zly", "S|anna|1|A|q"]')), ['L|anna|1|A|1|1|abc', 'S|anna|1|A|q']);
+  // przysłane najpierw, potem stare z komórki (inne urządzenie), bez powtórzeń i złych wpisów
+  assert.deepEqual(JSON.parse(C.knMerge_(['L|a|1', 'L|a|1', '=HACK', 'S|a|2'], '["L|b|3","S|a|2"]')), ['L|a|1', 'S|a|2', 'L|b|3']);
+  // limit liczby i długości: nadmiar odpada od końca (najstarsze z komórki)
+  const many = Array.from({ length: C.KN_MAX + 50 }, (_, i) => 'L|anna|' + i);
+  const m = JSON.parse(C.knMerge_(many.slice(0, 10), JSON.stringify(many.slice(10))));
+  assert.equal(m.length, C.KN_MAX); assert.deepEqual(m.slice(0, 10), many.slice(0, 10));
+  const long = Array.from({ length: 900 }, (_, i) => 'L|' + 'x'.repeat(150) + i);
+  assert.ok(C.knMerge_(long, '').length <= C.KN_LEN);
+  // kolumna AB za AA sufit_kg; wiersz Klientów → cfg.cnRead
+  assert.equal(C.KL_HEAD.concat(C.KL_EXTRA).indexOf('kom_czytane'), C.KL_KOM_CZYT);
+  const row = ['k1', 'ola', 'Ola']; row[C.KL_KOM_CZYT] = '["L|ola|1|A|1|1|x"]';
+  assert.deepEqual(plain(C.clientOf_(row).read), ['L|ola|1|A|1|1|x']);
+  assert.ok(C.API_FNS.readNotes && !C.LIVE_FNS.readNotes, 'tylko klient: trener w „Prowadź” nie oznacza');
 });
 
 test('prywatne wnioski trenera (30.11): wnioski_, trWnioskiFilm, tylko panel, nigdy klient ani asystent AI', () => {

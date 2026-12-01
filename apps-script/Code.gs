@@ -82,6 +82,7 @@ const API_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-
   logSet,
   logVideo,
   przesunJednostke,
+  readNotes,
   replyNote,
   saveCialo,
   saveDyspozycja,
@@ -245,7 +246,7 @@ function clientData_(client, t0) {
   rows.forEach(r => r.swaps.forEach(dxOf));
   fillDates_(rows, sessions, today_());
   return { cfg: { name: client.name, pain: client.pain, simple: client.simple, extra: client.extra,
-      swap: client.swap, scale: client.scale, olyCeil: client.olyCeil, ceilKg: client.ceilKg === undefined ? null : client.ceilKg, own: client.own, edit: client.edit, body: !!client.body },
+      swap: client.swap, scale: client.scale, olyCeil: client.olyCeil, ceilKg: client.ceilKg === undefined ? null : client.ceilKg, own: client.own, edit: client.edit, body: !!client.body, cnRead: client.read || [] },
     plan: rows, removed: removed, logs: logs, sessions: sessions,
     readiness: readRows_('Dyspozycja', DYS_HEADERS, client.id), stan: readRows_('Stan', STAN_HEADERS, client.id), blockNotes: blockNotes_(tableOf_('Bloki'), client.id),
     cialo: client.body ? readRows_('Ciało', CIALO_HEADERS, client.id) : [],
@@ -552,6 +553,44 @@ function replyNote(key, r) {
 }
 
 /*
+ * Przeczytane komentarze trenera (1.12.2026, docs/zmiany/2026-12-01-przeczytane-komentarze.md). Do tej pory „Przeczytane”
+ * żyło tylko w pamięci jednej przeglądarki (localStorage cn_<klucz>), a na iPhonie aplikacja z ekranu głównego ma inną
+ * pamięć niż Safari, w którym otwiera się link z maila po komentarzu: komentarz „wisiał” jako nowy. Teraz lista kluczy
+ * przeczytanych komentarzy (klucz = lib coachNotes: rodzaj|id wiersza|skrót treści) leży też w Klienci AB „kom_czytane”
+ * (tekst JSON) i wraca w getData jako cfg.cnRead. Aplikacja wysyła pełną listę (tylko klucze istniejących komentarzy),
+ * serwer dokłada do niej wcześniejsze wpisy (inne urządzenie mogło coś oznaczyć w międzyczasie) i przycina z końca.
+ */
+const KN_MAX = 1000, KN_LEN = 45000;                 // najwyżej tyle kluczy i znaków w komórce (limit komórki to 50 000)
+/** Czysta: komórka AB (tekst JSON) → lista kluczy; złe wpisy wypadają. */
+function knList_(v) {
+  let a = []; try { a = JSON.parse(String(v === undefined || v === null ? '' : v).trim() || '[]'); } catch (e) {}
+  return Array.isArray(a) ? a.filter(knOk_) : [];
+}
+const knOk_ = k => typeof k === 'string' && k.length <= 200 && /^[LS]\|\S/.test(k);
+/** Czysta: nowe klucze z aplikacji + to, co było w komórce → tekst JSON do AB (najpierw przysłane, bez powtórzeń, przycięte). */
+function knMerge_(sent, old) {
+  const out = [], seen = {};
+  [].concat(Array.isArray(sent) ? sent : [], knList_(old)).forEach(k => { if (knOk_(k) && !seen[k]) { seen[k] = 1; out.push(k); } });
+  let a = out.slice(0, KN_MAX);
+  while (a.length && JSON.stringify(a).length > KN_LEN) a = a.slice(0, Math.floor(a.length * 0.9));
+  return JSON.stringify(a);
+}
+/** API: klient oznacza komentarze trenera jako przeczytane (lista kluczy) → {n} */
+function readNotes(key, keys) {
+  const c = mustClient_(key);
+  if (!Array.isArray(keys)) throw new Error('Zła lista komentarzy.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = klSheet_(), rows = klRows_(sh), i = rows.findIndex(r => String(r[0]).trim() === c.key);
+    if (i < 0) throw new Error('Brak dostępu.');
+    const cell = sh.getRange(i + 2, KL_KOM_CZYT + 1), old = cell.getValue(), next = knMerge_(keys, old);
+    if (next !== String(old === undefined || old === null ? '' : old)) cell.setValue(plain_(next));
+    return { n: JSON.parse(next).length };
+  } finally { lock.releaseLock(); }
+}
+
+/*
  * Film klienta do obejrzenia w aplikacji (przycisk „▶ Film” i chwile przy komentarzu trenera). Filmy na Dysku są prywatne,
  * więc klient nie otworzy linku z Logu; skrypt (konto trenera) czyta plik kawałkami po FILM_PART bajtów i oddaje je
  * w base64, a telefon składa film w pamięci strony. Tylko seria tego klienta (id zaczyna się od jego klient_id, jak
@@ -754,7 +793,7 @@ function clientOf_(r) {
     extra: Number(String(r[7] === undefined ? '' : r[7]).replace(',', '.')) || 0,
     swap: swapMode_(cell(9)),
     scale: cell(10) === 'RIR' ? 'RIR' : 'RPE',
-    olyCeil: olyCeil_(r[11]), own: cell(12) !== 'NIE', edit: cell(13) === 'TAK', body: cell(22) === 'TAK', ceilKg: ceilKg_(r[26]) };
+    olyCeil: olyCeil_(r[11]), own: cell(12) !== 'NIE', edit: cell(13) === 'TAK', body: cell(22) === 'TAK', ceilKg: ceilKg_(r[26]), read: knList_(r[KL_KOM_CZYT]) };
 }
 
 /** Klienci AA „sufit_kg” (29.11.2026): kg ponad plan, o ile podpowiedź ciężaru może pójść w górę (ma pierwszeństwo przed sufit_oly); puste / błędne = null, 0 = bez dokładania. */
