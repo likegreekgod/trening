@@ -13,6 +13,7 @@ Przegląd spójności z 1.12 (`/mnt/project-files/przeglad-v195/raport.md`, punk
 - **Wspólne progi** (N5): aplikacja, panel i para tylko 768 px i 1024 px (plus 399 px dla małych telefonów); test „progi szerokości”. Zmiany: panel 760 / 761 / 1100 → 767 / 768 / 1023, aplikacja i para 1000 → 1024, stoper z zegarem obok od 1024 px w poziomie (było 900), para krótkie zakładki do 767 px (było 600).
 - **Kolory maila i kart w Claude z tokenów** (P5): `MAIL_C` (Mail.gs) i `--ac` / `--ok` / `--warn` / `--bad` / `KC` w `mcp/src/ui.js` = wartości z `web/tokens.css`; przycisk w mailu = główny (`--cta`), notatka trenera z paskiem `--ink-2`, plakietki A / B / K jak w aplikacji (`mailBadge_`). Test „kolory maila i kart w Claude = tokeny aplikacji”.
 - **Tabela Klienci od 1024 px** bez ukrytego przewijania w bok: nagłówki kolumn łamią się, „Kopiuj link” i „Ustawienia ›” mogą stanąć jeden pod drugim (wcześniej przy 1101 px tabela była o 46 px szersza od karty).
+- **Przycisk główny w nagłówku na telefonie**: gdy w nagłówku jest sam główny przycisk („+ Nowy klient”), stoi obok tytułu, a napis nad tytułem się łamie (`.top:has(…)`); szerszy krój głównego spychał go pod tytuł.
 - **Pisownia trybów** (T2): w panelu „Prosty / PRO”.
 - Dokumenty: `docs/wyglad.md` (panel w „Przyciski”, tabela „Szerokości”, „Czytelność”), `CLAUDE.md`.
 
