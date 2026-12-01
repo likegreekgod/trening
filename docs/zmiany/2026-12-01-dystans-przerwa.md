@@ -11,3 +11,10 @@
 - Damian 1.12 (zrzut z iPada, Single-Arm Farmer Carry 4×20 m, „Przerwa · Pull-up” na 10. ćwiczeniu): wybrał „Plan /str + PR dystans i przerwa”. Plan H2 tydz. 14–15 zmieniony w Claude na 2 × 20 m/str, kg = hantla w jednej ręce.
 - Tonaż z historii spada o dawne kg × metry (był zawyżony).
 - Zrzuty z kodu (poza repo): `/mnt/project-files/dystans-szkic/pr/`.
+
+## Do nauki
+- Rodzaj zmiany: **dane i logika** (jak liczymy tonaż, siłę i rekordy) plus mała zmiana na ekranie (napis przerwy). Ramy aplikacji (zapis, kolejka offline, arkusz) bez zmian.
+- `web/lib.js`: jedno miejsce decyduje, czy `powt` to powtórzenia, czy jednostka (`timeUnit`: s / min / m); reszta kodu pyta tę funkcję, więc dopisanie „m” wyłącza tonaż i e1RM wszędzie naraz. `doneSets` dostał znacznik `timed`, żeby Postęp też to wiedział.
+- `apps-script/Code.gs`: ta sama reguła po stronie arkusza (`timed_`, `unitOf_`), bo arkusz liczy podsumowania sam, niezależnie od telefonu.
+- `web/app.js`: napis przerwy (`startRest` → `REST.next`) i „Ostatnio … m”; `web/trener.js`: tonaż sesji w panelu.
+- Testy: `tests/lib.test.js`, `tests/code.test.js`, `tests/ui.test.js` pilnują, żeby metry i sekundy nie wróciły do tonażu.
