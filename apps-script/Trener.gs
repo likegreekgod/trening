@@ -2313,6 +2313,8 @@ function trExOps_(plan, done, logged, clientId, e) {
     ['prio', 'sets', 'reps', 'kg', 'pct', 'rpe', 'note'].forEach(f => { if (a[f] !== undefined && a[f] !== null) it[f] = a[f]; });
     if (a.section !== undefined && a.section !== null) { const sk = sekcja_(a.section); if (sk === null) return { error: name + ': sekcja Rozgrzewka, Główne, Korekcyjne albo pusta.' }; it.ext.sekcja = sk; }
     if (a.tempo !== undefined && a.tempo !== null) { const t = tempoNorm_(a.tempo); if (t.err) return { error: name + ': ' + t.err + '.' }; it.ext.tempo = t.t; }
+    if (a.ceil !== undefined && a.ceil !== null) { const c = sufitPlan_(a.ceil); if (c.err) return { error: name + ': ' + c.err + '.' }; it.ext.sufit = c.v; }   // 1.12.2026: sufit też przy dodawaniu
+    if (a.easy !== undefined && a.easy !== null) it.ext.latwiej = latwiej_(a.easy);
     if (it.after !== null && it.after !== 0 && !list.some(x => !x.isNew && x.order === it.after)) return { error: 'po_nr ' + it.after + ': nie ma takiego ćwiczenia w jednostce (albo je usuwasz).' };
     let j;
     if (it.after === null) j = list.length;

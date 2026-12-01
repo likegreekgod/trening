@@ -559,9 +559,9 @@ test('pomin_jednostke (i cofnij), usun_cwiczenie, dodaj_cwiczenie (z_jednostki, 
   assert.deepEqual(calls[2], ['trJednCw', 'damian', { week: 12, day: 'T1', del: [12], next: true }]);
   assert.deepEqual([r.usunieto, r.jednostka_teraz], [['Face Pull'], ['1. Przysiad', '2. Hip Thrust']]);
   await assert.rejects(run('usun_cwiczenie', { id: 'damian', tydzien: 12, jednostka: 'T1', nr: [] }, api), /numery/);
-  r = await run('dodaj_cwiczenie', { id: 'damian', tydzien: 12, jednostka: 'T1', cwiczenia: [{ cwiczenie: ' Hip Thrust ', serie: 4, powt: '8', kg: '60', po_nr: 1, sekcja: 'Główne', tempo: '2011' },
+  r = await run('dodaj_cwiczenie', { id: 'damian', tydzien: 12, jednostka: 'T1', cwiczenia: [{ cwiczenie: ' Hip Thrust ', serie: 4, powt: '8', kg: '60', po_nr: 1, sekcja: 'Główne', tempo: '2011', sufit: 'plan', latwiej: 'Glute Bridge' },
     { z_jednostki: { tydzien: 12, jednostka: 'T2', nr: 8 }, uwagi: 'lżej' }] }, api);
-  assert.deepEqual(calls[3], ['trJednCw', 'damian', { week: 12, day: 'T1', add: [{ after: 1, name: 'Hip Thrust', sets: 4, reps: '8', kg: '60', section: 'Główne', tempo: '2011' }, { from: { week: 12, day: 'T2', order: 8 }, note: 'lżej' }] }]);
+  assert.deepEqual(calls[3], ['trJednCw', 'damian', { week: 12, day: 'T1', add: [{ after: 1, name: 'Hip Thrust', sets: 4, reps: '8', kg: '60', section: 'Główne', tempo: '2011', ceil: 'plan', easy: 'Glute Bridge' }, { from: { week: 12, day: 'T2', order: 8 }, note: 'lżej' }] }]);
   assert.deepEqual(r.dodano, ['2. Hip Thrust']);
   await assert.rejects(run('dodaj_cwiczenie', { id: 'damian', tydzien: 12, jednostka: 'T1', cwiczenia: [{ cwiczenie: 'X' }] }, api), /serie.*powt/);
   r = await run('polacz_jednostki', { id: 'damian', zrodlo: { tydzien: 12, jednostka: 'T2' }, cel: { tydzien: 12, jednostka: 'T1' }, przenies: [8], usun_w_celu: [12], powod: 'regeneracja' }, api);
