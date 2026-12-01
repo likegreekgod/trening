@@ -4103,7 +4103,7 @@ function tlDraw(steps, exs, done){
   const box = r.querySelector('.tr-dyn') || r.appendChild(Object.assign(document.createElement('div'), { className: 'tr-dyn' }));
   box.innerHTML = hx + (sig && LIVE ? `<section class="tr-c"><div class="tr-h">Od klienta · ostatnie 3 dni</div>${sig}</section>` : '');
   const hb = $('#tr-hist'); if (hb) hb.onclick = () => openHist(ex);
-  const hw = $('#tr-how'); if (hw) hw.onclick = () => { const b = document.querySelector(`#main .card[data-card="${ex.order}"] .infb:not(span)`); if (b) b.click(); };
+  const hw = $('button#tr-how'); if (hw) hw.onclick = () => { const b = document.querySelector(`#main .card[data-card="${ex.order}"] .infb:not(span)`); if (b) b.click(); };
   tlLights();
 }
 /** tablet, lewa kolumna: postęp jednostki (zrobione serie z planu, ile zostało, następne ćwiczenie; lib todayInfo jak karta „dziś”) */
@@ -4125,10 +4125,10 @@ function tlChart(ser, name){
 /** tablet, prawa kolumna: ostatni komentarz trenera do tego ćwiczenia (z filmu albo serii) i „Jak wykonać” (ten sam przycisk co ▶ w karcie) */
 function tlCoach(ex){
   const nm = String(swName(ex)).trim().toLowerCase(), n = cnAll().find(x => x.kind === 'L' && x.ex.toLowerCase() === nm);
-  const how = document.querySelector(`#main .card[data-card="${ex.order}"] .infb:not(span)`);
+  const how = document.querySelector(`#main .card[data-card="${ex.order}"] .infb:not(span)`), a = how && how.matches('a[href]');   // jeden film = prawdziwy link: iPad (Safari) nie otwiera nowej karty z a.click() wywołanego przez inny przycisk
   if (!n && !how) return '';
   return `<section class="tr-c"><div class="tr-h">Od trenera</div>${n ? `<p class="tr-q">${n.lines.map(l => esc((l.t ? l.t + ' ' : '') + l.txt)).join('<br>')}<small>${n.video ? 'do filmu' : 'do serii ' + esc(n.set)} · ${n.date ? weekday(n.date) + ' ' + ddmm(n.date) : ''}</small></p>` : ''}
-    ${how ? `<button type="button" class="tr-how" id="tr-how"><i aria-hidden="true">▶</i><span><b>Jak wykonać</b><small>${how.matches('[data-fx]') ? 'zdjęcia i opis' : 'film'}</small></span></button>` : ''}</section>`;
+    ${how ? `${a ? `<a class="tr-how" id="tr-how" href="${esc(how.getAttribute('href'))}" target="_blank" rel="noopener">` : '<button type="button" class="tr-how" id="tr-how">'}<i aria-hidden="true">▶</i><span><b>Jak wykonać</b><small>${how.matches('[data-fx]') ? 'zdjęcia i opis' : 'film'}</small></span>${a ? '</a>' : '</button>'}` : ''}</section>`;
 }
 [TL_MQ, TL_WIDE].forEach(m => m.addEventListener('change', () => { if (TAB === 'trening') fxDraw(); }));
 PULPIT_MQ.addEventListener('change', () => { if (PULPIT_MQ.matches && PT === 'tyd') PT = 'pulpit'; if (TAB === 'postep') renderPostep(); });   // obrót tabletu   // obrót tabletu, Split View

@@ -4504,7 +4504,9 @@ test('Klient na tablecie w trybie skupienia: trzy kolumny, wykres siły, „Od t
     assert.match(await p.textContent('#tr'), /Od trenera.*Kolana na zewnątrz\..*do serii 1/s);
     assert.doesNotMatch(await p.textContent('#tr'), /Od klienta|Dyspozycja: Uwaga/);   // sygnały tylko dla trenera w „Prowadź”
     assert.equal(await p.getAttribute('.card[data-card="1"] a.infb', 'href'), 'https://example.com/film');
-    assert.ok(await p.$('#tr-how'), '„Jak wykonać” w prawej kolumnie');
+    // jeden film = ten sam link co ▶ w karcie (a.click() z przycisku nie otwiera nowej karty na iPadzie)
+    assert.equal(await p.getAttribute('#tr a#tr-how', 'href'), 'https://example.com/film', '„Jak wykonać” w prawej kolumnie');
+    assert.equal(await p.getAttribute('#tr a#tr-how', 'target'), '_blank');
     // światła od razu pod serią, zapis jak w „Prowadź”
     await p.click('.set[data-o="1"][data-s="2"] + .efp [data-q="S"]');
     await p.waitForFunction(() => document.querySelector('.set[data-o="1"][data-s="2"]').dataset.st === 'ok');
