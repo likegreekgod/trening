@@ -485,6 +485,11 @@ test('Przerwa: start po ✓ (A 2:00, K 1:00), ±15 s, Pomiń, koniec z wibracją
   await p.click('.set[data-o="1"][data-s="1"] .ok');                             // ✓ → ✕: przerwa się nie restartuje
   assert.equal(await p.textContent('#rtime'), '1:15');
   await p.click('[data-r="0"]'); assert.equal(await p.isHidden('#rest'), true);
+  await p.click('.set[data-o="1"][data-s="2"] .ok');
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa · Wyciskanie sztangi na ławce płaskiej');   // ćwiczenie trwa: bez „dalej”
+  await p.click('.set[data-o="1"][data-s="3"] .ok');                             // ostatnia seria: w napisie następne niezrobione
+  assert.equal(await p.textContent('#rlbl'), 'Dalej: Zarzut i podrzut');
+  await p.click('[data-r="0"]');
   await p.click('.set[data-o="3"][data-s="1"] .ok');                             // K → 1:00
   assert.equal(await p.textContent('#rtime'), '1:00');
   await p.clock.runFor(61000);

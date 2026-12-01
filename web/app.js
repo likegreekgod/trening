@@ -261,7 +261,9 @@ function startRest(ex, sec, label){
   audioUnlock(); askNotify();
   const total = sec || restSec(ex.prio);
   if (REST) clearTimeout(REST.to);
-  REST = { end: Date.now() + total * 1000, total, pre: false, name: label || ex.name, last: null };
+  // ćwiczenie zrobione → w napisie następne niezrobione („Dalej: Farmer Carry”) zamiast zrobionego, żeby przerwa po poprzednim nie myliła
+  const nx = !label && cardDone(ex.order) ? curExs().find(e => e.order !== ex.order && !cardDone(e.order)) : null;
+  REST = { end: Date.now() + total * 1000, total, pre: false, name: label || ex.name, next: nx ? swName(nx) : '', last: null };
   REST.to = setTimeout(restTick, total * 1000 + 30);                  // pojedynczy budzik: w tle mniej przycinany niż interwał
   $("#rest").hidden = false; document.body.classList.add("resting");
   wake(true);
@@ -274,7 +276,7 @@ function restTick(){
   if (left <= 0) { stopRest(); embRest(true); restSignal(); toast("Koniec przerwy."); return; }
   if (SG.pre && !REST.pre && left <= 10 && REST.total > 15) { REST.pre = true; vib(150); beep(1, 660, 0.12); }
   const last = left <= REST_END;                                       // ostatnie 10 s: czerwone cyfry i pasek, „Zaraz koniec”
-  if (REST.last !== last) { REST.last = last; $("#rest").classList.toggle("end", last); $("#rlbl").textContent = (last ? "Zaraz koniec · " : "Przerwa · ") + REST.name; }
+  if (REST.last !== last) { REST.last = last; $("#rest").classList.toggle("end", last); $("#rlbl").textContent = (last ? "Zaraz koniec · " : REST.next ? "" : "Przerwa · ") + (REST.next ? (last ? "dalej: " : "Dalej: ") + REST.next : REST.name); }
   $("#rtime").textContent = fmtClock(left);
   $("#rfill").style.width = Math.min(100, 100 * left / REST.total) + "%";
 }
@@ -3073,7 +3075,7 @@ function lastLine(ex){
   if (!t) return '';
   const kg = typeof t.kg === 'number' ? fmtKg(t.kg) + ' kg' : esc(t.kg);
   const eff = effTxt(ex, t);
-  return `<button type="button" class="last" data-hist="${ex.order}" aria-label="Historia ćwiczenia ${esc(ex.name)}"><span>Ostatnio: ${kg} × ${esc(t.reps)}${eff ? ' · ' + eff : ''}</span></button>`;
+  return `<button type="button" class="last" data-hist="${ex.order}" aria-label="Historia ćwiczenia ${esc(ex.name)}"><span>Ostatnio: ${kg} × ${esc(t.reps)}${timeUnit(ex.reps) ? ' ' + timeUnit(ex.reps) : ''}${eff ? ' · ' + eff : ''}</span></button>`;
 }
 /** wysiłek serii słownie: ocena podejścia w bojach, PROSTY słownie, PRO jako RPE albo RIR wg przełącznika */
 function effTxt(ex, t){
