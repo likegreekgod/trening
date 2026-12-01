@@ -61,7 +61,7 @@ function ledKg_(v) {
 /** Czysta: seria w skrócie do odpowiedzi: „30×12 🔴”, „R1 20×10”, „D1 25×8 drop”. */
 function ledSetTxt_(x) {
   const l = /FAIL/.test(x.typ) ? '✖' : x.rpe === '' || x.rpe === undefined ? '' : x.rpe <= 7.5 ? '🟢' : x.rpe < 9 ? '🟡' : '🔴';
-  return ((/^\d+$/.test(x.set) ? '' : x.set + ' ') + (x.kg !== '' ? String(x.kg).replace('.', ',') + '×' : '') + x.reps + (x.timed ? ' s' : '') + (l ? ' ' + l : '') + (/^D/.test(x.set) ? ' drop' : '')).trim();
+  return ((/^\d+$/.test(x.set) ? '' : x.set + ' ') + (x.kg !== '' ? String(x.kg).replace('.', ',') + '×' : '') + (x.sides ? x.sides.replace(' ', ' / ') : x.reps) + (x.timed ? ' s' : '') + (l ? ' ' + l : '') + (/^D/.test(x.set) ? ' drop' : '')).trim();
 }
 
 /** Czysta: serie z MCP → [{set, kg, reps, rpe, typ, timed, bw}] albo {error}. Seria domyślnie 1…n, „R1” rozgrzewka, „D1” drop. */
@@ -212,7 +212,9 @@ function trSerieRows_(rows, list, all, simple) {
     const x = want[k], r = act.find(p => Number(p.nr) === x.nr);
     if (!r) return { error: 'Nie ma ćwiczenia nr ' + x.nr + ' w tej jednostce.' };
     const name = String(r.cwiczenie).trim(), pr = String(r.powt === undefined || r.powt === null ? '' : r.powt).trim();
-    const reps = ledReps_(ledBlank_(x.powt) ? pr : x.powt);
+    const sd = ledBlank_(x.strony) ? undefined : sidesNorm_(x.strony), so = sd ? sidesOf_(sd) : null;   // strony L/P: powt = słabsza strona
+    if (sd === '') return { error: name + ' (seria ' + x.set + '): strony podaj jako „L10 P8” (lewa, prawa).' };
+    const reps = ledReps_(so ? String(Math.min(so.l, so.p)).replace('.', ',') + (timed_(pr) ? ' s' : '') : ledBlank_(x.powt) ? pr : x.powt);
     if (reps.error) return { error: name + ' (seria ' + x.set + '): ' + (ledBlank_(x.powt) ? 'w planie „' + pr + '”, podaj liczbę powtórzeń (powt).' : reps.error + '.') };
     const pk = r.kg === undefined || r.kg === null ? '' : r.kg, planKg = ledKg_(pk), kgIn = ledBlank_(x.kg) ? null : ledKg_(x.kg);
     if (kgIn && kgIn.error) return { error: name + ' (seria ' + x.set + '): ' + kgIn.error + '.' };
@@ -221,6 +223,7 @@ function trSerieRows_(rows, list, all, simple) {
     if (e.error) return { error: name + ' (seria ' + x.set + '): ' + e.error + '.' };
     let typ = e.typ; if (/^D/.test(x.set) && !/DROP/.test(typ)) typ = typ ? 'DROP+' + typ : 'DROP';
     const s = { order: x.nr, name: name, set: x.set, kg: kg.kg, reps: reps.reps, timed: reps.timed, rpe: e.rpe, typ: typ, note: ledBlank_(x.uwagi) ? null : String(x.uwagi).trim().slice(0, LED_NOTE_MAX) };
+    if (sd) s.sides = sd;
     sets.push(s);
     (out[x.nr] = out[x.nr] || { n: name, s: [] }).s.push(ledSetTxt_(s));
   }
@@ -280,7 +283,7 @@ function ledLogWrite_(clientId, week, day, date, sets, when) {
   if (!sets.length) return;
   const sh = sheet_('Log', LOG_HEADERS), n = sh.getLastRow();
   const at = {}; if (n > 1) sh.getRange(2, 1, n - 1, 1).getValues().forEach((r, i) => { at[String(r[0])] = i + 2; });
-  const add = [], now = when || new Date();
+  const add = [], now = when || new Date(), sc = LOG_HEADERS.indexOf('strony') + 1, side = [];
   sets.forEach(s => {
     const id = [clientId, week, day, s.order, s.set].join('|');
     const head = [id, now, clientId, week, day, date, s.order, s.name, s.set, s.kg, s.reps, s.rpe];
@@ -290,9 +293,11 @@ function ledLogWrite_(clientId, week, day, date, sets, when) {
       sh.getRange(i, 14).setValue(plain_('TAK'));
       sh.getRange(i, 17).setValue(plain_(s.typ || ''));
       if (s.note !== null && s.note !== undefined) sh.getRange(i, 16).setValue(plain_(s.note));
-    } else add.push(head.concat(['', 'TAK', '', s.note || '', s.typ || '']).concat(logV2_({})));
+      if (s.sides !== undefined) side.push([i, s.sides]);
+    } else { if (s.sides !== undefined) side.push([n + 1 + add.length, s.sides]); add.push(head.concat(['', 'TAK', '', s.note || '', s.typ || '']).concat(logV2_({}))); }
   });
   if (add.length) sh.getRange(n + 1, 1, add.length, add[0].length).setValues(plainRows_(add));
+  side.forEach(([row, v]) => sh.getRange(row, sc).setNumberFormat('@').setValue(plain_(v)));   // strony L/P („L10 P8”) na końcu wiersza
 }
 /** Ćwiczenia z seriami w jednostce prowadzonej (Plan: cała jednostka od nowa, Log: serie). */
 function ledWrite_(c, plan, u, list) {

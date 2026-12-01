@@ -1504,3 +1504,17 @@ test('rysunki trenera (30.11): rysNorm, rysAt, kąty, prosta / okrąg z odręczn
   assert.deepEqual(s1.lines.map(l => [l.t, l.txt]), [['0:03,0', 'kolana na zewnątrz'], ['0:01,2', '✎ rysunek trenera']]);
   assert.equal(s1.rys.length, 2); assert.equal(s2.lines.length, 2); assert.ok(!s3.rys);
 });
+
+test('strony L/P („/str”): perSide, sidesOf, sidesTxt, tonReps, tonaż jednostki', () => {
+  assert.deepEqual(['8/str', '30 s/str', '8 na stronę', '8', '6-8', ''].map(L.perSide), [true, true, true, false, false, false]);
+  assert.deepEqual(L.sidesOf('L10 P8'), { l: 10, p: 8 }); assert.deepEqual(L.sidesOf('L 32,5 / P 30'), { l: 32.5, p: 30 }); assert.equal(L.sidesOf('10'), null);
+  assert.equal(L.sidesTxt(10, '8'), 'L10 P8'); assert.equal(L.sidesTxt('32,5', 30), 'L32,5 P30'); assert.equal(L.sidesTxt('', 8), '');
+  assert.equal(L.sidesShow('L10 P8'), 'L10 / P8'); assert.equal(L.sidesShow(''), '');
+  assert.equal(L.tonReps({ powt: 8, strony: 'L10 P8' }, '10/str'), 18);   // L + P
+  assert.equal(L.tonReps({ powt: 10 }, '10/str'), 20);                    // stary wpis przy „/str”: liczba na stronę
+  assert.equal(L.tonReps({ powt: 5 }, '5'), 5);
+  const sets = L.doneSets([{ tydzien: 1, jednostka: 'T1', nr_cw: 1, seria: 1, kg: 20, powt: 8, strony: 'L10 P8', wykonane: 'TAK', data: '2026-11-30' }],
+    [{ week: 1, day: 'T1', order: 1, name: 'Wykroki', reps: '10/str' }]);
+  assert.equal(sets[0].reps, 8); assert.equal(sets[0].tr, 18);           // e1RM ze słabszej strony, tonaż z obu
+  assert.equal(L.weeklyTonnage(sets, '2026-11-30', 1)[0].ton, 360);
+});

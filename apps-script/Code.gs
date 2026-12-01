@@ -32,7 +32,7 @@ const CHUNK = 4 * 1024 * 1024; // musi być wielokrotnością 256 KB
 
 const LOG_HEADERS = ['id', 'zapisano', 'klient', 'tydzien', 'jednostka', 'data', 'nr_cw', 'cwiczenie',
   'seria', 'kg', 'powt', 'rpe', 'vbt_ms', 'wykonane', 'film_link', 'uwagi', 'typ',
-  'ocena', 'vbt_peak', 'wysokosc_cm', 'sciezka', 'zamiana', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo', 'autor', 'rysunki'];
+  'ocena', 'vbt_peak', 'wysokosc_cm', 'sciezka', 'zamiana', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo', 'autor', 'rysunki', 'strony'];
 const SES_HEADERS = ['id', 'zapisano', 'klient', 'tydzien', 'jednostka', 'data',
   'bol_kolano', 'bol_bark', 'samopoczucie', 'czas_min', 'uwagi', 'start', 'koniec', 'bol', 'bol_max', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at', 'prowadzil'];
 const DYS_HEADERS = ['id', 'zapisano', 'klient', 'data', 'cmj1', 'cmj2', 'cmj3', 'cmj_sr',
@@ -265,7 +265,8 @@ function logSet(key, s) {
   const client = mustClient_(key);
   const who = ledSet_(client.id, s);   // trening z trenerem: klient dopisuje swoje serie, serii trenera nie zmienia
   const id = [client.id, s.week, s.day, s.order, s.set].join('|');
-  const tmp = logTempo_(s.tempo), extra = Object.assign(tmp === undefined ? {} : { tempo: tmp }, who || {});
+  const tmp = logTempo_(s.tempo), sd = sidesNorm_(s.sides);
+  const extra = Object.assign(tmp === undefined ? {} : { tempo: tmp }, sd === undefined ? {} : { strony: sd }, who || {});   // strony L/P („L10 P8”) na końcu wiersza
   upsert_('Log', LOG_HEADERS, id, [id, new Date(), client.id, s.week, s.day, s.date || today_(), s.order, s.name,
     s.set, s.kg, s.reps, s.rpe, s.vbt, s.done ? 'TAK' : '', s.video || '', s.note || '', s.typ || '']
     .concat(logV2_(s)), Object.keys(extra).length ? extra : null);   // tempo serii (wyjątek od planu) na końcu wiersza, bez ruszania komentarzy trenera
@@ -1455,6 +1456,32 @@ function repsOf_(v) {
   if (/^\d+(\s*\+\s*\d+)+$/.test(t)) return t.split('+').reduce((a, b) => a + (parseInt(b, 10) || 0), 0);
   return parseInt(t, 10) || 0;
 }
+/* --- strony L/P (1.12): seria „/str” zapisuje lewą i prawą osobno w Log.strony („L10 P8”); Log.powt = słabsza strona (e1RM, rekordy, światła bez zmian) --- */
+/** Plan.powt „8/str”, „30 s/str”, „8 na stronę”, „8 każda” (= lib perSide) */
+const perSide_ = v => /\/\s*str|na\s+stron|każd/i.test(String(v === undefined || v === null ? '' : v));
+const sideNum_ = v => { const t = String(v === undefined || v === null ? '' : v).trim().replace(',', '.'); const n = t === '' ? NaN : Number(t); return isFinite(n) && n >= 0 && n <= 9999 ? n : NaN; };
+/** „L10 P8” → {l, p} albo null (= lib sidesOf) */
+function sidesOf_(v) {
+  const m = /^\s*L\s*([\d.,]+)\s*[·/;,]?\s*P\s*([\d.,]+)\s*$/i.exec(String(v === undefined || v === null ? '' : v));
+  if (!m) return null;
+  const l = sideNum_(m[1]), p = sideNum_(m[2]);
+  return isNaN(l) || isNaN(p) ? null : { l: l, p: p };
+}
+/** Czysta: pole strony z aplikacji / Claude („L10 P8” albo {l, p}) → „L10 P8”; '' = brak (czyści), undefined = nie ruszaj; zła wartość = '' */
+function sidesNorm_(v) {
+  if (v === undefined || v === null) return undefined;
+  const o = typeof v === 'object' ? { l: sideNum_(v.l), p: sideNum_(v.p) } : sidesOf_(v);
+  if (!o || isNaN(o.l) || isNaN(o.p)) return '';
+  const f = x => String(x).replace('.', ',');
+  return 'L' + f(o.l) + ' P' + f(o.p);
+}
+/** powtórzenia do tonażu: Log.strony = L + P; plan „/str” bez stron (stare wpisy: liczba na stronę) = 2 × powt; inaczej powt (= lib tonReps) */
+function tonReps_(l, planPowt) {
+  const s = sidesOf_(l && l.strony);
+  if (s) return s.l + s.p;
+  const r = n_(l && l.powt);
+  return perSide_(planPowt) ? 2 * r : r;
+}
 /** ćwiczenie na czas: Plan.powt „30 s”, „45 sek”, „2 min” (jak timeUnit w web/lib.js); wtedy Log.powt to sekundy, nie powtórzenia */
 const timed_ = v => /^\s*\d+(?:[.,]\d+)?\s*(sekund|sek|sec|s|min)(?![a-ząćęłńóśźż])/i.test(String(v === undefined || v === null ? '' : v));
 function groupOf_(g, name) {
@@ -1633,7 +1660,7 @@ function computeSummary_(plan, log, ses, klienci, opts) {
     if (!lift) { a.strWork++; if (fail) a.strFail++; }
     if (fail || drop || rpe >= 7) a.hard++;
     if (fail || rpe >= 9) a.near++;                                          // blisko upadku: 🔴 Ciężko / Walka albo ✖
-    if (kg > 0 && reps > 0) { a.ton += kg * reps; x.ton += kg * reps; }
+    if (kg > 0 && reps > 0) { const t = kg * tonReps_(l, pr.powt); a.ton += t; x.ton += t; }   // strony L/P: L + P
     const pct = n_(pr.procent), pkg = n_(pr.kg);
     const rel = pct > 0 && pkg > 0 && kg > 0 ? kg / (pkg / pct) : NaN;       // %1RM rzeczywisty z 1RM zakodowanego w planie
     if (rel > 0 && reps > 0) { a.nl += reps; a.intSum += reps * rel; x.nl += reps; x.intSum += reps * rel; }
@@ -1860,7 +1887,7 @@ function computeBlocks_(plan, log, ses, dys, sumRows, opts) {
     const fail = /FAIL/.test(String(l.typ || '')), kg = n_(l.kg), reps = timed_(pr.powt) ? 0 : n_(l.powt), rpe = n_(l.rpe);
     if (!offPlan_(pr) && !(optB_(pr) && key(c, l.tydzien, l.jednostka, l.nr_cw) in SK) && /^\d+$/.test(s) && +s <= (n_(pr.serie) || 0)) x.donePlanned++;
     if (warmEx_(pr)) return;                                                 // sekcja Rozgrzewka: bez tonażu i e1RM
-    if (kg > 0 && reps > 0) x.ton += kg * reps;
+    if (kg > 0 && reps > 0) x.ton += kg * tonReps_(l, pr.powt);
     const name = String(l.cwiczenie), grp = groupOf_(pr.grupa, name);
     if ((grp === 'R' || grp === 'P') && !fail && kg > x.best[grp][0]) x.best[grp] = [kg, name];
     if (grp !== 'R' && grp !== 'P' && String(pr.prio) === 'A' && !fail && rpe >= 5 && kg > 0 && reps > 0) {
@@ -2116,7 +2143,7 @@ function computeParts_(plan, log, ses, dictRows, opts) {
       const b = B[key(c, w, part)] || (B[key(c, w, part)] = [c, w, part, 0, 0, 0, 0]);
       b[3]++;
       if (/FAIL/.test(typ) || /DROP/.test(typ) || /^D/i.test(s) || rpe >= 7) b[4]++;
-      if (kg > 0 && reps > 0) b[5] += kg * reps;
+      if (kg > 0 && reps > 0) b[5] += kg * tonReps_(l, pr.powt);
       if (/FAIL/.test(typ) || rpe >= 9) b[6]++;
     });
   });

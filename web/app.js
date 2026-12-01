@@ -65,7 +65,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, loadKind, bandOf, loadKg, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
-  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
+  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, perSide, sidesOf, sidesTxt, sidesShow, tonReps, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
   isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
 /** słowo dla jednostki planu: klient widzi „trening”, trener w „Prowadź” „jednostkę” (jak panel i arkusz; przegląd po #195, T1). `t` = tekst dla klienta, `j` = dla trenera */
 const unitWord = (t, j) => LIVE ? j : t;
@@ -482,9 +482,13 @@ function stwDraw(){
   if (STW.end) {
     const keys = ['L', 'S', 'W', 'X'];
     d.className = 'end';
-    d.innerHTML = head + `<div class="ef-clk"><small>${STW.sides ? 'Krótsza strona' : 'Twój czas'}</small><b class="sw-t">${STW.end} s</b></div>
-      ${STW.sides && STW.times.length > 1 ? `<p class="ef-p sw-lp">L ${Math.round(STW.times[0])} s · P ${Math.round(STW.times[1])} s</p>` : ''}
-      <div class="ef-r"><button type="button" data-sw="-1" aria-label="Sekunda mniej">−1</button><div class="t">Popraw, jeśli trzeba<b>${STW.end} s</b></div><button type="button" data-sw="+1" aria-label="Sekunda więcej">+1</button></div>
+    const lp = STW.lp, fix = (k, t, v) => `<div class="ef-r"><button type="button" data-sw="${k}-1" aria-label="${t}: sekunda mniej">−1</button><div class="t">${t}<b>${v} s</b></div><button type="button" data-sw="${k}+1" aria-label="${t}: sekunda więcej">+1</button></div>`;
+    d.innerHTML = head + (lp   // strony L/P (1.12): oba czasy idą do serii (Log.strony), każdy z własną poprawką
+      ? `<div class="ef-clk"><small>Lewa · prawa</small><b class="sw-t sw-lp2">L${lp[0]} P${lp[1]}</b></div>
+      <p class="ef-p sw-lp">${lp[0] === lp[1] ? 'Obie strony równo.' : 'Różnica ' + Math.abs(lp[0] - lp[1]) + ' s · słabsza: ' + (lp[0] < lp[1] ? 'lewa' : 'prawa') + '.'} Popraw, jeśli trzeba.</p>
+      ${fix('L', 'Lewa', lp[0])}${fix('P', 'Prawa', lp[1])}`
+      : `<div class="ef-clk"><small>${STW.sides ? 'Krótsza strona' : 'Twój czas'}</small><b class="sw-t">${STW.end} s</b></div>
+      ${fix('', 'Popraw, jeśli trzeba', STW.end)}`) + `
       <p class="ef-p">${SIMPLE ? 'Jak ciężko? Dotknij = zapisz serię.' : 'Ocena · dotknij = zapisz serię.'}</p>
       <div class="ef-ev">${keys.map(k => `<button type="button" class="${EFF[k].c}" data-swq="${k}">${k === 'X' ? '✖ ' + (SIMPLE ? 'Nie wyszło' : 'Nieudana') : EFF[k].label + (SIMPLE ? '' : ' · ' + EFF[k].rpe)}</button>`).join('')}</div>
       <button type="button" class="sw-z" data-swq="">✓ Zapisz bez oceny</button>
@@ -507,16 +511,17 @@ function stwAct(a){
   const now = Date.now(), v = stwNow();
   if (a === 'close') return stwClose();
   if (a === 'drop') return stwDrop();
-  if (a === 'hand') { const r = stwRow(); stwDrop(); if (r) { r.classList.add('man'); const i = r.querySelector('.reps'); if (i) i.focus(); } return; }
+  if (a === 'hand') { const r = stwRow(); stwDrop(); if (r) { r.classList.add('man'); const i = r.querySelector('.sdl') || r.querySelector('.reps'); if (i) i.focus(); } return; }
   if (a === 'go') { STW.prep = now; STW.t0 = now; STW.go = 1; beep(1, 988, 0.25); vib(200); }
   else if (a === 'pause') { if (STW.run) { STW.acc = v.sec; STW.run = false; STW.prep = 0; STW.t0 = 0; } else { STW.run = true; STW.t0 = now; } }
   else if (a === 'again') Object.assign(STW, { prep: now + STW_PREP * 1000, t0: 0, acc: 0, run: true, cue: 0, go: 0 });
   else if (a === 'stop') {
     STW.times.push(v.sec);
     if (STW.sides && STW.side === 0) Object.assign(STW, { side: 1, prep: now + STW_PREP * 1000, t0: 0, acc: 0, run: true, cue: 0, go: 0 });   // druga strona po 5 s
-    else { STW.end = stwResult(STW.times) || 1; STW.run = false; }
+    else { STW.end = stwResult(STW.times) || 1; STW.run = false; if (STW.sides && STW.times.length > 1) STW.lp = STW.times.slice(0, 2).map(x => Math.max(1, Math.round(x))); }
   }
   else if (a === '-1' || a === '+1') STW.end = Math.max(1, STW.end + +a);
+  else if (/^[LP][-+]1$/.test(a) && STW.lp) { const i = a[0] === 'L' ? 0 : 1; STW.lp[i] = Math.max(1, STW.lp[i] + +a.slice(1)); STW.end = Math.min(STW.lp[0], STW.lp[1]); }
   stwSave(); stwDraw();
 }
 /** zapis: sekundy do pola serii, światło jak w wierszu (✖ = nieudana, puste = bez oceny) */
@@ -524,10 +529,12 @@ function stwFin(q){
   const r = stwRow(), sec = STW.end;
   if (!r || !r._save) { toast('Tej serii nie ma na ekranie: otwórz ' + unitWord('trening', 'jednostkę') + ' i dotknij ▶ jeszcze raz.'); return; }
   const i = r.querySelector('.reps'); if (i) { i.value = String(sec); i.classList.remove('ph'); }
+  const lp = STW.lp, sl = r.querySelector('.sdl'), sr = r.querySelector('.sdr');   // strony L/P: oba czasy do pól serii
+  if (lp && sl && sr) { sl.value = String(lp[0]); sr.value = String(lp[1]); sl.classList.remove('ph'); sr.classList.remove('ph'); }
   stwDrop();
   if (q === 'X') r._save('x', '', '');
   else r._save('ok', '', q ? EFF[q].rpe : '');
-  toast('Zapisano: ' + sec + ' s.');
+  toast('Zapisano: ' + (lp && sl ? 'L ' + lp[0] + ' s · P ' + lp[1] + ' s' : sec + ' s') + '.');
 }
 function stwTick(draw){
   if (!STW || STW.end) return;
@@ -680,7 +687,7 @@ function useData(d){
   // lokalne, jeszcze niewysłane zapisy z kolejki nadpisują dane z serwera
   qGet().forEach(it => {
     const p = it.payload;
-    if (it.fn === 'logSet') { const id = ['local', p.week, p.day, p.order, p.set].join('|'); LOGS[id] = { id, kg: p.kg, powt: p.reps, rpe: p.rpe, vbt_ms: p.vbt, wykonane: p.done ? 'TAK' : '', film_link: p.video, typ: p.typ, ocena: p.ocena || '', zamiana: p.swap || '', vbt_peak: p.vbtPeak, wysokosc_cm: p.height, sciezka: p.path, uwagi: p.note || '', tempo: p.tempo === undefined ? undefined : p.tempo }; }
+    if (it.fn === 'logSet') { const id = ['local', p.week, p.day, p.order, p.set].join('|'); LOGS[id] = { id, kg: p.kg, powt: p.reps, rpe: p.rpe, vbt_ms: p.vbt, wykonane: p.done ? 'TAK' : '', film_link: p.video, typ: p.typ, ocena: p.ocena || '', zamiana: p.swap || '', vbt_peak: p.vbtPeak, wysokosc_cm: p.height, sciezka: p.path, uwagi: p.note || '', tempo: p.tempo === undefined ? undefined : p.tempo, strony: p.sides }; }
     if (it.fn === 'deleteSet') { const id = ['local', p.week, p.day, p.order, p.set].join('|'); LOGS[id] = { id, deleted: true }; }   // usunięte bez sieci (np. cofnięte pominięcie)
     if (it.fn === 'logNote') Object.keys(LOGS).forEach(k => { const q = k.split('|'); if (q[1] === String(p.week) && q[2] === String(p.day) && q[3] === String(p.order) && !/SKIP/.test(LOGS[k].typ || '')) LOGS[k].uwagi = p.note; });
     if (it.fn === 'przesunJednostke') applyMoves(p, false);
@@ -1030,13 +1037,13 @@ function openHelp(open){
     helpLoad().then(j => { if (!$('#hp-wait')) return; if (j) openHelp(open); else $('#hp-wait').textContent = 'Pomoc wczyta się, gdy będzie zasięg.'; });
     return;
   }
-  const md = SIMPLE ? 'prosty' : 'pro', top = (HELP.nowe || [])[0];
+  const md = SIMPLE ? 'prosty' : 'pro', top = (HELP.nowe || [])[0], fresh = nwNew(), cards = fresh.length ? fresh : top ? [top] : [];   // nieprzeczytane nowości (kilka naraz po dłuższej przerwie), inaczej najnowsza
   const topics = g => g.tematy.filter(t => (t.id !== 'wlasny' || ownOn()) && (t.t || []).concat(t[md] || []).length);
   const words = (HELP.slowa || []).filter(w => !w.pro || !SIMPLE);
   const low = x => String(x).toLowerCase();
   openSheet(`<h2 id="sheet-t" data-free tabindex="-1">Pomoc</h2>
     <input type="search" id="hp-q" class="hp-q" placeholder="Szukaj: film, ból, przerwa…" aria-label="Szukaj w pomocy" autocomplete="off" enterkeyhint="search">
-    ${top ? nwCard(top, false) : ''}
+    <div id="hp-nw">${cards.map(n => nwCard(n, false)).join('')}</div>
     <div id="hp-l">${HELP.grupy.map(g => { const ts = topics(g); return ts.length ? `<div class="hp-gr"><h3 class="hp-g">${esc(g.h)}</h3>${ts.map(t => {
         const ps = (t.t || []).concat(t[md] || []);
         return `<details class="hpt" data-hp="${esc(t.id)}" data-k="${esc(low([t.h, t.k || ''].concat(ps).join(' ')))}"${t.id === open ? ' open' : ''}><summary><span>${esc(t.h)}</span></summary>
@@ -1045,14 +1052,14 @@ function openHelp(open){
     <p class="tip" id="hp-none" hidden>Nic nie znalazłem. Zapytaj trenera w komentarzu do treningu.</p>
     <button type="button" class="btn" data-close>Zamknij</button>`);
   $('#sheet-t').focus({ preventScroll: true });                   // bez klawiatury na start: wyszukiwarka dopiero po dotknięciu
-  if (top) { nwMark([top.id]); helpDot(); nwDraw(); }
+  if (cards.length) { nwMark(cards.map(n => n.id)); helpDot(); nwDraw(); }
   const wb = $('#sheet-in [data-wel]'); if (wb) wb.onclick = () => { closeSheet(); welOpen(); };
   $('#hp-q').oninput = e => {
     const q = low(e.target.value).trim().split(/\s+/).filter(Boolean), hit = el => q.every(w => el.dataset.k.includes(w));
     let any = false;
     document.querySelectorAll('#hp-l [data-k]').forEach(el => { const ok = !q.length || hit(el); el.hidden = !ok; any = any || ok; if (el.tagName === 'DETAILS') el.open = ok && q.length > 0 || (!q.length && el.dataset.hp === open); });
     document.querySelectorAll('#hp-l .hp-gr').forEach(g => { g.hidden = !g.querySelector('[data-k]:not([hidden])'); });
-    $('#hp-none').hidden = any; const nw = $('#sheet-in .nw'); if (nw) nw.hidden = q.length > 0;
+    $('#hp-none').hidden = any; const nw = $('#hp-nw'); if (nw) nw.hidden = q.length > 0;
   };
   if (open) { const d = document.querySelector(`#hp-l [data-hp="${open}"]`); if (d) d.scrollIntoView({ block: 'start' }); }
 }
@@ -3437,6 +3444,19 @@ const effPick = (q, rpe, wide) => `<div class="efp" role="group" aria-label="Jak
 const queued = (ex, set) => qGet().some(it => it.fn === 'logSet' && it.payload.week === cur.week && it.payload.day === cur.day && it.payload.order === ex.order && String(it.payload.set) === String(set));
 const STATE_TXT = { '': 'niezapisana – dotknij: zrobiona', ok: 'zrobiona – dotknij: nieudana', x: 'nieudana – dotknij: wyczyść' };
 const CAM_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/></svg>';
+/** seria „/str” z dwoma polami L / P: robocza, dodatkowa i drop; bez bojów (strony 1.12) */
+const sidesRow = (ex, kind) => (kind === 'p' || kind === 'x' || kind === 'd') && !isOly(ex) && perSide(ex.reps);
+const sidesHead = ex => !isOly(ex) && perSide(ex.reps);
+/** pola L / P → ukryte pole .reps = słabsza strona; zwraca „L10 P8” albo '' (brak którejś strony) */
+function sdSync(row){
+  const a = row.querySelector('.sdl'), b = row.querySelector('.sdr'), r = row.querySelector('.reps'); if (!a || !b || !r) return '';
+  const l = num(fv(a)), p = num(fv(b));
+  if (isNum(l) && isNum(p)) { r.value = fmtKg(Math.min(l, p)); r.classList.remove('ph'); return sidesTxt(l, p); }
+  const one = isNum(l) ? l : isNum(p) ? p : NaN; if (isNum(one)) { r.value = fmtKg(one); r.classList.remove('ph'); }
+  return '';
+}
+/** powtórzenia do tonażu z wiersza: L + P przy stronach, inaczej pole .reps */
+const rowTonReps = r => { const a = r.querySelector('.sdl'), b = r.querySelector('.sdr'); if (a && b) { const l = num(fv(a)), p = num(fv(b)); if (isNum(l) && isNum(p)) return l + p; } return num(fv(r.querySelector('.reps'))); };
 function rowHtml(ex, set, kind, def){
   const cls = SIMPLE ? 'simple' : '';
   const l = getLog(ex, set) || {}, d = def || {};
@@ -3451,10 +3471,17 @@ function rowHtml(ex, set, kind, def){
   const phAttr = (v, lbl) => blank(v) ? ` placeholder="${lbl}" data-ph=""` : ` placeholder="${esc(fmtKg(v))}" data-ph="${esc(fmtKg(v))}"`;
   const kgIn = `<input inputmode="decimal" class="kg${blank(kgP) ? '' : ' ph'}" value="${esc(fmtKg(kg))}"${phAttr(kgP, 'kg')} aria-label="kg">`;
   const rl = repsLabel(ex.reps);                                               // ćwiczenie na czas („30 s”): w polu sekundy zamiast powtórzeń
-  const repsIn = `<input inputmode="decimal" class="reps${blank(repsP) ? '' : ' ph'}" value="${esc(fmtKg(reps))}"${phAttr(repsP, rr && blank(repsP) ? rr.lo + '–' + rr.hi : rl)} data-u="${rl}"${rr ? ` data-rr="${rr.lo}–${rr.hi}"` : ''} aria-label="${rl === 'powt.' ? 'powtórzenia' : rl === 'min' ? 'minuty' : 'sekundy'}">`;
+  const sd = sidesRow(ex, kind);                                               // „/str” (1.12): lewa i prawa osobno, Log.strony; ukryte pole .reps = słabsza strona
+  const repsIn = `<input inputmode="decimal" class="reps${blank(repsP) ? '' : ' ph'}${sd ? ' sdh' : ''}" value="${esc(fmtKg(reps))}"${phAttr(repsP, rr && blank(repsP) ? rr.lo + '–' + rr.hi : rl)}${sd ? ' tabindex="-1" aria-hidden="true"' : ''} data-u="${rl}"${rr ? ` data-rr="${rr.lo}–${rr.hi}"` : ''} aria-label="${rl === 'powt.' ? 'powtórzenia' : rl === 'min' ? 'minuty' : 'sekundy'}">`;
   // seria na czas („45 s”): niezapisana = przycisk stopera ▶ (pole sekund schowane, „Wpiszę ręcznie” je pokazuje); zapisana = zwykłe pole
   const goal = kind !== 'w' && !isOly(ex) ? stwGoal(ex.reps) : null;
-  const repsCell = !goal ? repsIn : `<div class="rw">${repsIn}<button type="button" class="stw" aria-label="Stoper: seria ${setLabel(set, kind)}, cel ${goal.sec} s${goal.sides ? ' na stronę' : ''}"><i aria-hidden="true">▶</i><b>${goal.sec}</b></button></div>`;
+  let sdIn = '';
+  if (sd) {
+    const so = sidesOf(l.strony), side = (k, v, t) => `<label class="sdx"><i aria-hidden="true">${k}</i><input inputmode="decimal" class="sdi sd${k === 'L' ? 'l' : 'r'}${blank(repsP) || v !== '' ? '' : ' ph'}" value="${esc(v)}"${phAttr(repsP, rl)} aria-label="${rl === 'powt.' ? 'powtórzenia' : 'sekundy'}, strona ${t}"></label>`;
+    sdIn = `<div class="sdp">${side('L', so ? fmtKg(so.l) : '', 'lewa')}${side('P', so ? fmtKg(so.p) : '', 'prawa')}</div>`;
+  }
+  const repsCell = !goal ? (sd ? `<div class="sdw">${sdIn}${repsIn}</div>` : repsIn)
+    : `<div class="rw">${sdIn}${repsIn}<button type="button" class="stw" aria-label="Stoper: seria ${setLabel(set, kind)}, cel ${goal.sec} s${goal.sides ? ' na stronę, najpierw lewa' : ''}"><i aria-hidden="true">▶</i><b>${goal.sec}</b>${sd ? '<small>L → P</small>' : ''}</button></div>`;
   const rpe0 = st === 'ok' && isNum(num(l.rpe)) ? num(l.rpe) : '';                    // światło = widok RPE z Logu; bez wpisu brak oceny
   const rpeCell = kind === 'w' ? `<div class="lbl">${SIMPLE ? 'rozgrzewka' : 'rozgrz.'}</div>` : effBtn(rpe0, st);
   const oly = isOly(ex) && kind !== 'w', q = oly ? rateOf(l) : '';
@@ -3474,7 +3501,7 @@ function rowHtml(ex, set, kind, def){
       ${camCell}
     </div>`;
   const ez = kind !== 'w' && easySet(easyOf(ex), set) ? ' ez' : '';
-  return `<div class="set ${cls}${lk} k-${kind} ${fail ? 'fail' : ''} ${drop ? 't-d' : ''}${ez}" data-o="${ex.order}" data-s="${set}" data-k="${kind}" data-st="${st}" data-rpe="${esc(String(rpe0))}">
+  return `<div class="set ${cls}${lk} k-${kind} ${fail ? 'fail' : ''} ${drop ? 't-d' : ''}${ez}${sd ? ' sd' : ''}" data-o="${ex.order}" data-s="${set}" data-k="${kind}" data-st="${st}" data-rpe="${esc(String(rpe0))}">
       <div class="n">${num0}</div>
       ${kgIn}
       ${repsCell}
@@ -3608,8 +3635,8 @@ function card(ex, tag){
   const head = oly
     ? `<div class="set-head set ${SIMPLE ? 'simple' : ''}"><div></div><div class="lbl">kg</div><div class="lbl">powt.</div><div class="lbl hl2">ocena</div><div></div></div>`
     : SIMPLE
-    ? `<div class="set-head set simple"><div class="lbl">#</div><div class="lbl">kg</div><div class="lbl">${rl}</div><div class="lbl">jak ciężko?</div><div></div><div></div></div>`
-    : `<div class="set-head set"><div></div><div class="lbl">kg</div><div class="lbl">${rl}</div><div class="lbl">${SCALE}</div><div></div><div></div></div>`;
+    ? `<div class="set-head set simple${sidesHead(ex) ? ' sd' : ''}"><div class="lbl">#</div><div class="lbl">kg</div><div class="lbl">${sidesHead(ex) ? 'L · P' : rl}</div><div class="lbl">jak ciężko?</div><div></div><div></div></div>`
+    : `<div class="set-head set${sidesHead(ex) ? ' sd' : ''}"><div></div><div class="lbl">kg</div><div class="lbl">${sidesHead(ex) ? 'L · P' : rl}</div><div class="lbl">${SCALE}</div><div></div><div></div></div>`;
   const tools = `<div class="adds">
       <button type="button" class="ghost w" data-warm="${ex.order}">+ rozgrzewka</button>
       ${liveSetsOk(ex) ? liveSetsBtns(ex) : allowX > 0 ? `<button type="button" class="ghost" data-extra="${ex.order}" ${extra >= allowX ? 'disabled' : ''}>+ seria (${Math.max(0, allowX - extra)})</button>` : ''}
@@ -3709,7 +3736,7 @@ function unitSets(exs){
   const sets = [];
   exs.forEach(ex => { const L2 = exLogs(ex); Object.keys(L2).sort((a, b) => (parseInt(a) || 999) - (parseInt(b) || 999)).forEach(k => { const l = L2[k];
     if (l.wykonane !== 'TAK' || /^R/i.test(k) || /SKIP/.test(l.typ || '')) return;
-    sets.push({ set: k, name: ex.name, prio: ex.prio, group: ex.group, kg: num(l.kg), reps: num(l.powt), rpe: num(l.rpe), fail: /FAIL/.test(l.typ || ''), timed: !!timeUnit(ex.reps) }); }); });
+    sets.push({ set: k, name: ex.name, prio: ex.prio, group: ex.group, kg: num(l.kg), reps: num(l.powt), tr: tonReps(l, ex.reps), rpe: num(l.rpe), fail: /FAIL/.test(l.typ || ''), timed: !!timeUnit(ex.reps) }); }); });
   return sets;
 }
 /**
@@ -3872,7 +3899,7 @@ function followRow(row){
   if (i < 0) return;                                                           // rozgrzewka nie zmienia propozycji serii roboczych
   all.slice(i + 1).forEach(r => {
     if (r.dataset.st) return;
-    ['.kg', '.reps'].forEach(c => { const x = r.querySelector(c), s = row.querySelector(c); if (x && s && x.value.trim() === '') setPh(x, fv(s)); });
+    ['.kg', '.reps', '.sdl', '.sdr'].forEach(c => { const x = r.querySelector(c), s = row.querySelector(c); if (x && s && x.value.trim() === '') setPh(x, fv(s)); });
   });
 }
 /* pasek skoku ciężaru pod pierwszą niezrobioną serią roboczą: zmienia ją i kolejne; przytrzymanie ±2,5 = ±1 kg */
@@ -3911,7 +3938,7 @@ const cardDone = o => { const c = document.querySelector(`.card[data-card="${o}"
 function foldSum(o){
   const s = document.querySelector(`.card[data-card="${o}"] .fsum`); if (!s) return;
   if (s.closest('.card').classList.contains('skip')) { s.textContent = 'pominięte'; return; }
-  const w = work(o), done = w.filter(r => r.dataset.st), ton = done.reduce((a, r) => { const kg = num(fv(r.querySelector('.kg'))), n = num(fv(r.querySelector('.reps'))); return a + (r.dataset.st === 'ok' && isNum(kg) && isNum(n) && !(r.querySelector('.reps').dataset.u || '').match(/sek|min/) ? kg * n : 0); }, 0);
+  const w = work(o), done = w.filter(r => r.dataset.st), ton = done.reduce((a, r) => { const kg = num(fv(r.querySelector('.kg'))), n = rowTonReps(r); return a + (r.dataset.st === 'ok' && isNum(kg) && isNum(n) && !(r.querySelector('.reps').dataset.u || '').match(/sek|min/) ? kg * n : 0); }, 0);
   s.textContent = done.length + ' z ' + w.length + ' ' + plural(w.length, 'serii', 'serii', 'serii') + (ton ? ' · ' + fmtKg(Math.round(ton)) + ' kg' : '') + (cardDone(o) ? ' · ✓' : '') + (document.querySelector(`.rec[data-o="${o}"]`) ? (document.querySelector(`.rec.first[data-o="${o}"]`) ? ' · ★ pierwszy wynik' : ' · ★ rekord') : '');
 }
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -4188,6 +4215,7 @@ function setState(row, st, pend){
 }
 /** wpis serii do Logu z bieżącego stanu wiersza; film i prędkość z dotychczasowego wpisu */
 function payloadOf(row, ex, s0){
+  const sides = row.querySelector('.sdl') ? { sides: sdSync(row) } : {};   // strony L/P: „L10 P8”, '' czyści; .reps = słabsza strona
   const set = setKey(row.dataset.s), prev = getLog(ex, set) || {}, st = row.dataset.st, lt = !!row.querySelector('.lt');
   const fail = st === 'x', drop = row.dataset.k === 'd' || row.classList.contains('t-d');
   const ocena = lt && st ? row.dataset.rate || '' : '';
@@ -4197,7 +4225,7 @@ function payloadOf(row, ex, s0){
     rpe: fail || !st || !isNum(num(row.dataset.rpe)) ? '' : num(row.dataset.rpe), vbt: blank(prev.vbt_ms) ? '' : prev.vbt_ms,
     vbtPeak: blank(prev.vbt_peak) ? '' : prev.vbt_peak, height: blank(prev.wysokosc_cm) ? '' : prev.wysokosc_cm, path: prev.sciezka || '',
     done: st !== '', video: prev.film_link || '', typ: [drop ? 'DROP' : '', fail ? 'FAIL' : ''].filter(Boolean).join('+'), ocena, swap: ez ? swapText({ from: ex.name, to: e.to, why: EASY_WHY }) : swapText(ex.swap), note: exNote(ex),
-    ...tempoField(ex, set, prev) };
+    ...tempoField(ex, set, prev), ...sides };
 }
 /* ---------- tempo (28.11): plakietka „⏱ 6-0-1-0” w recepcie, fazy po dotknięciu, „⋯ → Tempo nie wyszło” = Log.tempo „-” w seriach roboczych ---------- */
 function exTempo(ex){ return tempoNorm(ex && ex.tempo).t; }
@@ -4241,7 +4269,7 @@ function tempoSaved(ex){ const L0 = exLogs(ex); return Object.keys(L0).some(k =>
 /** wpis od razu widoczny lokalnie (przed odpowiedzią serwera / w kolejce) */
 function putLocal(ex, p){
   LOGS['local' + lid(ex, p.set)] = { id: 'local' + lid(ex, p.set), kg: p.kg, powt: p.reps, rpe: p.rpe, vbt_ms: p.vbt, wykonane: p.done ? 'TAK' : '',
-    film_link: p.video, typ: p.typ, ocena: p.ocena, zamiana: p.swap, vbt_peak: p.vbtPeak, wysokosc_cm: p.height, sciezka: p.path, uwagi: p.note || '', tempo: p.tempo };
+    film_link: p.video, typ: p.typ, ocena: p.ocena, zamiana: p.swap, vbt_peak: p.vbtPeak, wysokosc_cm: p.height, sciezka: p.path, uwagi: p.note || '', tempo: p.tempo, strony: p.sides };
 }
 function bindRow(row, ex, s0){
   const kind = row.dataset.k;
@@ -4260,7 +4288,7 @@ function bindRow(row, ex, s0){
     }
     markStart();
     const was = row.dataset.st, wasDone = cardDone(ex.order);
-    if (st) row.querySelectorAll('.kg, .reps').forEach(x => { if (x.value.trim() === '' && x.dataset.ph) x.value = x.dataset.ph; });   // ✓ przy pustym polu = wartość z propozycji
+    if (st) row.querySelectorAll('.kg, .reps, .sdi').forEach(x => { if (x.value.trim() === '' && x.dataset.ph) x.value = x.dataset.ph; });   // ✓ przy pustym polu = wartość z propozycji
     if (lt) row.dataset.rate = st ? oc || '' : '';
     // RPE serii: tylko zaliczona ma RPE; ✓ bez światła = puste (brak danych), ✕ i wyczyszczenie kasują
     row.dataset.rpe = st !== 'ok' ? '' : rpe !== undefined ? String(rpe) : lt && oc && blank(row.dataset.rpe) ? String(RATE[oc].rpe) : row.dataset.rpe || '';
@@ -4366,7 +4394,7 @@ function bind(exs, s0){
   });
   // ręczna zmiana kg / powt. w serii roboczej: wartość klienta (już nie szara) i przejście na kolejne serie z wartościami automatycznymi
   document.querySelectorAll('.sets').forEach(box => box.addEventListener('change', e => {
-    const i = e.target.closest('.kg, .reps'), row = i && i.closest('.set'); if (!row || (row.dataset.k !== 'p' && row.dataset.k !== 'x')) return;
+    const i = e.target.closest('.kg, .reps, .sdi'), row = i && i.closest('.set'); if (!row || (row.dataset.k !== 'p' && row.dataset.k !== 'x')) return;
     followRow(row); placeStep(row.dataset.o);
   }));
   exs.forEach(ex => placeStep(ex.order));
