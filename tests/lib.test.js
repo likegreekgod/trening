@@ -687,6 +687,10 @@ test('weekDays i pickUnit: pasek Pn–Nd ze stanami, domyślna jednostka', () =>
   const d = L.weekDays(list, '2026-10-19', '2026-10-21');
   assert.deepEqual(d.map(x => x.items.map(i => i.day + ':' + i.st).join(',')), ['S1:done', 'T1:late', 'S2:today', '', 'T2:plan,W1:plan', '', '']);
   assert.equal(d[6].date, '2026-10-25');
+  // taśma dni: pełne tygodnie z jednostkami, dziś ± 2 tyg. i oglądany tydzień; bez historii starszej niż pół roku
+  assert.deepEqual(L.stripWeeks(list.map(u => u.date), '2026-10-21'), ['2026-10-05', '2026-10-12', '2026-10-19', '2026-10-26', '2026-11-02']);
+  assert.deepEqual(L.stripWeeks(['2026-12-20'], '2026-10-21', '2026-09-21').slice(0, 1).concat(L.stripWeeks(['2026-12-20'], '2026-10-21').slice(-1)), ['2026-09-21', '2026-12-14']);
+  assert.equal(L.stripWeeks(['2025-01-06'], '2026-10-21')[0], '2026-10-05');
   assert.equal(L.pickUnit(list, '2026-10-21').day, 'S2');
   assert.equal(L.pickUnit(list, '2026-10-22').day, 'T2');                         // najbliższa następna
   assert.equal(L.pickUnit(list.slice(0, 1), '2026-10-30').day, 'S1');             // nic dalej: ostatnia

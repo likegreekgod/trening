@@ -164,7 +164,7 @@ const PLANNED = Object.assign({}, PRO, {
   sessions: [{ id: 'robert|7|T1', tydzien: 7, jednostka: 'T1', samopoczucie: 4, czas_min: 60 }]
 });
 
-test('Plan: dolne menu, pasek tygodnia Pn–Nd, tydzień bloku, lżejszy tydzień, przejście do treningu', async () => {
+test('Plan: dolne menu, pasek tygodnia (taśma dni), tydzień bloku, lżejszy tydzień, przejście do treningu', async () => {
   const { ctx, p } = await page([], false, { data: PLANNED });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
   await p.click('#nav [data-tab="plan"]'); await p.waitForSelector('.unit');
@@ -172,9 +172,9 @@ test('Plan: dolne menu, pasek tygodnia Pn–Nd, tydzień bloku, lżejszy tydzie�
   // tydzień kalendarzowy bieżącej jednostki (8 T2, 14.10): nagłówek z numerem tygodnia bloku, nie z arkusza
   assert.match(await p.textContent('#plan .wk-t'), /Blok B2 · tydz\. bloku 2\s*12–18\.10/);
   assert.match(await p.textContent('#stats'), /tydzień lżejszy/);
-  assert.equal(await p.$$eval('#plan .wk-d', d => d.length), 7);
-  await p.click('#plan [data-wkd="-1"]');
-  assert.match(await p.textContent('#title'), /Blok B2 · tydz\. bloku 1/);
+  assert.ok(await p.$$eval('#plan .wk-d', d => d.length) > 7);                   // taśma dni: kilka tygodni
+  await p.click('#plan [data-wkd="-1"]');                                         // ◀ przewija taśmę o tydzień, po zatrzymaniu lista bierze ten tydzień
+  await p.waitForFunction(() => /tydz\. bloku 1/.test(document.querySelector('#title').textContent));
   assert.ok(await p.$('#plan .wk-d[data-date="2026-10-05"] .wk-u.st-done'));
   assert.ok(await p.$('#plan .wk-d[data-date="2026-10-07"] .wk-u.st-late'));          // po terminie, bez sesji
   assert.ok(await p.$('#plan .wk-d[data-date="2026-10-06"].free'));
@@ -2254,18 +2254,20 @@ test('Pominięcie: B bez powodu, A/K z powodem; „Skróć trening” wg ciecie 
   await ctx.close();
 });
 
-for (const w of [360, 412]) test(`Pasek tygodnia przy ${w} px: 7 dni bez przewijania, dni ≥ 44 px, ◀ ▶, Dziś; sygnał przerwy w ustawieniach`, async () => {
+for (const w of [360, 412]) test(`Pasek tygodnia przy ${w} px: taśma dni, dziś na środku, dni ≥ 44 px, ◀ ▶, Dziś; sygnał przerwy w ustawieniach`, async () => {
   const { ctx, p } = await page([], false, { data: D17, scheme: w === 360 ? 'dark' : 'light' });
   await p.setViewportSize({ width: w, height: 800 });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('#main .wk');
-  const cells = await p.$$eval('#main .wk-d', c => c.map(x => x.getBoundingClientRect()).map(r => [r.width, r.right]));
-  assert.equal(cells.length, 7);
-  assert.ok(cells.every(c => c[0] >= 44 && c[1] <= innerWidthOf()), JSON.stringify(cells));
-  function innerWidthOf(){ return w; }
-  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  const cells = await p.$$eval('#main .wk-d', c => c.map(x => x.getBoundingClientRect().width));
+  assert.ok(cells.length > 7 && cells.every(c => c >= 44), JSON.stringify(cells));
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);   // przewija się tylko taśma, nie strona
+  // dzień na środku taśmy = dzień bieżącej jednostki albo dziś, większy od pozostałych
+  const mid = await p.$eval('#main .wk-s', s => { const r = s.getBoundingClientRect(), x = r.left + r.width / 2;
+    return [...s.querySelectorAll('.wk-d')].find(c => { const b = c.getBoundingClientRect(); return b.left <= x && b.right >= x; }).dataset.date; });
   assert.match(await p.textContent('#main .wk-t'), /Blok B1 · tydz\. bloku 1\s*05–11\.10/);
+  assert.ok(mid >= '2026-10-05' && mid <= '2026-10-11', mid);
   await p.click('#main [data-wkd="1"]');
-  assert.match(await p.textContent('#main .wk-t'), /12–18\.10/);
+  await p.waitForFunction(() => /12–18\.10/.test(document.querySelector('#main .wk-t').textContent));
   await p.click('#main [data-wkd="0"]');
   assert.equal(await p.getAttribute('#main [data-wkd="0"]', 'aria-pressed'), 'true');
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.evaluate(() => { WK = null; render(); }); await p.screenshot({ path: path.join(SCREENS, `tydzien-${w}.png`) }); }
