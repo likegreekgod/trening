@@ -66,7 +66,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
   doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, perSide, sidesOf, sidesTxt, sidesShow, tonReps, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
-  isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
+  isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, stripWeeks, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
 /** słowo dla jednostki planu: klient widzi „trening”, trener w „Prowadź” „jednostkę” (jak panel i arkusz; przegląd po #195, T1). `t` = tekst dla klienta, `j` = dla trenera */
 const unitWord = (t, j) => LIVE ? j : t;
 
@@ -1833,6 +1833,7 @@ function renderPostep(){
  * Dotknięcie dnia otwiera jednostkę (dwie tego dnia → wybór), przytrzymanie → zmiana dnia; ◀ ▶ i przesunięcie palcem zmieniają tydzień.
  */
 let WK = null;          // poniedziałek oglądanego tygodnia; null = tydzień bieżącej jednostki
+let WKF = '';           // dzień na środku taśmy dni (liczy się tylko w oglądanym tygodniu)
 const WK_MARK = { done: '✓', late: '!', today: '●', plan: '', skip: '⊘' };
 const WK_TXT = { done: 'zrobiona', late: 'zaległa', today: 'dziś', plan: 'zaplanowana', skip: 'pominięta przez trenera' };
 const WD = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'];
@@ -1865,12 +1866,12 @@ function weekBar(mode){
       <div class="wk-t"><b>${esc(t.t)}</b><small>${t.range}</small></div>
       <button type="button" class="wk-a" data-wkd="1" aria-label="Następny tydzień">▶</button>
       <button type="button" class="btn sm wk-now" data-wkd="0" ${mon === mondayOf(today) ? 'aria-pressed="true"' : ''}>Dziś</button></div>
-    <div class="wk-g">${days.map((d, i) => {
+    <div class="wk-s" role="group" aria-label="Dni · przesuń palcem">${stripWeeks(list.map(u => u.date), today, mon).map(m => weekDays(list, m, today).map((d, i) => {
       const curIn = mode === 't' && d.items.some(it => it.week === cur.week && it.day === cur.day);
-      const lbl = WD[i] + ' ' + ddmm(d.date) + (d.items.length ? ': ' + d.items.map(it => window.TL.dayLabel(it.day, it.title) + ' ' + WK_TXT[it.st]).join(', ') : ': wolne');
-      return `<button type="button" class="wk-d ${d.date === today ? 'now' : ''} ${d.items.length ? '' : 'free'} ${curIn ? 'cur' : ''}" data-date="${d.date}" aria-label="${esc(lbl)}" ${d.items.length ? '' : 'tabindex="-1"'}>
-        <span class="wk-wd">${WD[i]}</span><span class="wk-dd">${d.date.slice(8, 10)}</span>
-        ${d.items.map(it => `<span class="wk-u st-${it.st}">${esc(window.TL.dayLabel(it.day, it.title))}<i aria-hidden="true">${WK_MARK[it.st]}</i></span>`).join('')}</button>`; }).join('')}</div>
+      const lbl = (d.date === today ? 'Dziś, ' : '') + weekday(d.date) + ' ' + ddmm(d.date) + (d.items.length ? ': ' + d.items.map(it => window.TL.dayLabel(it.day, it.title) + ' ' + WK_TXT[it.st]).join(', ') : ': wolne');
+      return `<button type="button" class="wk-d ${i ? '' : 'mon'} ${d.date === today ? 'now' : ''} ${d.items.length ? 'has' : 'free'} ${d.items.length && d.items.every(it => it.st === 'done') ? 'dn' : ''} ${curIn ? 'cur' : ''} ${m === mon ? 'in' : ''}" data-date="${d.date}" aria-label="${esc(lbl)}" ${d.items.length ? '' : 'tabindex="-1"'}>
+        <span class="wk-wd">${d.date === today ? 'Dziś' : WD[i]}</span><span class="wk-dd">${d.date.slice(8, 10)}</span>
+        ${d.items.map(it => `<span class="wk-u st-${it.st}">${esc(window.TL.dayLabel(it.day, it.title))}<i aria-hidden="true">${WK_MARK[it.st]}</i></span>`).join('')}</button>`; }).join('')).join('')}</div>
     ${wkWin(list, mon, today, mode)}
     ${mode === 't' ? '' : '<p class="wk-hint">Dotknij dnia, aby otworzyć trening · przytrzymaj, aby zmienić dzień</p>'}${offer}</section>`;
 }
@@ -1896,8 +1897,9 @@ function bindWeekBar(){
   bar.querySelectorAll('[data-wkd]').forEach(b => b.onclick = () => {
     const d = +b.dataset.wkd;
     if (!d) { WK = mondayOf(localDate()); if (mode === 't') { const u = pickUnit(unitList().filter(x => inWk(x, WK)), localDate()); if (u) { cur.week = u.week; cur.day = u.day; } } }
-    else WK = addDays(wkMon(), 7 * d);
-    lastMove = null; render();
+    else { const f = WKF && mondayOf(WKF) === wkMon() ? WKF : addDays(wkMon(), 3), c = cellOf(addDays(f, 7 * d));
+      if (c) { center(c.dataset.date, true); return; } WK = addDays(wkMon(), 7 * d); }
+    WKF = !d ? localDate() : ''; lastMove = null; render();
   });
   bar.querySelectorAll('.wk-d').forEach(c => {
     let t = null, held = false;
@@ -1909,13 +1911,25 @@ function bindWeekBar(){
     c.oncontextmenu = e => e.preventDefault();
     c.onclick = () => { if (held) { held = false; return; } const us = at(c.dataset.date); if (!us.length) return; us.length > 1 ? choose(us, go, 'Który trening?') : go(us[0]); };
   });
-  // przesunięcie palcem w bok = poprzedni / następny tydzień
-  const g = bar.querySelector('.wk-g'); let x0 = null, y0 = null;
-  g.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-  g.addEventListener('touchend', e => {
-    if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) { WK = addDays(wkMon(), dx < 0 ? 7 : -7); lastMove = null; render(); }
-  });
+  // taśma dni: środek = WKF; po zatrzymaniu przewijania tydzień dnia na środku staje się oglądanym tygodniem
+  const sEl = bar.querySelector('.wk-s'), today = localDate(), mon = wkMon();
+  const cellOf = d => sEl.querySelector(`.wk-d[data-date="${d}"]`);
+  const center = (d, smooth) => { const c = cellOf(d); if (!c) return;
+    const x = c.offsetLeft + c.offsetWidth / 2 - sEl.clientWidth / 2;
+    smooth && !calm() ? sEl.scrollTo({ left: x, behavior: 'smooth' }) : (sEl.scrollLeft = x); };
+  const cu = list.find(u => u.week === cur.week && u.day === cur.day && u.date);
+  center(WKF && mondayOf(WKF) === mon ? WKF : mondayOf(today) === mon ? today : cu && mondayOf(cu.date) === mon ? cu.date : addDays(mon, 3));
+  const settle = () => {
+    const mid = sEl.scrollLeft + sEl.clientWidth / 2; let best = null, bd = 1e9;
+    sEl.querySelectorAll('.wk-d').forEach(c => { const dd = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (dd < bd) { bd = dd; best = c; } });
+    if (!best) return; WKF = best.dataset.date; const m = mondayOf(WKF);
+    if (m === wkMon()) return;
+    WK = m; lastMove = null;
+    if (mode === 'p') renderPlan(); else { bar.outerHTML = weekBar('t'); bindWeekBar(); }
+  };
+  let st = null; const later = () => { clearTimeout(st); st = setTimeout(settle, 140); };
+  sEl.addEventListener('scroll', later, { passive: true });
+  if ('onscrollend' in window) sEl.addEventListener('scrollend', () => { clearTimeout(st); settle(); });
   bar.querySelectorAll('[data-wu]').forEach(b => b.onclick = () => { const u = list.find(x => x.week + '|' + x.day === b.dataset.wu); if (u) go(u); });
   const sh = bar.querySelector('[data-shift]'); if (sh) sh.onclick = shiftRest;
   const ns = bar.querySelector('[data-noshift]'); if (ns) ns.onclick = () => { lastMove = null; render(); };

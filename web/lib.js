@@ -1628,6 +1628,17 @@
       .map(u => ({ week: u.week, day: u.day, title: u.title, st: u.done ? 'done' : u.skip ? 'skip' : date < today ? 'late' : date === today ? 'today' : 'plan', skip: u.done ? '' : u.skip || '' })) };
   });
   /**
+   * taśma dni paska tygodnia: pełne tygodnie od poniedziałku do niedzieli, które obejmują daty jednostek (nie dalej niż STRIP_BACK dni wstecz),
+   * dziś ± 2 tygodnie i oglądany tydzień (mon); zwraca poniedziałki kolejnych tygodni
+   */
+  L.STRIP_BACK = 182;
+  L.stripWeeks = (dates, today, mon) => {
+    const ds = (dates || []).filter(Boolean).filter(d => d >= L.addDays(today, -L.STRIP_BACK)).sort();
+    let lo = [ds[0] || today, L.addDays(today, -14), mon || today].sort()[0], hi = [ds[ds.length - 1] || today, L.addDays(today, 14), mon || today].sort().pop();
+    const out = []; for (let m = L.mondayOf(lo); m <= L.mondayOf(hi); m = L.addDays(m, 7)) out.push(m);
+    return out;
+  };
+  /**
    * domyślna jednostka: dzisiejsza niezrobiona, potem pierwsza niezrobiona z okna tygodnia z dzisiejszym dniem, potem najbliższa następna
    * niezrobiona, potem ostatnia (pominięte przez trenera tylko na końcu). Okno tygodnia: u.win = poniedziałek okna, u.date = '' do zrobienia.
    */
