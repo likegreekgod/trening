@@ -1,0 +1,38 @@
+name: Testy
+# Pełne `npm test` (serwer, lib, aplikacja klienta i panel trenera w Playwright z atrapą API) przy każdym PR,
+# który zmienia stronę, skrypt, testy albo zależności, oraz po scaleniu do main. Czerwony wynik = nie scalaj.
+# Zrzuty ekranów z testów (tests/screens/) są w artefakcie „zrzuty” przy nieudanym przebiegu.
+on:
+  pull_request:
+    paths: ['web/**', 'apps-script/**', 'tests/**', 'tools/**', 'package.json', 'package-lock.json', '.github/workflows/testy.yml']
+  push:
+    branches: [main]
+    paths: ['web/**', 'apps-script/**', 'tests/**', 'tools/**', 'package.json', 'package-lock.json', '.github/workflows/testy.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: testy-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  testy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Przeglądarka do testów UI
+        run: npx playwright install --with-deps chromium
+      - run: npm test
+      - name: Zrzuty ekranów przy błędzie
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zrzuty
+          path: tests/screens/
+          retention-days: 7
+          if-no-files-found: ignore

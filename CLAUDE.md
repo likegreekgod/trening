@@ -251,6 +251,8 @@ Przy zmianie reguł dopisz scenariusz testowy (syntetyczne tygodnie) i sprawdź,
 ## Testy i jakość
 
 - `npm test` musi przechodzić przed każdym commitem.
+- GitHub Actions (`.github/workflows/testy.yml`, od 1.12) uruchamia `npm test` przy każdym PR zmieniającym `web/`, `apps-script/`, `tests/`, `tools/` albo zależności; czerwony = nie scalaj.
+- Czytelność ekranów (`tests/a11y.js`: kontrast WCAG 1.4.3, czcionki ≥ 12 px, cele ≥ 44 px, poziome przewijanie) sprawdzają testy „Czytelność aplikacji” i „panel: czytelność”; znane wyjątki w `A11Y_KNOWN_APP` / `A11Y_KNOWN_PANEL` (lista tylko maleje, nowego wyjątku nie dopisuj bez zgody Damiana), pełna lista: `A11Y_DUMP=plik`.
 - Przy zmianach UI:
   - sprawdź oba tryby (PROSTY i PRO) i oba motywy;
   - przejrzyj zrzuty 390×844 w `tests/screens/` (PROSTY/PRO × jasny/ciemny; tworzy je `npm test`, poza repo);

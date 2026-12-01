@@ -1972,3 +1972,32 @@ test('panel: rysowanie po filmie (✎ Rysuj: linia, kąt, cofnij, zapis do Log.r
   assert.deepEqual(errs, []);
   await ctx.close();
 });
+
+// Czytelność głównych ekranów panelu (1.12, przegląd po #195, D6): kontrast tekstu wg WCAG 1.4.3, czcionki ≥ 12 px, bez poziomego przewijania,
+// a na telefonie i iPadzie (dotyk) także cele ≥ 44 px. KNOWN = problemy znane z przeglądu, do poprawy w PR „panel na wspólnych częściach”;
+// lista tylko maleje (nowy problem przerywa test). A11Y_DUMP=plik zapisuje pełną listę.
+const A11Y_KNOWN_PANEL = [
+  'czcionka 11 px: #at', 'czcionka 11 px: #recalc', 'cel dotyku < 44 px: #recalc',   // „dane z … · przelicz” w lewym menu
+  'czcionka 11 px: text',                                                              // podpisy osi wykresów SVG (Siła, tonaż)
+  /^czcionka 10\.8 px: small „\d+”/, 'kontrast < 4.5: i.ok „✓”', 'kontrast < 4.5: i.lv',   // Kalendarz: licznik serii, ✓ zrobionej, „● w trakcie”
+  /^kontrast < 4\.5: small „\d+ ćw\./,                                                   // Kalendarz i Plan: „4 ćw. · 12 serii · …” na kolorze klienta
+  'kontrast < 4.5: span.pill.lv-bad',                                                  // czerwone pigułki sygnałów w jasnym motywie (4,3:1)
+  'czcionka 11.5 px: span.new',                                                        // Filmy: „bez komentarza”
+  'cel dotyku < 44 px: summary', 'cel dotyku < 44 px: button.cp', 'cel dotyku < 44 px: #pk-show.sw', 'cel dotyku < 44 px: button.sren'   // „Historia”, „Obciążenie”, pakiet, ✎ nazwy sesji
+];
+test('panel: czytelność Dziś, Kalendarz, Klienci, karta klienta, Filmy, Ustawienia (telefon, iPad, komputer; jasny i ciemny)', { timeout: 240000 }, async () => {
+  const { probe, unknown } = require('./a11y');
+  const bad = [];
+  const routes = ['dzis', 'kalendarz', 'klienci', 'k/ania/przeglad', 'k/ania/plan', 'k/ania/sesje', 'filmy', 'ustawienia'];
+  for (const [vp, width, height, touch] of [['tel', 390, 844, true], ['ipad', 820, 1180, true], ['komputer', 1440, 900, false]]) for (const scheme of ['light', 'dark']) {
+    const { ctx, p } = await page([], { loggedIn: true, scheme, vp: { width, height }, pkg: true, agent: true });
+    for (const r of routes) {
+      await p.goto(base + 'trener.html#' + r); await p.waitForSelector('#main h1, #main h2, #main .kh'); await p.waitForTimeout(300);
+      unknown(await probe(p, { targets: touch }), A11Y_KNOWN_PANEL).forEach(x => bad.push(`${vp} ${scheme} ${r} · ${x}`));
+    }
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+  if (process.env.A11Y_DUMP) fs.writeFileSync(process.env.A11Y_DUMP, [...new Set(bad)].join('\n'));
+  assert.deepEqual([...new Set(bad)], []);
+});

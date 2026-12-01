@@ -4642,3 +4642,27 @@ test('Rysunki trenera na filmie klienta (30.11): linia „✎ rysunek trenera”
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
+
+// Czytelność głównych ekranów (1.12, przegląd po #195, D6): kontrast tekstu wg WCAG 1.4.3, czcionki ≥ 12 px, cele ≥ 44 px, bez poziomego przewijania.
+// KNOWN = problemy znane z przeglądu, do poprawy w PR „wspólne części”; lista tylko maleje (nowy problem przerywa test).
+const A11Y_KNOWN_APP = [
+  'kontrast < 4.5: span.wk-wd', 'kontrast < 3: span.wk-dd',   // wolne dni w pasku tygodnia wyblakłe (opacity .55, przegląd D1)
+  'kontrast < 3: button.ok „✓”'                            // pusty ✓ niezapisanej serii: celowo blady, ramka przycisku ma kontrast
+];
+test('Czytelność aplikacji: Trening, Dyspozycja, Plan, Postęp, Trener (PROSTY i PRO, jasny i ciemny, telefon i iPad)', { timeout: 240000 }, async () => {
+  const { probe, unknown } = require('./a11y');
+  const bad = [];
+  for (const [vp, w, h] of [['tel', 390, 844], ['ipad', 820, 1180]]) for (const scheme of ['light', 'dark']) for (const [mode, data] of [['PROSTY', DATA], ['PRO', PLANNED]]) {
+    const { ctx, p } = await page([], false, { scheme, data });
+    await p.setViewportSize({ width: w, height: h });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
+    for (const tab of ['trening', 'dysp', 'plan', 'postep', 'trener']) {
+      await p.click(`#nav [data-tab="${tab}"]`); await p.waitForTimeout(150);
+      unknown(await probe(p), A11Y_KNOWN_APP).forEach(x => bad.push(`${vp} ${scheme} ${mode} ${tab} · ${x}`));
+    }
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+  if (process.env.A11Y_DUMP) fs.writeFileSync(process.env.A11Y_DUMP, [...new Set(bad)].join('\n'));   // pełna lista do przejrzenia
+  assert.deepEqual([...new Set(bad)], []);
+});
