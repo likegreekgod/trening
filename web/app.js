@@ -67,6 +67,8 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
   doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
   isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
+/** słowo dla jednostki planu: klient widzi „trening”, trener w „Prowadź” „jednostkę” (jak panel i arkusz; przegląd po #195, T1). `t` = tekst dla klienta, `j` = dla trenera */
+const unitWord = (t, j) => LIVE ? j : t;
 
 /* ---------- kolejka offline ---------- */
 const QK = 'q_' + KEY;
@@ -520,7 +522,7 @@ function stwAct(a){
 /** zapis: sekundy do pola serii, światło jak w wierszu (✖ = nieudana, puste = bez oceny) */
 function stwFin(q){
   const r = stwRow(), sec = STW.end;
-  if (!r || !r._save) { toast('Tej serii nie ma na ekranie: otwórz jednostkę i dotknij ▶ jeszcze raz.'); return; }
+  if (!r || !r._save) { toast('Tej serii nie ma na ekranie: otwórz ' + unitWord('trening', 'jednostkę') + ' i dotknij ▶ jeszcze raz.'); return; }
   const i = r.querySelector('.reps'); if (i) { i.value = String(sec); i.classList.remove('ph'); }
   stwDrop();
   if (q === 'X') r._save('x', '', '');
@@ -1450,7 +1452,7 @@ function weekCards(sets, dates, today){
   const h = Math.floor(w.min / 60), m = Math.round(w.min % 60);
   const diff = w.tonAvg ? Math.round(100 * (w.ton / w.tonAvg - 1)) : null;
   let out = nav + `<section class="card"><div class="cn">Wykonanie</div>
-    ${w.units.plan ? kv('Jednostki z planu', w.units.done + ' z ' + w.units.plan, ulist) : ''}
+    ${w.units.plan ? kv(unitWord('Treningi z planu', 'Jednostki z planu'), w.units.done + ' z ' + w.units.plan, ulist) : ''}
     ${w.units.own ? kv('Własne treningi', w.units.own) : ''}
     ${w.units.led ? kv('Treningi z trenerem', w.units.led) : ''}
     ${w.units.skip && w.units.skip.length ? kv('Pominięte przez trenera', w.units.skip.map(u => esc(u.day)).join(' · '), 'nie liczą się do wykonania') : ''}
@@ -1845,7 +1847,7 @@ function bindWeekBar(){
 /** zmiana dnia jednostki: widoczne przyciski dni (bez ukrytego pola daty, które Android w PWA potrafi zablokować) */
 function openMove(u){
   if (!u) return;
-  if (sessDone(u.week, u.day)) { toast('Ta jednostka jest zrobiona — jej dnia nie zmienisz.'); return; }
+  if (sessDone(u.week, u.day)) { toast(unitWord('Ten trening jest zrobiony — jego dnia nie zmienisz.', 'Ta jednostka jest zrobiona — jej dnia nie zmienisz.')); return; }
   const from = mondayOf(u.date), today = localDate(), days = Array.from({ length: 21 }, (_, i) => addDays(addDays(from, -7), i));
   openSheet(`<h2 id="sheet-t">Zmień dzień · ${esc(u.day)}</h2><p class="sub">${esc(u.title || '')} · teraz ${weekday(u.date)} ${ddmm(u.date)}</p>
     <div class="mv-g" role="group" aria-label="Nowy dzień">${WD.map(w => `<span class="lbl">${w}</span>`).join('')}${days.map(d => `<button type="button" class="mv-d ${d === u.date ? 'on' : ''} ${d === today ? 'now' : ''}" data-to="${d}" aria-pressed="${d === u.date}" aria-label="${weekday(d)} ${ddmm(d)}">${d.slice(8, 10)}<small>${monthShort(d)}</small></button>`).join('')}</div>
@@ -1947,7 +1949,7 @@ function openCal(u, week){
 /** klient przesuwa niezrobioną jednostkę; potem propozycja przesunięcia kolejnych o tyle samo dni; zawsze komunikat o wyniku */
 function moveUnit(u, date){
   if (!u || !/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('Wybierz dzień.'); return; }
-  if (sessDone(u.week, u.day)) { toast('Ta jednostka jest zrobiona — jej dnia nie zmienisz.'); return; }
+  if (sessDone(u.week, u.day)) { toast(unitWord('Ten trening jest zrobiony — jego dnia nie zmienisz.', 'Ta jednostka jest zrobiona — jej dnia nie zmienisz.')); return; }
   if (date === u.date) { toast('To ten sam dzień.'); return; }
   const move = { week: u.week, day: u.day, date };
   lastMove = { week: u.week, day: u.day, from: u.date, delta: dayDiff(u.date, date) };
@@ -1966,7 +1968,7 @@ function shiftRest(){
     .map(u => ({ week: u.week, day: u.day, date: addDays(u.date, m.delta) }));
   lastMove = null;
   if (moves.length) { applyMoves(moves, true); send('przesunJednostke', moves).catch(() => {}); }
-  toast(moves.length ? 'Przesunięto ' + moves.length + ' ' + plural(moves.length, 'jednostkę', 'jednostki', 'jednostek') + '.' : 'Brak kolejnych jednostek.');
+  toast(moves.length ? 'Przesunięto ' + moves.length + ' ' + unitWord(plural(moves.length, 'trening', 'treningi', 'treningów'), plural(moves.length, 'jednostkę', 'jednostki', 'jednostek')) + '.' : unitWord('Brak kolejnych treningów.', 'Brak kolejnych jednostek.'));
   render();
 }
 
@@ -3432,7 +3434,7 @@ function openMore(ex){
     <div class="opts act">
       <button type="button" class="opt" data-mnote="${ex.order}"><i aria-hidden="true">✎</i>Komentarz do ćwiczenia</button>
       ${SWAP && !gone && (!ex.swap || (LIVE && ex.led)) ? `<button type="button" class="opt" data-swap="${ex.order}"><i aria-hidden="true">⇄</i>${LIVE && ex.led ? 'Zmień ćwiczenie<small>trening bez planu: na stałe w tej jednostce</small>' : 'Zamień ćwiczenie'}</button>` : ''}
-      ${exTempo(ex) && tempoSaved(ex) ? `<button type="button" class="opt" data-tmpm="${ex.order}"><i aria-hidden="true">⏱</i>${tempoMiss(ex) ? 'Tempo jednak wyszło<small>cofa znacznik dla trenera</small>' : 'Tempo nie wyszło<small>trener zobaczy to przy seriach</small>'}</button>` : ''}
+      ${exTempo(ex) && tempoSaved(ex) ? `<button type="button" class="opt" data-tmpm="${ex.order}"><i aria-hidden="true">⏱</i>${tempoMiss(ex) ? '<span>Tempo jednak wyszło</span><small>cofa znacznik dla trenera</small>' : '<span>Tempo nie wyszło</span><small>trener zobaczy to przy seriach</small>'}</button>` : ''}
       ${SIMPLE && !gone && document.querySelector(`[data-drop="${ex.order}"][hidden]`) ? `<button type="button" class="opt" data-mdrop="${ex.order}"><i aria-hidden="true">⇣</i>Dodaj drop set<small>od razu lżej, do zmęczenia</small></button>` : ''}
       ${sk ? '' : `<button type="button" class="opt" data-skip="${ex.order}"><i aria-hidden="true">✕</i>${ex.prio === 'B' ? 'Pomiń' : 'Pomiń…<small>z powodem dla trenera</small>'}</button>`}
       ${circOpt(ex) ? `<button type="button" class="opt" data-mcirc="${circOpt(ex)}"><i aria-hidden="true">⛓</i>${circOpt(ex) === 'on' ? 'Połącz z poprzednim<small>superseria z: ' + esc(circPrev(ex).name) + '</small>' : 'Rozłącz z poprzednim<small>osobno od: ' + esc(circPrev(ex).name) + '</small>'}</button>` : ''}
@@ -3617,7 +3619,7 @@ function sessCard(s0){
     ? `<label>Ból – dotknij miejsca, potem oceń</label>${painInner}`
     : `<details class="opt" ${Object.keys(pains).length ? 'open' : ''}><summary>Coś bolało? (opcjonalnie)</summary>${painInner}</details>`;
   const feel = blank(s.samopoczucie) ? 3 : +s.samopoczucie;
-  return `<div class="card sess"><div class="cn">Podsumowanie ${SIMPLE ? 'treningu' : 'jednostki'}</div>
+  return `<div class="card sess"><div class="cn">Podsumowanie ${unitWord('treningu', 'jednostki')}</div>
     <label>Jak ciężki był cały trening?</label>
     <div class="sub">Oceń całość, nie ostatnią serię.</div>
     ${scale('srpe', 0, 10, blank(s.rpe_sesji) ? null : +s.rpe_sesji, () => 'n')}
@@ -3631,7 +3633,7 @@ function sessCard(s0){
     <label class="fl" for="smin">Popraw czas, jeśli się nie zgadza (min)<input id="smin" inputmode="numeric" value="${esc(s.id && !blank(s.czas_min) ? s.czas_min : '')}" placeholder="policzę sam"></label>
     <label for="snote">Uwagi dla trenera</label><textarea id="snote" rows="3">${esc(s.uwagi || '')}</textarea>
     ${pkgLiveBox(s)}
-    <div style="height:10px"></div><button class="btn p" id="saveSess">${s.id ? 'Zapisz zmiany' : 'Zakończ i zapisz ' + (SIMPLE ? 'trening' : 'jednostkę')}</button></div>`;
+    <div style="height:10px"></div><button class="btn p" id="saveSess">${s.id ? 'Zapisz zmiany' : 'Zakończ i zapisz ' + unitWord('trening', 'jednostkę')}</button></div>`;
 }
 /** zaliczone serie bieżącej jednostki z telefonu (bez rozgrzewki i pominięć) w kształcie dla lib unitSummary / unitRecord */
 function unitSets(exs){

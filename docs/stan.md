@@ -106,6 +106,7 @@ Od 25.11 nowe wpisy są w `docs/zmiany/` (plik na PR, najnowsze = nazwy od końc
 
 ## Do zrobienia
 
+- **Przegląd spójności wyglądu i instrukcji (1.12, po #195)**: 8 PR-ów w kolejności wybranej przez Damiana. PR 1 naprawy (`docs/zmiany/2026-12-01-przeglad-naprawy.md`). Dalej PR 2 testy UI w CI + test kontrastu / celów / czcionek, PR 3 wspólne części (szkic), PR 4 pomoc klienta, PR 5 panel na wspólnych częściach, PR 6 iPad klienta, PR 7 pomoc trenera, PR 8 porządki w plikach. Raport: Claude Doc „Przegląd spójności i instrukcji (po #195)”.
 - **Analiza techniki z filmu (jak OnForm, iPad + Apple Pencil)**: PR 1 rysowanie po filmie, kąty na stawach, rysunki u klienta (`docs/zmiany/2026-11-30-rysowanie-film.md`). Dalej PR 2 porównanie dwóch filmów obok siebie / nałożonych, PR 3 omówienie z głosem i twarzą (nagranie + transkrypcja), PR 4 szkielet z poprawianiem punktów i śledzeniem.
 - **Przegląd 22.11: 17 punktów.** Damian wybrał 22.11 kolejność „luka teraz, potem panel i trening”; baza ćwiczeń może iść równolegle. Szkice panelu i treningu na żywo oraz lista duplikatów są w plikach projektu (poza repo).
   1. Zapis do arkusza jako tekst: zrobione (wyżej).
