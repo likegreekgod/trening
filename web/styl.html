@@ -52,6 +52,22 @@
   .hhelp{position:relative;width:44px;height:44px;display:grid;place-items:center;color:var(--bar-ink)}
   .hhelp span{width:26px;height:26px;border:1.5px solid var(--bar-muted);border-radius:50%;display:grid;place-items:center;font:700 var(--fs-3)/1 var(--f-body)}
   .hhelp.dot::after{content:'';position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:2px solid var(--bar)}
+  /* pasek dni (kopia reguł .wk-s / .wk-d z web/index.html) */
+  .wk-s{display:flex;align-items:center;gap:4px;overflow-x:auto;padding:6px 8px 4px;scrollbar-width:none}
+  .wk-d{flex:none;width:46px;min-height:72px;border:1px solid transparent;border-radius:var(--r);background:transparent;color:var(--ink);padding:5px 0;display:flex;flex-direction:column;align-items:center;gap:3px;font:inherit}
+  .wk-d.mon{margin-left:9px;position:relative}
+  .wk-d.mon::before{content:"";position:absolute;left:-8px;top:10%;bottom:10%;border-left:1px dashed var(--line)}
+  .wk-d.free{color:var(--muted)}
+  .wk-d.has{background:var(--surface-2)}
+  .wk-d.now{width:60px;min-height:88px;border:2px solid var(--accent);background:var(--surface)}
+  .wk-d.now .wk-wd{color:var(--ink);font-weight:700}
+  .wk-d.now .wk-dd{font-size:var(--fs-6)}
+  .wk-wd{font:600 var(--fs-1)/1 var(--f-body);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  .wk-dd{font:700 20px/1 var(--f-display)}
+  .wk-u{font:600 var(--fs-1)/1.1 var(--f-mono);border-radius:6px;padding:2px 3px;background:var(--surface-2);color:var(--ink-2)}
+  .wk-u.st-done{background:var(--ok);color:var(--surface)}
+  .wk-u.st-late{background:var(--bad);color:var(--surface)}
+  .wk-u.st-today{background:var(--accent);color:var(--on-accent)}
 </style>
 </head>
 <body>
@@ -89,6 +105,13 @@
     <div class="card"><p class="lbl" style="margin:0">Nowe w aplikacji · 01.12</p><p style="margin:6px 0 0;font:800 var(--fs-5)/1.1 var(--f-display);text-transform:uppercase">Pomoc i słowniczek pod ?</p><p style="margin:6px 0 10px;color:var(--ink-2)">Dwa, trzy zdania. „Zobacz” otwiera pomoc, „Rozumiem” chowa kartę.</p>
       <div class="row"><button class="btn w" style="flex:1">Zobacz</button><button class="ghost w" style="flex:1;justify-content:center">Rozumiem</button></div></div>
     <p class="tip">Treść pomocy, nowości i słowniczka: <code>web/pomoc.json</code>. Zasady: <code>docs/wyglad.md</code>, „Pomoc klienta”.</p>
+  </section>
+
+  <section>
+    <h2>Pasek dni</h2>
+    <p class="lbl">Taśma dni · dziś na środku, większe, w ramce akcentu · dzień z treningiem na tle · kreska przed poniedziałkiem</p>
+    <div class="wk-s"><span class="wk-d has"><span class="wk-wd">So</span><span class="wk-dd">28</span><span class="wk-u st-done">T2✓</span></span><span class="wk-d free"><span class="wk-wd">Nd</span><span class="wk-dd">29</span></span><span class="wk-d mon free"><span class="wk-wd">Pn</span><span class="wk-dd">30</span></span><span class="wk-d now has"><span class="wk-wd">Dziś</span><span class="wk-dd">01</span><span class="wk-u st-today">S1●</span></span><span class="wk-d has"><span class="wk-wd">Śr</span><span class="wk-dd">02</span><span class="wk-u">T1</span></span><span class="wk-d free"><span class="wk-wd">Cz</span><span class="wk-dd">03</span></span><span class="wk-d has"><span class="wk-wd">Pt</span><span class="wk-dd">04</span><span class="wk-u st-late">S2!</span></span></div>
+    <p class="tip">Przewija się palcem (<code>scroll-snap</code>), ◀ ▶ = tydzień, „Dziś” wraca. Zasady: <code>docs/wyglad.md</code>, „Pasek dni”.</p>
   </section>
 
   <section>

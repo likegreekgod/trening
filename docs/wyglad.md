@@ -93,6 +93,13 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 
 - Plan „/str” (lib `perSide`: „8/str”, „30 s/str”, „8 na stronę”) daje w kolumnie powtórzeń dwa pola `.sdx` z literą **L** i **P** (`.sdp`, nagłówek „L · P”); kg zostaje jedno. Pole `.reps` jest ukryte (`.sdh`) i trzyma słabszą stronę. Seria na czas: przycisk stopera z dopiskiem „L → P”, na końcu dwie poprawki ±1 (Lewa, Prawa). Boje i rozgrzewka bez stron. `docs/zmiany/2026-12-01-strony-lp.md`.
 
+## Pasek dni
+
+- Plan i Trening mają nad listą pasek dni (`weekBar` / `bindWeekBar`): taśma `.wk-s` przewijana palcem w bok z dociąganiem do dnia (`scroll-snap-type: x mandatory`, `scroll-snap-align: center`), pełne tygodnie z lib `stripWeeks` (jednostki z planu, nie dalej niż pół roku wstecz, dziś ± 2 tyg.). Przed poniedziałkiem kreska przerywana (`.wk-d.mon`), brzegi przygaszone maską.
+- Dziś (`.wk-d.now`): szerszy i wyższy kafel, ramka akcentu, podpis „Dziś”, cyfra `--fs-6`; to jedyny znacznik „teraz” w pasku. Dzień z treningiem: tło `--surface-2` (`.has`), oznaczenia S1 / T1 w kolorach stanu jak dotąd (zrobiony `--ok`, zaległy `--bad`, dziś akcent, pominięty przekreślony).
+- Na starcie na środku stoi dziś (albo dzień bieżącej jednostki, gdy oglądany tydzień nie jest bieżący). Po zatrzymaniu przewijania (`scrollend`, zapas 140 ms) tydzień dnia na środku staje się oglądanym tygodniem (`WK`, dzień `WKF`): tytuł „Blok · tydz.”, okno tygodnia i lista Planu. W trakcie przewijania lista stoi. ◀ ▶ przewijają o tydzień, „Dziś” wraca. Dotknięcie dnia = trening, przytrzymanie = zmiana dnia (przewijanie przerywa przytrzymanie).
+- Kafle ≥ 44 px (telefon 46 / dziś 60, od 768 px 58 / 76). `docs/zmiany/2026-12-01-pasek-dni.md`.
+
 ## Pomoc klienta
 
 - Ekran „Pomoc” (`openHelp`): przycisk ? w górnym pasku (`#help-b`, każda zakładka, bez „Prowadź” i ramki pary), „Pomoc i słowniczek” na dole zakładki Trener (`#help-open`), „Jak to działa?” pod podsumowaniem jednostki w PROSTYM (`helpCard`), przyciski `[data-help="<id tematu>"]` w pustych stanach.
