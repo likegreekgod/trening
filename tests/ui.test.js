@@ -4512,6 +4512,10 @@ test('Klient na tablecie w trybie skupienia: trzy kolumny, wykres siły, „Od t
     await p.waitForFunction(() => document.querySelector('.set[data-o="1"][data-s="2"]').dataset.st === 'ok');
     assert.equal(calls.filter(c => c.fn === 'logSet').pop().args[0].rpe, 8);
     await p.waitForFunction(() => /2 z 7/.test(document.querySelector('#tl .tl-day').textContent));
+    // w przerwie pasek „‹ · Następne” da się przewinąć cały nad dolne menu (1.12: był pod menu i strona odbijała w dół)
+    await p.waitForFunction(() => document.body.classList.contains('resting'));
+    await p.evaluate(() => window.scrollTo(0, 1e6));
+    assert.ok(await p.evaluate(() => document.querySelector('#fx-nav').getBoundingClientRect().bottom <= document.querySelector('#nav').getBoundingClientRect().top), 'pasek kroków nad dolnym menu w przerwie');
     if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `klient-tablet-poziom-${scheme}.png`) }); }
     // pion: pasek ćwiczeń u góry, bez karty postępu
     await p.setViewportSize({ width: 820, height: 1180 });

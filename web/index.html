@@ -196,7 +196,8 @@
     body.tl #tl .tl-end{margin-top:auto}
     body.tl #tr{position:fixed;right:14px;top:var(--tlt);bottom:var(--tlb);width:var(--trw);display:flex;flex-direction:column;gap:12px;overflow-y:auto;margin:0;padding:0}
     body.tl .tr-dyn{grid-template-columns:1fr}
-    body.tl.resting main#main,body.tl.resting #tr{padding-bottom:0}
+    /* przerwa jest w prawej kolumnie, więc bez wysokiego zapasu z telefonu, ale pasek „‹ · + Ćwiczenie · Następne” dalej nad dolnym menu */
+    body.tl.resting main#main{padding-bottom:var(--tlb)}body.tl.resting #tr{padding-bottom:0}
     body.tl #tr #rest{position:static;flex:none;border-radius:var(--rc);padding:14px 16px 12px;grid-template-columns:1fr;overflow:hidden}
     body.tl #tr .rbar{grid-row:2;margin:6px 0 4px}
     body.tl #tr .rtime{font-size:64px}
