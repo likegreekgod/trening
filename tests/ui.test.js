@@ -3254,6 +3254,27 @@ test(`Pomoc pod ? (${mode}, ${scheme}): tematy wg trybu, wyszukiwarka, słownicz
   await ctx.close();
 });
 
+test('Okno na iPadzie (1.12): Pomoc to karta nad dolnym menu, przewija się w środku, „Zamknij” widać nad menu; telefon bez zmian', async () => {
+  const { ctx, p } = await page([], false, { data: DATA, scheme: 'dark', touch: true });
+  await p.setViewportSize({ width: 1180, height: 820 });                // iPad w poziomie, zakładka Trener (zrzut Damiana)
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#nav:not([hidden])');
+  await p.click('#nav button:last-child'); await p.click('#help-b'); await p.waitForSelector('#hp-q');
+  const box = () => p.evaluate(() => { const s = document.querySelector('#sheet-in'), r = s.getBoundingClientRect(), n = document.querySelector('#nav').getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, nav: n.top, vh: innerHeight, scroll: s.scrollHeight > s.clientHeight }; });
+  for (const [w, h] of [[1180, 820], [820, 1180]]) {
+    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(50);
+    const b = await box();
+    assert.ok(b.top >= 16 && b.bottom <= b.nav - 12, `${w}×${h}: okno ${b.top}–${b.bottom}, menu od ${b.nav}`);
+    assert.ok(b.scroll, 'Pomoc dłuższa niż okno: przewija się w środku');
+  }
+  await p.$eval('#sheet-in', e => { e.scrollTop = 1e6; });
+  const z = await p.$eval('#sheet-in > [data-close]', (c) => { const r = c.getBoundingClientRect(), n = document.querySelector('#nav').getBoundingClientRect(); return [r.bottom, n.top]; });
+  assert.ok(z[0] <= z[1], '„Zamknij” nad menu: ' + z);
+  await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(50);
+  const t = await box(); assert.equal(Math.round(t.bottom), t.vh, 'telefon: arkusz od dolnej krawędzi jak dotąd');
+  await ctx.close();
+});
+
 test('„Co nowego” na ekranie Dziś: karta raz („Rozumiem”), „Zobacz” otwiera pomoc; nowy klient jej nie dostaje', async () => {
   const { ctx, p } = await page([], false, { data: HOMED(), home: true });
   await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('nw0')) { sessionStorage.setItem('nw0', '1'); localStorage.removeItem('nw_kabc'); } } catch (e) {} });   // tylko przy pierwszym wejściu

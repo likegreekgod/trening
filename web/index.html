@@ -1144,6 +1144,13 @@
   .sh-in.nudge{animation:nudge .32s ease-out}   /* dotknięcie obok okna ze zmianami: okno drgnie zamiast się zamknąć */
   @keyframes nudge{0%,100%{transform:none}25%{transform:translateY(-10px)}60%{transform:translateY(4px)}}
   @media (prefers-reduced-motion: reduce){ .sh-in.nudge{animation:none} }
+  /* tablet: okno to karta nad dolnym menu (58 px = wysokość menu, jak #rest), a nie arkusz od krawędzi ekranu; na iPadzie
+     arkusz 640 px w środku szerokiego ekranu wchodził na menu i urywał się na dole bez marginesu (zrzut Damiana 1.12, Pomoc).
+     Wysokość z dvh: na iPadzie vh liczy też pasek przeglądarki; przewija się środek okna, nie strona */
+  @media (min-width: 768px){
+    .sh-in{bottom:calc(58px + env(safe-area-inset-bottom,0px) + 16px);border-radius:22px;box-shadow:var(--shadow);
+           padding-bottom:16px;max-height:calc(100vh - 58px - env(safe-area-inset-bottom,0px) - 48px);max-height:calc(100dvh - 58px - env(safe-area-inset-bottom,0px) - 48px)}
+  }
   .sh-in h2{margin:0;font:800 28px/1 var(--f-display);text-transform:uppercase;letter-spacing:.01em;color:var(--ink-2)}
   .sh-in .sub{margin:-6px 0 0}
   .fxe h3{font-size:15px;font-weight:600;margin:10px 0 6px}
