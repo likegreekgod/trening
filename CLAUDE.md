@@ -18,6 +18,7 @@ Zasady pracy (PR dopiero po zgodzie Damiana, oznaczanie zadań w md od razu, tł
 - `docs/plan-v3.md`: plan v3 (przegląd dla trenera, menu Trening, zakładka Ćwiczenia, alert mailowy) ze stanem PR-ów.
 - `docs/plan-v4.md`: plan v4 (odświeżenie wyglądu i nowe funkcje: lżejsza karta, podsumowanie po treningu, historia ćwiczenia, rekord przy zapisie, dalej ekran „dziś” i tryb skupienia) ze stanem PR-ów. Zamknięty.
 - `docs/plan-panel.md`: panel trenera (`web/trener.html`, `apps-script/Trener.gs`, Claude API) ze stanem PR-ów. **Bieżąca praca.**
+- `docs/wyglad.md`: **zasady wyglądu** (tokeny `web/tokens.css`, cztery rodzaje przycisków, kolor akcentu, skala liter, słowa); żywe przykłady `web/styl.html`. Przy każdej zmianie UI zacznij tutaj; nowa część wymaga wpisu tam i w `styl.html`.
 
 ## Architektura
 
@@ -229,7 +230,7 @@ Konwencje Damiana:
 ### Zasady v2
 
 - v2 powstaje w `web/`.
-- Styl Pomost z kartami (od 15.10.2026): każda sekcja (ćwiczenie, jednostka w Planie, wykres, dyspozycja) to osobna karta na tle `--surface` z zaokrągleniem `--rc` i odstępem `--gap`; kontrolki zaokrąglone `--r`; pasek stanu karty jako cień wewnętrzny z lewej. Zakładki podkreślone akcentem. Tokeny kolorów z tabeli w specyfikacji, jasny i ciemny motyw przez `prefers-color-scheme`.
+- Styl Pomost z kartami (od 15.10.2026): każda sekcja (ćwiczenie, jednostka w Planie, wykres, dyspozycja) to osobna karta na tle `--surface` z zaokrągleniem `--rc` i odstępem `--gap`; kontrolki zaokrąglone `--r`; pasek stanu karty jako cień wewnętrzny z lewej. Zakładki podkreślone akcentem. Tokeny (kolory, czcionki, `--fs-1…7`, `--r-s` / `--r` / `--rc`, `--h` / `--h-main`, `--cta`) w jednym pliku `web/tokens.css` dla aplikacji, panelu i pary (od 1.12, PR 3; w `SHELL` w `sw.js`; `--intro-*` czyta też `tools/make-icons.js`), jasny i ciemny motyw przez `prefers-color-scheme`. Przyciski: główny (`.btn.p`, `.btn.go`, `.fx-nav .n`, kolor `--cta` = akcent, jeden na ekranie), zwykły (`.btn`), cichy (`.ghost`), niszczący (`.btn.bad`, `.btn.x`); wersaliki tylko w głównym; akcent tylko na akcji i znaczniku „teraz” (`docs/wyglad.md`).
 - Etykiety ≥ 12 px (obok zasad dostępności wyżej).
 - Czcionki (Big Shoulders Display, Instrument Sans, IBM Plex Mono) jako woff2 w `web/fonts/` (licencja OFL), dopisane do cache w `sw.js`. Bez linku do Google Fonts; to jedyny wyjątek od zasady „wszystko inline”.
 - Różnice między klientami tylko flagami z zakładki Klienci (`zamiana`, `skala`, `sufit_oly`) zwracanymi w `cfg` z getData.
@@ -252,7 +253,7 @@ Przy zmianie reguł dopisz scenariusz testowy (syntetyczne tygodnie) i sprawdź,
 
 - `npm test` musi przechodzić przed każdym commitem.
 - GitHub Actions (`.github/workflows/testy.yml`, od 1.12) uruchamia `npm test` przy każdym PR (bez filtra ścieżek, bo „testy” to wymagane sprawdzenie ochrony gałęzi `main`) i po scaleniu zmian w `web/`, `apps-script/`, `tests/`, `tools/` albo zależnościach; czerwony = nie scalaj.
-- Czytelność ekranów (`tests/a11y.js`: kontrast WCAG 1.4.3, czcionki ≥ 12 px, cele ≥ 44 px, poziome przewijanie) sprawdzają testy „Czytelność aplikacji” i „panel: czytelność”; znane wyjątki w `A11Y_KNOWN_APP` / `A11Y_KNOWN_PANEL` (lista tylko maleje, nowego wyjątku nie dopisuj bez zgody Damiana), pełna lista: `A11Y_DUMP=plik`.
+- Czytelność ekranów (`tests/a11y.js`: kontrast WCAG 1.4.3, czcionki ≥ 12 px, cele ≥ 44 px, poziome przewijanie) sprawdzają testy „Czytelność aplikacji” i „panel: czytelność”; znane wyjątki w `A11Y_KNOWN_APP` (od 1.12 pusta) / `A11Y_KNOWN_PANEL` (lista tylko maleje, nowego wyjątku nie dopisuj bez zgody Damiana), pełna lista: `A11Y_DUMP=plik`.
 - Przy zmianach UI:
   - sprawdź oba tryby (PROSTY i PRO) i oba motywy;
   - przejrzyj zrzuty 390×844 w `tests/screens/` (PROSTY/PRO × jasny/ciemny; tworzy je `npm test`, poza repo);

@@ -49,8 +49,8 @@ function ring(g, r, bottom){
 const disc = r => `M${M - r} ${M}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;   // koło jako ścieżka (do wycinania otworów w ikonie jednobarwnej)
 
 function files(){
-  const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
-  const pick = (re, what) => { const m = html.match(re); if (!m) throw new Error('Nie znajduję w web/index.html: ' + what); return m[1]; };
+  const html = fs.readFileSync(path.join(WEB, 'tokens.css'), 'utf8');   // tokeny marki (--intro-*) są we wspólnym pliku tokenów
+  const pick = (re, what) => { const m = html.match(re); if (!m) throw new Error('Nie znajduję w web/tokens.css: ' + what); return m[1]; };
   const C = { bg: pick(/--intro-bg:(#[0-9a-f]{6})/i, '--intro-bg'), ink: pick(/--intro-ink:(#[0-9a-f]{6})/i, '--intro-ink'), acc: pick(/--intro-acc:(#[0-9a-f]{6})/i, '--intro-acc') };
   const circle = (r, attrs) => `<circle cx="${M}" cy="${M}" r="${r}" ${attrs}/>`;
   const text = g => g.cap ? [ring(g, g.R - g.pad - g.cap, false), ring(g, g.R - g.pad, true)] : [];

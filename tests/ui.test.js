@@ -4,7 +4,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 
 const WEB = path.join(__dirname, '..', 'web');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const SCREENS = path.join(__dirname, 'screens');   // zrzuty 390×844 do przejrzenia (poza repo, .gitignore)
 const DATA = {
   cfg: { name: 'Robert', pain: false, simple: true, extra: 1 },
@@ -1691,7 +1691,7 @@ test('blokada obcych skryptów (CSP, punkt 14 przeglądu v80): bez skryptów w H
   const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
   assert.match(csp, /script-src 'self';/); assert.doesNotMatch(csp, /script-src[^;]*unsafe/);
   const sw = fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8');
-  ['app.js', 'intro.js'].forEach(f => assert.match(sw, new RegExp("'" + f.replace('.', '\\.') + "'"), 'w pamięci telefonu: ' + f));
+  ['app.js', 'intro.js', 'tokens.css'].forEach(f => assert.match(sw, new RegExp("'" + f.replace('.', '\\.') + "'"), 'w pamięci telefonu: ' + f));
   const { ctx, p } = await page([]);
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   const r = await p.evaluate(async () => {
@@ -4644,11 +4644,38 @@ test('Rysunki trenera na filmie klienta (30.11): linia „✎ rysunek trenera”
 });
 
 // Czytelność głównych ekranów (1.12, przegląd po #195, D6): kontrast tekstu wg WCAG 1.4.3, czcionki ≥ 12 px, cele ≥ 44 px, bez poziomego przewijania.
-// KNOWN = problemy znane z przeglądu, do poprawy w PR „wspólne części”; lista tylko maleje (nowy problem przerywa test).
-const A11Y_KNOWN_APP = [
-  'kontrast < 4.5: span.wk-wd', 'kontrast < 3: span.wk-dd',   // wolne dni w pasku tygodnia wyblakłe (opacity .55, przegląd D1)
-  'kontrast < 3: button.ok „✓”'                            // pusty ✓ niezapisanej serii: celowo blady, ramka przycisku ma kontrast
-];
+// KNOWN = znane wyjątki; lista tylko maleje (nowy problem przerywa test). Od PR 3 (wspólne części) pusta: wolne dni bez przezroczystości, puste ✓ w --olive.
+const A11Y_KNOWN_APP = [];
+// Skala liter (docs/wyglad.md): 12, 13, 15, 17, 22, 28, 40 px (tokeny --fs-1…--fs-7). Rozmiary spoza skali w stylach aplikacji
+// zostały z czasów przed PR 3; przenosimy je przy zmianach ekranów. Liczba tylko maleje: po przeniesieniu zmniejsz FONT_POZA_SKALA.
+const FONT_POZA_SKALA = 147;
+test('skala liter: rozmiarów spoza skali w aplikacji nie przybywa', () => {
+  const css = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8').split('</style>')[0];
+  const all = [...css.matchAll(/(?:font-size:\s*|font:[^;}]*?\s)(\d+(?:\.\d+)?)px/g)].map(m => +m[1]);
+  const off = all.filter(v => ![12, 13, 15, 17, 22, 28, 40].includes(v));
+  assert.ok(off.length <= FONT_POZA_SKALA, `rozmiary spoza skali: ${off.length} > ${FONT_POZA_SKALA}; nowe style tylko z var(--fs-1…7), zegary to wyjątek opisany w docs/wyglad.md`);
+  assert.ok(!off.some(v => v < 12 && v !== 11) && off.filter(v => v === 11).length <= 1, 'litery poniżej 12 px (wyjątek: kłódka 🔒 przy serii trenera)');
+});
+
+// Strona wzorów (web/styl.html, PR 3 przeglądu po #195) ma kopię reguł przycisków: ten test pilnuje, żeby wyglądały jak w aplikacji.
+test('styl.html = aplikacja: przycisk główny, zwykły i cichy wyglądają tak samo (jasny i ciemny)', { timeout: 60000 }, async () => {
+  const PROPS = ['fontFamily', 'fontSize', 'fontWeight', 'textTransform', 'letterSpacing', 'borderTopStyle', 'borderTopWidth', 'borderTopColor', 'backgroundColor', 'color', 'borderTopLeftRadius', 'minHeight'];
+  const look = (p, sel) => p.$eval(sel, (e, props) => { const cs = getComputedStyle(e); return Object.fromEntries(props.map(k => [k, cs[k]])); }, PROPS);
+  for (const scheme of ['light', 'dark']) {
+    const { ctx, p } = await page([], false, { scheme });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
+    const app = { main: await look(p, '#td-go'), quiet: await look(p, '.adds .ghost') };
+    await p.click('#nav [data-tab="plan"]'); await p.waitForSelector('.uact .btn:not(.go)');
+    app.std = await look(p, '.uact .btn:not(.go)');
+    await p.goto(base + 'styl.html'); await p.waitForSelector('#s-main');
+    assert.deepEqual(await look(p, '#s-main'), app.main, scheme + ': przycisk główny');
+    assert.deepEqual(await look(p, '#s-std'), app.std, scheme + ': przycisk zwykły');
+    assert.deepEqual(await look(p, '#s-quiet'), app.quiet, scheme + ': przycisk cichy');
+    assert.equal(app.main.textTransform, 'uppercase'); assert.equal(app.std.textTransform, 'none', 'wersaliki tylko w przycisku głównym');
+    await ctx.close();
+  }
+});
+
 test('Czytelność aplikacji: Trening, Dyspozycja, Plan, Postęp, Trener (PROSTY i PRO, jasny i ciemny, telefon i iPad)', { timeout: 240000 }, async () => {
   const { probe, unknown } = require('./a11y');
   const bad = [];

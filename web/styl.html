@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Siła z Ruchu · części</title>
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* Strona wzorów (PR 3 przeglądu po #195, docs/wyglad.md). Nowy ekran składa się z tych części.
+     Przyciski poniżej to kopia reguł z web/index.html: test „styl.html = aplikacja” w tests/ui.test.js porównuje ich wygląd z aplikacją,
+     więc zmiana przycisku w aplikacji wymaga tej samej zmiany tutaj. */
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:400 var(--fs-3)/1.45 var(--f-body);padding:24px max(4vw,16px) 48px}
+  main{max-width:960px;margin:0 auto}
+  h1{font:800 var(--fs-7)/1 var(--f-display);text-transform:uppercase;margin:0 0 6px}
+  h2{font:800 var(--fs-5)/1.1 var(--f-display);text-transform:uppercase;margin:0 0 10px}
+  .lead{color:var(--ink-2);margin:0 0 20px;max-width:70ch}
+  section{background:var(--surface);border-radius:var(--rc);box-shadow:var(--shadow);padding:16px;margin-top:var(--gap)}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+  .lbl{font:600 var(--fs-1)/1.2 var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .tip{margin:4px 0 0;font:400 var(--fs-2)/1.4 var(--f-body);color:var(--muted)}
+  table{border-collapse:collapse;width:100%}
+  td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-weight:600;color:var(--ink-2)}
+  code{font:500 var(--fs-2) var(--f-mono)}
+  .sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+  .sw div{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;font-size:var(--fs-2)}
+  .sw i{display:block;height:44px}
+  .sw span{display:block;padding:6px 8px}
+  .rad{display:flex;flex-wrap:wrap;gap:12px}
+  .rad i{display:grid;place-items:center;width:84px;height:56px;background:var(--surface-2);border:1px solid var(--line);font:500 var(--fs-2) var(--f-mono);font-style:normal}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--rc);box-shadow:inset 5px 0 0 var(--ink-2),var(--shadow);padding:12px 16px 14px 20px;max-width:420px}
+
+  /* ===== przyciski: kopia z web/index.html ===== */
+  .btn{border:1px solid var(--ink-2);background:transparent;color:var(--ink-2);border-radius:var(--r);padding:10px 12px;min-height:var(--h);
+       font:600 var(--fs-3)/1.2 var(--f-body);display:inline-flex;align-items:center;justify-content:center}
+  .btn.p{background:var(--cta);border-color:var(--cta);color:var(--on-cta);width:100%;padding:12px;min-height:var(--h-main);
+         font:800 var(--fs-5)/1.05 var(--f-display);letter-spacing:.05em;text-transform:uppercase}
+  .btn.x{border-color:var(--bad);color:var(--bad)}
+  .btn.bad{background:transparent;border-color:var(--bad);color:var(--bad);width:100%;padding:12px;margin:14px 0 8px}
+  .ghost{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--h);border:0;border-radius:var(--r);background:var(--surface-2);
+         color:var(--ink-2);font:600 var(--fs-3)/1.2 var(--f-body);padding:0 12px;text-align:left}
+  .pl{border:1px solid var(--ink-2);background:transparent;color:var(--ink-2);border-radius:var(--r);padding:9px 12px;min-height:var(--h);
+      font:600 var(--fs-3)/1.2 var(--f-body)}
+  .pl.on{background:var(--ink-2);color:var(--bg)}
+  .btn:disabled,.ghost:disabled{opacity:.45}
+  .w{width:auto}
+</style>
+</head>
+<body>
+<main>
+  <h1>Części aplikacji</h1>
+  <p class="lead">Z tych części składamy ekrany aplikacji klienta, a od PR 5 także panelu. Zasady i słowa: <code>docs/wyglad.md</code>. Tokeny: <code>web/tokens.css</code>. Strona działa w jasnym i ciemnym motywie telefonu.</p>
+
+  <section>
+    <h2>Przyciski: cztery rodzaje</h2>
+    <p class="lbl">Główny · jeden na ekranie · 52 px</p>
+    <div class="row" style="max-width:420px"><button class="btn p" id="s-main">Zacznij</button></div>
+    <p class="lbl">Zwykły · obrys · 44 px</p>
+    <div class="row"><button class="btn" id="s-std">Zmień dzień</button><button class="btn">Wstaw (4)</button><button class="btn" disabled>Niedostępny</button></div>
+    <p class="lbl">Cichy · dokładanie i „więcej”</p>
+    <div class="row" style="max-width:420px"><button class="ghost w" id="s-quiet">+ seria (1)</button><button class="ghost w">+ rozgrzewka</button></div>
+    <p class="lbl">Niszczący</p>
+    <div class="row"><button class="btn x" id="s-bad">Usuń</button></div>
+    <div style="max-width:420px"><button class="btn bad">Wyczyść trening</button></div>
+    <p class="lbl">Przełącznik (pigułka)</p>
+    <div class="row"><button class="pl on">Kolano</button><button class="pl">Bark</button><button class="pl">Plecy</button></div>
+    <table>
+      <tr><th>Rodzaj</th><th>Klasy w aplikacji</th><th>Kiedy</th></tr>
+      <tr><td>Główny</td><td><code>.btn.p</code>, <code>.btn.go</code>, <code>.fx-nav .n</code></td><td>Najważniejsza akcja ekranu: Zacznij, Dalej, Zakończ i zapisz, Zapisz w oknie. Wersaliki tylko tutaj.</td></tr>
+      <tr><td>Zwykły</td><td><code>.btn</code>, <code>.pl</code>, <code>.tplan</code>, <code>.cn-fb</code>, <code>.cn-tb</code></td><td>Pozostałe akcje, zdaniowo.</td></tr>
+      <tr><td>Cichy</td><td><code>.ghost</code>, <code>.tr-more</code>, <code>.pk-more</code>, <code>.ow-new</code></td><td>Dokładanie (+ seria, + własny trening) i „pokaż więcej”.</td></tr>
+      <tr><td>Niszczący</td><td><code>.btn.bad</code>, <code>.btn.x</code></td><td>Usuwanie i czyszczenie, zawsze z drugim dotknięciem.</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Litery: siedem rozmiarów</h2>
+    <table>
+      <tr><td><code>--fs-7</code> 40</td><td style="font:800 var(--fs-7)/1 var(--f-display)">97,5</td></tr>
+      <tr><td><code>--fs-6</code> 28</td><td style="font:800 var(--fs-6)/1 var(--f-display);text-transform:uppercase">Nogi i klatka</td></tr>
+      <tr><td><code>--fs-5</code> 22</td><td style="font:800 var(--fs-5)/1.1 var(--f-display);text-transform:uppercase">Przysiad tylny</td></tr>
+      <tr><td><code>--fs-4</code> 17</td><td style="font-size:var(--fs-4)">Tekst ważny, np. notatka trenera</td></tr>
+      <tr><td><code>--fs-3</code> 15</td><td>Tekst zwykły i przyciski</td></tr>
+      <tr><td><code>--fs-2</code> 13</td><td><p class="tip">Wskazówka: dotknij dnia, żeby zobaczyć trening.</p></td></tr>
+      <tr><td><code>--fs-1</code> 12</td><td class="lbl">Etykieta kolumny</td></tr>
+    </table>
+    <p class="tip">Krój nagłówkowy: tytuły, duże liczby, przycisk główny. Zwykły: tekst i przyciski. Mono: liczby w tabelach i etykiety techniczne. Zegary (stoper, EMOM, przerwa) są większe i nie należą do skali.</p>
+  </section>
+
+  <section>
+    <h2>Kolory</h2>
+    <div class="sw">
+      <div><i style="background:var(--bg)"></i><span>--bg · tło</span></div>
+      <div><i style="background:var(--surface)"></i><span>--surface · karta</span></div>
+      <div><i style="background:var(--surface-2)"></i><span>--surface-2 · cichy</span></div>
+      <div><i style="background:var(--ink)"></i><span>--ink · tekst</span></div>
+      <div><i style="background:var(--ink-2)"></i><span>--ink-2 · obrys</span></div>
+      <div><i style="background:var(--muted)"></i><span>--muted · wyciszony</span></div>
+      <div><i style="background:var(--cta)"></i><span>--cta · akcja główna</span></div>
+      <div><i style="background:var(--bar)"></i><span>--bar · nagłówek</span></div>
+      <div><i style="background:var(--ok)"></i><span>--ok</span></div>
+      <div><i style="background:var(--warn)"></i><span>--warn</span></div>
+      <div><i style="background:var(--bad)"></i><span>--bad</span></div>
+      <div><i style="background:var(--view-bar)"></i><span>--view-bar · Widok klienta</span></div>
+    </div>
+    <p class="tip">Akcent (<code>--accent</code>, w przyciskach <code>--cta</code>) tylko na akcji głównej i na znaczniku „teraz”: dziś w pasku tygodnia, wybrana zakładka, wybrana pozycja.</p>
+  </section>
+
+  <section>
+    <h2>Zaokrąglenia i karta</h2>
+    <div class="rad"><i style="border-radius:var(--r-s)">6</i><i style="border-radius:var(--r)">10</i><i style="border-radius:var(--rc)">18</i><i style="border-radius:var(--r-pill)">pigułka</i></div>
+    <div class="card" style="margin-top:14px"><p class="lbl" style="margin:0">Od trenera do tego treningu</p><p style="margin:6px 0 0;font-size:var(--fs-4)">Notatka w zwykłej karcie z paskiem w kolorze tekstu, bez akcentu.</p></div>
+  </section>
+</main>
+</body>
+</html>
