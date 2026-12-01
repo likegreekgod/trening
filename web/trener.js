@@ -83,6 +83,7 @@ function route(){
   const sec = v === 'k' ? 'klienci' : v;                         // karta klienta należy do „Klienci”
   document.querySelectorAll('#nav a, #nav2 a').forEach(a => a.setAttribute('aria-current', a.dataset.v === sec ? 'page' : 'false'));
   $('#set').setAttribute('aria-current', v === 'ustawienia' ? 'page' : 'false');
+  $('#hlp').setAttribute('aria-current', v === 'pomoc' ? 'page' : 'false');
   document.querySelectorAll('#bnav a').forEach(a => a.setAttribute('aria-current', a.dataset.v === (WIECEJ.includes(v) ? 'wiecej' : sec) ? 'page' : 'false'));
   const nv = PUL.videos.filter(x => !x.kom).length || '';
   $('#n-filmy').textContent = nv; $('#n-filmy-m').textContent = nv;
@@ -98,11 +99,12 @@ function route(){
   if (v === 'ustawienia') return renderUstawienia(h[1] || '');
   if (v === 'klienci') return renderKlienci(decodeURIComponent(h[1] || ''));
   if (v === 'wiecej') return renderWiecej();
+  if (v === 'pomoc') return renderPomoc(decodeURIComponent(h[1] || ''));
   if (v === 'rozliczenia') return h[1] === 'pakiety' ? renderPakiety() : renderProwadzone(decodeURIComponent(h[1] || ''));
   if (v === 'biblioteka') return h[1] === 'szablony' ? renderSzablony() : renderCwiczenia();
   renderDzis();
 }
-const WIECEJ = ['wiecej', 'bloki', 'ustawienia', 'rozliczenia', 'biblioteka'];   // ekrany z „Więcej” na telefonie
+const WIECEJ = ['wiecej', 'bloki', 'ustawienia', 'rozliczenia', 'biblioteka', 'pomoc'];   // ekrany z „Więcej” na telefonie
 /** lista klientów w menu po lewej (komputer): kropka = najpilniejszy sygnał, alfabetycznie */
 function railDraw(kid){
   const cl = PUL.clients.slice().sort((a, b) => a.name.localeCompare(b.name, 'pl'));
@@ -320,6 +322,7 @@ function renderWiecej(){
     '<a href="#rozliczenia">' + ic('rozliczenia') + 'Rozliczenia<small>prowadzone treningi, pakiety</small></a>' +
     '<a href="#bloki">' + ic('bloki') + 'Bloki do zamknięcia<em>' + (PUL.blocks.length || '') + '</em></a>' +
     '<a href="#ustawienia">' + ic('set') + 'Ustawienia</a>' +
+    '<a href="#pomoc">' + ic('hlp') + 'Pomoc<small>gesty, skróty, Prowadź, Claude</small></a>' +
     '<a href="./">' + ic('mine') + 'Mój trening ›</a>' +
     '<button type="button" id="recalc-w">' + $('#recalc-m svg').outerHTML + 'Przelicz dane teraz<small>' + esc($('#at').textContent) + '</small></button>' +
     '<button type="button" id="logout-w"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H6a2 2 0 00-2 2v10a2 2 0 002 2h4M15 8l4 4-4 4M19 12H9"/></svg>Wyloguj</button></div></div>';
@@ -486,7 +489,7 @@ function playerHtml(v){
     '<div class="fst" id="pvf" hidden></div><div class="tl"><span id="pvt">0:00,0</span><div class="bar"><input type="range" id="pvr" min="0" max="1" step="0.01" value="0" aria-label="Chwila filmu"' + dis + '><span class="mk" id="pvm"></span></div><span id="pvd">–</span></div>' +
     '<div class="btns"><button class="ib" type="button" data-pv="back" aria-label="Klatka wstecz"' + dis + '>‹ klatka</button><button class="ib big" type="button" data-pv="play" aria-label="Odtwarzaj"' + dis + '>▶</button><button class="ib" type="button" data-pv="fwd" aria-label="Klatka naprzód"' + dis + '>klatka ›</button><span class="sp"></span>' +
     '<div class="spd" role="group" aria-label="Prędkość">' + [[0.25, '¼×'], [0.5, '½×'], [1, '1×']].map(x => '<button class="ib" type="button" data-spd="' + x[0] + '" aria-pressed="' + (VSPD === x[0]) + '"' + dis + '>' + x[1] + '</button>').join('') + '</div>' +
-    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>⟲</button><button class="ib rysb" type="button" data-pv="draw" aria-pressed="' + (RYSON && f.st === 'ok') + '" title="Rysuj po filmie: linie, kąty, napisy"' + dis + '>✎ Rysuj</button><button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">✕</button></div>' +
+    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>⟲</button><button class="ib rysb" type="button" data-pv="draw" aria-pressed="' + (RYSON && f.st === 'ok') + '" title="Rysuj po filmie: linie, kąty, napisy"' + dis + '>✎ Rysuj</button>' + hq('filmy', 'klawisze i gesty w odtwarzaczu') + '<button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">✕</button></div>' +
     '<div class="rtb" id="pvrt" hidden></div>' +
     '<div class="hint tch">Powiększ dwoma palcami, przesuń jednym. Dwa dotknięcia = z powrotem 1×.</div></div></div>';
 }
@@ -749,6 +752,33 @@ function pnBind(v){
 }
 
 /* ---------- bloki ---------- */
+/* ---------- Pomoc trenera (1.12, PR 7 przeglądu, docs/zmiany/2026-12-01-pomoc-trenera.md): treść w web/pomoc-trener.json,
+ * tematy jak w pomocy klienta (web/pomoc.json), #pomoc/<temat> otwiera temat; znak ? przy kartach z ukrytymi gestami = hq(temat) ---------- */
+let TRH = null;   // wczytana pomoc (pamięć strony)
+const hqTxt = x => esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<kbd>$1</kbd>');
+/** znak ? przy karcie z gestami, których nie widać (przeciąganie, Shift, klawisze) */
+const hq = (id, what) => '<a class="hq" href="#pomoc/' + id + '" aria-label="Pomoc: ' + esc(what) + '" title="Pomoc: ' + esc(what) + '">?</a>';
+async function renderPomoc(open){
+  if (!TRH) {
+    $('#main').innerHTML = head('Panel trenera', 'Pomoc') + '<div class="pg"><div class="card es">Ładowanie…</div></div>';
+    try { const r = await fetch('pomoc-trener.json'); if (!r.ok) throw new Error('HTTP ' + r.status); TRH = await r.json(); }
+    catch (e) { $('#main').innerHTML = head('Panel trenera', 'Pomoc') + '<div class="pg"><div class="card es">Pomoc wczyta się, gdy będzie zasięg.</div></div>'; return; }
+    if (!location.hash.startsWith('#pomoc')) return;
+  }
+  const low = x => String(x).toLowerCase();
+  $('#main').innerHTML = head('Panel trenera', 'Pomoc') + '<div class="pg"><input type="search" id="hq-q" class="search hq-q" placeholder="Szukaj: przeciąganie, klawisze, pakiet…" aria-label="Szukaj w pomocy" autocomplete="off">' +
+    '<div class="hqg" id="hq-l">' + TRH.grupy.map(g => '<section class="card hqc"><h2>' + esc(g.h) + '</h2>' + g.tematy.map(t =>
+      '<details class="hqt" id="hq-' + esc(t.id) + '" data-k="' + esc(low([t.h, t.k || ''].concat(t.t).join(' '))) + '"' + (t.id === open ? ' open' : '') + '><summary>' + esc(t.h) + '</summary>' +
+      t.t.map(x => '<p>' + hqTxt(x) + '</p>').join('') + '</details>').join('') + '</section>').join('') + '</div>' +
+    '<p class="muted" id="hq-none" hidden>Nic nie znalazłem. Spróbuj innego słowa albo zapytaj w Claude.</p></div>';
+  $('#hq-q').oninput = e => {
+    const q = low(e.target.value).trim().split(/\s+/).filter(Boolean); let any = false;
+    document.querySelectorAll('#hq-l details').forEach(d => { const ok = q.every(w => d.dataset.k.includes(w)); d.hidden = !ok; d.open = ok && q.length > 0 || (!q.length && d.id === 'hq-' + open); any = any || ok; });
+    document.querySelectorAll('#hq-l .hqc').forEach(c => { c.hidden = !c.querySelector('details:not([hidden])'); });
+    $('#hq-none').hidden = any;
+  };
+  const d = open && $('#hq-' + open); if (d) setTimeout(() => d.scrollIntoView({ block: 'start' }), 0);   // po scrollTo(0, 0) z hashchange
+}
 function renderBloki(){
   const rows = PUL.blocks.map(b => '<tr class="row" data-k="' + esc(b.id) + '"><td><a class="who" href="#k/' + encodeURIComponent(b.id) + '/bloki">' + esc(b.name) + '</a></td><td class="mono">' + esc(b.block) + '</td><td class="nw">' + esc(dm(b.from)) + '–' + esc(dm(b.to)) + '</td><td>' + (b.to < PUL.today ? 'skończony' : 'kończy się ' + esc(dm(b.to))) + '</td><td>' + (b.dlaKlienta ? 'jest' : '<span class="muted">brak</span>') + '</td><td class="nw"><a class="b" href="#k/' + encodeURIComponent(b.id) + '/bloki">Zamknij blok ›</a></td></tr>').join('');
   $('#main').innerHTML = head('Koniec w ciągu 7 dni albo już po, bez wniosków', 'Bloki do zamknięcia') + '<div class="pg"><div class="card">' +
@@ -1248,6 +1278,9 @@ async function copyTxt(t){
 }
 const cpBtn = (k, cls) => k.link ? '<button class="cp' + (KLC === k.id ? ' done' : '') + (cls || '') + '" type="button" data-copy="' + esc(k.id) + '">' + (KLC === k.id ? '✓ Skopiowano' : '⧉ Kopiuj link') + '</button>' +
   (navigator.share ? '<button class="cp" type="button" data-share="' + esc(k.id) + '">↗ Wyślij…</button>' : '') : '';
+/** „Kopiuj z instrukcją”: link + strona „Pierwsze kroki” (lib pkMsg), w karcie linku i po dodaniu klienta */
+const cpiBtn = k => k.link ? '<button class="cp' + (KLC === k.id + '|i' ? ' done' : '') + '" type="button" data-copyi="' + esc(k.id) + '">' + (KLC === k.id + '|i' ? '✓ Skopiowano' : '⧉ Kopiuj z instrukcją') + '</button>' +
+  '<a class="cp" href="' + esc(TL.pkUrl(k.link)) + '" target="_blank" rel="noopener">Pierwsze kroki ›</a>' : '';
 function klBind(redraw){
   redraw = redraw || (() => { if (location.hash.startsWith('#klienci')) renderKlienci(curSub()); });
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
@@ -1255,9 +1288,14 @@ function klBind(redraw){
     if (await copyTxt(k.link)) { KLC = k.id; redraw(); setTimeout(() => { if (KLC === k.id) { KLC = ''; redraw(); } }, 2500); }
     else alertBox(new Error('Nie udało się skopiować. Zaznacz link i skopiuj ręcznie: ' + k.link));
   });
+  document.querySelectorAll('[data-copyi]').forEach(b => b.onclick = async () => {
+    const k = KL.find(x => x.id === b.dataset.copyi); if (!k) return; const t = TL.pkMsg(k.name, k.link), c = k.id + '|i';
+    if (await copyTxt(t)) { KLC = c; redraw(); setTimeout(() => { if (KLC === c) { KLC = ''; redraw(); } }, 2500); }
+    else alertBox(new Error('Nie udało się skopiować. Zaznacz tekst i skopiuj ręcznie: ' + t));
+  });
   document.querySelectorAll('[data-share]').forEach(b => b.onclick = () => {
     const k = KL.find(x => x.id === b.dataset.share); if (!k) return;
-    navigator.share({ title: 'Siła z Ruchu', text: 'Twój link do aplikacji treningowej:', url: k.link }).catch(() => {});
+    navigator.share({ title: 'Siła z Ruchu', text: TL.pkMsg(k.name, k.link) }).catch(() => {});   // z instrukcją „Pierwsze kroki”
   });
 }
 const curSub = () => decodeURIComponent((location.hash.split('/')[1]) || '');
@@ -1374,7 +1412,7 @@ async function renderKlientUst(id){
     frH('Mail w dniu treningu', 'Ok. ' + mailHour() + ':00, gdy plan ma na dziś trening z datą, a klient go jeszcze nie zaczął. Bez daty w planie, w dni wolne i przy własnych treningach mail nie idzie.', swH('mail', d.mail, 'Mail w dniu treningu')) +
     mailTestH(k, ch) +
     frH('Mail po komentarzu', 'Ok. 20:00, gdy tego dnia skomentowałeś jego trening (sesja, ćwiczenie, film): pierwsze zdanie i przycisk do zakładki Trener. Najwyżej jeden dziennie.', swH('mailKom', d.mailKom, 'Mail po komentarzu')));
-  else if (sec === 'link') body = '<div class="card" id="kl-linkc"><h2>Link do aplikacji</h2>' + (k.link ? '<div class="linkbox mono" id="kl-link">' + esc(k.link) + '</div><div class="row2">' + cpBtn(k) + '</div>' +
+  else if (sec === 'link') body = '<div class="card" id="kl-linkc"><h2>Link do aplikacji</h2>' + (k.link ? '<div class="linkbox mono" id="kl-link">' + esc(k.link) + '</div><div class="row2">' + cpBtn(k) + cpiBtn(k) + '</div>' +
       '<p class="mstat" id="kl-seen">' + seenTxt(k) + '</p>' +
       '<p class="legend">„Wyślij…” (na telefonie) otwiera SMS, WhatsApp albo mail. Na iPhonie klient po dodaniu aplikacji do ekranu głównego wkleja ten link jeszcze raz.</p>'
       : '<p class="muted">Brak adresu aplikacji: ustaw właściwość skryptu PWA_URL.</p>') +
@@ -1553,7 +1591,7 @@ function renderNowyKlient(){
   if (n.done) {
     const k = n.done;
     $('#main').innerHTML = top + '<div class="pg"><div class="card w1"><div class="okbox" role="status"><b>✓ Dodano: ' + esc(k.name) + '</b>W planach JSON: „klient”: <span class="mono">"' + esc(k.id) + '"</span>. Folder na filmy jest gotowy.</div>' +
-      (k.link ? '<span class="lab">Link do aplikacji</span><div class="linkbox mono" id="kl-link">' + esc(k.link) + '</div><div class="row2">' + cpBtn(k) + '</div>' : '<p class="err">Brak adresu aplikacji: ustaw właściwość skryptu PWA_URL, potem link będzie w ustawieniach klienta.</p>') +
+      (k.link ? '<span class="lab">Link do aplikacji</span><div class="linkbox mono" id="kl-link">' + esc(k.link) + '</div><div class="row2">' + cpBtn(k) + cpiBtn(k) + '</div>' : '<p class="err">Brak adresu aplikacji: ustaw właściwość skryptu PWA_URL, potem link będzie w ustawieniach klienta.</p>') +
       '<div class="sec nob">Co dalej</div><ol class="steps"><li>Wyślij link (' + esc(k.name) + ' otwiera go na telefonie i dodaje aplikację do ekranu głównego).</li><li>Przygotuj plan z „klient”: "' + esc(k.id) + '".</li>' +
       '<li>Do czasu planu aplikacja pokazuje „Jeszcze nie masz planu”. Na pulpicie osoba pojawi się po „Przelicz teraz”.</li></ol>' +
       '<div class="row2 mt14"><a class="b" href="' + kHref(k.id, 'ustawienia') + '">Ustawienia: ' + esc(k.name) + ' ›</a><button class="b" type="button" id="kl-next">Dodaj kolejnego</button></div></div></div>';
@@ -1675,7 +1713,7 @@ async function renderKalendarz(a, b){
   const leg = '<p class="kleg hint"><span><i class="ok">✓</i> zrobiona</span><span><i class="lv">●</i> w trakcie</span><span><i class="la">!</i> zaległa</span><span><i class="sk">⊘</i> pominięta</span><span>kolor paska = klient</span></p>';
   const empty = !inM.length && !und.length && !okn.length ? '<div class="card es"><b>Pusto</b>' + (month ? 'W tym miesiącu' : 'W tym tygodniu') + ' nie ma jednostek z datą.</div>' : '';
   const dnd = !month || units.some(kMovable) ? '<span class="hide-m">przeciągnij niezrobioną jednostkę na inny dzień (inny tydzień: z potwierdzeniem)</span>' : '';
-  $('#main').innerHTML = head(eb, 'Kalendarz', seg) + '<div class="pg kpg">' + bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + okH + grid + empty + undH + leg.replace('</p>', dnd + '</p>') + '</div>';
+  $('#main').innerHTML = head(eb, 'Kalendarz', seg + hq('kalendarz', 'przeciąganie w kalendarzu')) + '<div class="pg kpg">' + bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + okH + grid + empty + undH + leg.replace('</p>', dnd + '</p>') + '</div>';
   document.querySelectorAll('[data-kf]').forEach(c => c.onclick = () => { KFI = c.dataset.kf; renderKalendarz(a, b); });
   if (KW) { const j = KW.k ? KLIST.findIndex(u => kKey(u) === KW.k) : KW.i; if (KLIST[j]) kwOpen(j); else kwClose(); }
 }
@@ -1692,7 +1730,7 @@ async function kwOpen(i){
   const st = { done: 'zrobiona', live: 'w trakcie', late: 'zaległa', skip: 'pominięta', wait: u.date === PUL.today ? 'dziś' : 'zaplanowana' }[u.st];
   const eb = [u.name, u.block ? 'blok ' + u.block : '', u.week ? 'tydz. ' + u.week : '', u.day, st + (u.date ? ' ' + dowDm(u.date) : ' · bez daty'), u.led ? 'prowadzona przez Ciebie' : ''].filter(Boolean).map(esc).join(' · ');
   const shell = body => '<div class="kwd" role="dialog" aria-modal="true" aria-labelledby="kw-t" style="--c:' + kColor(u.id) + '"><header class="kwh"><div><div class="eb">' + eb + '</div><h2 id="kw-t">' + esc(u.title) + '</h2></div>' +
-    '<a class="sb" href="' + kHref(u.id, u.st === 'done' ? 'sesje' : 'plan') + '">Karta klienta ›</a><button type="button" class="b kwx" data-kwx aria-label="Zamknij">✕</button></header>' +
+    hq('jednostka', 'okno jednostki i edycja') + '<a class="sb" href="' + kHref(u.id, u.st === 'done' ? 'sesje' : 'plan') + '">Karta klienta ›</a><button type="button" class="b kwx" data-kwx aria-label="Zamknij">✕</button></header>' +
     '<div class="kwb">' + body + '</div><footer class="kwf">' + near(i - 1) + '<span class="hint hide-m">← → poprzednia / następna z kalendarza</span>' + near(i + 1) + '</footer></div>';
   if (!CK[u.id]) {
     o.innerHTML = shell('<div class="es">Ładowanie…</div>');
@@ -2588,7 +2626,7 @@ function planView(d, dates, today){
   const last = weeks[weeks.length - 1], usedNext = (d.plan || []).some(r => r.week === last + 1);
   const bar = '<div class="pgt">' + chips + '<span class="sp"></span>' +
     '<button class="b" type="button" data-pgadd' + (usedNext ? ' disabled title="Tydzień ' + (last + 1) + ' jest już w planie: użyj „Kopiuj tydzień…”"' : '') + '>+ Tydzień ' + (last + 1) + '</button>' +
-    '<button class="b" type="button" data-pgcp>Kopiuj tydzień…</button>' + seg + '</div>';
+    '<button class="b" type="button" data-pgcp>Kopiuj tydzień…</button>' + seg + hq('plan', 'siatka planu: przeciąganie i Shift') + '</div>';
   const maxW = Math.max(...(d.plan || []).map(r => r.week)), c = PGC && PGC.id === id ? PGC : null;
   const form = c ? '<div class="card pgf"><label>Kopiuj tydzień <select id="pg-from">' + weeks.map(w => '<option value="' + w + '"' + (w === c.from ? ' selected' : '') + '>' + w + '</option>').join('') + '</select></label>' +
     '<label>do tygodnia <input id="pg-to" type="number" min="1" max="200" inputmode="numeric" value="' + esc(c.to) + '"></label>' +

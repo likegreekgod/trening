@@ -1978,6 +1978,101 @@ test('panel: rysowanie po filmie (✎ Rysuj: linia, kąt, cofnij, zapis do Log.r
 // Czytelność głównych ekranów panelu (1.12, przegląd po #195, D6): kontrast tekstu wg WCAG 1.4.3, czcionki ≥ 12 px, bez poziomego przewijania,
 // a na telefonie i iPadzie (dotyk) także cele ≥ 44 px. KNOWN = problemy znane z przeglądu, do poprawy w PR „panel na wspólnych częściach”;
 // lista tylko maleje (nowy problem przerywa test). A11Y_DUMP=plik zapisuje pełną listę.
+// PR 7 przeglądu po #195 (1.12): pomoc trenera w panelu (web/pomoc-trener.json), znak ? przy ukrytych gestach,
+// „Kopiuj z instrukcją” przy linku klienta i strona „Pierwsze kroki” dla nowego klienta
+test('panel: Pomoc (tematy z pliku, szukanie, adres #pomoc/<temat>, znak ? przy gestach, „Więcej” na telefonie)', { timeout: 90000 }, async () => {
+  const H = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'web', 'pomoc-trener.json'), 'utf8'));
+  const ids = H.grupy.flatMap(g => g.tematy.map(t => t.id));
+  assert.equal(new Set(ids).size, ids.length, 'id tematów bez powtórzeń');
+  H.grupy.forEach(g => g.tematy.forEach(t => { assert.ok(t.h && t.t.length && t.k, t.id + ': nagłówek, treść i słowa do szukania'); assert.match(t.id, /^[a-z]+$/); }));
+  const used = [...fs.readFileSync(path.join(__dirname, '..', 'web', 'trener.js'), 'utf8').matchAll(/hq\('([a-z]+)'/g)].map(m => m[1]);
+  assert.ok(used.length >= 4); used.forEach(id => assert.ok(ids.includes(id), 'znak ? prowadzi do istniejącego tematu: ' + id));
+  const { ctx, p } = await page([], { loggedIn: true });
+  await p.goto(base + 'trener.html#dzis'); await p.waitForSelector('#hlp');
+  await p.click('#hlp'); await p.waitForSelector('#hq-l');
+  assert.equal(await p.getAttribute('#hlp', 'aria-current'), 'page');
+  assert.deepEqual(await p.$$eval('#hq-l .hqc h2', a => a.map(x => x.textContent)), H.grupy.map(g => g.h));
+  assert.equal(await p.$$eval('#hq-l details', a => a.length), ids.length);
+  assert.equal(await p.$$eval('#hq-l details[open]', a => a.length), 0, 'bez adresu tematu wszystko zwinięte');
+  assert.ok(await p.$$eval('#hq-filmy kbd', a => a.length) >= 5, 'klawisze jak klawisze');
+  assert.equal(await p.$eval('#hq-filmy', d => d.innerHTML.includes('`') || d.innerHTML.includes('**')), false, 'bez znaczników z pliku');
+  // szukanie: zostają tematy z tym słowem, reszta i puste grupy znikają
+  await p.fill('#hq-q', 'shift');
+  assert.deepEqual(await p.$$eval('#hq-l details:not([hidden])', a => a.map(d => d.id)), ['hq-plan']);
+  assert.equal(await p.$eval('#hq-plan', d => d.open), true);
+  assert.equal(await p.$$eval('#hq-l .hqc:not([hidden])', a => a.length), 1);
+  await p.fill('#hq-q', 'zzzz'); assert.equal(await p.isVisible('#hq-none'), true);
+  await p.fill('#hq-q', ''); assert.equal(await p.$$eval('#hq-l details:not([hidden])', a => a.length), ids.length);
+  // adres tematu: otwarty i widoczny na górze ekranu
+  await p.goto(base + 'trener.html#pomoc/pakiety'); await p.waitForSelector('#hq-pakiety[open]'); await p.waitForTimeout(100);
+  assert.equal(await p.$eval('#hq-pakiety', d => { const r = d.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight - 100; }), true, 'temat na ekranie');
+  // znak ? przy gestach: kalendarz, okno jednostki, siatka planu, odtwarzacz
+  await p.goto(base + 'trener.html#kalendarz'); await p.waitForSelector('.hq[href="#pomoc/kalendarz"]');
+  const hb = await p.$eval('.hq[href="#pomoc/kalendarz"]', a => { const r = a.getBoundingClientRect(); return [r.width, r.height, a.getAttribute('aria-label')]; });
+  assert.deepEqual(hb.slice(0, 2), [44, 44], 'cel dotyku 44 px'); assert.match(hb[2], /^Pomoc: /);
+  await p.click('.ku:has-text("Ania"):has-text("Góra")'); await p.waitForSelector('#kw .hq[href="#pomoc/jednostka"]');
+  await p.click('#kw .hq'); await p.waitForSelector('#hq-jednostka[open]');
+  assert.equal(await p.isVisible('#kw'), false, 'zmiana adresu zamyka okno jednostki');
+  await p.goto(base + 'trener.html#k/ania/plan'); await p.waitForSelector('.hq[href="#pomoc/plan"]');
+  await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('[data-vk="film1|3"]'); await p.click('[data-vk="film1|3"]');
+  await p.waitForSelector('.hq[href="#pomoc/filmy"]');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+  // telefon: Pomoc w „Więcej”
+  const t = await page([], { loggedIn: true, vp: { width: 390, height: 844 } });
+  await t.p.goto(base + 'trener.html#wiecej'); await t.p.waitForSelector('.mo a[href="#pomoc"]');
+  await t.p.click('.mo a[href="#pomoc"]'); await t.p.waitForSelector('#hq-l');
+  await t.p.goto(base + 'trener.html#pomoc/asystent'); await t.p.waitForSelector('#hq-asystent[open]'); await t.p.waitForTimeout(100);
+  const [y, sy] = await t.p.$eval('#hq-asystent', d => [d.getBoundingClientRect().top, scrollY]);
+  assert.ok(sy > 0 && y >= 56 && y < 844 - 120, 'ostatni temat przewinięty na ekran, pod pasek: ' + y + ' / ' + sy);
+  await t.p.goto(base + 'trener.html#pomoc'); await t.p.waitForSelector('#hq-l');
+  assert.equal(await t.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'bez przewijania w bok');
+  await shot(t.p, 'trener-pomoc-telefon.png');
+  assert.deepEqual(t.p.errors, []);
+  await t.ctx.close();
+});
+
+test('panel: link klienta z instrukcją („Kopiuj z instrukcją”, „Pierwsze kroki ›”, „↗ Wyślij…” z wiadomością)', async () => {
+  const { ctx, p } = await page([], { loggedIn: true });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await p.addInitScript(() => { navigator.share = d => { window.__shared = d; return Promise.resolve(); }; });
+  await p.goto(base + 'trener.html#k/bartek/ustawienia/link'); await p.waitForSelector('[data-copyi="bartek"]');
+  const link = 'https://example.com/trening/?k=kbbbbbbbbbb2', pk = 'https://example.com/trening/pierwsze-kroki.html';
+  assert.equal(await p.getAttribute('a.cp[href$="pierwsze-kroki.html"]', 'href'), pk);
+  assert.equal(await p.getAttribute('a.cp[href$="pierwsze-kroki.html"]', 'target'), '_blank');
+  await p.click('[data-copyi="bartek"]'); await p.waitForSelector('[data-copyi="bartek"].done');
+  const msg = await p.evaluate(() => navigator.clipboard.readText());
+  assert.equal(msg, ['Cześć Bartek! Twój link do aplikacji treningowej:', link, '', 'Jak zacząć (2 minuty): dodaj aplikację na ekran główny, zapisz pierwszą serię i nagraj film.', pk].join('\n'));
+  assert.match(await p.textContent('[data-copyi="bartek"]'), /Skopiowano/);
+  assert.match(await p.textContent('[data-copy="bartek"]'), /Kopiuj link/, 'zwykłe kopiowanie bez zmian');
+  const sh = await p.$('[data-share="bartek"]');
+  assert.ok(sh, '↗ Wyślij… tam, gdzie jest navigator.share'); await sh.click(); await p.waitForFunction(() => window.__shared);
+  assert.equal(await p.evaluate(() => window.__shared.text), msg, 'Wyślij też z instrukcją');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('Pierwsze kroki: strona bez skryptów i danych klienta, zrzuty w 2×, czytelna na telefonie i komputerze (jasny i ciemny)', { timeout: 60000 }, async () => {
+  const { probe, unknown } = require('./a11y');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'pierwsze-kroki.html'), 'utf8');
+  assert.doesNotMatch(html, /<script/i); assert.match(html, /script-src 'none'/);
+  assert.doesNotMatch(html, /[?&]k=k/, 'bez klucza klienta');
+  for (const [vp, scheme] of [[{ width: 390, height: 844 }, 'light'], [{ width: 390, height: 844 }, 'dark'], [{ width: 1180, height: 820 }, 'light'], [{ width: 1180, height: 820 }, 'dark']]) {
+    const { ctx, p } = await page([], { vp, scheme, touch: vp.width < 768 });
+    await p.goto(base + 'pierwsze-kroki.html'); await p.waitForSelector('main .st');
+    await p.evaluate(async () => { for (const i of document.images) { i.loading = 'eager'; if (!i.complete) await new Promise(r => { i.onload = i.onerror = r; }); } });
+    const imgs = await p.$$eval('img[src^="pk/"]', a => a.map(i => [i.getAttribute('src'), i.naturalWidth, +i.getAttribute('width'), i.naturalHeight, +i.getAttribute('height')]));
+    assert.equal(imgs.length, 4);
+    imgs.forEach(([src, nw, w, nh, h]) => { assert.equal(nw, 2 * w, src + ': ostrość 2×'); assert.ok(Math.abs(nh - 2 * h) <= 1, src + ': proporcje z atrybutów'); });
+    assert.equal(await p.$$eval('main .st', a => a.length), 7);
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.deepEqual(unknown(await probe(p, { targets: vp.width < 768 }), []), [], vp.width + ' ' + scheme);
+    if (vp.width < 768 && scheme === 'light') await shot(p, 'pierwsze-kroki-telefon.png');
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
+
 const A11Y_KNOWN_PANEL = [];
 // PR 5 przeglądu po #195: panel składa się z tych samych przycisków co aplikacja (web/styl.html). Panel jest gęstszy (wysokość, odstęp),
 // ale krój, rozmiar, kolory, obrys i zaokrąglenie mają być te same: zwykły (.b, .sb), główny (.b.p, .sb.acc), niszczący (.cp.danger / .b.x).
@@ -2004,10 +2099,10 @@ test('panel = aplikacja: przyciski zwykły, główny i niszczący wyglądają ta
   }
 });
 
-test('panel: czytelność Dziś, Kalendarz, Klienci, karta klienta, Filmy, Ustawienia (telefon, iPad, komputer; jasny i ciemny)', { timeout: 240000 }, async () => {
+test('panel: czytelność Dziś, Kalendarz, Klienci, karta klienta, link klienta, Filmy, Ustawienia, Pomoc (telefon, iPad, komputer; jasny i ciemny)', { timeout: 240000 }, async () => {
   const { probe, unknown } = require('./a11y');
   const bad = [];
-  const routes = ['dzis', 'kalendarz', 'klienci', 'k/ania/przeglad', 'k/ania/plan', 'k/ania/sesje', 'filmy', 'ustawienia'];
+  const routes = ['dzis', 'kalendarz', 'klienci', 'k/ania/przeglad', 'k/ania/plan', 'k/ania/sesje', 'k/bartek/ustawienia/link', 'filmy', 'ustawienia', 'pomoc'];
   for (const [vp, width, height, touch] of [['tel', 390, 844, true], ['ipad', 820, 1180, true], ['komputer', 1440, 900, false]]) for (const scheme of ['light', 'dark']) {
     const { ctx, p } = await page([], { loggedIn: true, scheme, vp: { width, height }, pkg: true, agent: true, touch });   // ekran dotykowy: (pointer: coarse)
     for (const r of routes) {

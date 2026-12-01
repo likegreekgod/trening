@@ -2147,6 +2147,15 @@
   /** „m:ss” albo „n s” dla TUT */
   L.tutTxt = s => s >= 60 ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : s + ' s';
 
+  /** „Kopiuj z instrukcją” w panelu (1.12, PR 7): wiadomość dla nowego klienta z jego linkiem i stroną „Pierwsze kroki”
+   *  (pierwsze-kroki.html obok aplikacji, ten sam adres strony co link); bez klucza w adresie instrukcji */
+  L.pkUrl = link => { try { const u = new URL('pierwsze-kroki.html', link); return u.origin + u.pathname; } catch (e) { return ''; } };
+  L.pkMsg = (name, link) => {
+    const n = String(name || '').trim().split(/\s+/)[0], pk = L.pkUrl(link);
+    return [(n ? 'Cześć ' + n + '!' : 'Cześć!') + ' Twój link do aplikacji treningowej:', link, '',
+      'Jak zacząć (2 minuty): dodaj aplikację na ekran główny, zapisz pierwszą serię i nagraj film.', pk].join('\n');
+  };
+
   root.TL = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);

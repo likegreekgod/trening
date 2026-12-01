@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Siła z Ruchu – pierwsze kroki</title>
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* „Pierwsze kroki” (1.12, PR 7 przeglądu, docs/zmiany/2026-12-01-pomoc-trenera.md): strona dla nowego klienta, którą trener
+     wysyła razem z linkiem („Kopiuj z instrukcją” w panelu). Bez skryptów i bez klucza; zrzuty z danych przykładowych w pk/ (rysuje je tools/pk-zrzuty.js). */
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--f-body)}
+  header{background:var(--bar);color:var(--bar-ink);border-bottom:3px solid var(--accent);padding:18px 16px 16px}
+  header .in,main{max-width:720px;margin:0 auto}
+  .eb{display:flex;align-items:center;gap:8px;font:600 12px/1.3 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--bar-muted)}
+  h1{margin:6px 0 4px;font:800 36px/1 var(--f-display);text-transform:uppercase;letter-spacing:.01em}
+  header p{margin:0;color:var(--bar-muted)}
+  main{padding:8px 16px 40px;display:grid;gap:var(--gap)}
+  .st{background:var(--surface);border-radius:var(--rc);box-shadow:var(--shadow);padding:16px;display:grid;gap:10px}
+  .st h2{margin:0;display:flex;align-items:center;gap:10px;font:800 24px/1.05 var(--f-display);text-transform:uppercase;color:var(--ink-2)}
+  .st h2 i{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--ink-2);color:var(--surface);font:700 16px/1 var(--f-body);font-style:normal}
+  .st p,.st li{margin:0;color:var(--ink-2)}
+  .st ol,.st ul{margin:0;padding-left:20px;display:grid;gap:4px}
+  .st b{color:var(--ink)}
+  .os{display:grid;gap:10px}
+  .os h3{margin:0;font:600 12px/1.3 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  figure{margin:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;max-width:390px;background:var(--surface)}
+  figure img{display:block;width:100%;height:auto}
+  .note{font-size:14px;color:var(--muted)}
+  @media (min-width:768px){
+    h1{font-size:44px}
+    .st{grid-template-columns:minmax(0,1fr) 320px;column-gap:20px;align-items:start}
+    .st > figure{grid-column:2;grid-row:1 / span 4}
+    .os{grid-template-columns:1fr 1fr;column-gap:20px}
+  }
+</style>
+</head>
+<body>
+<header><div class="in">
+  <div class="eb"><img src="icons/favicon.svg" alt="" width="20" height="20"> Siła z Ruchu</div>
+  <h1>Pierwsze kroki</h1>
+  <p>Twój plan treningowy w telefonie. Zajmie Ci to 2 minuty.</p>
+</div></header>
+<main>
+  <section class="st">
+    <h2><i>1</i>Otwórz link od trenera</h2>
+    <p>Otwórz go w <b>Safari</b> na iPhonie albo w <b>Chrome</b> na Androidzie. Jeśli otworzył się w Messengerze, Instagramie albo WhatsAppie, wybierz „Otwórz w przeglądarce”.</p>
+    <p>Link jest tylko Twój. Nie przesyłaj go dalej: kto go ma, widzi Twój plan.</p>
+  </section>
+
+  <section class="st">
+    <h2><i>2</i>Dodaj na ekran główny</h2>
+    <figure><img src="pk/dodaj.png" alt="Ekran aplikacji z instrukcją dodania na ekran główny iPhone'a" width="390" height="429" loading="lazy"></figure>
+    <div class="os">
+      <div><h3>iPhone</h3><ol><li>Dotknij <b>Udostępnij</b> na pasku Safari.</li><li>Wybierz <b>Do ekranu początkowego</b>.</li><li>Dotknij <b>Dodaj</b>.</li></ol></div>
+      <div><h3>Android</h3><ol><li>Dotknij <b>Zainstaluj aplikację</b>, gdy aplikacja to zaproponuje,</li><li>albo w menu <b>⋮</b> wybierz <b>Dodaj do ekranu głównego</b>.</li></ol></div>
+    </div>
+    <p>Od teraz otwieraj trening z ikony <b>Siła z Ruchu</b>. Działa też bez zasięgu: zapisy wyślą się same, gdy wróci internet.</p>
+  </section>
+
+  <section class="st">
+    <h2><i>3</i>Zapisz serię</h2>
+    <figure><img src="pk/seria.png" alt="Karta ćwiczenia z seriami: pola kg i powtórzeń, przycisk ✓" width="390" height="508" loading="lazy"></figure>
+    <p>Szare liczby w polach to plan. Zrobiłeś tak samo? Dotknij <b>✓</b>. Inaczej? Wpisz swoją liczbę.</p>
+    <p>Drugie dotknięcie <b>✓</b> oznacza serię nieudaną (<b>✕</b>). Żółte pole znaczy, że seria czeka na zasięg.</p>
+  </section>
+
+  <section class="st">
+    <h2><i>4</i>Powiedz, jak ciężko było</h2>
+    <figure><img src="pk/swiatla.png" alt="Cztery światła: Lekko, Średnio, Ciężko, Nieudana" width="390" height="222" loading="lazy"></figure>
+    <ul><li><b>Lekko</b>: szybko i czysto, mógłbyś zrobić jeszcze 3 powtórzenia.</li><li><b>Średnio</b>: wolniej, zostały 2 powtórzenia.</li><li><b>Ciężko</b>: walka, zostało 0–1.</li><li><b>Nieudana</b>: seria nie wyszła.</li></ul>
+    <p>Na tej podstawie trener dobiera ciężar na kolejny trening.</p>
+  </section>
+
+  <section class="st">
+    <h2><i>5</i>Nagraj film, gdy trener poprosi</h2>
+    <p>Przy serii jest ikona kamery. Nagraj serię albo wybierz film z telefonu: trafi prosto do trenera, a jego uwagi zobaczysz w zakładce <b>Trener</b>.</p>
+  </section>
+
+  <section class="st">
+    <h2><i>6</i>Zakończ trening</h2>
+    <figure><img src="pk/koniec.png" alt="Podsumowanie treningu: jak ciężki był cały trening i samopoczucie" width="390" height="371" loading="lazy"></figure>
+    <p>Na końcu oceń cały trening, samopoczucie i ewentualny ból, potem <b>Zakończ i zapisz</b>.</p>
+  </section>
+
+  <section class="st">
+    <h2><i>?</i>Coś niejasne?</h2>
+    <p>W aplikacji dotknij <b>?</b> w górnym pasku: są tam krótkie odpowiedzi i słowniczek. Pytania o trening pisz trenerowi w komentarzu do ćwiczenia.</p>
+    <p class="note">Strona nie zawiera Twoich danych. Zdjęcia ekranów pokazują przykładowy plan.</p>
+  </section>
+</main>
+</body>
+</html>

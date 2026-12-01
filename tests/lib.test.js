@@ -1534,3 +1534,17 @@ test('dystans („20 m”, od 1.12): serie się liczą, metry nie wchodzą do to
   assert.deepEqual(L.strengthSeries(sets, 'Single-Arm Farmer Carry'), []);
   assert.deepEqual(L.records(sets).map(r => r.name), ['Przysiad']);
 });
+
+test('pkUrl / pkMsg: wiadomość z linkiem i stroną „Pierwsze kroki” (PR 7 przeglądu, 1.12)', () => {
+  const link = 'https://example.com/trening/?k=kbbbbbbbbbb2';
+  assert.equal(L.pkUrl(link), 'https://example.com/trening/pierwsze-kroki.html', 'strona bez klucza w adresie');
+  assert.equal(L.pkUrl('https://example.com/trening/index.html?k=x#plan'), 'https://example.com/trening/pierwsze-kroki.html');
+  assert.equal(L.pkUrl('to nie link'), '');
+  const m = L.pkMsg('Bartek Nowak', link).split('\n');
+  assert.equal(m[0], 'Cześć Bartek! Twój link do aplikacji treningowej:', 'tylko pierwsze imię');
+  assert.equal(m[1], link);
+  assert.match(m[3], /ekran główny.*serię.*film/);
+  assert.equal(m[4], 'https://example.com/trening/pierwsze-kroki.html');
+  assert.match(L.pkMsg('', link), /^Cześć! Twój link/);
+  assert.doesNotMatch(m[4], /k=/, 'klucz tylko w linku klienta');
+});

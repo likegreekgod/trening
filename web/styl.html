@@ -51,6 +51,9 @@
   .w{width:auto}
   .hhelp{position:relative;width:44px;height:44px;display:grid;place-items:center;color:var(--bar-ink)}
   .hhelp span{width:26px;height:26px;border:1.5px solid var(--bar-muted);border-radius:50%;display:grid;place-items:center;font:700 var(--fs-3)/1 var(--f-body)}
+  .hq{display:inline-grid;place-items:center;width:44px;height:44px;font:700 13px/1 var(--f-body);color:var(--muted);text-decoration:none;position:relative}
+  .hq::before{content:'';position:absolute;left:10px;top:10px;width:24px;height:24px;box-sizing:border-box;border:1.5px solid currentColor;border-radius:50%}
+  kbd{font:500 13px/1 var(--f-mono);padding:2px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:var(--r-s);background:var(--bg);color:var(--ink);white-space:nowrap}
   .hhelp.dot::after{content:'';position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:2px solid var(--bar)}
   /* pasek dni (kopia reguł .wk-s / .wk-d z web/index.html) */
   .wk-s{display:flex;align-items:center;gap:4px;overflow-x:auto;padding:6px 8px 4px;scrollbar-width:none}
@@ -105,6 +108,11 @@
     <div class="card"><p class="lbl" style="margin:0">Nowe w aplikacji · 01.12</p><p style="margin:6px 0 0;font:800 var(--fs-5)/1.1 var(--f-display);text-transform:uppercase">Pomoc i słowniczek pod ?</p><p style="margin:6px 0 10px;color:var(--ink-2)">Dwa, trzy zdania. „Zobacz” otwiera pomoc, „Rozumiem” chowa kartę.</p>
       <div class="row"><button class="btn w" style="flex:1">Zobacz</button><button class="ghost w" style="flex:1;justify-content:center">Rozumiem</button></div></div>
     <p class="tip">Treść pomocy, nowości i słowniczka: <code>web/pomoc.json</code>. Zasady: <code>docs/wyglad.md</code>, „Pomoc klienta”.</p>
+    <p class="lbl">Panel: znak ? przy karcie z ukrytym gestem · kółko 24 px, cel 44 px</p>
+    <div class="row" style="align-items:center;gap:8px"><span>Kalendarz</span><a class="hq" href="#" aria-label="Pomoc: przeciąganie w kalendarzu">?</a></div>
+    <p class="lbl">Klawisz w treści pomocy</p>
+    <p style="margin:0"><kbd>Shift</kbd> + przeciągnięcie kopiuje, <kbd>Esc</kbd> zamyka.</p>
+    <p class="tip">Pomoc trenera: <code>web/pomoc-trener.json</code>, zasady w <code>docs/wyglad.md</code>, „Pomoc trenera”.</p>
   </section>
 
   <section>
