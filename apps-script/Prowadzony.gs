@@ -214,7 +214,7 @@ function trSerieRows_(rows, list, all, simple) {
     const name = String(r.cwiczenie).trim(), pr = String(r.powt === undefined || r.powt === null ? '' : r.powt).trim();
     const sd = ledBlank_(x.strony) ? undefined : sidesNorm_(x.strony), so = sd ? sidesOf_(sd) : null;   // strony L/P: powt = słabsza strona
     if (sd === '') return { error: name + ' (seria ' + x.set + '): strony podaj jako „L10 P8” (lewa, prawa).' };
-    const reps = ledReps_(so ? String(Math.min(so.l, so.p)).replace('.', ',') + (timed_(pr) ? ' s' : '') : ledBlank_(x.powt) ? pr : x.powt);
+    const reps = ledReps_(so ? String(Math.min(so.l, so.p)).replace('.', ',') + (unitOf_(pr) ? ' ' + unitOf_(pr) : '') : ledBlank_(x.powt) ? pr : x.powt);
     if (reps.error) return { error: name + ' (seria ' + x.set + '): ' + (ledBlank_(x.powt) ? 'w planie „' + pr + '”, podaj liczbę powtórzeń (powt).' : reps.error + '.') };
     const pk = r.kg === undefined || r.kg === null ? '' : r.kg, planKg = ledKg_(pk), kgIn = ledBlank_(x.kg) ? null : ledKg_(x.kg);
     if (kgIn && kgIn.error) return { error: name + ' (seria ' + x.set + '): ' + kgIn.error + '.' };

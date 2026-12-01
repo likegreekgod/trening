@@ -20,7 +20,9 @@
     return /^\d+(\s*\+\s*\d+)+$/.test(t) ? t.split('+').reduce((a, b) => a + (parseInt(b) || 0), 0) : parseInt(t);
   };
   /** ćwiczenie na czas: „30 s”, „45 sek” → 's', „2 min” → 'min', inaczej '' (wtedy w polu serii zamiast powtórzeń wpisuje się czas) */
-  L.timeUnit = v => { const m = /^\s*\d+(?:[.,]\d+)?\s*(sekund|sek|sec|s|min)(?![a-ząćęłńóśźż])/i.exec(String(v === undefined || v === null ? '' : v)); return !m ? '' : /^min/i.test(m[1]) ? 'min' : 's'; };
+  // jednostka ćwiczenia bez powtórzeń: „30 s” → 's', „2 min” → 'min', „20 m” (dystans, od 1.12) → 'm'; '' = powtórzenia.
+  // Każda niepusta = bez tonażu, e1RM, wykresu siły i rekordu (serie liczą się normalnie); stoper tylko przy 's'.
+  L.timeUnit = v => { const m = /^\s*\d+(?:[.,]\d+)?\s*(sekund|sek|sec|s|min|m)(?![a-ząćęłńóśźż])/i.exec(String(v === undefined || v === null ? '' : v)); return !m ? '' : /^min/i.test(m[1]) ? 'min' : /^m$/i.test(m[1]) ? 'm' : 's'; };
   /** zakres powtórzeń z planu: „8-12”, „8–12” → {lo: 8, hi: 12}; liczba, kompleks, „/str”, czas → null (klient wpisuje, ile zrobił) */
   L.repRange = v => { const m = /^\s*(\d+)\s*[-–]\s*(\d+)\s*$/.exec(String(v === undefined || v === null ? '' : v)); return m && +m[2] > +m[1] ? { lo: +m[1], hi: +m[2] } : null; };
   /* ---------- rodzaj obciążenia (30.11): ciężar w kg, masa ciała „BW”, guma z pomocą „guma czerwona” (tekst: bez tonażu i e1RM) ---------- */
@@ -32,7 +34,7 @@
   /** rodzaj + pole → wartość kg do zapisu: bw → „BW”, band → „guma” + kolor, kg → pole bez zmian */
   L.loadKg = (kind, v) => { const t = String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim();
     return kind === 'bw' ? 'BW' : kind === 'band' ? ('guma ' + t.replace(/^guma\b[\s:·-]*/i, '')).trim().slice(0, L.KG_TXT) : t; };
-  L.repsLabel = v => ({ s: 'sek.', min: 'min' }[L.timeUnit(v)] || 'powt.');
+  L.repsLabel = v => ({ s: 'sek.', min: 'min', m: 'metry' }[L.timeUnit(v)] || 'powt.');
   /* ---------- strony L/P (1.12): seria „/str” = lewa i prawa osobno; Log.strony „L10 P8”, Log.powt = słabsza strona ---------- */
   /** plan „8/str”, „30 s/str”, „8 na stronę”, „8 każda” → true (= perSide_ w Code.gs) */
   L.perSide = v => /\/\s*str|na\s+stron|każd/i.test(String(v === undefined || v === null ? '' : v));
@@ -1042,7 +1044,7 @@
       const p = P[l.tydzien + '|' + l.jednostka + '|' + l.nr_cw] || {}, kg = nf(l.kg), reps = nf(l.powt), rpe = nf(l.rpe);
       const name = String(l.cwiczenie || p.name || ''), date = dates[l.tydzien + '|' + l.jednostka] || String(l.data || '').slice(0, 10);
       const one = p.pct > 0 && typeof p.kg === 'number' && p.kg > 0 ? p.kg / p.pct : NaN;
-      return { name, date, week: +l.tydzien, block: p.block || '', prio: p.prio || '', grp: L.groupOf(p.group, name), kg, reps, rpe, tr: L.tonReps(l, p.reps),
+      return { name, date, week: +l.tydzien, block: p.block || '', prio: p.prio || '', grp: L.groupOf(p.group, name), kg, reps, rpe, tr: L.tonReps(l, p.reps), timed: !!L.timeUnit(p.reps),
         fail: /FAIL/.test(l.typ || ''), drop: /DROP/.test(l.typ || '') || /^D/i.test(String(l.seria)), plan: String(p.name || ''),
         rel: kg > 0 && one > 0 ? kg / one : NaN };
     }).filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s.date));
@@ -1050,7 +1052,7 @@
   /** siła w czasie dla ćwiczenia: boje (R/P) = najlepsze zaliczone kg dnia, pozostałe = najlepsze e1RM dnia; pr = rekord do tego dnia */
   L.strengthSeries = (sets, name, kgOnly) => {   // kgOnly: najcięższy zaliczony ciężar dnia (tryb PROSTY, jak w bojach)
     const by = {};
-    sets.filter(s => s.name === name && !s.fail).forEach(s => {
+    sets.filter(s => s.name === name && !s.fail && !s.timed).forEach(s => {   // na czas / dystans: bez siły
       const v = kgOnly || s.grp === 'R' || s.grp === 'P' ? s.kg : L.e1rm(s.kg, s.reps, s.rpe);
       if (!(v > 0)) return;
       if (!by[s.date] || v > by[s.date].v || (v === by[s.date].v && s.reps > by[s.date].reps)) by[s.date] = { date: s.date, v, block: s.block, kg: s.kg, reps: s.reps };
@@ -1068,7 +1070,7 @@
   };
   /** tonaż tygodniowy (pon–niedz), ostatnie n tygodni do tygodnia z dziś włącznie, tygodnie bez treningu = 0 */
   L.weeklyTonnage = (sets, today, n = 12) => {
-    const t = {}; sets.forEach(s => { if (s.kg > 0 && s.reps > 0) { const w = mondayOf(s.date); t[w] = (t[w] || 0) + s.kg * (s.tr || s.reps); } });
+    const t = {}; sets.forEach(s => { if (s.kg > 0 && s.reps > 0 && !s.timed) { const w = mondayOf(s.date); t[w] = (t[w] || 0) + s.kg * (s.tr || s.reps); } });
     const end = mondayOf(today), out = [];
     for (let i = n - 1; i >= 0; i--) { const w = L.addDays(end, -7 * i); out.push({ week: w, ton: Math.round(t[w] || 0) }); }
     return out;
@@ -1086,7 +1088,7 @@
    */
   L.loadCalendar = (sessions, sets, today, weeks = 12) => {
     const load = {}, ton = {};
-    sets.forEach(s => { if (s.kg > 0 && s.reps > 0) ton[s.date] = (ton[s.date] || 0) + s.kg * (s.tr || s.reps); });
+    sets.forEach(s => { if (s.kg > 0 && s.reps > 0 && !s.timed) ton[s.date] = (ton[s.date] || 0) + s.kg * (s.tr || s.reps); });
     sessions.forEach(s => { const r = nf(s.rpe), m = nf(s.min); if (s.date && r >= 0 && m > 0) load[s.date] = (load[s.date] || 0) + r * m; });
     Object.keys(ton).forEach(d => { if (!(load[d] > 0)) load[d] = ton[d] / 100; });
     const start = L.addDays(mondayOf(today), -7 * (weeks - 1)), days = [];
@@ -1257,7 +1259,7 @@
     const us = (d.units || []).filter(u => inW(u.date || (u.win && !u.done ? u.win : ''))), plan = us.filter(u => !u.own && !u.led && !(u.skip && !u.done));   // pominięta przez trenera: poza wykonaniem
     const pk = {}; plan.forEach(u => { pk[u.week + '|' + u.day] = 1; });
     const planSets = (d.plan || []).reduce((n, r) => n + (pk[r.week + '|' + r.day] ? Number(r.sets) || 0 : 0), 0);
-    const sets = (d.sets || []).filter(x => inW(x.date)), tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 ? x.kg * (x.tr || x.reps) : 0), 0));
+    const sets = (d.sets || []).filter(x => inW(x.date)), tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed ? x.kg * (x.tr || x.reps) : 0), 0));
     const prev = [1, 2, 3, 4].map(i => { const m = L.addDays(mon, -7 * i), e = L.addDays(m, 6); return tonOf((d.sets || []).filter(x => x.date >= m && x.date <= e)); }).filter(t => t > 0);
     // rekordy: najlepszy wynik w tym tygodniu lepszy od wszystkiego wcześniej (pierwszy wynik w historii to jeszcze nie rekord)
     const names = [...new Set((d.sets || []).filter(x => x.prio === 'A').map(x => x.name))], recs = [];
