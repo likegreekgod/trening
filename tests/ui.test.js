@@ -2985,7 +2985,8 @@ test('Animacja otwarcia: dotknięcie albo klawisz pomija i nie trafia w przycisk
   const { ctx, p } = await page(calls, false, { motion: true, intro: true, touch: true });   // ekran dotykowy: na nim dotknięcie mogłoby „przelecieć” do przycisku pod zasłoną
   await p.goto(base + '?k=kabc'); await p.waitForSelector('#intro', { state: 'visible' });
   await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
-  // dotknięcie dokładnie tam, gdzie pod zasłoną jest ✓ pierwszej serii
+  // dotknięcie dokładnie tam, gdzie pod zasłoną jest ✓ pierwszej serii; seria na środku ekranu, bo przy dolnej krawędzi ✓ chowa się pod dolne menu
+  await p.$eval('.set[data-o="1"][data-s="1"]', r => r.scrollIntoView({ block: 'center' })); await p.waitForTimeout(100);
   const ok = await p.$eval('.set[data-o="1"][data-s="1"] .ok', b => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
   let t0 = Date.now();
   await p.touchscreen.tap(ok[0], ok[1]);
@@ -2995,8 +2996,9 @@ test('Animacja otwarcia: dotknięcie albo klawisz pomija i nie trafia w przycisk
   assert.equal(calls.filter(c => c.fn === 'logSet').length, 0);                // dotknięcie zatrzymała zasłona: seria nieodhaczona
   assert.equal(await p.getAttribute('.set[data-o="1"][data-s="1"]', 'data-st'), '');
   assert.equal(await p.$('#intro-tc'), null);
+  const hit = await p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? e.tagName + '#' + e.id + '.' + e.className : '-'; }, ok);
   await p.touchscreen.tap(ok[0], ok[1]); await p.waitForTimeout(200);          // to samo miejsce po animacji: zwykłe ✓
-  assert.equal(calls.filter(c => c.fn === 'logSet').length, 1);
+  assert.equal(calls.filter(c => c.fn === 'logSet').length, 1, 'w punkcie ' + ok.map(Math.round) + ' jest ' + hit);
   // ponowne otwarcie zaraz potem: zasłony nie ma już w chwili, gdy strona jest gotowa
   await p.reload({ waitUntil: 'domcontentloaded' });
   assert.equal(await p.$('#intro'), null);
@@ -3207,6 +3209,11 @@ test(`Pomoc pod ? (${mode}, ${scheme}): tematy wg trybu, wyszukiwarka, słownicz
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   await p.waitForSelector('#help-b.dot');                                     // kropka = coś nowego
   assert.ok(await p.$eval('#help-b', b => { const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; }));
+  // ? nie podnosi nagłówka: górny rząd i cały pasek tej samej wysokości z ? i bez niego
+  const hh = () => p.evaluate(() => [document.querySelector('header .hrow').getBoundingClientRect().height, document.querySelector('header').getBoundingClientRect().height]);
+  const withQ = await hh(); await p.evaluate(() => { document.querySelector('#help-b').hidden = true; });
+  const noQ = await hh(); await p.evaluate(() => { document.querySelector('#help-b').hidden = false; });
+  assert.deepEqual(withQ, noQ, 'nagłówek z ? ' + withQ + ', bez ? ' + noQ);
   await p.click('#help-b'); await p.waitForSelector('#hp-q');
   assert.equal(await p.evaluate(() => document.activeElement.id), 'sheet-t'); // bez klawiatury na start
   assert.match(await p.textContent('#sheet-in .nw'), new RegExp(POMOC.nowe[0].h.replace(/[?]/g, '\\?')));
