@@ -1,0 +1,84 @@
+{
+  "_": "Pomoc klienta (ekran „Pomoc” pod ? w górnym pasku, docs/wyglad.md). Tekst zwykły, **pogrubienie** w gwiazdkach. t = oba tryby, prosty / pro = dopisek tylko w tym trybie. nowe: najnowsze na górze, id nie zmieniaj (pamięć „przeczytane” w telefonie).",
+  "nowe": [
+    { "id": "2026-12-01", "d": "2026-12-01", "h": "Pomoc i słowniczek pod ?",
+      "t": ["Pod **?** w górnym pasku jest teraz pomoc: krótkie odpowiedzi i słowniczek. Najważniejszy przycisk na ekranie jest jeden i wyróżniony kolorem."] }
+  ],
+  "grupy": [
+    { "h": "Na treningu", "tematy": [
+      { "id": "seria", "h": "Jak zapisać serię", "k": "seria zapis ptaszek ✓ nieudana żółte",
+        "t": ["Szare liczby w polach to plan. Zrobiłeś tak samo? Dotknij **✓**. Inaczej? Wpisz swoją liczbę, niczego nie kasujesz.",
+              "Drugie dotknięcie **✓** zmienia serię w nieudaną (**✕**), trzecie czyści pole. Żółte pole znaczy, że seria czeka na zasięg i wyśle się sama."],
+        "prosty": ["Całe ćwiczenie poszło jak w planie? Dotknij **✓ Wszystko jak w planie**."],
+        "pro": ["Dotknięcie numeru serii zmienia ją w drop set, a potem w nieudaną."] },
+      { "id": "ocena", "h": "Jak ciężko było", "k": "ocena światła lekko średnio ciężko rpe rir",
+        "t": ["Po serii dotknij **oceń** i wybierz: 🟢 Lekko (zapas co najmniej 3 powtórzeń), 🟡 Średnio (zapas 2), 🔴 Ciężko (zapas 0–1) albo ✖ Nieudana. Wybór od razu zapisuje serię.",
+              "Nie chcesz oceniać? Wystarczy **✓**. Rwanie i podrzut oceniasz światłami Łatwo, Średnio, Walka, Spalone, a pod spodem pojawia się propozycja ciężaru."],
+        "pro": ["W wierszu widzisz RPE albo RIR (przełącznik w nagłówku). Pod zaznaczonym światłem **Dokładniej** daje pół stopnia."] },
+      { "id": "rozgrzewka", "h": "Rozgrzewka i dodatkowe serie", "k": "rozgrzewka drop dodaj usuń talerze",
+        "t": ["Przy ćwiczeniu głównym pasek **Rozgrzewka** proponuje lżejsze serie, a **Wstaw** dodaje je jako wiersze. Pod seriami są **+ rozgrzewka**, **+ seria** i **+ drop set**.",
+              "Wiersz dodany przez pomyłkę usuniesz: **✕** przy numerze, potem **usuń?**. Dotknięcie podkreślonego ciężaru pokazuje talerze na stronę."] },
+      { "id": "przerwa", "h": "Przerwa i sygnał", "k": "przerwa minutnik sygnał dźwięk wibracja",
+        "t": ["Po zaliczonej serii nad dolnym menu odlicza się przerwa: **−15**, **+15** albo **Pomiń**. Na koniec telefon zapika i zawibruje.",
+              "Dźwięk, wibrację i powiadomienie w tle ustawisz pod **♪**."] },
+      { "id": "stoper", "h": "Ćwiczenie na czas", "k": "stoper czas sekundy deska plank",
+        "t": ["Seria na czas, np. 45 s, ma przycisk **▶ 45**. Po 5 s przygotowania stoper liczy do celu, daje sygnał 3-2-1 i liczy dalej. **Stop** kończy, potem oceniasz serię.",
+              "Wolisz wpisać czas sam? **Wpiszę czas ręcznie**."] },
+      { "id": "film", "h": "Film z serii", "k": "film kamera nagranie wideo",
+        "t": ["Ikona kamery przy serii nagrywa film albo wybiera go z galerii. Film trafia do trenera razem z tą serią. Najlepiej krótki, w 720p.",
+              "Wysyłka wymaga zasięgu. Bez niego aplikacja powie, żeby spróbować później."] },
+      { "id": "zmiany", "h": "Za trudno, zamiana, pominięcie", "k": "za trudno łatwiej zamień pomiń skróć czas komentarz",
+        "t": ["Pod **⋯** przy nazwie ćwiczenia są komentarz, **Zamień** (gdy trener na to pozwala) i **Pomiń**. **Za trudno?** pod ćwiczeniem podaje łatwiejszą wersję od trenera, jeśli ją przygotował.",
+              "Brakuje czasu? **⋯** w górnym pasku, potem **Skróć trening**: aplikacja zaproponuje, co pominąć."] },
+      { "id": "skupienie", "h": "Tryb skupienia", "k": "skupienie jedno ćwiczenie lista",
+        "t": ["Jedno ćwiczenie na ekranie zamiast całej listy. Włączysz go pod **⋯** w górnym pasku. Dalej idziesz przyciskiem **Następne ›** albo przesuwając palcem w bok, a **☰ Cała lista** wraca do listy."] },
+      { "id": "koniec", "h": "Koniec treningu", "k": "koniec zakończ zapisz czas ból samopoczucie",
+        "t": ["Przewiń na dół, oceń cały trening, samopoczucie i ewentualny ból, potem **Zakończ i zapisz trening**.",
+              "Czas liczy się sam od pierwszej serii. Włączył się za wcześnie? **Licz czas od teraz** albo popraw minuty w polu."] }
+    ] },
+    { "h": "Plan i dni", "tematy": [
+      { "id": "dzien", "h": "Inny dzień albo przeniesienie", "k": "dzień przenieś tydzień kalendarz data",
+        "t": ["W pasku tygodnia dotknięcie dnia otwiera trening, a **przytrzymanie** pozwala przenieść go na inny dzień. **◀ ▶** zmienia tydzień.",
+              "Trening w kalendarzu telefonu: **⋯**, potem **Dodaj do kalendarza**."] },
+      { "id": "wlasny", "h": "Własny trening", "k": "własny trening dodaj ćwiczenie baza",
+        "t": ["**+ własny trening** składa trening z ćwiczeń z bazy. Trener go zobaczy, ale nie liczy się do wykonania planu."] }
+    ] },
+    { "h": "Zdrowie i trener", "tematy": [
+      { "id": "bol", "h": "Ból i napięcie", "k": "ból napięcie kontuzja kolano bark",
+        "t": ["Ból w czasie treningu zaznaczasz na końcu treningu: miejsce i skala 0–10. Ból albo napięcie w inny dzień wpiszesz w **Dyspozycja**, karta **Ból / napięcie**. Trener widzi jedno i drugie."] },
+      { "id": "dyspozycja", "h": "Dyspozycja dnia", "k": "dyspozycja ankieta skok sen stres zmęczenie",
+        "t": ["Przed treningiem odpowiedz na 4 pytania (sen, stres, zmęczenie, bolesność mięśni) i, jeśli chcesz, zrób 3 skoki w górę. Po 5 dniach aplikacja porównuje dzień z Twoją średnią."],
+        "pro": ["Skok wpiszesz w cm albo zmierzysz z filmu slow-mo. Prędkość na rozgrzewce dopisuje porównanie z urządzenia VBT."] },
+      { "id": "komentarze", "h": "Komentarze trenera", "k": "komentarz trener odpowiedz film",
+        "t": ["W zakładce **Trener** są komentarze do Twoich filmów i treningów, nowe z kropką. **▶ Film** odtwarza Twój film od chwili, o której pisze trener.",
+              "**↩ Odpowiedz** wysyła jedną odpowiedź na komentarz."] }
+    ] },
+    { "h": "Postęp", "tematy": [
+      { "id": "postep", "h": "Co pokazuje Postęp", "k": "postęp wykres siła rekord tydzień miesiąc",
+        "prosty": ["**Tydzień**: co zrobione z planu. **Miesiąc**: kalendarz treningów i odznaki. **Siła**: najlepsze serie ćwiczeń głównych. **Ile pracy**: podniesione kg tydzień po tygodniu."],
+        "pro": ["**Tydzień** i **Miesiąc**: wykonanie planu, kalendarz, odznaki. **Siła**: szacowane maksimum (e1RM) ćwiczeń głównych. **Objętość**: tonaż i serie w strefach % maksa. **Blok**: raport z bloku z uwagami trenera."] }
+    ] },
+    { "h": "Telefon", "tematy": [
+      { "id": "instalacja", "h": "Aplikacja na ekranie głównym", "k": "ikona ekran główny instaluj iphone android",
+        "t": ["Dodaj aplikację na ekran główny, żeby otwierała się jak zwykła aplikacja i działała bez zasięgu."], "wel": "Pokaż, jak to zrobić" },
+      { "id": "offline", "h": "Bez zasięgu", "k": "zasięg internet offline żółte",
+        "t": ["Plan i Twoje serie są w telefonie. Serie zapisane bez zasięgu czekają (żółte pole) i wyślą się same, gdy zasięg wróci. Filmy wymagają zasięgu."] }
+    ] }
+  ],
+  "slowa": [
+    { "s": "Seria robocza", "t": "Seria z planu. Liczy się do postępu, rozgrzewka nie." },
+    { "s": "Rozgrzewka", "t": "Lżejsze serie przed roboczymi." },
+    { "s": "Drop set", "t": "Zaraz po serii ta sama praca z mniejszym ciężarem, zwykle ok. 80%." },
+    { "s": "Superseria (obwód)", "t": "Dwa albo więcej ćwiczeń na zmianę. Przerwa dopiero po całej rundzie." },
+    { "s": "Tempo, np. 3010", "t": "Sekundy kolejnych faz: w dół, pauza na dole, w górę, pauza na górze. X = jak najszybciej." },
+    { "s": "Blok", "t": "Kilka tygodni planu z jednym celem. Po bloku trener pisze podsumowanie." },
+    { "s": "Dyspozycja", "t": "Jak dziś czuje się Twoje ciało: ankieta i skoki przed treningiem." },
+    { "s": "Skok w górę (CMJ)", "t": "Skok z miejsca, ręce na biodrach. Pokazuje, jak wypoczęte są nogi." },
+    { "s": "Podniesione kg (tonaż)", "t": "Ciężar razy powtórzenia, zsumowane bez rozgrzewki." },
+    { "s": "Rekord", "t": "Najlepszy wynik ćwiczenia w całej Twojej historii." },
+    { "s": "RPE", "t": "Ocena wysiłku serii w skali do 10. Światła: 🟢 7, 🟡 8, 🔴 9.", "pro": 1 },
+    { "s": "RIR", "t": "Ile powtórzeń zostało w zapasie. RIR = 10 − RPE.", "pro": 1 },
+    { "s": "e1RM (szac. maks.)", "t": "Szacowany ciężar na jedno powtórzenie, liczony z Twojej serii.", "pro": 1 },
+    { "s": "% maksa", "t": "Ciężar jako część Twojego maksimum na jedno powtórzenie.", "pro": 1 }
+  ]
+}

@@ -21,11 +21,12 @@ Nowy ekran składa się z części opisanych niżej. Nowa część (inny przycis
 | --- | --- | --- | --- |
 | Główny | wypełniony `--cta` (akcent: rdza w jasnym, bursztyn w ciemnym), krój nagłówkowy 22 px, wersaliki, 52 px | `.btn.p`, `.btn.go`, `.fx-nav .n` | Najważniejsza akcja ekranu. **Jeden na ekranie**: w Planie tylko przy dzisiejszym treningu. |
 | Zwykły | obrys `--ink-2`, krój zwykły 15 px, zdaniowo, 44 px | `.btn`, `.pl`, `.tplan`, `.cn-fb`, `.cn-tb` | Pozostałe akcje. |
-| Cichy | tło `--surface-2`, bez ramki, 15 px | `.ghost`, `.tr-more`, `.pk-more`, `.ow-new` | Dokładanie (+ seria, + rozgrzewka, + własny trening) i „pokaż więcej”. |
+| Cichy | tło `--surface-2`, bez ramki, 15 px | `.ghost`, `.tr-more`, `.pk-more`, `.ow-new` | Dokładanie (+ seria, + rozgrzewka, + własny trening), „pokaż więcej”, wejście do pomocy i „Rozumiem”. |
 | Niszczący | obrys i tekst `--bad` | `.btn.bad` (cała szerokość), `.btn.x` (w rzędzie) | Usuwanie, czyszczenie; zawsze drugie dotknięcie. |
 
 - Wersaliki tylko w przycisku głównym i w tytułach. Przełączniki (`.seg`, `.btn.tg`, `.sc`) zdaniowo, 13 px.
 - Wysokość: `--h` 44 px (cel dotyku), `--h-main` 52 px (główny i pasek „‹ / Następne” trybu skupienia).
+- Ikona w górnym pasku (`.hhelp`, ? pomocy): cel 44 px, kółko 26 px z obrysem `--bar-muted`, kropka `--accent` = coś nowego (znacznik „teraz”). Nowa ikona w pasku tylko tak.
 - Pełny ekran zegara (EMOM, stoper, oceny) ma własne duże przyciski na ciemnym tle `--panel`: to wyjątek, nie wzór.
 
 ## Kolor akcentu
@@ -61,7 +62,39 @@ Notatki i karty informacyjne („Od trenera”, „Trener skomentował”, „Na
 
 - Klient widzi „trening”, trener (panel, „Prowadź”, arkusz) „jednostka”: `unitWord(klient, trener)` w `app.js`.
 - Tryby: w aplikacji i dokumentach PROSTY / PRO.
-- Koniec treningu: „Zakończ i zapisz trening”.
+- PROSTY bez żargonu (PR 4, 1.12): „Podniesione” zamiast „Tonaż” (`TONW()`), zakładka „Ile pracy” zamiast „Objętość”, „Skok w górę” zamiast „CMJ” (`CMJW()`); „Blok” zostaje. Każde trudne pojęcie ma wpis w słowniczku (`web/pomoc.json`, `slowa`).
+
+Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcji = błąd):
+
+| Akcja | Napis | Gdzie |
+| --- | --- | --- |
+| Rozpoczęcie treningu | Zacznij | karta „dziś” |
+| Przejście do pierwszego niezrobionego | Dalej | karta „dziś”, w trakcie |
+| Przejście do podsumowania | Zakończ | karta „dziś”, gdy wszystko zrobione |
+| Zapis treningu | Zakończ i zapisz trening | podsumowanie jednostki (u trenera: jednostka) |
+| Zapis zmian w zapisanym | Zapisz zmiany | podsumowanie, okna |
+| Zamknięcie okna z wynikiem | Gotowe | „Trening zrobiony” |
+| Zamknięcie okna bez zmian | Zamknij | każde okno |
+| Odhaczenie podpowiedzi, nowości | Rozumiem | dymki, „Co nowego” |
+| Otwarcie szczegółów nowości | Zobacz | „Co nowego” |
+| Dołożenie | + seria (n), + rozgrzewka, + drop set, + własny trening | pod seriami, Plan, „Dziś” |
+| Wstawienie propozycji | Wstaw (n) | rozgrzewka |
+| Ocena serii | oceń; Bez oceny (zostaje ✓) | wiersz serii |
+| Pominięcie i cofnięcie | Pomiń / Pomiń… (z powodem); Przywróć | „⋯” ćwiczenia |
+| Zamiana ćwiczenia | Zamień | „⋯” ćwiczenia |
+| Brak czasu | Skróć trening | „⋯” górnego paska |
+| Czyszczenie | Wyczyść trening; Usuń → usuń? | niszczące, drugie dotknięcie |
+| Odpowiedź klienta | ↩ Odpowiedz | komentarze trenera |
+| Przejście do akcji z pustego stanu | Przejdź do treningu, Przejdź do dyspozycji, Sprawdź ponownie | `emptyCard` |
+| Widok | Tryb skupienia / Cała lista | „⋯” górnego paska |
+
+## Pomoc klienta
+
+- Ekran „Pomoc” (`openHelp`): przycisk ? w górnym pasku (`#help-b`, każda zakładka, bez „Prowadź” i ramki pary), „Pomoc i słowniczek” na dole zakładki Trener (`#help-open`), „Jak to działa?” pod podsumowaniem jednostki w PROSTYM (`helpCard`), przyciski `[data-help="<id tematu>"]` w pustych stanach.
+- Treść tylko w `web/pomoc.json` (w `SHELL`, działa bez sieci): `grupy[].tematy[]` z `t` (oba tryby), `prosty`, `pro`; `**pogrubienie**`; `wel` = przycisk do ekranu powitalnego. `slowa[]` (słowniczek, `pro: 1` = tylko PRO). `nowe[]` = „Co nowego”, najnowsze na górze, `id` się nie zmienia.
+- „Co nowego”: kropka na ? i jedna karta `.nw` na ekranie „Dziś” (`#nw-slot`, „Zobacz” / „Rozumiem”), przeczytane w `nw_<klucz>`; nowy klient (bez `tip_` i `wel_`) ma dawne nowości od razu przeczytane.
+- Dymki (`TIPS`): każda funkcja, której klient może nie zauważyć, dostaje dymek (raz; `tab` = zakładka). Licznik „n z m” liczy tylko dymki dostępne na ekranie.
+- Pusty stan mówi, co tu będzie, i ma przycisk do najbliższej akcji albo tematu pomocy.
 
 ## Szerokości
 

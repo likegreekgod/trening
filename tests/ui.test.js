@@ -37,7 +37,7 @@ async function page(calls, offline, opt = {}) {
         : { ok: true, result: b.fn === 'getData' ? (typeof data === 'function' ? data(b) : data) : (opt.api && opt.api(b)) || { ok: true } }) });
   });
   // podpowiedzi przy pierwszym użyciu zasłaniają część karty: domyślnie obejrzane, opt.tips je włącza
-  if (!opt.tips) await ctx.addInitScript(() => { try { ['kabc', 'k0123456789a', 'kABCDEF01234'].forEach(k => localStorage.setItem('tip_' + k, '["seria","wiecej","kamera","dzien"]')); } catch (e) {} });
+  if (!opt.tips) await ctx.addInitScript(() => { try { ['kabc', 'k0123456789a', 'kABCDEF01234'].forEach(k => { localStorage.setItem('tip_' + k, '["seria","wiecej","kamera","dzien","pomoc","stoper","latwiej","skupienie","odpowiedz"]'); localStorage.setItem('nw_' + k, '["*"]'); }); } catch (e) {} });
   // ekran powitalny przy wejściu z linku (?k=) zasłania aplikację: domyślnie obejrzany, opt.wel go włącza
   if (!opt.wel) await ctx.addInitScript(() => { try { ['kabc', 'k0123456789a', 'kABCDEF01234'].forEach(k => localStorage.setItem('wel_' + k, '1')); } catch (e) {} });
   // ekran „Dziś” (zakładka Trening, gdy na dziś nie ma nic do zrobienia) zależy od prawdziwej daty: domyślnie wyłączony, opt.home go włącza
@@ -2713,7 +2713,7 @@ test('Puste stany: karta z ikoną i przyciskiem (brak planu → ponowne sprawdze
     const t = await page([], false, { scheme });
     await t.p.goto(base + '?k=kabc'); await t.p.waitForSelector('.set[data-o="1"]');
     await t.p.click('#nav [data-tab="postep"]');
-    for (const [k, re] of [['sila', /Tu będzie Twoja siła/], ['obj', /Tu będzie Twoja objętość/], ['dys', /Tu będzie Twoja dyspozycja/]]) {
+    for (const [k, re] of [['sila', /Tu będzie Twoja siła/], ['obj', /Tu zobaczysz, ile pracy za Tobą/], ['dys', /Tu będzie Twoja dyspozycja/]]) {
       await t.p.click(`[data-pt="${k}"]`); await t.p.waitForSelector('#postep .es');
       assert.match(await t.p.textContent('#postep .es'), re);
       assert.ok(await t.p.$eval('#postep .es .btn', b => b.getBoundingClientRect().height) >= 44);
@@ -2725,7 +2725,9 @@ test('Puste stany: karta z ikoną i przyciskiem (brak planu → ponowne sprawdze
     assert.equal(await t.p.isVisible('.set[data-o="1"]'), true);
     await t.p.click('#nav [data-tab="trener"]'); await t.p.waitForSelector('#trener .es');
     assert.match(await t.p.textContent('#trener .es'), /Jeszcze bez komentarzy/);
-    assert.equal(await t.p.$('#trener .es .btn'), null);
+    await t.p.click('#trener .es [data-help="film"]');                         // pusty stan uczy: „Jak nagrać film” = temat w Pomocy
+    await t.p.waitForSelector('#sheet-in [data-hp="film"][open]');
+    await t.p.evaluate(() => closeSheet());
     assert.deepEqual(t.p.errors, []);
     await t.ctx.close();
   }
@@ -2940,7 +2942,7 @@ test('Ekran powitalny (iPhone): pierwsze wejście z linku → 3 kroki, imię, kr
   assert.equal(new URL(p.url()).searchParams.get('k'), 'kabc');             // po zamknięciu powitania też (ikona dodana później startuje z kluczem)
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]'); await p.waitForTimeout(200);
   assert.equal(await p.isHidden('#wel'), true);                                 // raz na telefon
-  await p.click('#nav [data-tab="trener"]'); await p.click('#wel-open');
+  await p.click('#nav [data-tab="trener"]'); await p.click('#help-open'); await p.click('[data-hp="instalacja"] summary'); await p.click('#sheet-in [data-wel]');   // „Jak zacząć” = temat w Pomocy
   assert.equal(await p.textContent('#wel-t'), 'Cześć, Robert!');
   await p.click('#wl-skip'); assert.equal(await p.isHidden('#wel'), true);
   assert.deepEqual(p.errors, []);
@@ -2983,7 +2985,8 @@ test('Animacja otwarcia: dotknięcie albo klawisz pomija i nie trafia w przycisk
   const { ctx, p } = await page(calls, false, { motion: true, intro: true, touch: true });   // ekran dotykowy: na nim dotknięcie mogłoby „przelecieć” do przycisku pod zasłoną
   await p.goto(base + '?k=kabc'); await p.waitForSelector('#intro', { state: 'visible' });
   await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
-  // dotknięcie dokładnie tam, gdzie pod zasłoną jest ✓ pierwszej serii
+  // dotknięcie dokładnie tam, gdzie pod zasłoną jest ✓ pierwszej serii; seria na środku ekranu, bo przy dolnej krawędzi ✓ chowa się pod dolne menu
+  await p.$eval('.set[data-o="1"][data-s="1"]', r => r.scrollIntoView({ block: 'center' })); await p.waitForTimeout(100);
   const ok = await p.$eval('.set[data-o="1"][data-s="1"] .ok', b => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
   let t0 = Date.now();
   await p.touchscreen.tap(ok[0], ok[1]);
@@ -2993,8 +2996,9 @@ test('Animacja otwarcia: dotknięcie albo klawisz pomija i nie trafia w przycisk
   assert.equal(calls.filter(c => c.fn === 'logSet').length, 0);                // dotknięcie zatrzymała zasłona: seria nieodhaczona
   assert.equal(await p.getAttribute('.set[data-o="1"][data-s="1"]', 'data-st'), '');
   assert.equal(await p.$('#intro-tc'), null);
+  const hit = await p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? e.tagName + '#' + e.id + '.' + e.className : '-'; }, ok);
   await p.touchscreen.tap(ok[0], ok[1]); await p.waitForTimeout(200);          // to samo miejsce po animacji: zwykłe ✓
-  assert.equal(calls.filter(c => c.fn === 'logSet').length, 1);
+  assert.equal(calls.filter(c => c.fn === 'logSet').length, 1, 'w punkcie ' + ok.map(Math.round) + ' jest ' + hit);
   // ponowne otwarcie zaraz potem: zasłony nie ma już w chwili, gdy strona jest gotowa
   await p.reload({ waitUntil: 'domcontentloaded' });
   assert.equal(await p.$('#intro'), null);
@@ -3143,37 +3147,130 @@ test(`podpowiedzi przy pierwszym użyciu (${mode}, ${scheme}): po kolei, każda 
   await p.goto(base + '?k=kabc'); await p.waitForSelector('#tip:not([hidden])');
   const tip = () => p.$eval('#tip', e => e.hidden ? '' : e.textContent);
   const ring = () => p.$eval('.tipring', e => e.className + '|' + (e.dataset.more || '') + '|' + (e.closest('.set') ? e.closest('.set').dataset.s : ''));
-  assert.match(await tip(), /Zrobione\? Dotknij ✓.*1 z 4/);
+  assert.match(await tip(), /Zrobione\? Dotknij ✓.*1 z 6/);
   assert.match(await ring(), /^ok .*\|1$/);                                   // ramka na ✓ pierwszej serii
   // dymek nad ✓, strzałka wskazuje środek przycisku, mieści się w ekranie
   const geo = await p.evaluate(() => { const t = document.querySelector('#tip').getBoundingClientRect(), o = document.querySelector('.tipring').getBoundingClientRect();
     return { above: t.bottom <= o.top, l: t.left, r: t.right, ax: t.left + parseFloat(getComputedStyle(document.querySelector('#tip')).getPropertyValue('--ax')) + 7, cx: o.left + o.width / 2, bh: document.querySelector('#tip-ok').offsetHeight }; });
   assert.ok(geo.above && geo.l >= 12 && geo.r <= 378 && Math.abs(geo.ax - geo.cx) < 1 && geo.bh >= 44, JSON.stringify(geo));
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `podpowiedz-${mode}-${scheme}.png`) }); }
-  if (mode === 'prosty') assert.equal(await p.$eval('details.help', e => e.open), false);   // długa ściągawka zwinięta, na dole
-  else assert.equal(await p.$('details.help'), null);
+  assert.equal(!!(await p.$('#main .ghost.help[data-help]')), mode === 'prosty');   // PROSTY: na dole „Jak to działa?” = Pomoc (dawna długa ściągawka jest w pomoc.json)
   await p.click('#tip-ok');
-  assert.match(await tip(), /Więcej pod „⋯”.*2 z 4/);
+  assert.match(await tip(), /Więcej pod „⋯”.*2 z 6/);
   assert.match(await ring(), /\|1\|$/);
   assert.equal(await p.$$eval('.tipring', a => a.length), 1);
   await p.click('.tipring');                                                  // użycie elementu = obejrzane; okno „⋯” się otwiera
   await p.waitForSelector('#sheet:not([hidden])');
-  assert.match(await tip(), /Nagraj serię.*3 z 4/);
+  assert.match(await tip(), /Nagraj serię.*3 z 6/);
   await p.evaluate(() => closeSheet());
   await p.reload(); await p.waitForSelector('#tip:not([hidden])');           // po ponownym otwarciu ciąg dalszy, nie od początku; licznik z niewidzianych
-  assert.match(await tip(), /Nagraj serię.*1 z 2/);
+  assert.match(await tip(), /Nagraj serię.*1 z 4/);
   await p.click('#tip-ok');
-  assert.match(await tip(), /Inny dzień\?.*2 z 2/);
+  assert.match(await tip(), /Inny dzień\?.*2 z 4/);
   if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, `podpowiedz-dzien-${mode}-${scheme}.png`) });
+  await p.click('#tip-ok');
+  assert.match(await tip(), /Pomoc pod \?.*3 z 4/);                          // ? w górnym pasku: dymek nad paskiem
+  assert.equal(await p.$eval('#tip', e => getComputedStyle(e).zIndex), '6');
+  await p.click('#tip-ok');
+  assert.match(await tip(), /Tryb skupienia.*4 z 4/);
   await p.click('#tip-ok');
   assert.equal(await tip(), '');
   assert.equal(await p.$('.tipring'), null);
-  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('tip_kabc'))), ['seria', 'wiecej', 'kamera', 'dzien']);
+  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('tip_kabc'))), ['seria', 'wiecej', 'kamera', 'dzien', 'pomoc', 'skupienie']);
   await p.reload(); await p.waitForSelector('.set[data-o="1"]');
   assert.equal(await p.$('#tip:not([hidden])'), null);
   assert.equal(calls.filter(c => c.fn !== 'getData').length, 0);             // podpowiedzi niczego nie zapisują na serwerze
   assert.deepEqual(p.errors, []);
   await ctx.close();
+});
+
+const POMOC = JSON.parse(fs.readFileSync(path.join(WEB, 'pomoc.json'), 'utf8'));
+test('pomoc.json: każdy temat ma id, tytuł i treść dla obu trybów; „Co nowego” z datą; słowniczek bez powtórzeń', () => {
+  const ids = [];
+  for (const g of POMOC.grupy) for (const t of g.tematy) {
+    assert.ok(t.id && t.h, JSON.stringify(t)); ids.push(t.id);
+    for (const m of ['prosty', 'pro']) assert.ok((t.t || []).concat(t[m] || []).length, t.id + ' bez treści w trybie ' + m);
+    for (const x of (t.t || []).concat(t.prosty || [], t.pro || [])) assert.equal((x.match(/\*\*/g) || []).length % 2, 0, 'niedomknięte ** w ' + t.id);
+  }
+  assert.equal(new Set(ids).size, ids.length);
+  for (const n of POMOC.nowe) assert.match(n.d, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(new Set(POMOC.nowe.map(n => n.id)).size, POMOC.nowe.length);
+  assert.equal(new Set(POMOC.slowa.map(w => w.s)).size, POMOC.slowa.length);
+  // PROSTY bez żargonu: dopiski tylko dla PROSTEGO nie używają słów, które PRO ma w słowniczku tylko dla siebie
+  const proOnly = POMOC.slowa.filter(w => w.pro).map(w => w.s.split(' ')[0]);
+  for (const g of POMOC.grupy) for (const t of g.tematy) for (const x of (t.t || []).concat(t.prosty || [])) for (const w of proOnly) assert.doesNotMatch(x, new RegExp('\\b' + w + '\\b'), t.id + ': ' + w);
+});
+
+for (const [mode, simple, scheme] of [['prosty', true, 'light'], ['pro', false, 'dark']])
+test(`Pomoc pod ? (${mode}, ${scheme}): tematy wg trybu, wyszukiwarka, słowniczek, „Co nowego” raz, bez przewijania w bok`, async () => {
+  const data = Object.assign({}, simple ? DATA : PRO);
+  const { ctx, p } = await page([], false, { data, scheme });
+  await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('nw0')) { sessionStorage.setItem('nw0', '1'); localStorage.removeItem('nw_kabc'); } } catch (e) {} });   // tylko przy pierwszym wejściu   // klient sprzed aktualizacji: nowość nieprzeczytana
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+  await p.waitForSelector('#help-b.dot');                                     // kropka = coś nowego
+  assert.ok(await p.$eval('#help-b', b => { const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; }));
+  // ? nie podnosi nagłówka: górny rząd i cały pasek tej samej wysokości z ? i bez niego
+  const hh = () => p.evaluate(() => [document.querySelector('header .hrow').getBoundingClientRect().height, document.querySelector('header').getBoundingClientRect().height]);
+  const withQ = await hh(); await p.evaluate(() => { document.querySelector('#help-b').hidden = true; });
+  const noQ = await hh(); await p.evaluate(() => { document.querySelector('#help-b').hidden = false; });
+  assert.deepEqual(withQ, noQ, 'nagłówek z ? ' + withQ + ', bez ? ' + noQ);
+  await p.click('#help-b'); await p.waitForSelector('#hp-q');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'sheet-t'); // bez klawiatury na start
+  assert.match(await p.textContent('#sheet-in .nw'), new RegExp(POMOC.nowe[0].h.replace(/[?]/g, '\\?')));
+  assert.equal(await p.$('#help-b.dot'), null);                               // obejrzane
+  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('nw_kabc'))), [POMOC.nowe[0].id]);
+  const txt = await p.textContent('#hp-l');
+  assert.match(txt, /Słowniczek/);
+  if (simple) { assert.match(txt, /Wszystko jak w planie/); assert.doesNotMatch(txt, /\bRPE\b|\bRIR\b|e1RM/); }
+  else { assert.doesNotMatch(txt, /Wszystko jak w planie/); assert.match(txt, /RPE/); assert.match(txt, /e1RM/); }
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `pomoc-${mode}-${scheme}.png`) }); }
+  await p.fill('#hp-q', 'stoper');
+  assert.equal(await p.$eval('[data-hp="stoper"]', d => d.open && !d.hidden), true);
+  assert.equal(await p.isHidden('[data-hp="film"]'), true);
+  assert.equal(await p.isHidden('#sheet-in .nw'), true);
+  await p.fill('#hp-q', 'qqqzzz'); assert.equal(await p.isVisible('#hp-none'), true);
+  await p.fill('#hp-q', ''); assert.equal(await p.$$eval('#hp-l details[open]', a => a.length), 0);
+  await p.setViewportSize({ width: 320, height: 640 });
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 320));
+  await p.click('#sheet-in [data-close]');
+  await p.reload(); await p.waitForSelector('.set[data-o="1"]'); await p.waitForTimeout(200);
+  assert.equal(await p.$('#help-b.dot'), null);                               // raz
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('„Co nowego” na ekranie Dziś: karta raz („Rozumiem”), „Zobacz” otwiera pomoc; nowy klient jej nie dostaje', async () => {
+  const { ctx, p } = await page([], false, { data: HOMED(), home: true });
+  await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('nw0')) { sessionStorage.setItem('nw0', '1'); localStorage.removeItem('nw_kabc'); } } catch (e) {} });   // tylko przy pierwszym wejściu
+  await p.clock.setFixedTime(new Date('2026-10-07T09:00:00'));
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#main .dz-nx'); await p.waitForSelector('#nw-slot .nw');
+  await p.click('#nw-see'); await p.waitForSelector('#hp-q'); await p.click('#sheet-in [data-close]');
+  assert.equal(await p.$('#nw-slot .nw'), null);                              // otwarta pomoc = przeczytane
+  await p.evaluate(() => { localStorage.removeItem('nw_kabc'); render(); }); await p.waitForSelector('#nw-slot .nw');
+  await p.click('#nw-ok'); assert.equal(await p.$('#nw-slot .nw'), null);
+  await p.reload(); await p.waitForSelector('#main .dz-nx'); await p.waitForTimeout(200);
+  assert.equal(await p.$('#nw-slot .nw'), null);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+  // nowy klient: bez obejrzanych podpowiedzi i ekranu powitalnego → dawne nowości przeczytane
+  const n = await page([], false, { data: HOMED(), home: true, tips: true, wel: true });
+  await n.ctx.addInitScript(() => { try { localStorage.removeItem('nw_kabc'); localStorage.removeItem('tip_kabc'); localStorage.removeItem('wel_kabc'); } catch (e) {} });
+  await n.p.clock.setFixedTime(new Date('2026-10-07T09:00:00'));
+  await n.p.goto(base + '?k=kabc'); await n.p.waitForFunction(() => localStorage.getItem('nw_kabc'));
+  assert.deepEqual(await n.p.evaluate(() => JSON.parse(localStorage.getItem('nw_kabc'))), POMOC.nowe.map(x => x.id));
+  assert.equal(await n.p.$('#nw-slot .nw'), null);
+  await n.ctx.close();
+});
+
+test('PROSTY bez żargonu: „Podniesione” zamiast „Tonaż”, zakładka „Ile pracy”, „Skok w górę”; PRO bez zmian', async () => {
+  for (const [data, ton, obj, cmj] of [[DATA, 'Podniesione', 'Ile pracy', 'Skok w górę'], [PRO, 'Tonaż', 'Objętość', 'Skok CMJ']]) {
+    const { ctx, p } = await page([], false, { data });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+    assert.match(await p.textContent('#stats'), new RegExp(ton));
+    await p.click('#nav [data-tab="postep"]'); assert.equal((await p.textContent('[data-pt="obj"]')).trim(), obj);
+    await p.click('#nav [data-tab="dysp"]'); assert.match(await p.textContent('#dysp'), new RegExp('2 · ' + cmj));
+    await ctx.close();
+  }
 });
 
 for (const [mode, simple, scheme] of [['pro', false, 'light'], ['prosty', true, 'dark']])
@@ -3237,7 +3334,7 @@ test(`„Wyczyść trening” (${scheme}): pod „⋯” górnego paska, dwa dot
 
 test('nowa podpowiedź: klient widzi tylko ją, licznik „1 z 1”', async () => {
   const { ctx, p } = await page([], false, { tips: true });
-  await p.addInitScript(() => { try { if (!sessionStorage.getItem('t')) { localStorage.setItem('tip_kabc', '["seria","wiecej","kamera"]'); sessionStorage.setItem('t', '1'); } } catch (e) {} });
+  await p.addInitScript(() => { try { if (!sessionStorage.getItem('t')) { localStorage.setItem('tip_kabc', '["seria","wiecej","kamera","pomoc","stoper","latwiej","skupienie","odpowiedz"]'); sessionStorage.setItem('t', '1'); } } catch (e) {} });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('#tip:not([hidden])');
   assert.match(await p.textContent('#tip'), /Inny dzień\?.*1 z 1/);
   await p.click('#tip-ok');
@@ -3612,6 +3709,7 @@ test('Prowadź: ćwiczenie z masą ciała i na czas (+ Ćwiczenie, zmień plan),
     // wyraźne wyjście: „✕ Wyjdź” w pasku i w „⋯” jednostki, oba do karty klienta w panelu
     assert.equal((await p.textContent('#live-back')).trim(), '✕ Wyjdź');
     assert.match(await p.getAttribute('#live-back', 'href'), /trener\.html#k\/ania$/);
+    assert.equal(await p.isHidden('#help-b'), true);                            // pomoc dla klienta, nie dla trenera w „Prowadź”
     if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `prowadz-wyjdz-${scheme}.png`), clip: { x: 0, y: 0, width: 390, height: 200 } }); }
     await p.click('#umore'); assert.match(await p.getAttribute('#u-exit', 'href'), /trener\.html#k\/ania$/); await p.click('[data-close]');
     assert.equal(await p.isDisabled('[data-tsets="1"][data-d="-1"]'), true);
