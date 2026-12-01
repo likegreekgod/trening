@@ -11,8 +11,8 @@ const Q = new URLSearchParams(location.search);
 const TODAY = (Q.get('d') || '').split(',').map(ID).filter(Boolean);
 const P = [];          // [{id, j, name, rest, due, sets, ex, auth, f: ramka}]
 let ACT = 0, ASK = -1, CLI = null, FAB = false;   // FAB = rozwinięty pływający przycisk (obok siebie)
-/* „Obok siebie” (poziom, ≥ 1000 px, dwie osoby): obie ramki naraz, każda w połowie ekranu (układ jak na telefonie); wybór w localStorage para_obok */
-const SIDE_MQ = matchMedia('(min-width: 1000px)');
+/* „Obok siebie” (poziom, ≥ 1024 px, dwie osoby): obie ramki naraz, każda w połowie ekranu (układ jak na telefonie); wybór w localStorage para_obok */
+const SIDE_MQ = matchMedia('(min-width: 1024px)');
 let SIDE_ON = (() => { try { return localStorage.getItem('para_obok') !== '0'; } catch (e) { return true; } })();
 const side = () => SIDE_ON && SIDE_MQ.matches && P.length === 2;   // ACT = widoczny klient, ASK = zakładka czekająca na drugie dotknięcie ✕, CLI = lista klientów do wyboru
 

@@ -14,15 +14,17 @@ export const UI_KAL = 'ui://sila-z-ruchu/kalendarz.html';
 export const UI_PLAN = 'ui://sila-z-ruchu/plan-bloku.html';
 export const PANEL = 'https://likegreekgod.github.io/trening/trener.html';   // panel trenera (GitHub Pages), linki z kart przez ui/open-link
 
+// Kolory marki (--ac, --ok, --warn, --bad, KC) = tokeny aplikacji z web/tokens.css (test „kolory maila i kart w Claude = tokeny”);
+// tło, tekst i ramki biorą kolory gospodarza (Claude), żeby karta pasowała do rozmowy.
 const CSS = `
 :root{color-scheme:light dark;
  --bg:var(--color-background-primary,#fff);--bg2:var(--color-background-secondary,#f4f2ee);--tx:var(--color-text-primary,#1d1b18);
- --tx2:var(--color-text-secondary,#6b665e);--bd:var(--color-border-tertiary,#e4e0d8);--ac:#d9622b;--ok:#2f8a4e;--warn:#c27a12;--bad:#c23b2b;
+ --tx2:var(--color-text-secondary,#6b665e);--bd:var(--color-border-tertiary,#e4e0d8);--ac:#a9542a;--on-ac:#ffffff;--ok:#296c45;--warn:#8f5d0e;--bad:#b5483b;
  --r:var(--border-radius-md,8px);--font:var(--font-sans,system-ui,-apple-system,"Segoe UI",sans-serif)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:var(--color-background-primary,#1f1e1c);--bg2:var(--color-background-secondary,#2a2926);
- --tx:var(--color-text-primary,#f2efe9);--tx2:var(--color-text-secondary,#a9a39a);--bd:var(--color-border-tertiary,#3a3834);--ac:#ef7a43;--ok:#5cbf7c;--warn:#e3a33c;--bad:#ef6b5a}}
+ --tx:var(--color-text-primary,#f2efe9);--tx2:var(--color-text-secondary,#a9a39a);--bd:var(--color-border-tertiary,#3a3834);--ac:#e0a34a;--on-ac:#0f1612;--ok:#62b07a;--warn:#e0a34a;--bad:#e3826b}}
 :root[data-theme=dark]{--bg:var(--color-background-primary,#1f1e1c);--bg2:var(--color-background-secondary,#2a2926);
- --tx:var(--color-text-primary,#f2efe9);--tx2:var(--color-text-secondary,#a9a39a);--bd:var(--color-border-tertiary,#3a3834);--ac:#ef7a43;--ok:#5cbf7c;--warn:#e3a33c;--bad:#ef6b5a}
+ --tx:var(--color-text-primary,#f2efe9);--tx2:var(--color-text-secondary,#a9a39a);--bd:var(--color-border-tertiary,#3a3834);--ac:#e0a34a;--on-ac:#0f1612;--ok:#62b07a;--warn:#e0a34a;--bad:#e3826b}
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent;color:var(--tx);font:14px/1.4 var(--font)}
 #app{padding:12px 14px 14px}
@@ -43,7 +45,7 @@ h3{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--tx2)
 .tag{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--tx2)}.tag.hot{color:var(--bad)}
 .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 button{font:inherit;font-size:13px;min-height:32px;padding:4px 12px;border-radius:var(--r);border:1px solid var(--bd);background:var(--bg);color:var(--tx);cursor:pointer}
-button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+button.pri{background:var(--ac);border-color:var(--ac);color:var(--on-ac)}
 button:disabled{opacity:.5;cursor:default}
 textarea{width:100%;font:inherit;font-size:13px;border:1px solid var(--bd);border-radius:var(--r);background:var(--bg);color:var(--tx);padding:6px;margin-top:6px;min-height:54px;resize:vertical}
 label.ck{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--tx2);margin-top:4px}
@@ -471,7 +473,7 @@ const CSS_PL = `
 .hd{flex-wrap:wrap}.hd .tt{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;min-width:0}
 .tb{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px}
 .seg{display:inline-flex;border:1px solid var(--bd);border-radius:var(--r);overflow:hidden}
-.seg button{border:0;border-radius:0;border-left:1px solid var(--bd)}.seg button:first-child{border-left:0}.seg button.on{background:var(--ac);color:#fff}
+.seg button{border:0;border-radius:0;border-left:1px solid var(--bd)}.seg button:first-child{border-left:0}.seg button.on{background:var(--ac);color:var(--on-ac)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
 .chip{font-size:12px;min-height:28px;padding:2px 10px;border-radius:999px;display:inline-flex;align-items:center;gap:6px}.chip i{width:8px;height:8px;border-radius:50%;background:var(--k)}.chip.off{opacity:.45}
 .wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
@@ -522,7 +524,7 @@ const JS_PL = `
 var DN = ['nd.','pn.','wt.','śr.','czw.','pt.','sob.'], DH = ['pn','wt','śr','czw','pt','sob','nd'];
 var DL = ['Niedziela','Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota'];
 var MC = ['Styczeń','Luty','Marzec','Kwiecień','Maj','Czerwiec','Lipiec','Sierpień','Wrzesień','Październik','Listopad','Grudzień'];
-var KC = ['#c23b2b','#2d6cb5','#2f8a4e','#c27a12','#7b4fb8','#1f8a8a','#b0487a','#7a6a3a'];
+var KC = ['#c0392b','#2a5ea8','#2f7d45','#b7791f','#7b4fb8','#c2477f','#1f7f86','#8a5a2b'];
 var MSG = null, BUSY = false, SEL = null, ARM = null, MODE = 'mv', PW = null, LN = {}, DRAG = null, PH = false;
 function pd(d){ var m = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/.exec(d || ''); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)) : null; }
 function iso(x){ return x.toISOString().slice(0, 10); }

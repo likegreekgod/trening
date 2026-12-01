@@ -4755,6 +4755,40 @@ test('skala liter: rozmiarów spoza skali w aplikacji nie przybywa', () => {
   assert.ok(!off.some(v => v < 12 && v !== 11) && off.filter(v => v === 11).length <= 1, 'litery poniżej 12 px (wyjątek: kłódka 🔒 przy serii trenera)');
 });
 
+// Progi szerokości (PR 5 przeglądu po #195, docs/wyglad.md „Szerokości”): aplikacja, panel i para mają te same dwa progi,
+// 768 px (tablet) i 1024 px (szeroki ekran); 399 px tylko dla małych telefonów. Nowy próg = najpierw zmiana w docs/wyglad.md.
+test('progi szerokości: aplikacja, panel i para tylko 768 i 1024 px (plus 399 px dla małych telefonów)', () => {
+  const ok = [399, 767, 768, 1023, 1024], bad = [];
+  for (const f of fs.readdirSync(WEB).filter(f => /\.(html|js)$/.test(f))) {
+    const src = fs.readFileSync(path.join(WEB, f), 'utf8');
+    for (const m of src.matchAll(/\((?:max|min)-width:\s*(\d+(?:\.\d+)?)px\)/g)) if (!ok.includes(+m[1])) bad.push(f + ': ' + m[0]);
+  }
+  assert.deepEqual(bad, []);
+});
+
+// Mail i karty w Claude nie wczytują tokens.css (mail nie zna zmiennych CSS, karta MCP jest w obcym oknie), więc mają wpisane wartości.
+// Ten test pilnuje, żeby to były te same kolory co w aplikacji (P5 przeglądu po #195): zmiana palety = tokens.css, Mail.gs i mcp/src/ui.js.
+test('kolory maila i kart w Claude = tokeny aplikacji (jasny i ciemny)', () => {
+  const tok = fs.readFileSync(path.join(WEB, 'tokens.css'), 'utf8');
+  const vars = src => Object.fromEntries([...src.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6})/gi)].map(m => [m[1], m[2].toLowerCase()]));
+  const i = tok.indexOf('@media (prefers-color-scheme: dark)'), L = vars(tok.slice(0, i)), D = Object.assign({}, L, vars(tok.slice(i)));
+  const mail = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Mail.gs'), 'utf8');
+  const C = Object.fromEntries([...mail.match(/const MAIL_C = \{([^}]*)\}/)[1].matchAll(/(\w+): '(#[0-9a-f]{6})'/gi)].map(m => [m[1], m[2].toLowerCase()]));
+  const MAP = { bg: '--bg', card: '--surface', ink: '--ink', ink2: '--ink-2', muted: '--muted', olive: '--olive', line: '--line', cta: '--accent', onCta: '--on-accent',
+    brand: '--intro-bg', brandAcc: '--intro-acc', brandInk: '--intro-ink', A: '--primary', onA: '--on-primary' };
+  assert.deepEqual(Object.keys(C).sort(), Object.keys(MAP).sort(), 'MAIL_C: każdy kolor ma swój token');
+  for (const [k, t] of Object.entries(MAP)) assert.equal(C[k], L[t], 'MAIL_C.' + k + ' = ' + t);
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'mcp', 'src', 'ui.js'), 'utf8');
+  const root = ui.slice(ui.indexOf(':root{'), ui.indexOf('@media (prefers-color-scheme:dark)')), dark = ui.slice(ui.indexOf(':root[data-theme=dark]'));
+  const UI = { '--ac': '--accent', '--on-ac': '--on-accent', '--ok': '--ok', '--warn': '--warn', '--bad': '--bad' };
+  for (const [k, t] of Object.entries(UI)) {
+    assert.equal(vars(root)[k], L[t], 'karta w Claude, jasny: ' + k + ' = ' + t);
+    assert.equal(vars(dark)[k], D[t], 'karta w Claude, ciemny: ' + k + ' = ' + t);
+  }
+  const KC = JSON.parse(ui.match(/var KC = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
+  assert.deepEqual(KC, [0, 1, 2, 3, 4, 5, 6, 7].map(n => L['--k' + n]), 'kolory klientów w kartach = --k0…--k7');
+});
+
 // Strona wzorów (web/styl.html, PR 3 przeglądu po #195) ma kopię reguł przycisków: ten test pilnuje, żeby wyglądały jak w aplikacji.
 test('styl.html = aplikacja: przycisk główny, zwykły i cichy wyglądają tak samo (jasny i ciemny)', { timeout: 60000 }, async () => {
   const PROPS = ['fontFamily', 'fontSize', 'fontWeight', 'textTransform', 'letterSpacing', 'borderTopStyle', 'borderTopWidth', 'borderTopColor', 'backgroundColor', 'color', 'borderTopLeftRadius', 'minHeight'];

@@ -54,7 +54,7 @@ const DEV = (() => { try { let d = localStorage.getItem('dev');
   if (!/^[0-9a-f]{8,16}$/.test(d || '')) { d = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('dev', d); }
   return d; } catch (e) { return ''; } })();
 const dataArgs = () => LIVE || !DEV ? [] : [{ dev: DEV }];
-const PULPIT_MQ = matchMedia('(min-width: 1000px)');   // tablet w poziomie i komputer: Postęp → Pulpit (1.12)
+const PULPIT_MQ = matchMedia('(min-width: 1024px)');   // tablet w poziomie i komputer: Postęp → Pulpit (1.12)
 let PT = PULPIT_MQ.matches ? 'pulpit' : 'tyd', PEX = '', PWK = null, PBL = null, PMO = null, PMD = null;   // zakładka, ćwiczenie, tydzień (poniedziałek; null = bieżący), blok (null = ostatni), miesiąc 'RRRR-MM' (null = bieżący) i dotknięty dzień kalendarza miesiąca na ekranie Postęp
 let lastMove = null;   // ostatnie przesunięcie jednostki → propozycja „przesuń też kolejne”
 const $ = s => document.querySelector(s);
@@ -1724,7 +1724,7 @@ function cialoBind(today){
 }
 /** tryb PROSTY: rekord jako najlepsza seria „kg × powt.” zamiast e1RM (bez żargonu; e1RM z trzech świateł to zgrubny szacunek) */
 const setTxt = r => r && r.kg > 0 ? kgTxt(r.kg) + ' kg' + (r.reps > 0 ? ' × ' + r.reps : '') : kgTxt(r.v) + ' kg';
-/** Postęp → Pulpit (tablet w poziomie, ≥ 1000 px): kafle (passa jak ekran „Dziś”, ten tydzień, siła, tonaż / serie) i najważniejsze karty
+/** Postęp → Pulpit (tablet w poziomie, ≥ 1024 px): kafle (passa jak ekran „Dziś”, ten tydzień, siła, tonaż / serie) i najważniejsze karty
  *  z innych zakładek na jednym ekranie: Siła, Kalendarz miesiąca, Tonaż, Wykonanie i Rekordy tygodnia (bieżący tydzień i miesiąc) */
 function pulpitCards(sets, dates, today, bodyOf){
   const list = unitList();
@@ -4051,9 +4051,9 @@ function fxDraw(){
     embSay({ sets: [rows.filter(r => r.dataset.st).length, rows.length], ex: st ? (show.length > 1 ? title : swName(exs.find(ex => ex.order === show[0]))) : 'Podsumowanie' }); }
 }
 /* ---------- tablet w trybie „Prowadź” (szerokość ≥ 768 px, tryb skupienia; docs/zmiany/2026-11-29-prowadz-tablet.md):
-   #tl = lista ćwiczeń jednostki (poziom: kolumna po lewej, pion: pasek nad kartą), #tr = przerwa (#rest przeniesiony, tylko ≥ 1000 px),
+   #tl = lista ćwiczeń jednostki (poziom: kolumna po lewej, pion: pasek nad kartą), #tr = przerwa (#rest przeniesiony, tylko ≥ 1024 px),
    historia bieżącego ćwiczenia i sygnały klienta z dziś; światła otwarte pod pierwszą niezapisaną serią (tlLights). Telefon bez zmian. ---------- */
-const TL_MQ = matchMedia('(min-width: 768px)'), TL_WIDE = matchMedia('(min-width: 1000px)');
+const TL_MQ = matchMedia('(min-width: 768px)'), TL_WIDE = matchMedia('(min-width: 1024px)');
 const tlOn = () => !!(TL_MQ.matches && TAB === 'trening' && $('#fx'));   // tablet: trener w „Prowadź” i klient (30.11) w trybie skupienia
 function tlDraw(steps, exs, done){
   const on = tlOn() && !!steps, rest = $('#rest');

@@ -27,6 +27,7 @@ Nowy ekran składa się z części opisanych niżej. Nowa część (inny przycis
 - Wersaliki tylko w przycisku głównym i w tytułach. Przełączniki (`.seg`, `.btn.tg`, `.sc`) zdaniowo, 13 px.
 - Wysokość: `--h` 44 px (cel dotyku), `--h-main` 52 px (główny i pasek „‹ / Następne” trybu skupienia).
 - Ikona w górnym pasku (`.hhelp`, ? pomocy): cel 44 px, kółko 26 px z obrysem `--bar-muted`, kropka `--accent` = coś nowego (znacznik „teraz”). Nowa ikona w pasku tylko tak.
+- **Panel trenera** ma te same cztery rodzaje pod swoimi klasami: główny `.b.p`, `.sb.acc` (▶ Prowadź), `.kgo` (▶ Prowadź trening w nagłówku karty klienta), 44 px zamiast 52; zwykły `.b`, `.sb`, `.cp` (z myszą 40 px, 13 px); cichy `.b.q`; niszczący `.b.x`, `.cp.danger`. Link w zdaniu: `.txl`; pozycja lewego menu: `aside .mi`. Jeden główny na ekranie: w „Dziś trenują” tylko przy pierwszym treningu do poprowadzenia, w karcie klienta ▶ Prowadź trening w nagłówku (przy jednostkach w Planie zwykłe ▶ Prowadź), w formularzu „Zapisz” (do pierwszej zmiany wyszarzony). Bez `style="…"` w szablonach panelu: klasy pomocnicze `.w1` / `.w2` (szerokość karty 640 / 820 px), `.t2` (13 px), `.m0`, `.mt0`…`.mt14`, `.mb6`, `.nob`, `.bare`, `.plain`, `.ci`; `style` tylko dla wartości liczonych (szerokość paska, kolor klienta).
 - Pełny ekran zegara (EMOM, stoper, oceny) ma własne duże przyciski na ciemnym tle `--panel`: to wyjątek, nie wzór.
 
 ## Kolor akcentu
@@ -98,8 +99,16 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 
 ## Szerokości
 
-Telefon do 767 px, tablet 768–999 px (tryb skupienia w 2 kolumnach), szeroki od 1000 px (3 kolumny, Postęp → Pulpit). Panel: telefon do 760 px, tablet 761–1100 px.
+Dwa progi wspólne dla aplikacji, panelu i pary (od 1.12, PR 5 przeglądu): **768 px** i **1024 px**.
+
+| Szerokość | Aplikacja | Panel | Para |
+| --- | --- | --- | --- |
+| do 767 px (telefon) | lista albo tryb skupienia | pasek u góry, menu na dole, Klienci jako karty | krótkie zakładki |
+| 768–1023 px (tablet, iPad w pionie) | tryb skupienia w 2 kolumnach | wąskie menu z ikonami, Klienci jako karty | |
+| od 1024 px (iPad w poziomie, komputer) | 3 kolumny, Postęp → Pulpit, stoper z zegarem obok | menu po lewej z listą klientów | obie osoby obok siebie |
+
+Wyjątek: 399 px dla małych telefonów (iPhone SE / mini). Media query nie zna zmiennych CSS, więc liczby są wpisane; test „progi szerokości” odrzuca inne wartości. Ekran dotykowy (`(pointer: coarse)`, telefon i iPad) dostaje w panelu cele 44 px; z myszą panel zostaje gęstszy.
 
 ## Czytelność (testy)
 
-Kontrast WCAG 2.2, 1.4.3 (tekst ≥ 4,5:1, duży ≥ 3:1), litery ≥ 12 px, cele ≥ 44 px, bez poziomego przewijania: `tests/a11y.js`, testy „Czytelność aplikacji” i „panel: czytelność”. Znane wyjątki w `A11Y_KNOWN_APP` / `A11Y_KNOWN_PANEL` tylko maleją.
+Kontrast WCAG 2.2, 1.4.3 (tekst ≥ 4,5:1, duży ≥ 3:1), litery ≥ 12 px, cele ≥ 44 px, bez poziomego przewijania: `tests/a11y.js`, testy „Czytelność aplikacji” i „panel: czytelność” (panel na telefonie i iPadzie jako ekran dotykowy). Listy wyjątków `A11Y_KNOWN_APP` / `A11Y_KNOWN_PANEL` są od 1.12 puste. Mail (`MAIL_C` w `apps-script/Mail.gs`) i karty w Claude (`mcp/src/ui.js`) mają wpisane wartości tokenów; test „kolory maila i kart w Claude” pilnuje, żeby były takie jak w `tokens.css`.

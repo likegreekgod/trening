@@ -12,8 +12,8 @@ const dowDm = d => d ? DOW[new Date(d + 'T12:00:00Z').getUTCDay()] + ' ' + dm(d)
 const TOKEN = 'tr_tok';
 let PUL = null, CUR = null, CID = '', VSEL = '', VALL = false;
 scrollLockWatch('#kw, .pv.fs, .vids.open .vwin');   // strona pod oknem nie przewija się (okno.js)
-let VWIN = false;               // Filmy od 761 px: lista na całą szerokość, film w oknie nad nią (tylko w pamięci strony)
-const WIN_MQ = matchMedia('(min-width:761px)');
+let VWIN = false;               // Filmy od 768 px: lista na całą szerokość, film w oknie nad nią (tylko w pamięci strony)
+const WIN_MQ = matchMedia('(min-width:768px)');
 const CK = {};                  // karty klientów pobrane w tej sesji (tylko w pamięci strony)
 
 /* ---------- logowanie: bilet Google (ID token) w localStorage do końca ważności ---------- */
@@ -205,15 +205,17 @@ function todoItems(){
   return out.sort((a, b) => a.o - b.o);
 }
 /** „Dziś trenują”: jednostki z datą na dziś albo zaczęte dziś (trPulpit_ → dzis), w trakcie na górze */
-function dzisRow(u){
+function dzisRow(u, i, all){
   const c = PUL.clients.find(x => x.id === u.id) || { red: 0, urg: 0 };
   const exN = u.ex ? u.ex + ' ' + plN(u.ex, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń') : '';
   const st = u.st === 'done' ? 'zrobiony' + (u.min ? ', ' + pl(u.min) + ' min' : '') + (u.rpe !== null && u.rpe !== undefined ? ', RPE ' + pl(u.rpe) : '')
     : u.st === 'live' ? 'w trakcie, ' + u.done + (u.sets ? ' z ' + u.sets : '') + ' ' + plN(u.sets || u.done, 'serii', 'serii', 'serii') : 'czeka';
   const sub = [u.title, u.st === 'wait' ? exN : '', st, c.pkg ? 'pakiet ' + pkgLeft(c.pkg) : ''].filter(Boolean).join(' · ');
   const bar = u.st === 'live' && u.sets ? '<span class="dbar"><i style="width:' + Math.min(100, Math.round(u.done / u.sets * 100)) + '%"></i></span>' : '';
-  // „▶ Prowadź”: aplikacja klienta w trybie trenera (zapis serii, notatki, ćwiczenia) na tę jednostkę
-  const act = u.st === 'done' ? go(kHref(u.id, 'sesje'), 'Sesja') : go(liveHref(u.id, u.week, u.day), '▶ Prowadź', 'acc');
+  // „▶ Prowadź”: aplikacja klienta w trybie trenera (zapis serii, notatki, ćwiczenia) na tę jednostkę;
+  // przycisk główny (akcent) tylko przy pierwszej niezrobionej (w trakcie są na górze), reszta zwykłe: jeden główny na ekranie
+  const first = all.findIndex(x => x.st !== 'done') === i;
+  const act = u.st === 'done' ? go(kHref(u.id, 'sesje'), 'Sesja') : go(liveHref(u.id, u.week, u.day), '▶ Prowadź', first ? 'acc' : '');
   return '<div class="dr" data-dz="' + esc(u.id + '|' + u.week + '|' + u.day) + '"><span class="ini ' + lvOf(c) + '">' + esc((u.name || '?')[0].toUpperCase()) + '<i></i></span>' +
     '<div class="tx"><b>' + esc(u.name) + '</b><small>' + esc(sub) + '</small>' + bar + '</div>' + act + '</div>';
 }
@@ -330,7 +332,7 @@ function repliesCard(){
   const go = r => r.film ? '#filmy/' + encodeURIComponent(r.id) : '#k/' + encodeURIComponent(r.id) + '/sesje';
   return '<div class="card reps"><h2>Odpowiedzi klientów · 14 dni</h2>' + (rs.length ? rs.map(r => '<div class="it"><div class="h"><b>' + esc(r.name) + '</b> <span class="muted">· ' + esc(dowDm(r.at)) + ' · tydz. ' + esc(r.week) + ' · ' + esc(r.title) + '</span></div>' +
     (r.kom ? '<p class="q">' + esc(r.kom.length > 140 ? r.kom.slice(0, 140) + '…' : r.kom) + '</p>' : '') + '<p class="a">' + esc(r.text) + '</p>' +
-    '<a class="sb" href="' + go(r) + '"' + (r.film ? ' data-rvk="' + esc(r.file + '|' + r.set) + '"' : '') + ' style="display:inline-flex;align-items:center;text-decoration:none">' + (r.film ? 'Film ›' : 'Sesja ›') + '</a></div>').join('')
+    '<a class="sb" href="' + go(r) + '"' + (r.film ? ' data-rvk="' + esc(r.file + '|' + r.set) + '"' : '') + '>' + (r.film ? 'Film ›' : 'Sesja ›') + '</a></div>').join('')
     : '<p class="muted">Klienci nie odpowiadali na komentarze w ostatnich 14 dniach.</p>') + '</div>';
 }
 /* ---------- filmy ---------- */
@@ -398,16 +400,16 @@ function renderFilmy(who){
   const sw = cur && list.length > 1 ? '<div class="vsw"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t"><b>Film ' + (ix + 1) + ' z ' + list.length + (cur.kom ? '' : ' · bez komentarza') + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span></div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button></div>' : '';
   const view = cur ? '<div class="card">' + playerHtml(cur) +
     (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="wgtor" id="pv-tor"><summary>Tor sztangi i prędkość</summary><div id="pv-torb"></div><p class="row2" id="pv-tors" hidden><button class="b p" type="button" id="pv-torsave">Zapisz tor przy serii</button><span class="hint" id="pv-torm" role="status"></span></p></details>' : '') +
-    '<h2 style="margin-top:14px">' + esc(cur.name) + ' · ' + esc(cur.ex) + '</h2><p class="muted">' + esc(dowDm(cur.at)) + ' · tydz. ' + esc(cur.week) + ' · ' + esc(cur.day) + ' · seria ' + esc(cur.set) + ' · ' + what(cur) + (FB[cur.file] && FB[cur.file].size ? ' · plik ' + pl((FB[cur.file].size / 1048576).toFixed(FB[cur.file].size < 10485760 ? 1 : 0)) + ' MB' : '') + '</p>' +
+    '<h2 class="mt14">' + esc(cur.name) + ' · ' + esc(cur.ex) + '</h2><p class="muted">' + esc(dowDm(cur.at)) + ' · tydz. ' + esc(cur.week) + ' · ' + esc(cur.day) + ' · seria ' + esc(cur.set) + ' · ' + what(cur) + (FB[cur.file] && FB[cur.file].size ? ' · plik ' + pl((FB[cur.file].size / 1048576).toFixed(FB[cur.file].size < 10485760 ? 1 : 0)) + ' MB' : '') + '</p>' +
     (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="pvh" id="pvh"><summary>Czarny obraz, a słychać dźwięk?</summary><div id="pvh-b" class="hint">Sprawdzam plik…</div></details>' : '') +
     (cur.swap && TL.parseSwap(cur.swap) ? '<p class="note">' + swapTxt(TL.parseSwap(cur.swap)) + '</p>' : '') +
     (cur.note ? '<div class="eb">Komentarz klienta</div><p class="note">' + esc(cur.note) + '</p>' : '') +
     (cur.komD ? '<div class="eb">Z komentarzy na Dysku</div><p class="kom">' + esc(cur.komD) + '</p>' : '') +
     '<div class="kfw" id="kfw"></div>' +
-    '<p class="row2"><a class="b" style="display:inline-flex;align-items:center;text-decoration:none" target="_blank" rel="noopener" href="' + esc(cur.link) + '">Otwórz na Dysku</a> <a class="b" style="display:inline-flex;align-items:center;text-decoration:none" href="#k/' + encodeURIComponent(cur.id) + '/sesje">Karta klienta</a></p>' +
+    '<p class="row2"><a class="b" target="_blank" rel="noopener" href="' + esc(cur.link) + '">Otwórz na Dysku</a> <a class="b" href="#k/' + encodeURIComponent(cur.id) + '/sesje">Karta klienta</a></p>' +
     '<p class="hint kbd">Klawiatura: spacja = start / pauza, ← → = klatka, 1 / 2 / 3 = ¼× ½× 1×, F = pełny ekran.</p></div>'
     : '<div class="card es"><b>' + (all.length ? 'Wszystkie filmy skomentowane' : 'Brak filmów z 14 dni') + '</b>' + (all.length ? 'Przełącz na „Wszystkie”, żeby obejrzeć skomentowane.' : '') + '</div>';
-  $('#main').innerHTML = head('Ostatnie 14 dni' + (who1 ? ' · ' + esc(who1) : ''), 'Filmy', '<div class="chips"><button class="chip" type="button" data-vall="0" aria-pressed="' + !VALL + '">Bez komentarza</button><button class="chip" type="button" data-vall="1" aria-pressed="' + VALL + '">Wszystkie</button>' + (who ? '<a class="chip" style="display:inline-flex;align-items:center;text-decoration:none" href="#filmy">Wszyscy klienci</a>' : '') + '<a class="chip wgb" style="display:inline-flex;align-items:center;text-decoration:none" href="#filmy/wgraj' + (who ? '/' + encodeURIComponent(who) : '') + '">⇪ Wgraj z komputera</a>' + '</div>') +
+  $('#main').innerHTML = head('Ostatnie 14 dni' + (who1 ? ' · ' + esc(who1) : ''), 'Filmy', '<div class="chips"><button class="chip" type="button" data-vall="0" aria-pressed="' + !VALL + '">Bez komentarza</button><button class="chip" type="button" data-vall="1" aria-pressed="' + VALL + '">Wszystkie</button>' + (who ? '<a class="chip" href="#filmy">Wszyscy klienci</a>' : '') + '<a class="chip wgb" href="#filmy/wgraj' + (who ? '/' + encodeURIComponent(who) : '') + '">⇪ Wgraj z komputera</a>' + '</div>') +
     '<div class="pg">' + (win ? '' : sw) + '<div class="vids' + (items ? '' : ' one') + (win ? ' win' + (VWIN && cur ? ' open' : '') : '') + '">' + (items ? '<div class="vlist">' + items + '</div>' : '') +
     (win && cur && !VWIN ? '' : win && cur ? '<div class="vbk" data-vx></div><div class="vwin" role="dialog" aria-modal="true" aria-label="Film"><div class="vwh"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t"><b>Film ' + (ix + 1) + ' z ' + list.length + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span></div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button><button class="ib vxb" type="button" data-vx aria-label="Zamknij film">✕</button></div>' + view + '</div>' : view) + '</div></div>';
   const redraw = () => { if (location.hash.startsWith('#filmy')) renderFilmy(who); };
@@ -477,7 +479,7 @@ function picMsg(fmt){
 function playerHtml(v){
   const f = FB[v.file] || { st: 'load', pct: 0 };
   const stage = f.st === 'ok' ? '<video id="pvv" src="' + esc(filmUrl(v.file)) + '" playsinline preload="auto"' + (VLOOP ? ' loop' : '') + '></video><canvas class="rys" id="pvc" aria-hidden="true"></canvas><span class="zoom" hidden></span><span class="buf" hidden>Wczytuję…</span><button class="fsb" type="button" data-pv="fs" aria-label="Pełny ekran">⤢</button>'
-    : f.st === 'err' ? '<div class="pmsg"><b>' + esc(f.err) + '</b>' + (f.more ? '<div class="more">' + f.more.map(x => '<span>' + esc(x) + '</span>').join('') + '</div>' : '') + '<span>' + (f.codec ? '' : '<button class="b" type="button" id="pv-retry">Spróbuj ponownie</button> ') + '<a class="b" style="display:inline-flex;align-items:center;text-decoration:none" target="_blank" rel="noopener" href="' + esc(v.link) + '">Otwórz na Dysku</a></span></div>'
+    : f.st === 'err' ? '<div class="pmsg"><b>' + esc(f.err) + '</b>' + (f.more ? '<div class="more">' + f.more.map(x => '<span>' + esc(x) + '</span>').join('') + '</div>' : '') + '<span>' + (f.codec ? '' : '<button class="b" type="button" id="pv-retry">Spróbuj ponownie</button> ') + '<a class="b" target="_blank" rel="noopener" href="' + esc(v.link) + '">Otwórz na Dysku</a></span></div>'
     : '<div class="pmsg"><b>' + (f.pct ? 'Pobieram film…' : 'Łączę z Dyskiem…') + '</b><span class="ld"><b style="width:' + (f.pct || 0) + '%"></b></span></div>';
   const dis = f.st === 'ok' ? '' : ' disabled';
   return '<div class="pv' + (RYSON && f.st === 'ok' ? ' draw' : '') + '" data-file="' + esc(v.file) + '"><div class="stage">' + stage + '</div><div class="ctl">' +
@@ -687,7 +689,7 @@ function komFilmDraw(v, who){
     (like && !likeBig ? '<button class="b" type="button" id="kf-like"' + dis + ' title="' + esc(like.komT) + '">↺ Jak w serii ' + esc(like.set) + '</button>' : '') + '<span class="sp"></span>' +
     (st.ok ? '<span class="saved" role="status">✓ Zapisano' + (st.okSets ? ' przy seriach ' + esc(st.okSets) : '') + '</span>' : '') + '<button class="b p" type="button" id="kf-save"' + dis + '>' + (st.busy ? 'Zapisuję…' : n ? 'Zapisz do ' + (n + 1) + ' filmów' : 'Zapisz') + '</button></div>' +
     (st.err ? '<p class="err" role="alert">' + esc(st.err) + '</p>' : '') + repBox(v.rep, v.repAt, v.name) +
-    '<p class="hint" style="margin-top:8px">Klient zobaczy komentarz przy tej serii w zakładce Trener. Linia zaczynająca się od „0:03,5” (albo „0:03”) to chwila filmu z dokładnością do 1/10 s: w panelu pokazuje się jako kreska na pasku, którą możesz kliknąć.</p>' +
+    '<p class="hint mt8">Klient zobaczy komentarz przy tej serii w zakładce Trener. Linia zaczynająca się od „0:03,5” (albo „0:03”) to chwila filmu z dokładnością do 1/10 s: w panelu pokazuje się jako kreska na pasku, którą możesz kliknąć.</p>' +
     pnBox(v);
   const ta = $('#kf-txt');
   const label = () => { const sv = $('#kf-save'), sh = TL.komShared(ta.value), m = sh ? sibs.filter(x => st.also.indexOf(vKey(x)) >= 0).length : 0; if (sv && !st.busy) sv.textContent = m ? 'Zapisz do ' + (m + 1) + ' filmów' : 'Zapisz'; };
@@ -748,7 +750,7 @@ function pnBind(v){
 
 /* ---------- bloki ---------- */
 function renderBloki(){
-  const rows = PUL.blocks.map(b => '<tr class="row" data-k="' + esc(b.id) + '"><td><a class="who" href="#k/' + encodeURIComponent(b.id) + '/bloki">' + esc(b.name) + '</a></td><td class="mono">' + esc(b.block) + '</td><td class="nw">' + esc(dm(b.from)) + '–' + esc(dm(b.to)) + '</td><td>' + (b.to < PUL.today ? 'skończony' : 'kończy się ' + esc(dm(b.to))) + '</td><td>' + (b.dlaKlienta ? 'jest' : '<span class="muted">brak</span>') + '</td><td class="nw"><a class="b" style="display:inline-flex;align-items:center;text-decoration:none" href="#k/' + encodeURIComponent(b.id) + '/bloki">Zamknij blok ›</a></td></tr>').join('');
+  const rows = PUL.blocks.map(b => '<tr class="row" data-k="' + esc(b.id) + '"><td><a class="who" href="#k/' + encodeURIComponent(b.id) + '/bloki">' + esc(b.name) + '</a></td><td class="mono">' + esc(b.block) + '</td><td class="nw">' + esc(dm(b.from)) + '–' + esc(dm(b.to)) + '</td><td>' + (b.to < PUL.today ? 'skończony' : 'kończy się ' + esc(dm(b.to))) + '</td><td>' + (b.dlaKlienta ? 'jest' : '<span class="muted">brak</span>') + '</td><td class="nw"><a class="b" href="#k/' + encodeURIComponent(b.id) + '/bloki">Zamknij blok ›</a></td></tr>').join('');
   $('#main').innerHTML = head('Koniec w ciągu 7 dni albo już po, bez wniosków', 'Bloki do zamknięcia') + '<div class="pg"><div class="card">' +
     (rows ? '<div class="tw"><table><thead><tr><th>Klient</th><th>Blok</th><th>Daty</th><th>Stan</th><th>Dla klienta</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="legend">„Zamknij blok” otwiera kartę klienta: wnioski i notatkę „dla klienta” wpiszesz sam albo zaczniesz od szkicu AI.</p>'
       : '<div class="es"><b>Wszystkie bloki zamknięte</b>Wnioski są wpisane.</div>') + '</div></div>';
@@ -805,7 +807,7 @@ function cwRow(x, k, dead){
     : x.clients + ' ' + plN(x.clients, 'klient', 'klientów', 'klientów') + ' · ' + x.n + ' ' + plN(x.n, 'wiersz', 'wiersze', 'wierszy') + ' planu' + (x.last ? ' · ostatnio ' + dowDm(x.last) : '');
   return '<li class="cwr" data-cwk="' + esc(k) + '"><div class="cwn"><b>' + esc(x.name) + '</b>' + (x.inBase === false ? '<span class="pill">nowe w bazie</span>' : '') +
     '<small>' + esc(meta) + (x.as && x.as.length ? ' · w planie: ' + esc(x.as.join(', ')) : '') + '</small>' +
-    (dead ? '<a class="lnk" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.url) + '</a>' : '') + '</div>' +
+    (dead ? '<a class="txl" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.url) + '</a>' : '') + '</div>' +
     (x.done ? '' : '<div class="cwf"><input type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://youtu.be/…" aria-label="Link do filmu: ' + esc(x.name) + '" data-cwu="' + esc(k) + '" value="' + esc(d) + '"' + (bad ? ' aria-invalid="true"' : '') + '>' +
     '<button class="b" type="button" data-cws="' + esc(k) + '"' + (busy || !d.trim() || bad ? ' disabled' : '') + '>' + (busy ? 'Zapisuję…' : 'Zapisz') + '</button></div>') +
     (CWM.ok[k] ? '<p class="saved" role="status">' + esc(CWM.ok[k]) + '</p>' : '') + (CWM.err[k] ? '<p class="err" role="alert">' + esc(CWM.err[k]) + '</p>' : '') +
@@ -819,7 +821,7 @@ function cwDraw(){
     (r.trigger === false ? ' Cotygodniowe sprawdzanie wyłączone.' : ' Samo sprawdza co poniedziałek ok. 4:00.') + '</small></div>' +
     '<button class="b" type="button" id="cw-chk"' + (CWM.chk ? ' disabled' : '') + '>' + (CWM.chk ? 'Sprawdzam… (do 2 min)' : 'Sprawdź teraz') + '</button></div>' +
     (CWM.chkErr ? '<p class="err" role="alert">' + esc(CWM.chkErr) + '</p>' : '');
-  $('#main').innerHTML = head('Biblioteka · filmy „Jak wykonać” do ćwiczeń z planów', 'Ćwiczenia') + subTabs('biblioteka', BIB_T, '', 'Biblioteka') + '<div class="pg"><div class="stack" style="max-width:820px">' +
+  $('#main').innerHTML = head('Biblioteka · filmy „Jak wykonać” do ćwiczeń z planów', 'Ćwiczenia') + subTabs('biblioteka', BIB_T, '', 'Biblioteka') + '<div class="pg"><div class="stack w2">' +
     '<div class="card"><div class="pw-f"><label>Szukaj<input type="search" id="cw-q" value="' + esc(CWQ) + '" placeholder="nazwa ćwiczenia" autocomplete="off"></label></div>' +
     '<p id="cw-sum" style="margin:0 0 4px;font-size:15px"><b>' + nm + ' ' + plN(nm, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń') + ' bez filmu</b> · ' + nd + ' ' + plN(nd, 'martwy link', 'martwe linki', 'martwych linków') + ' · ' + r.links + ' z filmem w bazie</p>' + chk + '</div>' +
     (r.dead.length ? '<div class="card" id="cw-dead"><h2>Martwe linki</h2><ul class="cwl">' + (dead.length ? dead.map(x => cwRow(x, 'd:' + x.name, x)).join('') : '<li class="legend">Nic nie pasuje do wyszukiwania.</li>') + '</ul>' +
@@ -891,7 +893,7 @@ function szForm(){
     '<label class="szl">Nazwa<input class="inp" id="sz-name" maxlength="40" value="' + esc(e.name) + '" placeholder="np. Full body A" autocomplete="off"' + dis + '></label>' +
     '<div class="szrs">' + rows + '</div><datalist id="sz-dl">' + szDl() + '</datalist>' +
     '<button class="cp" type="button" id="sz-add"' + (e.ex.length >= SZ_MAXEX ? ' disabled' : '') + dis + '>+ Ćwiczenie</button>' +
-    '<div class="row2" style="margin-top:14px"><button class="b p" type="button" id="sz-save"' + dis + '>' + (busy ? 'Zapisuję…' : 'Zapisz szablon') + '</button><button class="b" type="button" id="sz-cancel"' + dis + '>Anuluj</button></div>' +
+    '<div class="row2 mt14"><button class="b p" type="button" id="sz-save"' + dis + '>' + (busy ? 'Zapisuję…' : 'Zapisz szablon') + '</button><button class="b" type="button" id="sz-cancel"' + dis + '>Anuluj</button></div>' +
     (SZM.err ? '<p class="err" role="alert">' + esc(SZM.err) + '</p>' : '') +
     '<p class="legend">Bez kg: w „Prowadź” → ⋯ → Nowa jednostka → szablon aplikacja wpisze ciężar z historii klienta. Nazwy ćwiczeń podpowiada baza.</p></div>';
 }
@@ -903,7 +905,7 @@ function szDraw(){
       '<ol class="szex">' + t.ex.map(e => '<li>' + szLine(e) + '</li>').join('') + '</ol></li>').join('') + '</ul>'
     : '<div class="es"><b>Nie masz jeszcze szablonów</b>Zapisz jednostkę w „Prowadź” (⋯ → Zapisz jako szablon) albo dodaj szablon tutaj.</div>';
   $('#main').innerHTML = head('Biblioteka · jednostki do szybkiego startu w „Prowadź”', 'Szablony', SZE ? '' : '<button class="b p" type="button" id="sz-new"' + (m.busy ? ' disabled' : '') + '>+ Nowy szablon</button>') +
-    subTabs('biblioteka', BIB_T, 'szablony', 'Biblioteka') + '<div class="pg"><div class="stack" style="max-width:820px">' + (SZE ? szForm() : '') +
+    subTabs('biblioteka', BIB_T, 'szablony', 'Biblioteka') + '<div class="pg"><div class="stack w2">' + (SZE ? szForm() : '') +
     (m.ok ? '<p class="saved" role="status" id="sz-ok">' + esc(m.ok) + '</p>' : '') + (!SZE && m.err ? '<p class="err" role="alert">' + esc(m.err) + '</p>' : '') +
     '<div class="card" id="sz-list"><h2>Twoje szablony' + (L.length ? ' · ' + L.length : '') + '</h2>' + list +
     '<p class="legend">Szablony są wspólne dla wszystkich klientów i nie mają imion ani kg. Ta sama nazwa zastępuje szablon (także zapis z „Prowadź”). Najwyżej 30 szablonów.</p></div></div></div>';
@@ -975,7 +977,7 @@ async function renderUstawienia(){
     try { [AIS, MS, DY, ZS, MJ] = await Promise.all([guard(api('trAI')), guard(api('trMail')), guard(api('trDysk')), guard(api('trZasady')), guard(api('trMojTrening'))]); ZD = null; } catch (e) { if (!e.auth) $('#main').innerHTML = head('Panel trenera', 'Ustawienia') + errBox(e); return; }
     if (!location.hash.startsWith('#ustawienia')) return; }
   const a = AIS, m = AIM, dis = m.busy ? ' disabled' : '';
-  const sec = usSec(), aiCard = '<div class="card" id="aikey-card" style="max-width:640px"><h2>Szkic AI · klucz Claude API</h2>' +
+  const sec = usSec(), aiCard = '<div class="card w1" id="aikey-card"><h2>Szkic AI · klucz Claude API</h2>' +
     '<p class="kstat"><span class="dot' + (a.set ? ' on' : '') + '"></span>' + (a.set ? '<span>Klucz ustawiony <span class="mono">' + esc(a.end) + '</span> · dziś ' + a.n + ' z ' + a.limit + ' szkiców</span>' : '<span>Brak klucza: „✦ Szkic AI” jest wyłączony.</span>') + '</p>' +
     '<div class="keyf"><label for="aikey">' + (a.set ? 'Nowy klucz (zastąpi obecny)' : 'Klucz') + '</label><input id="aikey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…"' + dis + '></div>' +
     '<div class="row"><button class="b p" type="button" id="aikey-save"' + dis + '>' + (m.busy ? 'Sprawdzam klucz…' : 'Zapisz klucz') + '</button>' +
@@ -1015,7 +1017,7 @@ let MH = { busy: false, ok: '', err: '' };
 let MJ = null, MJM = { busy: false, ok: '', err: '' };   // {ja, opcje} i stan zapisu, tylko w pamięci strony
 function jaCard(){
   const ja = MJ && MJ.ja, m = MJM, dis = m.busy ? ' disabled' : '', ops = (MJ && MJ.opcje) || [];
-  return '<div class="card" id="ja-card" style="max-width:640px"><h2>Mój trening</h2>' +
+  return '<div class="card w1" id="ja-card"><h2>Mój trening</h2>' +
     '<p class="kstat"><span class="dot' + (ja ? ' on' : '') + '"></span><span>' + (ja ? 'Twój plan: <b>' + esc(ja.name) + '</b>' : 'Nie wskazano, który klient to Ty.') + '</span></p>' +
     '<div class="keyf"><label for="ja-sel">Twoje konto w zakładce Klienci</label><select id="ja-sel"' + dis + '><option value="">— nie trenuję w aplikacji —</option>' +
     ops.map(o => '<option value="' + esc(o.id) + '"' + (ja && ja.id === o.id ? ' selected' : '') + '>' + esc(o.name) + ' (' + esc(o.id) + ')</option>').join('') + '</select></div>' +
@@ -1053,7 +1055,7 @@ const zsCh = () => { const z = ZS || {}, d = ZD; return !!d && (d.t !== (z.tekst
 function zasadyCard(){
   const z = ZS || { tekst: '', limity: { skok_kg: 2.5, zapisy: 50, propozycje: 5, zgloszenia: 10 }, at: '' };
   const d = ZD = ZD || { t: z.tekst, l: Object.assign({}, z.limity) }, dis = ZM.busy ? ' disabled' : '';
-  return '<div class="card" id="zasady-card" style="max-width:640px"><h2>Asystent AI klienta · zasady trenera</h2>' +
+  return '<div class="card w1" id="zasady-card"><h2>Asystent AI klienta · zasady trenera</h2>' +
     '<p class="kstat"><span class="dot' + (z.tekst ? ' on' : '') + '"></span><span>' + (z.tekst ? 'Zapisane ' + esc(mailAt(z.at)) + ' · ' + z.tekst.length + ' znaków' : 'Brak zasad: bot klienta zna tylko twarde reguły serwera.') + '</span></p>' +
     '<div class="agta"><label for="zs-t">Zasady z projektu trenera: sekcje 1–4 i 6</label><textarea id="zs-t" rows="10" spellcheck="false"' + dis + '>' + esc(d.t) + '</textarea></div>' +
     '<p class="legend">Ten tekst dostaje bot każdego klienta, więc bez imion i bez sekcji 5. Ograniczenia jednej osoby (zdrowie, kontuzje) wklejasz w jej ustawieniach: Klienci → Ustawienia → Asystent AI.</p>' +
@@ -1062,7 +1064,7 @@ function zasadyCard(){
     frH('Zapisy dziennie', 'Serie i treningi zapisane przez bota jednego klienta.', agNumH('zapisy', d.l.zapisy)) +
     frH('Propozycje dziennie', 'Zmiany planu do Twojej akceptacji. 0 = bot nie proponuje.', agNumH('propozycje', d.l.propozycje)) +
     frH('Zgłoszenia dziennie', 'Ból, czerwone flagi i pytania do Ciebie.', agNumH('zgloszenia', d.l.zgloszenia)) + '</div>' +
-    '<div class="row2" style="margin-top:12px"><button class="b p" type="button" id="zs-save"' + (zsCh() && !ZM.busy ? '' : ' disabled') + '>' + (ZM.busy ? 'Zapisuję…' : 'Zapisz zasady') + '</button>' +
+    '<div class="row2 mt12"><button class="b p" type="button" id="zs-save"' + (zsCh() && !ZM.busy ? '' : ' disabled') + '>' + (ZM.busy ? 'Zapisuję…' : 'Zapisz zasady') + '</button>' +
     (ZM.ok ? '<span class="saved" role="status">' + esc(ZM.ok) + '</span>' : '') + '</div>' + (ZM.err ? '<p class="err" role="alert">' + esc(ZM.err) + '</p>' : '') + '</div>';
 }
 function zasadyBind(){
@@ -1098,12 +1100,12 @@ function agentCard(k){
     frH('Zapytania dziennie', 'Wszystkie akcje bota tego klienta razem.', agNumH('limit', d.limit)) + '</div>' +
     '<div class="agta"><label for="ag-ogr">Ograniczenia tego klienta (jego część sekcji 5)</label><textarea id="ag-ogr" rows="4"' + dis + '>' + esc(d.ogr) + '</textarea></div>' +
     '<p class="legend">To dane o zdrowiu: widzi je tylko bot tego klienta, zostają w arkuszu.</p>' +
-    (a.on ? '<div class="row2" style="margin-top:10px"><button class="b p" type="button" id="ag-save"' + (ch && !m.busy ? '' : ' disabled') + '>' + (m.busy === 'save' ? 'Zapisuję…' : 'Zapisz') + '</button></div>' : '') + '</fieldset>' +
+    (a.on ? '<div class="row2 mt10"><button class="b p" type="button" id="ag-save"' + (ch && !m.busy ? '' : ' disabled') + '>' + (m.busy === 'save' ? 'Zapisuję…' : 'Zapisz') + '</button></div>' : '') + '</fieldset>' +
     (m.ok ? '<p class="saved" role="status">' + esc(m.ok) + '</p>' : '') + (m.err ? '<p class="err" role="alert">' + esc(m.err) + '</p>' : '') +
-    '<div class="sec" style="border:0">Dla bota</div><div class="row2"><button class="cp' + (m.cp === 'ins' ? ' done' : '') + '" type="button" id="ag-ins">' + (m.cp === 'ins' ? '✓ Skopiowano' : '⧉ Kopiuj instrukcję dla bota') + '</button>' +
-    '<a class="cp" ' + klLink + ' id="ag-oapi" download="sila-z-ruchu-api.json" href="data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(TL.agOpenApi(url), null, 2)) + '">⇩ Opis API (OpenAPI)</a></div>' +
+    '<div class="sec nob">Dla bota</div><div class="row2"><button class="cp' + (m.cp === 'ins' ? ' done' : '') + '" type="button" id="ag-ins">' + (m.cp === 'ins' ? '✓ Skopiowano' : '⧉ Kopiuj instrukcję dla bota') + '</button>' +
+    '<a class="cp" id="ag-oapi" download="sila-z-ruchu-api.json" href="data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(TL.agOpenApi(url), null, 2)) + '">⇩ Opis API (OpenAPI)</a></div>' +
     '<p class="legend">Klucz idzie w adresie (?api=…), bo skrypt Google nie czyta nagłówków. Wystarczy to botom pisanym samodzielnie i automatyzacjom (Make, n8n). ChatGPT i Claude jako „narzędzie” dojdą w następnym kroku.</p>' +
-    (a.dziennik && a.dziennik.length ? '<div class="sec" style="border:0">Ostatnie zapytania</div><ul class="aglog">' + a.dziennik.map(l => '<li><span class="mono">' + esc(mailAt(l.at)) + '</span> <b>' + esc(l.fn) + '</b> ' +
+    (a.dziennik && a.dziennik.length ? '<div class="sec nob">Ostatnie zapytania</div><ul class="aglog">' + a.dziennik.map(l => '<li><span class="mono">' + esc(mailAt(l.at)) + '</span> <b>' + esc(l.fn) + '</b> ' +
       (l.ok ? '<span class="saved">ok</span>' : '<span class="err">odmowa</span>' + (l.why ? ' · ' + esc(l.why) : '')) + '</li>').join('') + '</ul>' : '') + '</div>';
 }
 function agentBind(k, re){
@@ -1144,7 +1146,7 @@ function agChatCard(k){
   const bub = m => '<div class="acm ' + (m.role === 'user' ? 'u' : 'a') + '"><div class="acb">' + esc(m.text).replace(/\n/g, '<br>') + '</div>' + steps(m.steps) + (m.cost ? '<small class="acx">ok. ' + esc(pl(Math.round(m.cost * 1000) / 1000)) + ' USD</small>' : '') + '</div>';
   const open = c.open || c.msgs.length || c.busy || c.draft;   // zwinięty do jednej linii, dopóki trener go nie otworzy (sprawdzenie po zmianie zasad)
   return '<details class="card achd" id="agchat"' + (open ? ' open' : '') + '><summary><h2>Wypróbuj asystenta</h2><span class="muted">po zmianie zasad</span></summary>' +
-    '<p class="legend" style="margin-top:0;font-size:13px;line-height:1.5">Piszesz jako ' + esc(k.name) + '. Asystent widzi plan, historię, Twoje zasady i ograniczenia tego klienta, tak jak bot klienta. Płacisz z klucza Claude API panelu (Ustawienia).</p>' +
+    '<p class="legend t2 mt0 lh">Piszesz jako ' + esc(k.name) + '. Asystent widzi plan, historię, Twoje zasady i ograniczenia tego klienta, tak jak bot klienta. Płacisz z klucza Claude API panelu (Ustawienia).</p>' +
     frH('Zapisuj naprawdę', c.real ? 'Serie, treningi, propozycje i zgłoszenia trafiają do arkusza.' : 'Wyłączone: serwer sprawdza zapisy regułami, ale nic nie zapisuje.',
       '<button class="sw" type="button" role="switch" id="ach-real" aria-label="Zapisuj naprawdę" aria-checked="' + !!c.real + '"' + dis + '></button>') +
     '<div class="acl" id="ach-list" aria-live="polite">' + (c.msgs.length ? c.msgs.map(bub).join('') : '<p class="muted">Napisz np. „Co mam dziś?”, „Zrobiłem 3×5 po 100 kg, ciężko” albo „Boli mnie kolano”.</p>') +
@@ -1153,7 +1155,7 @@ function agChatCard(k){
     '<div class="agta"><label for="ach-in">Wiadomość od klienta</label><div class="acin"><textarea id="ach-in" rows="3"' + dis + '>' + esc(c.draft) + '</textarea>' +
     (SPEECH ? '<button class="mic' + (c.mic ? ' on' : '') + '" type="button" id="ach-mic" aria-label="' + (c.mic ? 'Zatrzymaj dyktowanie' : 'Dyktuj') + '" aria-pressed="' + !!c.mic + '"' + dis + '>' + MIC_ICO + '</button>' : '') + '</div>' +
     (c.mic ? '<p class="legend acmic" role="status">● Słucham… mów, tekst wpisuje się sam</p>' : '') + '</div>' +
-    '<div class="row2" style="margin-top:10px"><button class="b p" type="button" id="ach-go"' + (c.busy || !c.draft.trim() ? ' disabled' : '') + '>Wyślij</button>' +
+    '<div class="row2 mt10"><button class="b p" type="button" id="ach-go"' + (c.busy || !c.draft.trim() ? ' disabled' : '') + '>Wyślij</button>' +
     (c.msgs.length ? '<button class="cp" type="button" id="ach-clr"' + dis + '>Nowa rozmowa</button>' : '') +
     (c.cost ? '<span class="legend">Koszt rozmowy ok. ' + esc(pl(Math.round(c.cost * 100) / 100)) + ' USD</span>' : '') + '</div></details>';
 }
@@ -1197,7 +1199,7 @@ function dyskCard(){
       '<div class="dbar' + (s.low ? ' low' : '') + '" role="progressbar" aria-label="Zajęte miejsce na Dysku" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div>' +
       (s.low ? '<p class="err">Zostało mniej niż 2 GB. Gdy Dysk się zapełni, filmy klientów i kopie przestaną się zapisywać: usuń stare filmy albo dokup miejsce.</p>' : '');
   const last = k[0] ? dm(k[0].at.slice(0, 10)) : '';
-  return '<div class="card" id="dysk-card" style="max-width:640px"><h2>Dysk i kopie arkusza</h2>' + space +
+  return '<div class="card w1" id="dysk-card"><h2>Dysk i kopie arkusza</h2>' + space +
     '<div class="fr"><div><b>Kopia arkusza</b><small>' + (k.length ? 'Ostatnia ' + esc(last) + ' · ' + k.length + ' z ' + (d.ile || 8) + ' kopii w „Trening – Klienci/_kopie”' : 'Jeszcze nie ma kopii.') +
     (d.trigger === false ? ' · cotygodniowa kopia wyłączona' : ' · co niedzielę ok. 3:00') + '</small></div>' +
     '<button class="b" type="button" id="kopia-go"' + (DYM.busy ? ' disabled' : '') + '>' + (DYM.busy ? 'Kopiuję…' : 'Zrób kopię teraz') + '</button></div>' +
@@ -1209,8 +1211,8 @@ function mailCard(){   // panel → Ustawienia: godzina porannego maila (trMailU
   const names = d && d.names && d.names.length ? d.names.join(', ') : '';
   const stat = !d ? 'Jeszcze nic nie wysłano.' : (d.day === (PUL && PUL.today) ? 'Dziś' : dm(d.day)) + ' o ' + esc(mailAt(d.at).split(', ')[1] || '') + ': ' +
     (names ? 'wysłano ' + d.names.length + ' ' + (d.names.length === 1 ? 'mail' : d.names.length < 5 ? 'maile' : 'maili') + ' (' + esc(names) + ').' : 'nikt nie miał treningu z datą, nic nie wysłano.');
-  return '<div class="card" id="mail-card" style="max-width:640px"><h2>Poranny mail do klientów</h2>' +
-    '<p class="legend" style="margin-top:0;font-size:13px;line-height:1.5">Klient dostaje rano plan dnia i przycisk do aplikacji. Włączasz go osobno dla każdego klienta w <a href="#klienci">Klienci</a> → Ustawienia.</p>' +
+  return '<div class="card w1" id="mail-card"><h2>Poranny mail do klientów</h2>' +
+    '<p class="legend t2 mt0 lh">Klient dostaje rano plan dnia i przycisk do aplikacji. Włączasz go osobno dla każdego klienta w <a href="#klienci">Klienci</a> → Ustawienia.</p>' +
     '<div class="fr"><div><b>Godzina</b><small>Google uruchamia wysyłkę w ciągu kwadransa od tej godziny.</small></div><div class="seg" role="group">' +
     m.hours.map(h => '<button type="button" data-hour="' + h + '" aria-pressed="' + (h === m.hour) + '"' + (MH.busy ? ' disabled' : '') + '>' + h + ':00</button>').join('') + '</div></div>' +
     (MH.ok ? '<p class="saved" role="status">' + esc(MH.ok) + '</p>' : '') + (MH.err ? '<p class="err" role="alert">' + esc(MH.err) + '</p>' : '') +
@@ -1227,7 +1229,6 @@ const mailAt = iso => { const d = new Date(iso); return isNaN(d) ? '' : DOW[d.ge
 const mailHour = () => MS ? MS.hour : 6;
 const slug = s => String(s || '').replace(/[łŁ]/g, 'l').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const KL_F = ['on', 'mode', 'scale', 'swap', 'pain', 'masters', 'extra', 'oly', 'own', 'edit', 'email', 'mail', 'mailKom', 'body', 'snatch', 'cj', 'start', 'ceilKg'];
-const klLink = 'style="display:inline-flex;align-items:center;text-decoration:none"';
 const klFlags = k => [k.mode === 'PROSTY' ? 'Prosty' : 'PRO', k.mode === 'PRO' && k.scale === 'RIR' ? 'RIR' : '', k.swap === 'DOWOLNA' ? 'zamiana dowolna' : k.swap === 'TRENER' ? 'zamiana od trenera' : '',
   k.edit ? 'zmiany w treningu' : '', k.masters ? 'masters' : '', k.pain ? 'ból zawsze' : '', k.extra ? '+' + k.extra + (k.extra === 1 ? ' seria' : ' serie') : '', k.own ? '' : 'bez własnych',
   k.ceilKg !== '' && k.ceilKg !== undefined ? 'sufit +' + pl(k.ceilKg) + ' kg' : k.oly !== 5 ? 'sufit ' + pl(k.oly) + '%' : '', k.mail ? 'mail rano' : '', k.mailKom ? 'mail po komentarzu' : '', k.body ? 'pomiary ciała' : '', k.start ? 'start ' + dm(k.start) : ''].filter(Boolean).join(' · ');
@@ -1295,8 +1296,8 @@ async function renderKlienci(sub){
       '<td class="nw hide-m">' + (c ? agoTxt(c) : '–') + '</td><td class="nw hide-m mono">' + (c && c.week ? esc(c.week) : '–') + '</td><td class="nw hide-m">' + (!c || c.planLeft === null ? '–' : c.planLeft < 0 ? 'skończony' : 'za ' + c.planLeft + ' dni') + '</td>' +
       '<td class="nw"><span class="lk">' + (k.on ? cpBtn(k) : '') + '<a class="cp" href="' + kHref(k.id, 'ustawienia') + '">Ustawienia ›</a></span></td></tr>';
   }).join('');
-  $('#main').innerHTML = head(on + ' ' + (on === 1 ? 'aktywny' : 'aktywnych') + (off ? ' · ' + off + ' ' + (off === 1 ? 'nieaktywny' : 'nieaktywnych') : ''), 'Klienci', '<a class="b p" ' + klLink + ' href="#klienci/nowy">+ Nowy klient</a>') +
-    '<div class="pg">' + (gone ? '<div class="card"><p class="saved" role="status" id="kl-gone" style="margin:0">' + esc(gone) + '</p></div>' : '') + '<div class="card">' + (rows ? '<div class="tw"><table class="kl"><thead><tr><th>Klient</th><th>Ustawienia</th><th class="hide-m">Ostatni trening</th><th class="hide-m">Ten tydzień</th><th class="hide-m">Koniec planu</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+  $('#main').innerHTML = head(on + ' ' + (on === 1 ? 'aktywny' : 'aktywnych') + (off ? ' · ' + off + ' ' + (off === 1 ? 'nieaktywny' : 'nieaktywnych') : ''), 'Klienci', '<a class="b p" href="#klienci/nowy">+ Nowy klient</a>') +
+    '<div class="pg">' + (gone ? '<div class="card"><p class="saved m0" role="status" id="kl-gone">' + esc(gone) + '</p></div>' : '') + '<div class="card">' + (rows ? '<div class="tw"><table class="kl"><thead><tr><th>Klient</th><th>Ustawienia</th><th class="hide-m">Ostatni trening</th><th class="hide-m">Ten tydzień</th><th class="hide-m">Koniec planu</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<p class="legend">Imię otwiera kartę klienta (plan, sesje, bloki). „Kopiuj link” kopiuje link do aplikacji tej osoby, gotowy do wklejenia w SMS albo WhatsApp. Nieaktywny klient nie wejdzie do aplikacji, ale jego dane zostają.</p>'
       : '<div class="es"><b>Nie ma jeszcze klientów</b>Dodaj pierwszego przyciskiem „+ Nowy klient”.</div>') + '</div>' + (PUL.clients.length ? heatCard() : '') + '</div>';
   klBind();
@@ -1340,7 +1341,7 @@ async function renderKlientUst(id){
   if (!k) { $('#main').innerHTML = head('Klienci', 'Nie ma klienta') + '<div class="pg"><div class="card es"><b>Nie ma klienta „' + esc(id) + '”</b><a href="#klienci">Wróć do listy</a></div></div>'; return; }
   const d = KLD[id] = KLD[id] || Object.assign({}, k), m = KLM, ch = KL_F.filter(f => d[f] !== k[f]).length, dis = m.busy ? ' disabled' : '';
   const chIn = s => KL_F.filter(f => d[f] !== k[f] && !(UST_FORM[s] || []).includes(f)).length;   // zmiany w innych sekcjach (zapis bierze cały szkic)
-  const save = '<div class="row2" style="margin-top:14px"><button class="b p" type="button" id="kl-save"' + (ch && !m.busy ? '' : ' disabled') + '>' + (m.busy === 'save' ? 'Zapisuję…' : 'Zapisz zmiany') + '</button>' +
+  const save = '<div class="row2 mt14"><button class="b p" type="button" id="kl-save"' + (ch && !m.busy ? '' : ' disabled') + '>' + (m.busy === 'save' ? 'Zapisuję…' : 'Zapisz zmiany') + '</button>' +
     (ch ? '<button class="b" type="button" id="kl-undo"' + dis + '>Cofnij</button><span class="hint">Zmienione: ' + ch + (chIn(sec) ? ' (też w innych sekcjach)' : '') + '</span>' : m.ok ? '<span class="saved" role="status">' + esc(m.ok) + '</span>' : '') + '</div>' +
     (m.err ? '<p class="err" role="alert">' + esc(m.err) + '</p>' : '');
   const form = (t, rows) => '<div class="card" id="kl-form"><h2>' + t + '</h2><div class="frm">' + rows + '</div>' + save + '</div>';
@@ -1377,10 +1378,10 @@ async function renderKlientUst(id){
       '<p class="mstat" id="kl-seen">' + seenTxt(k) + '</p>' +
       '<p class="legend">„Wyślij…” (na telefonie) otwiera SMS, WhatsApp albo mail. Na iPhonie klient po dodaniu aplikacji do ekranu głównego wkleja ten link jeszcze raz.</p>'
       : '<p class="muted">Brak adresu aplikacji: ustaw właściwość skryptu PWA_URL.</p>') +
-    '<div class="sec" style="border:0">Nowy link</div><p class="legend" style="font-size:13px">Gdy link trafił do niewłaściwej osoby. Stary link przestaje działać, a klient musi dostać nowy. Treningi i historia zostają.</p>' +
+    '<div class="sec nob">Nowy link</div><p class="legend t2">Gdy link trafił do niewłaściwej osoby. Stary link przestaje działać, a klient musi dostać nowy. Treningi i historia zostają.</p>' +
     '<button class="cp danger" type="button" id="kl-rekey"' + dis + '>' + (m.busy === 'rekey' ? 'Generuję…' : m.rekey === id ? 'Na pewno? Stary link przestanie działać' : 'Wygeneruj nowy link') + '</button>' +
     (m.ok ? '<p class="saved" role="status">' + esc(m.ok) + '</p>' : '') + (m.err ? '<p class="err" role="alert">' + esc(m.err) + '</p>' : '') + '</div>' +
-    '<div class="card"><h2>W planach JSON</h2><p class="legend" style="font-size:13px;margin-top:0">„klient”: <span class="mono">"' + esc(k.id) + '"</span></p></div>';
+    '<div class="card"><h2>W planach JSON</h2><p class="legend t2 mt0">„klient”: <span class="mono">"' + esc(k.id) + '"</span></p></div>';
   else if (sec === 'asystent') body = agentCard(k) + agChatCard(k);
   else if (sec === 'import') body = importCard(k);
   else body = rodoCard(k);
@@ -1444,7 +1445,7 @@ function importCard(k){
   const prevH = prev ? '<div class="hvprev"><span>' + esc(prev.src || 'Import') + ' w aplikacji: <b>' + hvN(prev.n) + '</b>, ' + dmy(prev.first) + ' – ' + dmy(prev.last) + '</span>' +
     '<button class="cp danger" type="button" id="hv-undo"' + (h.busy ? ' disabled' : '') + '>' + (h.busy === 'undo' ? 'Usuwam…' : h.sure === 'undo' ? 'Na pewno? Usuń wczytaną historię' : 'Cofnij import') + '</button></div>' : '';
   const msg = (h.ok ? '<div class="okbox" role="status">' + h.ok + '</div>' : '') + (h.err ? '<p class="err" role="alert">' + esc(h.err) + '</p>' : '');
-  if (!pick) return top + msg + prevH + '<p class="legend" style="font-size:13px;margin-top:0">' + esc(k.name) + ' eksportuje treningi i wysyła Ci plik CSV. Przed zapisem zobaczysz podgląd.</p>' +
+  if (!pick) return top + msg + prevH + '<p class="legend t2 mt0">' + esc(k.name) + ' eksportuje treningi i wysyła Ci plik CSV. Przed zapisem zobaczysz podgląd.</p>' +
     '<ul class="hvh"><li><b>Hevy:</b> Profil → ⚙ → Export &amp; Import Data → Export Workouts</li><li><b>Strong:</b> Profil → ⚙ → Export Strong Data</li>' +
     '<li><b>Inna aplikacja albo zeszyt:</b> <a href="' + HV_TPL + '" download="szablon-treningi.csv">szablon CSV</a> (jedna linia = jedna seria, otwiera się w Excelu)</li></ul>' +
     '<label class="cp hvf' + (h.busy ? ' dis' : '') + '">' + (h.busy === 'look' ? 'Czytam plik…' : '📂 Wybierz plik CSV') + '<input type="file" id="hv-file" accept=".csv,text/csv"' + (h.busy ? ' disabled' : '') + ' hidden></label></div>';
@@ -1452,18 +1453,18 @@ function importCard(k){
   const exRow = ([n, c], m) => '<li><span class="hvn">' + esc(n) + '</span>' + (m ? '<span class="hva">→ ' + esc(m) + '</span>' : '<span class="hva no">zostaje pod tą nazwą</span>') + '<span class="hvc">' + c + '×</span></li>';
   return top + msg +
     '<div class="hvfile"><b>' + esc(h.file) + '</b><span>Rozpoznano: ' + esc(h.P.src) + ' · ' + hvN(pick.all) + ' w pliku' + (h.P.lbs && !h.P.unitAsk ? ' · funty przeliczone na kg' : '') + '</span></div>' +
-    (h.P.bad.length ? '<p class="legend" style="font-size:13px">Pominięte wiersze bez daty albo ćwiczenia: ' + h.P.bad.length + ' (np. linia ' + h.P.bad.slice(0, 3).join(', ') + ').</p>' : '') +
+    (h.P.bad.length ? '<p class="legend t2">Pominięte wiersze bez daty albo ćwiczenia: ' + h.P.bad.length + ' (np. linia ' + h.P.bad.slice(0, 3).join(', ') + ').</p>' : '') +
     (h.P.unitAsk ? '<div class="fr fr1"><div><b>Ciężar w pliku</b><small>Strong nie zapisuje jednostki. Sprawdź jedną serię: 80 kg czy 80 lb?</small></div><div class="seg">' +
       [[false, 'kg'], [true, 'funty (lb)']].map(([v, t]) => '<button type="button" data-hvlbs="' + v + '" aria-pressed="' + (!!h.lbs === v) + '">' + t + '</button>').join('') + '</div></div>' : '') +
     '<div class="fr fr1"><div><b>Od kiedy</b><small>Starsza historia też liczy się do rekordów, ale wydłuża ładowanie aplikacji klienta (ok. 0,5 MB na rok przy 3 treningach w tygodniu).</small></div>' +
       '<div class="seg">' + HV_FROM.map(([v, t]) => '<button type="button" data-hvfrom="' + v + '" aria-pressed="' + ((h.from || '12') === v) + '">' + t + '</button>').join('') + '</div></div>' +
     '<div class="hvst"><div><b>' + pick.n + '</b><span>' + plN(pick.n, 'trening', 'treningi', 'treningów') + '</span></div><div><b>' + pick.work.toLocaleString('pl-PL') + '</b><span>serii roboczych</span></div><div><b>' + pick.names.length + '</b><span>ćwiczeń</span></div></div>' +
-    (pick.n ? '<p class="legend" style="font-size:13px">Od ' + dmy(pick.first) + ' do ' + dmy(pick.last) + '</p>' : '<p class="legend" style="font-size:13px">W tym okresie nie ma treningów do wczytania.</p>') +
+    (pick.n ? '<p class="legend t2">Od ' + dmy(pick.first) + ' do ' + dmy(pick.last) + '</p>' : '<p class="legend t2">W tym okresie nie ma treningów do wczytania.</p>') +
     (pick.dup ? '<div class="fr"><div><b>' + pick.dup + ' ' + plN(pick.dup, 'dzień', 'dni', 'dni') + ' już w aplikacji</b><small>W tym dniu klient ma już trening w aplikacji, więc z pliku go pomijam, żeby nie liczyć dwa razy.</small></div>' + swH('hv-taken', !!h.withTaken, 'Wczytaj też te dni') + '</div>' : '') +
     '<div class="sec">Ćwiczenia</div>' +
-    (miss.length ? '<p class="legend" style="font-size:13px;margin-top:0"><b>' + miss.length + ' bez odpowiednika w bazie.</b> Wczytają się pod nazwą z pliku. Gdy dopiszesz ją jako alias w zakładce Ćwiczenia i wczytasz plik jeszcze raz, połączy się z resztą historii.</p><ul class="hvl">' + miss.map(x => exRow(x, '')).join('') + '</ul>' : '') +
+    (miss.length ? '<p class="legend t2 mt0"><b>' + miss.length + ' bez odpowiednika w bazie.</b> Wczytają się pod nazwą z pliku. Gdy dopiszesz ją jako alias w zakładce Ćwiczenia i wczytasz plik jeszcze raz, połączy się z resztą historii.</p><ul class="hvl">' + miss.map(x => exRow(x, '')).join('') + '</ul>' : '') +
     (hit.length ? '<details class="hvd"' + (miss.length ? '' : ' open') + '><summary>Dopasowane do bazy: ' + hit.length + ' z ' + pick.names.length + '</summary><ul class="hvl">' + hit.map(x => exRow(x, M[x[0]])).join('') + '</ul></details>' : '') +
-    '<p class="legend" style="font-size:13px">Każdy trening wejdzie jako własny trening klienta z RPE i notatkami. Liczy się do rekordów, wykresu Siły i objętości, nie zmienia wykonania planu.' + (prev ? ' Ponowny import zastępuje poprzedni.' : '') + '</p>' +
+    '<p class="legend t2">Każdy trening wejdzie jako własny trening klienta z RPE i notatkami. Liczy się do rekordów, wykresu Siły i objętości, nie zmienia wykonania planu.' + (prev ? ' Ponowny import zastępuje poprzedni.' : '') + '</p>' +
     '<div class="row2"><button class="b p" type="button" id="hv-go"' + (pick.n && !h.busy ? '' : ' disabled') + '>' + (h.busy === 'go' ? 'Wczytuję…' : h.sure === 'go' ? 'Na pewno? Wczytaj ' + pick.n : 'Wczytaj ' + hvN(pick.n)) + '</button>' +
     '<button class="b" type="button" id="hv-x"' + (h.busy ? ' disabled' : '') + '>Anuluj</button></div></div>';
 }
@@ -1508,13 +1509,13 @@ let RD = { id: '', busy: '', ok: '', err: '', open: false, name: '' };
 function rodoCard(k){
   const r = RD.id === k.id ? RD : { busy: '', ok: '', err: '', open: false, name: '' }, match = r.name.trim().toLowerCase() === k.name.trim().toLowerCase();
   return '<div class="card" id="rodo-card"><h2>Dane klienta (RODO)</h2>' +
-    '<p class="legend" style="font-size:13px;margin-top:0">Na prośbę klienta: kopia jego danych w pliku ZIP (CSV z każdej zakładki arkusza i lista filmów) albo usunięcie wszystkiego.</p>' +
+    '<p class="legend t2 mt0">Na prośbę klienta: kopia jego danych w pliku ZIP (CSV z każdej zakładki arkusza i lista filmów) albo usunięcie wszystkiego.</p>' +
     '<div class="row2"><button class="b" type="button" id="rodo-dl"' + (r.busy ? ' disabled' : '') + '>' + (r.busy === 'dl' ? 'Przygotowuję plik…' : 'Pobierz dane (ZIP)') + '</button>' +
     (r.open ? '' : '<button class="cp danger" type="button" id="rodo-del"' + (r.busy ? ' disabled' : '') + '>Usuń dane klienta…</button>') + '</div>' +
     (r.open ? '<div class="rodo-x" role="group" aria-labelledby="rodo-h"><b id="rodo-h">Usunąć wszystkie dane: ' + esc(k.name) + '?</b>' +
-      '<p class="legend" style="font-size:13px">Znikną jego wiersze ze wszystkich zakładek arkusza (plan, serie, sesje, dyspozycja, ból, pomiary, podsumowania), wiersz w Klientach (link przestanie działać) i folder z filmami (do kosza Dysku, 30 dni). Nie da się tego cofnąć w panelu. Najpierw pobierz dane, jeśli klient o nie prosi. Cotygodniowe kopie arkusza zostają do ich wymiany (8 tygodni).</p>' +
+      '<p class="legend t2">Znikną jego wiersze ze wszystkich zakładek arkusza (plan, serie, sesje, dyspozycja, ból, pomiary, podsumowania), wiersz w Klientach (link przestanie działać) i folder z filmami (do kosza Dysku, 30 dni). Nie da się tego cofnąć w panelu. Najpierw pobierz dane, jeśli klient o nie prosi. Cotygodniowe kopie arkusza zostają do ich wymiany (8 tygodni).</p>' +
       '<label class="lab" for="rodo-name">Wpisz imię klienta: ' + esc(k.name) + '</label><input class="inp" id="rodo-name" autocomplete="off" spellcheck="false" value="' + esc(r.name) + '"' + (r.busy ? ' disabled' : '') + '>' +
-      '<div class="row2" style="margin-top:10px"><button class="cp danger" type="button" id="rodo-go"' + (match && !r.busy ? '' : ' disabled') + '>' + (r.busy === 'del' ? 'Usuwam…' : 'Usuń na zawsze') + '</button><button class="b" type="button" id="rodo-no"' + (r.busy ? ' disabled' : '') + '>Anuluj</button></div></div>' : '') +
+      '<div class="row2 mt10"><button class="cp danger" type="button" id="rodo-go"' + (match && !r.busy ? '' : ' disabled') + '>' + (r.busy === 'del' ? 'Usuwam…' : 'Usuń na zawsze') + '</button><button class="b" type="button" id="rodo-no"' + (r.busy ? ' disabled' : '') + '>Anuluj</button></div></div>' : '') +
     (r.ok ? '<p class="saved" role="status">' + esc(r.ok) + '</p>' : '') + (r.err ? '<p class="err" role="alert">' + esc(r.err) + '</p>' : '') + '</div>';
 }
 function rodoBind(k){
@@ -1548,27 +1549,27 @@ function rodoBind(k){
 }
 function renderNowyKlient(){
   const n = NK = NK || { imie: '', id: '', touched: false, mode: 'PROSTY', swap: 'TRENER', masters: false, err: '', busy: false, done: null };
-  const top = head('<a href="#klienci" style="color:inherit">Klienci</a>', 'Nowy klient');
+  const top = head('<a class="ci" href="#klienci">Klienci</a>', 'Nowy klient');
   if (n.done) {
     const k = n.done;
-    $('#main').innerHTML = top + '<div class="pg"><div class="card" style="max-width:640px"><div class="okbox" role="status"><b>✓ Dodano: ' + esc(k.name) + '</b>W planach JSON: „klient”: <span class="mono">"' + esc(k.id) + '"</span>. Folder na filmy jest gotowy.</div>' +
+    $('#main').innerHTML = top + '<div class="pg"><div class="card w1"><div class="okbox" role="status"><b>✓ Dodano: ' + esc(k.name) + '</b>W planach JSON: „klient”: <span class="mono">"' + esc(k.id) + '"</span>. Folder na filmy jest gotowy.</div>' +
       (k.link ? '<span class="lab">Link do aplikacji</span><div class="linkbox mono" id="kl-link">' + esc(k.link) + '</div><div class="row2">' + cpBtn(k) + '</div>' : '<p class="err">Brak adresu aplikacji: ustaw właściwość skryptu PWA_URL, potem link będzie w ustawieniach klienta.</p>') +
-      '<div class="sec" style="border:0">Co dalej</div><ol class="steps"><li>Wyślij link (' + esc(k.name) + ' otwiera go na telefonie i dodaje aplikację do ekranu głównego).</li><li>Przygotuj plan z „klient”: "' + esc(k.id) + '".</li>' +
+      '<div class="sec nob">Co dalej</div><ol class="steps"><li>Wyślij link (' + esc(k.name) + ' otwiera go na telefonie i dodaje aplikację do ekranu głównego).</li><li>Przygotuj plan z „klient”: "' + esc(k.id) + '".</li>' +
       '<li>Do czasu planu aplikacja pokazuje „Jeszcze nie masz planu”. Na pulpicie osoba pojawi się po „Przelicz teraz”.</li></ol>' +
-      '<div class="row2" style="margin-top:14px"><a class="b" ' + klLink + ' href="' + kHref(k.id, 'ustawienia') + '">Ustawienia: ' + esc(k.name) + ' ›</a><button class="b" type="button" id="kl-next">Dodaj kolejnego</button></div></div></div>';
+      '<div class="row2 mt14"><a class="b" href="' + kHref(k.id, 'ustawienia') + '">Ustawienia: ' + esc(k.name) + ' ›</a><button class="b" type="button" id="kl-next">Dodaj kolejnego</button></div></div></div>';
     klBind(); $('#kl-next').onclick = () => { NK = null; renderNowyKlient(); };
     return;
   }
   const dis = n.busy ? ' disabled' : '';
-  $('#main').innerHTML = top + '<div class="pg"><div class="card" style="max-width:640px" id="kl-new">' +
-    '<label class="lab" for="kl-imie" style="margin-top:0">Imię <span class="muted">(widzi je klient w aplikacji)</span></label><input class="inp" id="kl-imie" autocomplete="off" value="' + esc(n.imie) + '"' + dis + '>' +
+  $('#main').innerHTML = top + '<div class="pg"><div class="card w1" id="kl-new">' +
+    '<label class="lab mt0" for="kl-imie">Imię <span class="muted">(widzi je klient w aplikacji)</span></label><input class="inp" id="kl-imie" autocomplete="off" value="' + esc(n.imie) + '"' + dis + '>' +
     '<label class="lab" for="kl-id">ID w planach <span class="muted">(podpowiada się samo z imienia)</span></label><input class="inp mono" id="kl-id" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(n.id) + '"' + dis + '>' +
-    '<div class="frm" style="margin-top:8px">' +
+    '<div class="frm mt8">' +
     frH('Tryb', 'Prosty dla początkujących, PRO dla tych, którzy znają RPE.', segH('mode', [['PROSTY', 'Prosty'], ['PRO', 'PRO']], n.mode)) +
     frH('Zamiana ćwiczenia', 'Od trenera: zamienniki z planu i bazy. Dowolna: cała baza i własna nazwa.', segH('swap', [['NIE', 'Nie'], ['TRENER', 'Od trenera'], ['DOWOLNA', 'Dowolna']], n.swap)) +
     frH('Masters', 'Ostrzejsze progi obciążenia.', swH('masters', n.masters, 'Masters')) + '</div>' +
-    '<p class="legend" style="font-size:13px">Pozostałe ustawienia (skala, ból, dodatkowe serie, zmiany w treningu, sufit w bojach) mają wartości domyślne i zmienisz je po dodaniu.</p>' +
-    '<div class="row2" style="margin-top:12px"><button class="b p" type="button" id="kl-add"' + dis + '>' + (n.busy ? 'Dodaję…' : 'Dodaj klienta') + '</button><a class="b" ' + klLink + ' href="#klienci">Anuluj</a></div>' +
+    '<p class="legend t2">Pozostałe ustawienia (skala, ból, dodatkowe serie, zmiany w treningu, sufit w bojach) mają wartości domyślne i zmienisz je po dodaniu.</p>' +
+    '<div class="row2 mt12"><button class="b p" type="button" id="kl-add"' + dis + '>' + (n.busy ? 'Dodaję…' : 'Dodaj klienta') + '</button><a class="b" href="#klienci">Anuluj</a></div>' +
     (n.err ? '<p class="err" role="alert">' + esc(n.err) + '</p>' : '') + '</div></div>';
   $('#kl-imie').oninput = e => { n.imie = e.target.value; if (!n.touched) { n.id = slug(n.imie); $('#kl-id').value = n.id; } };
   $('#kl-id').oninput = e => { n.id = e.target.value; n.touched = !!n.id; };
@@ -1721,9 +1722,9 @@ function kwBody(u, d){
   const left = rows.filter(r => !ex.some(e => e.name === r.name || (e.swap && e.swap.from === r.name)));
   if (!s && left.length) h += '<div class="card"><h3>' + (ex.length ? 'Jeszcze do zrobienia' : 'Plan') + '</h3>' + left.map(puLine).join('') + (rows[0] && rows[0].unote ? '<p class="note"><span class="eb">Notatka do jednostki</span><br>' + esc(rows[0].unote) + '</p>' : '') + '</div>';
   if (!rows.length && !ex.length) h += '<div class="card es">Brak ćwiczeń w planie tej jednostki.</div>';
-  if (s && s.uwagi) h += '<div class="card"><p class="note" style="margin:0"><span class="eb">Uwaga klienta</span><br>' + esc(s.uwagi) + '</p></div>';
+  if (s && s.uwagi) h += '<div class="card"><p class="note m0"><span class="eb">Uwaga klienta</span><br>' + esc(s.uwagi) + '</p></div>';
   if (s) h += '<div class="card">' + komBox(s, ex.length) + '</div>';
-  else if (c && u.st === 'skip') h += '<div class="card kwsk"><p class="note" style="margin:0"><span class="eb">Pominięta · klient widzi powód i nie zapisuje w niej serii</span><br>' + esc(u.skip) + '</p>' +
+  else if (c && u.st === 'skip') h += '<div class="card kwsk"><p class="note m0"><span class="eb">Pominięta · klient widzi powód i nie zapisuje w niej serii</span><br>' + esc(u.skip) + '</p>' +
     '<div class="row kwgo"><span class="sp"></span><button type="button" class="b" data-kwunskip>↶ Przywróć do planu</button></div><div class="kwmsg">' + kMsgHtml() + '</div></div>';
   else if (c && u.st !== 'done') h += '<div class="row kwgo">' + (kMovable(u) && rows.length ? '<label class="pc kwdt"><i class="lb">Dzień</i><input type="date" data-kwdate value="' + esc(u.date || '') + '" aria-label="Zmień dzień jednostki"></label>' : '') +
     '<span class="hint">' + (u.st === 'live' ? 'Klient jest w trakcie.' : u.own ? 'Własny trening klienta.' : u.prow ? 'Trening prowadzony, poza planem.' : u.win && !u.date ? 'Okno tygodnia: klient wybiera dzień. Ustaw dzień, żeby go przypisać.' : '') + '</span><span class="sp"></span>' +
@@ -1820,7 +1821,7 @@ function keHtml(){
     '<div class="kedt"><label class="pc"><i class="lb">Dzień</i><input type="date" data-kef="date" value="' + esc(KE.date) + '"' + dis + '></label>' +
     '<label class="pun"><span class="eb">Od trenera · notatka do całej jednostki</span><textarea data-kef="unote" rows="2" maxlength="500" placeholder="np. dziś technika w wyciskaniu, pauza 1 s na klatce"' + dis + '>' + esc(KE.unote) + '</textarea></label></div>' +
     '<div class="ke keh" aria-hidden="true"><span></span><span></span><span>Ćwiczenie</span><span>Prio</span>' + KE_F.map(f => '<span>' + f[1] + '</span>').join('') + '<span></span></div>' + rows +
-    (gone.length ? '<p class="kegone">Usunięte: ' + gone.map(o => '<button type="button" class="lnk" data-keback="' + o.uid + '"' + dis + '>' + esc(o.name) + ' ↺</button>').join(', ') + '</p>' : '') +
+    (gone.length ? '<p class="kegone">Usunięte: ' + gone.map(o => '<button type="button" class="txl" data-keback="' + o.uid + '"' + dis + '>' + esc(o.name) + ' ↺</button>').join(', ') + '</p>' : '') +
     '<div class="kea"><div class="keq"><input id="ke-q" type="search" autocomplete="off" placeholder="+ dodaj ćwiczenie: wpisz nazwę" aria-label="Dodaj ćwiczenie" value="' + esc(KE.q) + '"' + dis + '><div class="kes" id="ke-res" role="listbox"></div></div>' +
     '<button type="button" class="b" data-kelink' + (nsel >= 2 && !KE.busy ? '' : ' disabled') + '>⛓ Połącz zaznaczone</button><button type="button" class="b" data-keunlink' + (nsel && !KE.busy ? '' : ' disabled') + '>Rozłącz</button>' +
     '<span class="hint hide-m">przeciągnij ⋮⋮ albo Alt + ↑ ↓</span></div></div>' +
@@ -2070,12 +2071,12 @@ const zl = v => pl(Math.round(v * 100) / 100) + ' zł';
 let PKF = null;   // formularz: {id, mode: 'nowy' | 'korekta', …}, tylko w pamięci strony
 function pkgForm(d){
   const f = PKF, k = d.pkg, today = PUL.today;
-  if (f.mode === 'korekta') return '<div class="pkf"><div class="sec" style="border:0;margin-top:0">Trening poza aplikacją albo poprawka</div>' +
+  if (f.mode === 'korekta') return '<div class="pkf"><div class="sec nob mt0">Trening poza aplikacją albo poprawka</div>' +
     frH('Co', '„Trening” zdejmuje 1 wejście z datą. „Oddaj” zwraca 1 wejście, np. za trening odwołany z winy trenera.', segH('pk-k', [['-1', 'Trening −1'], ['1', 'Oddaj +1']], f.k)) +
     '<div class="pk2"><label>Data<input class="inp" type="date" id="pk-date" value="' + esc(f.date || today) + '"></label><label>Notatka<input class="inp" id="pk-note" placeholder="np. trening w parku" value="' + esc(f.note || '') + '"></label></div>' +
     '<div class="row2"><button class="b p" type="button" id="pk-save">Zapisz</button><button class="b" type="button" id="pk-x">Anuluj</button></div></div>';
   const carry = k && k.left > 0 && !(k.to && k.to < today) ? k.left : 0;
-  return '<div class="pkf"><div class="sec" style="border:0;margin-top:0">Nowy pakiet</div>' +
+  return '<div class="pkf"><div class="sec nob mt0">Nowy pakiet</div>' +
     frH('Liczba treningów', carry ? 'Niewykorzystane z obecnego (' + carry + ') przejdą do nowego: razem ' + (f.n + carry) + '.' : 'Każdy trening zakończony w „Prowadź” zdejmuje 1.', segH('pk-n', [['5', '5'], ['8', '8'], ['10', '10'], ['12', '12'], ['20', '20']], String(f.n))) +
     '<div class="pk2"><label>Kupiony<input class="inp" type="date" id="pk-from" value="' + esc(f.from || today) + '"></label>' +
     '<label>Ważny do <small>(opcjonalnie)</small><input class="inp" type="date" id="pk-to" value="' + esc(f.to || '') + '"></label>' +
@@ -2192,7 +2193,7 @@ function cialoCard(d, today){
   const sg = x => (x > 0 ? '+' : x < 0 ? '−' : '±') + pl(Math.abs(x));
   const pills = TL.CIALO.map(([k, n, u]) => [n, u, TL.cialoDelta(list, k, today)]).filter(x => x[2])
     .map(([n, u, x]) => '<span class="pill">' + esc(n) + ' ' + pl(x.now) + ' ' + u + (x.since !== x.date ? ' · ' + sg(x.d) + ' od ' + esc(dm(x.since)) : '') + '</span>').join('');
-  return '<div class="card" id="k-cialo"><h2>Ciało · ostatni pomiar ' + esc(dowDm(list[list.length - 1].date)) + '</h2>' + (ms.length > 1 ? line(ms, 'Masa ciała') : '') + '<div style="margin-top:8px">' + pills + '</div></div>';
+  return '<div class="card" id="k-cialo"><h2>Ciało · ostatni pomiar ' + esc(dowDm(list[list.length - 1].date)) + '</h2>' + (ms.length > 1 ? line(ms, 'Masa ciała') : '') + '<div class="mt8">' + pills + '</div></div>';
 }
 function sesList(d, dates){
   const ss = sessRows(d, dates);
@@ -2269,9 +2270,9 @@ const kdKey = s => CID + '|' + s.tydzien + '|' + s.jednostka;
 function komBox(s, nSets){
   if (nSets === undefined) nSets = setsOf(CUR, uKey(s.tydzien, s.jednostka)).length;
   const u = s.tydzien + '|' + s.jednostka, st = KD[kdKey(s)] || {}, saved = String(s.komentarz_trenera || '');
-  const box = inner => '<div class="kedit" data-u="' + esc(u) + '"><div class="eb" style="margin-bottom:6px">Twój komentarz do sesji</div>' + inner + (st.err ? '<p class="err" role="alert">' + esc(st.err) + (/Ustawienia/.test(st.err) ? ' <a href="#ustawienia">Otwórz Ustawienia</a>' : '') + '</p>' : '') + '</div>';
+  const box = inner => '<div class="kedit" data-u="' + esc(u) + '"><div class="eb mb6">Twój komentarz do sesji</div>' + inner + (st.err ? '<p class="err" role="alert">' + esc(st.err) + (/Ustawienia/.test(st.err) ? ' <a href="#ustawienia">Otwórz Ustawienia</a>' : '') + '</p>' : '') + '</div>';
   const nm = (PUL && (PUL.clients.find(c => c.id === CID) || {}).name) || (CUR && CUR.cfg && CUR.cfg.name) || '', rp = repBox(s.odpowiedz_klienta, s.odpowiedz_at, nm);
-  if (saved && !st.edit) return box('<p class="kom" style="margin:0">' + esc(saved) + '</p>' + rp + '<div class="row">' +
+  if (saved && !st.edit) return box('<p class="kom m0">' + esc(saved) + '</p>' + rp + '<div class="row">' +
     (st.ok ? '<span class="saved">✓ Zapisano · klient zobaczy komentarz w aplikacji, w zakładce Trener</span>' : '') + '<span class="sp"></span><button class="b" type="button" data-k="edit">Edytuj</button></div>');
   const text = st.text !== undefined ? st.text : saved, dis = st.busy ? ' disabled' : '';
   const flag = st.ai ? '<div class="aiflag">' + SPARK + '<div><b>Szkic AI. Przeczytaj i popraw przed zapisem.</b>Klient nie zobaczy niczego, dopóki nie klikniesz „Zapisz”.</div></div>' : '';
@@ -2345,7 +2346,7 @@ function blokList(d){
   const bl = (d.blocks || []).filter(b => String(b.blok) !== '(bez bloku)').sort((a, b) => String(b.od).localeCompare(String(a.od)));
   if (!bl.length) return wnCard(d, null) + '<div class="card es"><b>Brak bloków</b>Zakładka Bloki w arkuszu nie ma jeszcze wierszy tego klienta (liczy je „Przelicz teraz”).</div>';
   const f = (k, v) => v === '' || v === null || v === undefined ? '' : '<div><span class="eb">' + k + '</span><br>' + esc(v) + '</div>';
-  return wnCard(d, bl[0]) + nbCard(d, bl[0]) + bl.map(b => '<div class="card"><h2>Blok ' + esc(b.blok) + ' · ' + esc(dm(b.od)) + '–' + esc(dm(b.do)) + '</h2><div class="g3" style="font-size:14px">' +
+  return wnCard(d, bl[0]) + nbCard(d, bl[0]) + bl.map(b => '<div class="card"><h2>Blok ' + esc(b.blok) + ' · ' + esc(dm(b.od)) + '–' + esc(dm(b.do)) + '</h2><div class="g3 t2">' +
     f('Tygodnie / jednostki', [b.tygodnie, b.jednostki].filter(x => x !== '').join(' / ')) + f('Wykonanie', b['wykonanie_%'] !== '' ? b['wykonanie_%'] + '%' : '') + f('Tonaż', nf(b.tonaz_kg) > 0 ? fmt1(nf(b.tonaz_kg) / 1000) + ' t' : '') +
     f('Zmiana e1RM', b.e1RM_zm) + f('Najlepsze boje', b.najlepsze_boje) + f('sRPE śr. / samopoczucie', [b.sRPE_sr, b.samopocz_sr].filter(x => x !== '').join(' / ')) +
     f('Dyspozycja', b.dyspozycja) + f('Ból max', b.bol_max) + f('Statusy', b.statusy) + '</div>' +
@@ -2418,7 +2419,7 @@ function nbCard(d, b){
   const st = NB[CID] = NB[CID] || Object.assign({}, nbDefaults(d, b)), dis = st.busy ? ' disabled' : '';
   const err = st.err ? '<p class="err" role="alert">' + esc(st.err) + (/Ustawienia/.test(st.err) ? ' <a href="#ustawienia">Otwórz Ustawienia</a>' : '') + '</p>' : '';
   let inner;
-  if (st.done) inner = '<p class="saved">✓ ' + esc(st.done) + '</p><div class="row"><a class="b" href="#k/' + encodeURIComponent(CID) + '/plan" style="display:inline-flex;align-items:center;text-decoration:none">Otwórz Plan ›</a></div>';
+  if (st.done) inner = '<p class="saved">✓ ' + esc(st.done) + '</p><div class="row"><a class="b" href="#k/' + encodeURIComponent(CID) + '/plan">Otwórz Plan ›</a></div>';
   else if (st.draft) inner = nbDraft(st, b);
   else inner = '<p class="hint" style="margin:0 0 10px">AI układa blok ' + esc(nextBlok(b.blok)) + ' na podstawie bloku ' + esc(b.blok) + ': co wyszło (światła, nieudane, pominięte), ból, Twoje wnioski. Te same jednostki i ćwiczenia, chyba że wpiszesz inaczej.</p>' +
     '<div class="nbform"><label><span class="eb">Tygodnie</span><input type="number" min="1" max="8" data-nbf="weeks" value="' + esc(st.weeks) + '"' + dis + '></label>' +
@@ -2426,8 +2427,8 @@ function nbCard(d, b){
     '<label class="nbh"><span class="eb">Wskazówki dla AI (opcjonalnie)</span><textarea data-nbf="hint" rows="2" maxlength="600" placeholder="np. więcej pracy nad rwaniem, ostatni tydzień lżejszy, bez martwego ciągu (plecy)"' + dis + '>' + esc(st.hint || '') + '</textarea></label></div>' +
     '<div class="row"><button class="b p ai" type="button" data-nb="go"' + dis + '>' + SPARK + (st.busy ? 'Układam blok…' : 'Szkic następnego bloku') + '</button><span class="hint">' + (st.busy ? 'to trwa do minuty…' : 'ok. 0,10–0,20 $ za szkic') + '</span></div>' +
     '<details class="ctx"><summary>Co dostaje AI (bez imienia klienta)</summary><ul><li>plan bloku ' + esc(b.blok) + ' tydzień po tygodniu i wykonanie: najlepsza seria, światła, nieudane, pominięte</li><li>ból z miejscem, dyspozycja, RPE sesji, komentarze klienta</li>' +
-    '<li>Twoje wnioski po bloku i Twoje zasady: kg w dół do 2,5, po samych 🟢 +2,5 kg (małe ciężary: najpierw powtórzenia), rpe_max to sufit, K = korekcyjne, boje bez serii dodatkowych</li><li>tryb (PRO / PROSTY), skala, masters, sufit w bojach</li></ul></details>';
-  return '<div class="card nb" id="nb"><h2>Następny blok</h2><div class="kedit nbk" style="border:0;margin:0;padding:0">' + inner + err + '</div></div>';
+    '<li>Twoje wnioski po bloku i Twoje zasady: kg w dół do 2,5, po samych 🟢 +2,5 kg (małe ciężary: najpierw powtórzenia), rpe_max to sufit, K = korekcyjne, boje bez serii dodatkowych</li><li>tryb (Prosty / PRO), skala, masters, sufit w bojach</li></ul></details>';
+  return '<div class="card nb" id="nb"><h2>Następny blok</h2><div class="kedit nbk bare">' + inner + err + '</div></div>';
 }
 function nextBlok(b){ const m = /^(.*?)(\d+)$/.exec(String(b || '')); return m ? m[1] + (Number(m[2]) + 1) : String(b || 'B') + '2'; }
 function nbDraw(){ const el = document.getElementById('nb'); if (!el || !CUR) return; const b = blokLast(CUR); if (b) el.outerHTML = nbCard(CUR, b); }
@@ -2470,15 +2471,15 @@ function blokBox(b){
   const st = BD[bdKey(b)] || {}, sw = String(b.wnioski || '').trim(), sk = String(b.dla_klienta || '').trim(), dis = st.busy ? ' disabled' : '';
   const box = inner => '<div class="kedit bedit" data-b="' + esc(b.blok) + '">' + inner + (st.err ? '<p class="err" role="alert">' + esc(st.err) + (/Ustawienia/.test(st.err) ? ' <a href="#ustawienia">Otwórz Ustawienia</a>' : '') + '</p>' : '') + '</div>';
   if ((sw || sk) && !st.edit) return box('<div class="eb">Wnioski (tylko Ty)</div>' + (sw ? '<p class="kom">' + esc(sw) + '</p>' : '<p class="muted">Brak.</p>') +
-    '<div class="eb" style="margin-top:10px">Dla klienta</div>' + (sk ? '<p class="kom">' + esc(sk) + '</p>' : '<p class="muted">Brak.</p>') +
+    '<div class="eb mt10">Dla klienta</div>' + (sk ? '<p class="kom">' + esc(sk) + '</p>' : '<p class="muted">Brak.</p>') +
     '<div class="row">' + (st.ok ? '<span class="saved">✓ Zapisano · klient zobaczy notatkę w aplikacji: Postęp → Blok</span>' : '') + '<span class="sp"></span><button class="b" type="button" data-k="edit">Edytuj</button></div>');
   const w = st.w !== undefined ? st.w : sw, k = st.k !== undefined ? st.k : sk;
   const flag = st.ai ? '<div class="aiflag">' + SPARK + '<div><b>Szkic AI. Przeczytaj i popraw przed zapisem.</b>Klient nie zobaczy niczego, dopóki nie klikniesz „Zapisz”.</div></div>' : '';
   const chips = st.ai ? '<div class="row"><span class="hint">Popraw szkic:</span><div class="chips">' +
     [['krocej', 'Krócej'], ['cieplej', 'Cieplej (dla klienta)'], ['inny', 'Inny szkic']].map(c => '<button class="chip" type="button" data-k="ai" data-t="' + c[0] + '"' + dis + '>' + c[1] + '</button>').join('') + '</div></div>' : '';
   const hint = st.busy ? 'AI pisze szkic, to trwa kilka–kilkanaście sekund…' : st.ai && st.cost !== undefined ? 'koszt szkicu ' + pl(st.cost.toFixed(3)) + ' $ · dziś ' + st.n + ' z ' + st.limit : 'Jeden szkic pisze oba pola.';
-  return box(flag + '<div class="eb" style="margin-bottom:6px">Wnioski (tylko Ty)</div><textarea data-k="w" aria-label="Wnioski z bloku ' + esc(b.blok) + '" placeholder="Co zadziałało, co nie, co zmieniasz w następnym bloku…"' + dis + '>' + esc(w) + '</textarea>' +
-    '<div class="eb" style="margin:10px 0 6px">Dla klienta <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">· zobaczy w aplikacji: Postęp → Blok</span></div><textarea data-k="k" aria-label="Notatka dla klienta do bloku ' + esc(b.blok) + '" placeholder="Kilka zdań do klienta o tym bloku…"' + dis + '>' + esc(k) + '</textarea>' + chips +
+  return box(flag + '<div class="eb mb6">Wnioski (tylko Ty)</div><textarea data-k="w" aria-label="Wnioski z bloku ' + esc(b.blok) + '" placeholder="Co zadziałało, co nie, co zmieniasz w następnym bloku…"' + dis + '>' + esc(w) + '</textarea>' +
+    '<div class="eb" style="margin:10px 0 6px">Dla klienta <span class="muted plain">· zobaczy w aplikacji: Postęp → Blok</span></div><textarea data-k="k" aria-label="Notatka dla klienta do bloku ' + esc(b.blok) + '" placeholder="Kilka zdań do klienta o tym bloku…"' + dis + '>' + esc(k) + '</textarea>' + chips +
     '<div class="row">' + (st.ai ? '' : '<button class="b ai" type="button" data-k="ai"' + dis + '>' + SPARK + (st.busy ? 'Piszę szkic…' : 'Szkic AI') + '</button>') +
     '<span class="hint">' + hint + '</span><span class="sp"></span>' + (sw || sk ? '<button class="b" type="button" data-k="cancel"' + dis + '>Anuluj</button>' : '') +
     '<button class="b p" type="button" data-k="save"' + dis + '>Zapisz</button></div>' +
@@ -2564,7 +2565,7 @@ function peChanges(x, st){
  */
 let PGV = 'siatka', PGC = null;
 const PGB = {};                                   // klient → wybrany blok
-const pgPhone = () => window.matchMedia('(max-width:760px)').matches;
+const pgPhone = () => window.matchMedia('(max-width:767px)').matches;
 const pgOn = () => PGV === 'siatka' && !pgPhone();
 function pgUnits(d, dates, today){
   return planUnits(d, dates).map(x => { const s = (d.sessions || []).find(z => uKey(z.tydzien, z.jednostka) === x.u), sets = x.rows.reduce((a, r) => a + (Number(r.sets) || 0), 0);
@@ -2667,7 +2668,7 @@ function puInner(x, units, today){
   const pill = !x.date ? '<span class="pill">bez daty</span>' : x.date < today ? '<span class="pill lv-warn">zaległa</span>' : x.date === today ? '<span class="pill lv-ok">dziś</span>' : '';
   const eb = esc(x.date ? dowDm(x.date) : 'bez daty');            // tydzień i blok są w nagłówku tygodnia
   const hd = '<div class="puh"><div><div class="eb">' + eb + '</div><h2>' + esc(x.day) + (x.title ? ' · ' + esc(x.title) : '') + '</h2></div><span class="sp"></span>' + pill +
-    (ed ? '' : go(liveHref(CID, x.week, x.day), '▶ Prowadź', 'acc') + '<button class="b" type="button" data-pe="edit">Edytuj</button>') + '</div>';
+    (ed ? '' : go(liveHref(CID, x.week, x.day), '▶ Prowadź') + '<button class="b" type="button" data-pe="edit">Edytuj</button>')   /* główny jest w nagłówku karty klienta */ + '</div>';
   const un = ed ? '<label class="pun"><span class="eb">Od trenera · notatka do całej jednostki</span><textarea data-pf="unote" rows="2" maxlength="500" placeholder="np. Przysiad: pauza 2 s na dole, ostatnia seria bez walki."' + dis + '>' + esc(st.unote !== undefined ? st.unote : x.unote) + '</textarea></label>'
     : x.unote ? '<p class="note pun"><span class="eb">Od trenera</span><br>' + esc(x.unote) + '</p>' : '';
   const head = '<div class="per peh"><span></span><span>Ćwiczenie</span>' + PE_F.map(f => '<span>' + f[1] + '</span>').join('') + '</div>';
@@ -2796,7 +2797,7 @@ function renderWgraj(who){
   if (who && WG.id !== who) Object.assign(WG, { id: who, u: '', order: 0, set: '', res: null });
   const people = PUL.clients.slice().sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const d = WG.id ? CK[WG.id] : null;
-  const back = '<a class="chip" style="display:inline-flex;align-items:center;text-decoration:none" href="#filmy">‹ Filmy</a>';
+  const back = '<a class="chip" href="#filmy">‹ Filmy</a>';
   if (WG.id && !d) {
     $('#main').innerHTML = head('Filmy', 'Wgraj z komputera', back) + '<div class="pg"><div class="card es">Wczytuję treningi…</div></div>';
     guard(api('trKlient', WG.id)).then(r => { CK[WG.id] = r; if (location.hash.startsWith('#filmy/wgraj')) renderWgraj(who); })
@@ -2808,7 +2809,7 @@ function renderWgraj(who){
   const busy = WG.st === 'send';
   const opt = (v, t, on) => '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(t) + '</option>';
   const fileBox = WG.file
-    ? '<video id="wgv" class="wgv" src="' + esc(WG.url) + '" controls playsinline preload="auto" muted></video><p class="hint">' + esc(WG.file.name) + ' · ' + wgMB(WG.file.size) + ' <button class="lnk" type="button" id="wg-chg"' + (busy ? ' disabled' : '') + '>Zmień plik</button></p>'
+    ? '<video id="wgv" class="wgv" src="' + esc(WG.url) + '" controls playsinline preload="auto" muted></video><p class="hint">' + esc(WG.file.name) + ' · ' + wgMB(WG.file.size) + ' <button class="txl" type="button" id="wg-chg"' + (busy ? ' disabled' : '') + '>Zmień plik</button></p>'
     : '<label class="wgdrop" id="wg-drop"><b>Upuść tu film</b><span>albo kliknij, żeby wybrać plik (MP4, MOV; do 1 GB)</span><input type="file" accept="video/*" id="wg-file" hidden></label>';
   const torBox = WG.file && e ? '<details class="wgtor" id="wg-tor"' + (WG.res ? ' open' : '') + '><summary>Tor sztangi i prędkość' + (WG.res && WG.res.reps.length ? ' · ' + torHead(WG.res) : '') + '</summary><div id="wg-torb"></div></details>'
     : WG.file ? '<p class="hint">Tor sztangi policzysz po wybraniu ćwiczenia.</p>' : '';
