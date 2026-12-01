@@ -4501,6 +4501,8 @@ test('Klient na tablecie w trybie skupienia: trzy kolumny, wykres siły, „Od t
     assert.match(await p.textContent('#tl .tl-day'), /Dziś · 1 z 7 serii.*następne: Przysiad tylny/s);
     assert.match(await p.textContent('#tr .tr-ch'), /Siła · 3 treningi.*▲ \+6 kg od/s);
     assert.ok(await p.$('#tr .tr-ch svg'), 'wykres');
+    assert.equal(await p.isVisible('#main > .fx'), false, 'bez paska „Ćwiczenie n z m” (lista po lewej)');
+    assert.ok(await p.evaluate(() => { const c = document.querySelector('.card.fxc'); return c.querySelector('.ch').getBoundingClientRect().bottom <= c.querySelector('.rx').getBoundingClientRect().top + 1; }), 'nazwa ćwiczenia nie zasłania recepty (--stick po zmianie układu)');
     assert.match(await p.textContent('#tr'), /Od trenera.*Kolana na zewnątrz\..*do serii 1/s);
     assert.doesNotMatch(await p.textContent('#tr'), /Od klienta|Dyspozycja: Uwaga/);   // sygnały tylko dla trenera w „Prowadź”
     assert.equal(await p.getAttribute('.card[data-card="1"] a.infb', 'href'), 'https://example.com/film');
@@ -4521,9 +4523,19 @@ test('Klient na tablecie w trybie skupienia: trzy kolumny, wykres siły, „Od t
     await p.setViewportSize({ width: 820, height: 1180 });
     await p.waitForFunction(() => document.querySelector('#rest').parentNode === document.body);
     assert.equal(await p.isVisible('#tl .tl-day'), false);
+    // bez paska „Ćwiczenie n z m” (lista kroków go zastępuje); „☰ Cała lista” pierwszym kafelkiem listy (komentarz Damiana 1.12)
+    assert.equal(await p.isVisible('#main > .fx'), false);
+    const [ta, t1] = await p.evaluate(() => [document.querySelector('#tl-all'), document.querySelector('#tl .tl-i')].map(e => e.getBoundingClientRect().x));
+    assert.ok(ta < t1, '„Cała lista” przed ćwiczeniami');
     if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, `klient-tablet-pion-${scheme}.png`) });
     await p.setViewportSize({ width: 390, height: 844 });
     await p.waitForFunction(() => !document.querySelector('#tl') && !document.body.classList.contains('tl'));
+    assert.equal(await p.isVisible('#main > .fx'), true, 'telefon: pasek „Ćwiczenie n z m” zostaje');
+    // tablet: „☰ Cała lista” z listy kroków wyłącza tryb skupienia
+    await p.setViewportSize({ width: 1180, height: 820 }); await p.waitForSelector('#tl-all');
+    assert.equal(await p.isVisible('#main > .fx'), false);
+    await p.click('#tl-all'); await p.waitForFunction(() => !document.querySelector('#tl'));
+    assert.equal(await p.evaluate(() => localStorage.getItem('fx_kabc')), '0');
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }

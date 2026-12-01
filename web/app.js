@@ -4065,7 +4065,7 @@ const TL_MQ = matchMedia('(min-width: 768px)'), TL_WIDE = matchMedia('(min-width
 const tlOn = () => !!(TL_MQ.matches && TAB === 'trening' && $('#fx'));   // tablet: trener w „Prowadź” i klient (30.11) w trybie skupienia
 function tlDraw(steps, exs, done){
   const on = tlOn() && !!steps, rest = $('#rest');
-  document.body.classList.toggle('tl', on);
+  if (document.body.classList.contains('tl') !== on) { document.body.classList.toggle('tl', on); stickDraw(); }   // układ tabletu zmienia wysokość górnego paska: przypięta nazwa ćwiczenia pod nowym paskiem
   let l = $('#tl'), r = $('#tr');
   if (!on) { if (l) l.remove(); if (r) r.remove(); if (rest.parentNode !== document.body) document.body.insertBefore(rest, $('#wel')); return; }
   if (!l) { l = document.createElement('aside'); l.id = 'tl'; l.setAttribute('aria-label', 'Ćwiczenia jednostki'); $('#main').before(l); }
@@ -4073,13 +4073,15 @@ function tlDraw(steps, exs, done){
   document.body.style.setProperty('--hh', $('header').offsetHeight + 'px');
   const byO = o => exs.find(ex => ex.order === o) || {}, kgT = v => typeof v === 'number' ? fmtKg(v) + ' kg' : esc(v);
   const sub = ex => [ex.prio, (ex.sets || '') + ' × ' + esc(String(ex.reps)), ex.kg === '' || ex.kg === null || ex.kg === undefined ? '' : kgT(ex.kg)].filter(Boolean).join(' · ');
-  l.innerHTML = `<div class="tl-h">Jednostka · ${exs.length} ${plural(exs.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}</div>` + steps.map((st, i) => {
+  const runs = sectionRuns(exs), sek = st => { const r = runs.length > 1 && runs.find(x => x.orders[0] === st.orders[0]); return r ? `<div class="tl-s">${esc(r.name)}</div>` : ''; };   // sekcje (na telefonie etykieta w pasku #fx)
+  l.innerHTML = `<div class="tl-h"><span>${exs.length} ${plural(exs.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}</span><button type="button" class="fx-l tl-all" id="tl-all">☰ Cała lista</button></div>` + steps.map((st, i) => {
     const xs = st.orders.map(byO), sd = unitStats(xs, exLogs), ok = st.orders.every(o => done.includes(o));
     const name = st.grp ? (st.orders.length === 2 ? 'Superseria ' : 'Obwód ') + st.grp : xs[0].name;
-    return `<button type="button" class="tl-i ${i === FXI ? 'on' : ''} ${ok ? 'dn' : ''}" data-tl="${i}" ${i === FXI ? 'aria-current="step"' : ''}><i>${ok ? '✓' : i + 1}</i>
+    return sek(st) + `<button type="button" class="tl-i ${i === FXI ? 'on' : ''} ${ok ? 'dn' : ''}" data-tl="${i}" ${i === FXI ? 'aria-current="step"' : ''}><i>${ok ? '✓' : i + 1}</i>
       <span><b>${esc(name)}</b><small>${st.grp ? xs.map(x => esc(x.name)).join(' + ') : sub(xs[0])}</small></span><em>${sd.done + '/' + sd.all}</em></button>`;
   }).join('') + tlDay(exs) + `<button type="button" class="tl-i tl-end ${FXI >= steps.length ? 'on' : ''}" data-tl="${steps.length}"><i>✓</i><span><b>Podsumowanie</b><small>zakończ i zapisz</small></span><em></em></button>`;
   l.querySelectorAll('[data-tl]').forEach(b => b.onclick = () => { const i = +b.dataset.tl; if (i !== FXI) fxGo(i, 0); });
+  $('#tl-all').onclick = () => fxSet(false);
   // prawa kolumna: przerwa (poziom), historia ćwiczenia z kroku, sygnały klienta z dziś
   if (TL_WIDE.matches) { if (rest.parentNode !== r) r.prepend(rest); } else if (rest.parentNode !== document.body) document.body.insertBefore(rest, $('#wel'));
   const st = steps[FXI], ex = st ? byO(st.orders[0]) : null;
