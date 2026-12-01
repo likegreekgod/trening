@@ -1,10 +1,11 @@
 name: Testy
-# Pełne `npm test` (serwer, lib, aplikacja klienta i panel trenera w Playwright z atrapą API) przy każdym PR,
-# który zmienia stronę, skrypt, testy albo zależności, oraz po scaleniu do main. Czerwony wynik = nie scalaj.
+# Pełne `npm test` (serwer, lib, aplikacja klienta i panel trenera w Playwright z atrapą API) przy każdym PR
+# oraz po scaleniu do main zmian w stronie, skrypcie, testach albo zależnościach. Czerwony wynik = nie scalaj.
+# PR bez filtra ścieżek: „testy” jest wymaganym sprawdzeniem w ochronie gałęzi main, a PR bez przebiegu (np. tylko docs/ albo mcp/)
+# czekałby na nie bez końca.
 # Zrzuty ekranów z testów (tests/screens/) są w artefakcie „zrzuty” przy nieudanym przebiegu.
 on:
   pull_request:
-    paths: ['web/**', 'apps-script/**', 'tests/**', 'tools/**', 'package.json', 'package-lock.json', '.github/workflows/testy.yml']
   push:
     branches: [main]
     paths: ['web/**', 'apps-script/**', 'tests/**', 'tools/**', 'package.json', 'package-lock.json', '.github/workflows/testy.yml']
