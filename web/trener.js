@@ -1711,7 +1711,7 @@ function kwBody(u, d){
   const c = PUL.clients.find(x => x.id === u.id);
   let h = '';
   if (s) {
-    const p = painOf(s), ton = ex.reduce((a, e) => a + e.sets.reduce((t, l) => t + (nf(l.kg) > 0 && nf(l.powt) > 0 ? nf(l.kg) * (TL.tonReps(l, '') || nf(l.powt)) : 0), 0), 0);
+    const p = painOf(s), ton = ex.reduce((a, e) => a + (TL.timeUnit(e.reps) ? 0 : e.sets.reduce((t, l) => t + (nf(l.kg) > 0 && nf(l.powt) > 0 ? nf(l.kg) * (TL.tonReps(l, e.reps) || nf(l.powt)) : 0), 0)), 0);   // na czas / dystans: bez tonażu
     h += '<div class="card stats kws">' + [[s.czas_min ? s.czas_min + ' min' : '–', 'czas'], [nf(s.rpe_sesji) >= 0 ? pl(s.rpe_sesji) : '–', 'RPE sesji'], [nf(s.samopoczucie) > 0 ? s.samopoczucie + '/5' : '–', 'samopoczucie'],
       [u.done + '/' + u.sets, 'serii'], [ton ? Math.round(ton).toLocaleString('pl-PL') + ' kg' : '–', 'tonaż']].concat(isFinite(p[1]) && p[1] > 0 ? [[(p[0] ? p[0] + ' ' : '') + pl(p[1]) + '/10', 'ból']] : [])
       .map(x => '<div class="st"><b>' + esc(x[0]) + '</b><span>' + x[1] + '</span></div>').join('') + '</div>';
@@ -2134,7 +2134,7 @@ function setsOf(d, u){
   const P = {}; (d.plan || []).forEach(r => { P[uKey(r.week, r.day) + '|' + r.order] = r; });
   const by = {};
   (d.logs || []).filter(l => uKey(l.tydzien, l.jednostka) === u && logged(l)).forEach(l => {
-    const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null, tempo: r.tempo || '', tmiss: false };
+    const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null, tempo: r.tempo || '', reps: r.reps || '', tmiss: false };
     e.sets.push(l); if (sv(l.tempo) === '-' && !/^R/i.test(sv(l.seria))) e.tmiss = true; const z = sv(l.zamiana) ? TL.parseSwap(l.zamiana) : null;
     if (z && z.why === TL.EASY_WHY) { const n = +sv(l.seria); if (n > 0 && (!e.easy || n < e.easy.from)) e.easy = { to: z.to, from: n }; }   // łatwiejsza wersja od serii n (nazwa ćwiczenia z planu zostaje)
     else if (!e.swap && z) { e.swap = z; e.name = z.to; } });

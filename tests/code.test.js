@@ -1009,7 +1009,8 @@ test('podgladStan_: „Stan ciała” – ostatnie 28 dni, wszyscy klienci, od n
 });
 
 test('ćwiczenie na czas („30 s”): seria się liczy, sekundy nie wchodzą do tonażu, e1RM ani NL', () => {
-  for (const [v, t] of [['30 s', true], ['45 sek', true], ['2 min', true], ['30s/str', true], ['8', false], ['6-8', false], ['8/str', false], ['10 m', false], ['1+1', false], ['', false], [null, false]])
+  assert.deepEqual(['30 s', '2 min', '20 m', '8'].map(C.unitOf_), ['s', 'min', 'm', '']);
+  for (const [v, t] of [['30 s', true], ['45 sek', true], ['2 min', true], ['30s/str', true], ['8', false], ['6-8', false], ['8/str', false], ['10 m', true], ['20 m/str', true], ['10 mm', false], ['1+1', false], ['', false], [null, false]])
     assert.equal(C.timed_(v), t, String(v));
   const R = (nr, x) => Object.assign({ klient: 'robert', tydzien: 1, jednostka: 'T1', data: d(1, 0), nr, cwiczenie: 'Przysiad tylny', prio: 'A', serie: 2, powt: '5', kg: 100, procent: 0.8, blok: 'B1' }, x || {});
   const plan = [R(1), R(2, { cwiczenie: 'Spacer farmera', powt: '30 s', kg: 40, procent: 0.5 })];

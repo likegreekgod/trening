@@ -1483,7 +1483,9 @@ function tonReps_(l, planPowt) {
   return perSide_(planPowt) ? 2 * r : r;
 }
 /** ćwiczenie na czas: Plan.powt „30 s”, „45 sek”, „2 min” (jak timeUnit w web/lib.js); wtedy Log.powt to sekundy, nie powtórzenia */
-const timed_ = v => /^\s*\d+(?:[.,]\d+)?\s*(sekund|sek|sec|s|min)(?![a-ząćęłńóśźż])/i.test(String(v === undefined || v === null ? '' : v));
+// na czas („30 s”, „2 min”) albo dystans („20 m”, od 1.12) = lib timeUnit: bez tonażu, e1RM i NL, serie liczone
+const timed_ = v => /^\s*\d+(?:[.,]\d+)?\s*(sekund|sek|sec|s|min|m)(?![a-ząćęłńóśźż])/i.test(String(v === undefined || v === null ? '' : v));
+const unitOf_ = v => { const m = /^\s*\d+(?:[.,]\d+)?\s*(sekund|sek|sec|s|min|m)(?![a-ząćęłńóśźż])/i.exec(String(v === undefined || v === null ? '' : v)); return !m ? '' : /^min/i.test(m[1]) ? 'min' : /^m$/i.test(m[1]) ? 'm' : 's'; };
 function groupOf_(g, name) {
   const G = String(g || '').trim().toUpperCase();
   if (GROUPS.indexOf(G) >= 0) return G;
