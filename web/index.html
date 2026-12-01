@@ -685,10 +685,30 @@
   details.opt{margin-top:14px;border-top:1px dashed var(--line);padding:4px 0}
   details.opt summary{font-size:15px;padding:10px 0;min-height:44px;color:var(--ink-2);cursor:pointer}
   details.opt label{margin-top:8px}
-  details.help{background:var(--surface);border:1px solid var(--line);border-radius:var(--rc);box-shadow:var(--shadow);padding:6px 16px;margin-top:var(--gap)}
-  details.help summary{font:700 20px/1.2 var(--f-display);text-transform:uppercase;letter-spacing:.02em;color:var(--ink-2);cursor:pointer;min-height:44px;display:flex;align-items:center}
-  details.help ol{margin:8px 0 2px;padding-left:20px;font-size:14px}
-  details.help li{margin-bottom:6px}
+  /* pomoc (PR 4 przeglądu): ? w górnym pasku, okno z tematami i słowniczkiem, karta „Co nowego” (docs/wyglad.md) */
+  .hhelp{flex:none;align-self:center;position:relative;width:44px;height:44px;margin:-14px -10px -14px 0;padding:0;border:0;background:none;color:var(--bar-ink);display:grid;place-items:center;cursor:pointer}
+  .hhelp[hidden]{display:none}
+  .hhelp span{width:26px;height:26px;border:1.5px solid var(--bar-muted);border-radius:50%;display:grid;place-items:center;font:700 var(--fs-3)/1 var(--f-body)}
+  .hhelp.dot::after{content:'';position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:2px solid var(--bar)}
+  .ghost.help{margin-top:var(--gap)}
+  .ghost.help i,.wl-again i{font:700 var(--fs-3)/1 var(--f-body);font-style:normal;width:24px;height:24px;border:1.5px solid currentColor;border-radius:50%;display:grid;place-items:center;flex:none}
+  .hp-q{width:100%;min-height:var(--h);margin:4px 0 4px;padding:0 12px;border:1px solid var(--ink-2);border-radius:var(--r);background:var(--surface);color:var(--ink);font:400 var(--fs-3)/1.2 var(--f-body)}
+  .hp-g{font:600 var(--fs-1)/1.2 var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:18px 0 2px}
+  .hp-gr[hidden],.hp-dl > div[hidden],details.hpt[hidden]{display:none}
+  details.hpt{border-bottom:1px solid var(--line)}
+  details.hpt > summary{min-height:var(--h);display:flex;align-items:center;font:600 var(--fs-3)/1.3 var(--f-body);color:var(--ink);cursor:pointer;padding:6px 0}
+  details.hpt > summary > span{flex:1}
+  .hp-b{padding:0 0 12px}
+  .hp-b p,.nw p{margin:0 0 8px;font-size:var(--fs-3);line-height:1.45;color:var(--ink-2)}
+  .hp-b .btn{width:100%}
+  .hp-dl{margin:0}
+  .hp-dl > div{padding:8px 0;border-bottom:1px solid var(--line)}
+  .hp-dl dt{font:600 var(--fs-3)/1.3 var(--f-body);color:var(--ink)}
+  .hp-dl dd{margin:2px 0 0;font-size:var(--fs-2);line-height:1.4;color:var(--ink-2)}
+  .nw{background:var(--surface);border:1px solid var(--line);border-radius:var(--rc);box-shadow:inset 5px 0 0 var(--ink-2),var(--shadow);margin-top:10px;padding:14px 16px 6px 20px}
+  .nw-h{font:800 var(--fs-5)/1.1 var(--f-display);text-transform:uppercase;letter-spacing:.01em;color:var(--ink);margin-bottom:6px}
+  .nw-b{display:flex;gap:8px;margin:4px 0 8px}
+  .nw-b .btn,.nw-b .ghost{flex:1;width:auto;margin:0;justify-content:center}
   .timebox{display:flex;align-items:baseline;gap:12px;background:var(--panel);color:var(--light-white);border-radius:var(--r);padding:10px 12px}
   .timebox .clock{font:800 34px/1 var(--f-display);letter-spacing:.04em;color:var(--light-amber);font-variant-numeric:tabular-nums}
   #t-reset{margin-top:8px}
@@ -927,10 +947,10 @@
   details.cw > summary::after{content:'';width:9px;height:9px;border:solid var(--ink-2);border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 4px 0 0;flex:0 0 auto}
   details.cw[open] > summary::after{transform:rotate(225deg);margin-top:4px}
   /* wspólny znacznik rozwijania (1.12, przegląd po #195, W5): summary z display:flex traci domyślny trójkąt i wyglądało jak zwykła etykieta */
-  .unit details > summary,details.help > summary,details.tbl > summary,.bdm > summary{list-style:none;gap:10px}
-  .unit details > summary::-webkit-details-marker,details.help > summary::-webkit-details-marker,details.tbl > summary::-webkit-details-marker,.bdm > summary::-webkit-details-marker{display:none}
-  .unit details > summary::after,details.help > summary::after,details.tbl > summary::after,.bdm > summary::after{content:'';width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 4px 0 auto;flex:0 0 auto}
-  .unit details[open] > summary::after,details.help[open] > summary::after,details.tbl[open] > summary::after,.bdm[open] > summary::after{transform:rotate(225deg);margin-top:4px}
+  .unit details > summary,details.hpt > summary,details.tbl > summary,.bdm > summary{list-style:none;gap:10px}
+  .unit details > summary::-webkit-details-marker,details.hpt > summary::-webkit-details-marker,details.tbl > summary::-webkit-details-marker,.bdm > summary::-webkit-details-marker{display:none}
+  .unit details > summary::after,details.hpt > summary::after,details.tbl > summary::after,.bdm > summary::after{content:'';width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 4px 0 auto;flex:0 0 auto}
+  .unit details[open] > summary::after,details.hpt[open] > summary::after,details.tbl[open] > summary::after,.bdm[open] > summary::after{transform:rotate(225deg);margin-top:4px}
   .cw .cn{display:block}
   .cw .sub{margin:0}
   .cw-u{margin:14px 0 0;padding-top:10px;border-top:1px solid var(--line);font:600 12px/1.2 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
@@ -1267,6 +1287,7 @@
   #tip{position:absolute;z-index:4;background:var(--panel);color:var(--light-white);border:1px solid var(--bar-line);border-radius:14px;padding:12px 14px;
        box-shadow:0 8px 24px rgba(0,0,0,.28);font:500 14px/1.4 var(--f-body)}
   #tip[hidden]{display:none}
+  #tip.hd{z-index:6}
   #tip b.h{display:block;font:700 18px/1.15 var(--f-display);text-transform:uppercase;letter-spacing:.02em;margin-bottom:4px}
   #tip .r{display:flex;align-items:center;justify-content:space-between;margin-top:10px;gap:10px}
   #tip .r small{font-size:12px;color:var(--bar-muted)}
@@ -1316,7 +1337,7 @@
 </div></div>
 <script src="intro.js"></script>
 <header>
-  <div class="hrow"><span class="eyebrow"><img class="logo" src="icons/favicon.svg" alt="" width="20" height="20"><span id="eyebrow"></span></span><span class="hr"><span id="sync">ładowanie…</span><a id="live-back" href="trener.html" hidden aria-label="Wyjdź z prowadzenia do panelu trenera">✕ Wyjdź</a></span></div>
+  <div class="hrow"><span class="eyebrow"><img class="logo" src="icons/favicon.svg" alt="" width="20" height="20"><span id="eyebrow"></span></span><span class="hr"><span id="sync">ładowanie…</span><a id="live-back" href="trener.html" hidden aria-label="Wyjdź z prowadzenia do panelu trenera">✕ Wyjdź</a><button type="button" class="hhelp" id="help-b" aria-label="Pomoc i słowniczek" hidden><span aria-hidden="true">?</span></button></span></div>
   <div class="trow"><h1 id="title">Siła z Ruchu</h1><span id="hx"></span></div>
   <div class="stats" id="stats"></div>
 </header>

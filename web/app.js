@@ -822,6 +822,7 @@ function renderHome(h){
       <div class="td-s"><b>${t.n}</b> ${plural(t.n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} · <b>${t.all}</b> ${plural(t.all, 'seria', 'serie', 'serii')} · ok. <b>${t.min} min</b></div>
       <div class="dz-b">${calOk(n) ? `<button type="button" class="dz-l" id="dz-cal">${CAL_ADD_SVG} Dodaj do kalendarza</button>` : '<span></span>'}<button type="button" class="btn${d ? '' : ' p'}" id="dz-next">${d ? 'Podgląd' : 'Otwórz'}</button></div></section>`;
   } else x += '<section class="dz"><div class="td-e">Dalej</div><p class="td-s">Następnego treningu jeszcze nie ma w planie. Trener doda go wkrótce.</p></section>';
+  x += '<div id="nw-slot"></div>';
   const w = weekSummary(mondayOf(today), { units: ul, plan: PLAN, sets: [], sessions: (DATA && DATA.sessions) || [], dates: unitDays() });
   const st = monthSummary(today.slice(0, 7), { units: ul, sessions: (DATA && DATA.sessions) || [], sets: [], dates: unitDays(), today }).streak.now;
   if (w.units.plan) x += `<section class="dz" aria-label="Ten tydzień"><div class="td-e">Ten tydzień</div>
@@ -830,7 +831,7 @@ function renderHome(h){
   x += notesCard();
   if (ownOn()) x += '<button type="button" class="ghost own-new" id="own-new">+ własny trening</button>';
   const m = $('#main'); m.classList.remove('slim', 'ro'); m.innerHTML = x;
-  tlDraw(); bindNotes(); tipDraw();
+  tlDraw(); bindNotes(); nwDraw(); tipDraw();
   const on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
   on('#dz-done', () => homeOpen(d));
   on('#dz-next', () => homeOpen(n));
@@ -924,23 +925,9 @@ function welDraw(){
   $('#wel-t').setAttribute('tabindex', '-1'); $('#wel-t').focus({ preventScroll: true });   // czytnik ekranu zaczyna od nagłówka kroku
 }
 
-/* ---------- tryb prosty: pełna ściągawka, zwinięta na dole Treningu (na start są podpowiedzi: tipDraw) ---------- */
+/* ---------- tryb prosty: pod podsumowaniem jednostki przycisk do pomocy (dawna długa ściągawka jest w pomoc.json) ---------- */
 function helpCard(){
-  if (!SIMPLE) return '';
-  return `<details class="help"><summary>Jak to działa?</summary><ol>
-    <li>Aplikacja sama otwiera dzisiejszy albo najbliższy trening. Inny dzień wybierzesz w pasku tygodnia na górze (◀ ▶ zmienia tydzień). <b>Przytrzymaj</b> dzień, żeby przenieść trening na inny dzień.</li>
-    <li>Szare liczby w polach to ciężar i powtórzenia z planu. Zrobiłeś tak samo? Po prostu dotknij <b>✓</b>. Inaczej? Wpisz swoją liczbę, nie trzeba nic kasować.</li>
-    <li>Po każdej serii dotknij <b>„oceń”</b> i wybierz, jak było ciężko: wybór od razu zapisuje serię. Bez oceny wystarczy <b>✓</b>. Zielony = zapisane.</li>
-    <li>Całe ćwiczenie poszło zgodnie z planem? Dotknij <b>„✓ Wszystko jak w planie”</b>.</li>
-    <li>Rozgrzewkę dopiszesz przyciskiem <b>„+ rozgrzewka”</b> pod seriami. Po ✓ kolejne serie same przejmują ciężar i powtórzenia (szare liczby = propozycja). Pasek −5 / −2,5 / +2,5 / +5 pod bieżącą serią zmienia ją i kolejne; przytrzymanie ±2,5 daje ±1 kg. Dotknięcie podkreślonego ciężaru pokazuje talerze.</li>
-    <li>Seria się nie udała? Dotknij <b>✓</b> jeszcze raz: zmieni się w czerwony <b>✕</b> (nieudana). Trzecie dotknięcie czyści pole. Drop set (od razu lżej, do zmęczenia) dodasz pod <b>„⋯”</b> przy nazwie ćwiczenia. Zrobione ćwiczenie samo się zwija; dotknij nazwy, żeby je otworzyć.</li>
-    <li>Żółte pole = seria czeka na wysłanie (brak zasięgu). Wyśle się sama.</li>
-    <li>Rwanie i podrzut: dotknij świateł i oceń podejście (Łatwo, Średnio, Walka, Spalone). Pod spodem pojawi się propozycja ciężaru na kolejne serie.</li>
-    <li>Dodałeś wiersz przez pomyłkę? Dotknij <b>✕</b> przy jego numerze, a potem <b>„usuń?”</b>.</li>
-    <li>Pod <b>„⋯”</b> przy nazwie ćwiczenia są: komentarz, zamiana i <b>„Pomiń”</b>; <b>▶</b> obok to film „Jak wykonać”. Brakuje czasu? Dotknij <b>„⋯”</b> w górnym pasku i wybierz <b>„Skróć trening”</b>: aplikacja zaproponuje, co pominąć. Zmiana w ćwiczeniu (inny sprzęt, inna liczba serii)? Wpisz ją w <b>„⋯” → „Komentarz do ćwiczenia”</b>.</li>
-    <li>Film jest opcjonalny: ikona kamery przy serii. Najlepiej krótki, nagrany w 720p. Potrzebny jest zasięg.</li>
-    <li>Na koniec przewiń w dół i dotknij <b>„Zakończ i zapisz trening”</b>. Czas liczy się sam od pierwszego wpisu. Włączyłeś za wcześnie? Na dole jest <b>„Licz czas od teraz”</b> i pole do poprawienia minut.</li>
-  </ol></details>`;
+  return SIMPLE && !LIVE ? '<button type="button" class="ghost help" data-help="seria"><i aria-hidden="true">?</i>Jak to działa? Pomoc i słowniczek</button>' : '';
 }
 
 /* ---------- podpowiedzi przy pierwszym użyciu: dymek przy elemencie, po kolei, każda raz (tip_<klucz>) ---------- */
@@ -950,20 +937,27 @@ const TIPS = [
     t: 'Szare liczby to plan. Zrobiłeś tak samo, dotknij ✓. Inaczej, wpisz swoją liczbę. Drugie dotknięcie ✓ = seria nieudana (✕).' },
   { id: 'wiecej', sel: '.card[data-card]:not(.fold) [data-more]', h: 'Więcej pod „⋯”', t: 'Komentarz do ćwiczenia, zamiana na inne i „Pomiń”.' },
   { id: 'kamera', up: true, sel: '.card[data-card]:not(.fold) .set button.cam', h: 'Nagraj serię', t: 'Film trafi do trenera razem z tą serią. Najlepiej krótki, w 720p. Potrzebny zasięg.' },
-  { id: 'dzien', sel: '.wk[data-wk="t"] .wk-d.cur, .wk[data-wk="t"] .wk-d:not(.free)', h: 'Inny dzień?', t: 'Przytrzymaj dzień w pasku, żeby przenieść trening. Dotknięcie otwiera trening z tego dnia.' }
+  { id: 'dzien', sel: '.wk[data-wk="t"] .wk-d.cur, .wk[data-wk="t"] .wk-d:not(.free)', h: 'Inny dzień?', t: 'Przytrzymaj dzień w pasku, żeby przenieść trening. Dotknięcie otwiera trening z tego dnia.' },
+  // od 1.12 (PR 4 przeglądu): funkcje dodane bez słowa
+  { id: 'pomoc', sel: '#help-b', h: 'Pomoc pod ?', t: 'Krótkie odpowiedzi i słowniczek. Tu zajrzysz, gdy coś jest niejasne.' },
+  { id: 'stoper', up: true, sel: '.card[data-card]:not(.fold) .set .stw', h: 'Stoper', t: 'Dotknij ▶: 5 s na przygotowanie, potem odliczanie do celu z sygnałem. Stop zapisuje czas.' },
+  { id: 'latwiej', up: true, sel: '.card[data-card]:not(.fold) .ezb', h: 'Za trudno?', t: 'Trener przygotował łatwiejszą wersję tego ćwiczenia. Jedno dotknięcie ją wstawia.' },
+  { id: 'skupienie', sel: '#umore', h: 'Tryb skupienia', t: 'Pod „⋯” włączysz jedno ćwiczenie na ekranie zamiast całej listy.' },
+  { id: 'odpowiedz', tab: 'trener', up: true, sel: '#trener .cn-rb', h: 'Odpowiedz trenerowi', t: 'Jedna odpowiedź na komentarz. Trener zobaczy ją w swoim panelu.' }
 ];
 let TIP = null;                                                   // { tip, el } pokazywanej podpowiedzi
-let TIPN = null;                                                  // id podpowiedzi niewidzianych przy starcie: licznik „n z m” tylko z nich (nowa = „1 z 1”)
+let TIPN = null;                                                  // id podpowiedzi niewidzianych i dostępnych przy starcie: licznik „n z m” tylko z nich (nowa = „1 z 1”)
 const tipSeen = () => { try { const a = JSON.parse(localStorage.getItem(TIPK) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
 const tipEl = t => [...document.querySelectorAll(t.sel)].find(e => e.offsetParent !== null) || null;
 /** rysuje pierwszą nieobejrzaną podpowiedź, której element jest na ekranie Treningu; go = przewiń do niej */
 function tipDraw(go){
   let box = $('#tip');
   if (TIP) { TIP.el.classList.remove('tipring'); TIP = null; }
-  const id = TAB === 'trening' && !LIVE ? nextTip(TIPS.map(t => t.id), tipSeen(), TIPS.filter(tipEl).map(t => t.id)) : '';
+  const avail = !LIVE && !EMB ? TIPS.filter(t => (t.tab || 'trening') === TAB && tipEl(t)).map(t => t.id) : [];
+  const id = nextTip(TIPS.map(t => t.id), tipSeen(), avail);
   if (!id) { if (box) box.hidden = true; return; }
   const tip = TIPS.find(t => t.id === id), el = tipEl(tip);
-  if (!TIPN) { const seen = tipSeen(); TIPN = TIPS.map(t => t.id).filter(x => !seen.includes(x)); }
+  if (!TIPN) { const seen = tipSeen(); TIPN = avail.filter(x => !seen.includes(x)); }   // licznik z tych, które są na ekranie (stoper, „Za trudno?” dojdą, gdy się pojawią)
   if (!TIPN.includes(id)) TIPN.push(id);
   if (!box) {
     box = document.createElement('aside'); box.id = 'tip'; box.setAttribute('aria-label', 'Podpowiedź');
@@ -973,7 +967,7 @@ function tipDraw(go){
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(tipPlace).observe($('#main'));              // karta się zwinęła, doszedł wiersz
   }
   box.innerHTML = `<b class="h">${esc(tip.h)}</b>${esc(tip.t)}<div class="r"><small>${TIPN.indexOf(id) + 1} z ${TIPN.length}</small><button type="button" id="tip-ok">Rozumiem</button></div>`;
-  box.className = tip.up ? 'dn' : 'up'; box.hidden = false;
+  box.className = (tip.up ? 'dn' : 'up') + (el.closest('header') ? ' hd' : ''); box.hidden = false;   // przy ? w górnym pasku dymek nad paskiem
   el.classList.add('tipring'); TIP = { tip, el };
   $('#tip-ok').onclick = () => tipOk(true);
   tipPlace();
@@ -994,8 +988,81 @@ function tipOk(go){
   tipDraw(go);
 }
 
+/* ---------- pomoc klienta (PR 4 przeglądu po #195, docs/wyglad.md): ekran „Pomoc” pod ? w górnym pasku, „Co nowego”, słowniczek;
+   treść w web/pomoc.json (w SHELL sw.js, działa bez sieci); nowy temat = wpis w pliku, bez zmian w kodzie ---------- */
+const NWK = 'nw_' + KEY;                                          // id przeczytanych „Co nowego”
+let HELP = null, HELPP = null;                                    // treść pomoc.json, obietnica wczytania
+function helpLoad(){
+  if (!HELPP) HELPP = fetch('pomoc.json').then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(j => { HELP = j; nwInit(); helpDot(); nwDraw(); return j; }).catch(() => { HELPP = null; return null; });
+  return HELPP;
+}
+/** null = jeszcze nic nie zapisano; pamięć telefonu nie działa = wszystko przeczytane (karty nie dałoby się zamknąć) */
+const nwSeen = () => { try { const v = localStorage.getItem(NWK); if (v === null) return null; const a = JSON.parse(v); return Array.isArray(a) ? a : []; } catch (e) { return ['*']; } };
+const nwMark = ids => { try { localStorage.setItem(NWK, JSON.stringify([...new Set((nwSeen() || []).concat(ids))])); } catch (e) {} };
+const nwNew = () => { const s = nwSeen() || []; return HELP && !s.includes('*') ? (HELP.nowe || []).filter(n => !s.includes(n.id)) : []; };
+/** nowy klient (bez obejrzanych podpowiedzi i ekranu powitalnego): dawne nowości uznane za przeczytane */
+function nwInit(){
+  if (nwSeen() !== null) return;
+  let old = false; try { old = !!(localStorage.getItem(TIPK) || localStorage.getItem(WELK)); } catch (e) {}
+  if (!old) nwMark((HELP.nowe || []).map(n => n.id));
+}
+const helpDot = () => { const b = $('#help-b'); if (b) b.classList.toggle('dot', nwNew().length > 0); };
+const hpTxt = x => esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+const hpPs = a => (a || []).map(x => `<p>${hpTxt(x)}</p>`).join('');
+/** karta „Co nowego”: na ekranie „Dziś” z przyciskami, w pomocy sama treść */
+function nwCard(n, btns){
+  return `<section class="nw" aria-label="Co nowego"><div class="td-e">Nowe w aplikacji · ${esc(ddmm(n.d))}</div><div class="nw-h">${esc(n.h)}</div>${hpPs(n.t)}${btns
+    ? `<div class="nw-b"><button type="button" class="btn" id="nw-see">Zobacz</button><button type="button" class="ghost" id="nw-ok">Rozumiem</button></div>` : ''}</section>`;
+}
+/** ekran „Dziś”: najnowsza nieprzeczytana nowość w miejscu #nw-slot */
+function nwDraw(){
+  const slot = $('#nw-slot'); if (!slot) return;
+  const n = nwNew()[0]; slot.innerHTML = n ? nwCard(n, true) : '';
+  if (!n) return;
+  $('#nw-see').onclick = () => openHelp(n.temat);
+  $('#nw-ok').onclick = () => { nwMark([n.id]); helpDot(); nwDraw(); };
+}
+/** okno „Pomoc”: wyszukiwarka, najnowsza nowość, tematy w grupach (treść wg trybu), słowniczek; open = id tematu do rozwinięcia */
+function openHelp(open){
+  if (!HELP) {
+    openSheet(`<h2 id="sheet-t" data-free>Pomoc</h2><p class="sub" id="hp-wait">Wczytuję…</p><button type="button" class="btn" data-close>Zamknij</button>`);
+    helpLoad().then(j => { if (!$('#hp-wait')) return; if (j) openHelp(open); else $('#hp-wait').textContent = 'Pomoc wczyta się, gdy będzie zasięg.'; });
+    return;
+  }
+  const md = SIMPLE ? 'prosty' : 'pro', top = (HELP.nowe || [])[0];
+  const topics = g => g.tematy.filter(t => (t.id !== 'wlasny' || ownOn()) && (t.t || []).concat(t[md] || []).length);
+  const words = (HELP.slowa || []).filter(w => !w.pro || !SIMPLE);
+  const low = x => String(x).toLowerCase();
+  openSheet(`<h2 id="sheet-t" data-free tabindex="-1">Pomoc</h2>
+    <input type="search" id="hp-q" class="hp-q" placeholder="Szukaj: film, ból, przerwa…" aria-label="Szukaj w pomocy" autocomplete="off" enterkeyhint="search">
+    ${top ? nwCard(top, false) : ''}
+    <div id="hp-l">${HELP.grupy.map(g => { const ts = topics(g); return ts.length ? `<div class="hp-gr"><h3 class="hp-g">${esc(g.h)}</h3>${ts.map(t => {
+        const ps = (t.t || []).concat(t[md] || []);
+        return `<details class="hpt" data-hp="${esc(t.id)}" data-k="${esc(low([t.h, t.k || ''].concat(ps).join(' ')))}"${t.id === open ? ' open' : ''}><summary><span>${esc(t.h)}</span></summary>
+          <div class="hp-b">${hpPs(ps)}${t.wel ? `<button type="button" class="btn" data-wel>${esc(t.wel)}</button>` : ''}</div></details>`; }).join('')}</div>` : ''; }).join('')}
+      <div class="hp-gr"><h3 class="hp-g">Słowniczek</h3><dl class="hp-dl">${words.map(w => `<div data-k="${esc(low(w.s + ' ' + w.t))}"><dt>${esc(w.s)}</dt><dd>${esc(w.t)}</dd></div>`).join('')}</dl></div></div>
+    <p class="tip" id="hp-none" hidden>Nic nie znalazłem. Zapytaj trenera w komentarzu do treningu.</p>
+    <button type="button" class="btn" data-close>Zamknij</button>`);
+  $('#sheet-t').focus({ preventScroll: true });                   // bez klawiatury na start: wyszukiwarka dopiero po dotknięciu
+  if (top) { nwMark([top.id]); helpDot(); nwDraw(); }
+  const wb = $('#sheet-in [data-wel]'); if (wb) wb.onclick = () => { closeSheet(); welOpen(); };
+  $('#hp-q').oninput = e => {
+    const q = low(e.target.value).trim().split(/\s+/).filter(Boolean), hit = el => q.every(w => el.dataset.k.includes(w));
+    let any = false;
+    document.querySelectorAll('#hp-l [data-k]').forEach(el => { const ok = !q.length || hit(el); el.hidden = !ok; any = any || ok; if (el.tagName === 'DETAILS') el.open = ok && q.length > 0 || (!q.length && el.dataset.hp === open); });
+    document.querySelectorAll('#hp-l .hp-gr').forEach(g => { g.hidden = !g.querySelector('[data-k]:not([hidden])'); });
+    $('#hp-none').hidden = any; const nw = $('#sheet-in .nw'); if (nw) nw.hidden = q.length > 0;
+  };
+  if (open) { const d = document.querySelector(`#hp-l [data-hp="${open}"]`); if (d) d.scrollIntoView({ block: 'start' }); }
+}
+$('#help-b').onclick = () => openHelp();
+document.addEventListener('click', e => { const b = e.target.closest('[data-help]'); if (b && !b.closest('#sheet-in')) openHelp(b.dataset.help); });
+helpLoad();
+
 /* ---------- render ---------- */
 function render(){
+  $('#help-b').hidden = !!(LIVE || EMB);                         // pomoc dla klienta, nie w „Prowadź” i w ramce pary
   $('#nav').hidden = !PLAN.length && !ownOn();                  // bez planu, ale z własnymi treningami: menu jest
   document.querySelectorAll('#nav [data-tab]').forEach(b => {
     b.setAttribute('aria-current', b.dataset.tab === TAB ? 'page' : 'false');
@@ -1023,6 +1090,8 @@ function emptyCard(icon, title, text, btn){
     <div class="cn">${title}</div><p class="sub">${text}</p>${btn ? `<button type="button" class="btn" ${btn[0]}>${btn[1]}</button>` : ''}</section>`;
 }
 const ES_GO = ['data-go="trening"', 'Przejdź do treningu'];
+/** słowa PROSTEGO bez żargonu (słowniczek w pomoc.json): tonaż = podniesione kg, CMJ = skok */
+const TONW = () => SIMPLE ? 'Podniesione' : 'Tonaż', CMJW = () => SIMPLE ? 'Skok' : 'CMJ';
 function head(eyebrow, title, stats, extra){
   // tryb trenera: czyj trening (data jest w pasku tygodnia)
   $('#eyebrow').textContent = EMB && NAME && document.body.classList.contains('pside') ? NAME : LIVE && NAME ? 'Prowadzisz · ' + NAME : VIEW && NAME ? 'Widok klienta · ' + NAME : eyebrow; $('#title').textContent = title; $('#stats').innerHTML = stats || ''; $('#hx').innerHTML = extra || '';
@@ -1166,7 +1235,7 @@ function readyHistory(){
     .sort((a, b) => b.data.localeCompare(a.data)).slice(0, 7);
   if (!rows.length) return '';
   return `<section class="card rhist"><div class="cn">Ostatnie pomiary</div>` + rows.map(r => {
-    const parts = [f(r.hooper_suma) && 'ankieta ' + f(r.hooper_suma), f(r.cmj_sr) && 'CMJ ' + f(r.cmj_sr) + ' cm', f(r.vbt_test) && f(r.vbt_test) + ' m/s'].filter(Boolean).join(' · ');
+    const parts = [f(r.hooper_suma) && 'ankieta ' + f(r.hooper_suma), f(r.cmj_sr) && CMJW() + ' ' + f(r.cmj_sr) + ' cm', f(r.vbt_test) && f(r.vbt_test) + ' m/s'].filter(Boolean).join(' · ');
     return `<div class="kv"><span>${weekday(r.data)} ${ddmm(r.data)}${r.werdykt ? ' · ' + esc(r.werdykt) : ''}</span><b>${esc(parts || '–')}</b></div>`;
   }).join('') + `<p class="sub">Wykresy całej historii: Postęp → Dyspozycja.</p></section>`;
 }
@@ -1188,7 +1257,7 @@ function renderDysp(){
   const verdictCard = `<section class="verdict lv-${lvl}" aria-live="polite"><h2>${title}</h2>
       ${collecting && v.lvl !== 'none' ? `<p class="vcount">${Math.min(n + (rd.saved ? 1 : 0), READY_MIN)}/${READY_MIN} pomiarów · ocena ruszy po ${READY_MIN}.</p>` : ''}
       ${reasons}<p>${collecting && v.lvl !== 'none' ? 'Na razie trenuj według planu. Mierz codziennie tak samo, żeby średnia była wiarygodna.' : lite && v.lvl === 'none' ? 'Odpowiedz na 4 pytania o sen, stres, zmęczenie i mięśnie. Zajmie to minutę.' : v.advice}</p></section>`;
-  const sumLine = [isFinite(v.hs) ? 'Ankieta ' + v.hs : '', isFinite(sp.avg) ? 'CMJ ' + f1(sp.avg) + ' cm' : '', isNum(num(rd.vbt)) ? f2(num(rd.vbt)) + ' m/s' : ''].filter(Boolean).join(' · ');
+  const sumLine = [isFinite(v.hs) ? 'Ankieta ' + v.hs : '', isFinite(sp.avg) ? CMJW() + ' ' + f1(sp.avg) + ' cm' : '', isNum(num(rd.vbt)) ? f2(num(rd.vbt)) + ' m/s' : ''].filter(Boolean).join(' · ');
   if (rd.saved && !rd.edit) {
     $('#dysp').innerHTML = verdictCard + `<section class="card dsum"><div><div class="lbl">Zapisane dziś</div><b>${esc(sumLine || '–')}</b></div><button type="button" class="btn" id="rd-edit">Edytuj</button></section>
       <p class="sub">To wskazówka do rozmowy z trenerem, nie diagnoza.</p><div id="stanbox"></div>` + readyHistory();
@@ -1202,7 +1271,7 @@ function renderDysp(){
       ${HOOPER.map(([k, nm, hint, rev]) => `<div class="q"><div class="plbl">${nm} <small>${hint}</small></div><div class="scale s7" data-q="${k}" role="group" aria-label="${nm}">` +
         [1, 2, 3, 4, 5, 6, 7].map(n => { const i = rev ? 8 - n : n; return `<button type="button" class="pv n ${rd.hooper[k] === i ? 'on' : ''}" data-v="${i}" aria-pressed="${rd.hooper[k] === i}">${n}</button>`; }).join('') + '</div></div>').join('')}</section>
     ${lite ? '<details class="opt rd-more"><summary>Skok i prędkość (dla chętnych)</summary>' : ''}
-    <section class="card"><div class="cn">2 · Skok CMJ</div><div class="sub">3 skoki, ręce na biodrach, 30 s przerwy. Wpisz cm albo zmierz z filmu slow-mo.</div>
+    <section class="card"><div class="cn">2 · ${SIMPLE ? 'Skok w górę' : 'Skok CMJ'}</div><div class="sub">3 skoki, ręce na biodrach, 30 s przerwy. Wpisz cm albo zmierz z filmu slow-mo.</div>
       <div class="jumps">${rd.cmj.map((c, i) => `<div class="jmp ${rd.excl[i] ? 'ex' : ''} ${sp.out.includes(i) ? 'odd' : ''}"><label class="fl">Skok ${i + 1}<input inputmode="decimal" data-j="${i}" value="${esc(fmtKg(c))}" placeholder="cm"></label>
         ${isNum(num(c)) ? `<button type="button" class="btn sm tg" data-ex="${i}" aria-pressed="${!!rd.excl[i]}">${rd.excl[i] ? 'Wykluczony' : 'Wyklucz'}</button>` : ''}</div>`).join('')}</div>
       ${odd.length ? `<p class="hint" role="alert">${odd.map(i => 'Skok ' + (i + 1)).join(', ')} ${odd.length > 1 ? 'odstają' : 'odstaje'} o ponad 8% od mediany (${f1(sp.median)} cm) — dotknij pola i popraw wynik, zmierz go jeszcze raz z filmu albo ${odd.length > 1 ? 'je' : 'go'} wyklucz ze średniej.</p>` : ''}
@@ -1338,7 +1407,7 @@ function openCMJ(rd, done){
   // skok do zapisu: pierwszy pusty, inaczej najbardziej odstający (pomyłka do poprawienia), inaczej 1.; klient może zmienić
   const sp0 = cmjSpread(rd.cmj, rd.excl || []), far = i => Math.abs(num(rd.cmj[i]) - sp0.median);
   let slot = rd.cmj.findIndex(x => !isNum(num(x))); if (slot < 0) slot = sp0.out.length ? sp0.out.reduce((a, b) => far(b) > far(a) ? b : a) : 0;
-  openSheet(`<h2 id="sheet-t">CMJ z filmu</h2>
+  openSheet(`<h2 id="sheet-t">${SIMPLE ? 'Skok z filmu' : 'CMJ z filmu'}</h2>
     <div class="cmj-how"><p><b>Odbicie</b> = pierwsza klatka, na której oba palce są już nad podłożem.</p>
       <p><b>Lądowanie</b> = pierwsza klatka, na której jakakolwiek część stopy dotyka podłoża.</p>
       <p>Ręce na biodrach, w locie i przy lądowaniu nogi proste — ugięte kolana zawyżają wynik.</p></div>
@@ -1448,7 +1517,7 @@ function weekCards(sets, dates, today){
   const kv = (k, v, sm) => `<div class="kv"><span>${k}${sm ? `<small> · ${sm}</small>` : ''}</span><b>${v}</b></div>`;
   const ulist = w.units.list.map(u => esc(u.day) + (u.done ? ' ✓' : '')).join(' · ');
   if (w.empty) return nav + `<section class="card"><div class="cn">${mon > now ? 'Ten tydzień przed Tobą' : mon === now ? 'W tym tygodniu jeszcze nic' : 'Tydzień bez zapisów'}</div>
-    ${w.units.list.length ? `<div class="sub">W planie: ${w.units.list.map(u => esc(u.day) + ' · ' + (u.date ? weekday(u.date) + ' ' + ddmm(u.date) : 'dowolny dzień')).join(', ')}.</div>` : '<div class="sub">Brak jednostek w planie na ten tydzień.</div>'}</section>`;
+    ${w.units.list.length ? `<div class="sub">W planie: ${w.units.list.map(u => esc(u.day) + ' · ' + (u.date ? weekday(u.date) + ' ' + ddmm(u.date) : 'dowolny dzień')).join(', ')}.</div>` : `<div class="sub">Brak ${unitWord('treningów', 'jednostek')} w planie na ten tydzień.</div>`}</section>`;
   const h = Math.floor(w.min / 60), m = Math.round(w.min % 60);
   const diff = w.tonAvg ? Math.round(100 * (w.ton / w.tonAvg - 1)) : null;
   let out = nav + `<section class="card"><div class="cn">Wykonanie</div>
@@ -1457,7 +1526,7 @@ function weekCards(sets, dates, today){
     ${w.units.led ? kv('Treningi z trenerem', w.units.led) : ''}
     ${w.units.skip && w.units.skip.length ? kv('Pominięte przez trenera', w.units.skip.map(u => esc(u.day)).join(' · '), 'nie liczą się do wykonania') : ''}
     ${kv('Serie', w.sets.plan ? w.sets.done + ' z ' + w.sets.plan : w.sets.done, w.sets.plan ? 'w planie' : '')}
-    ${kv('Tonaż', kgTxt(w.ton) + ' kg', diff === null ? '' : (diff >= 0 ? '▲ ' : '▼ ') + Math.abs(diff) + '% wobec śr. 4 tyg.' + (mon === now ? ' (tydzień trwa)' : ''))}
+    ${kv(TONW(), kgTxt(w.ton) + ' kg', diff === null ? '' : (diff >= 0 ? '▲ ' : '▼ ') + Math.abs(diff) + '% wobec śr. 4 tyg.' + (mon === now ? ' (tydzień trwa)' : ''))}
     ${w.min ? kv('Czas', (h ? h + ' h ' : '') + m + ' min') : ''}</section>`;
   if (w.records.length) out += `<section class="card"><div class="cn">Rekordy tygodnia</div>
     ${w.records.map(r => SIMPLE && !r.oly ? kv('<i class="key pr"></i> ' + esc(r.name), setTxt(r), 'najlepsza seria') : kv('<i class="key pr"></i> ' + esc(r.name), kgTxt(r.v) + ' kg', (r.oly ? 'zaliczone' : 'e1RM') + ', +' + kgTxt(r.delta) + ' kg')).join('')}</section>`;
@@ -1569,7 +1638,7 @@ function blockCards(sets, dates, today){
   const tiles = `<div class="dn-t">${b.state === 'done' && b.pct !== null
       ? tile('Wykonanie', b.pct + '<i> %</i>', b.units.done + ' z ' + b.units.plan + ' ' + plural(b.units.plan, 'treningu', 'treningów', 'treningów'))
       : tile('Treningi', b.units.done + '<i> z ' + b.units.plan + '</i>', 'blok trwa')}
-    ${tile('Tonaż', t, perW)}
+    ${tile(TONW(), t, perW)}
     ${tile('Czas', b.min ? (h ? h + '<i> h </i>' + (m || '') : m + '<i> min</i>') : '–', b.minN ? b.minN + ' × ok. ' + Math.round(b.min / b.minN) + ' min' : '')}</div>`;
   let out = nav + `<section class="card"><div class="cn">Podsumowanie bloku</div>${tiles}</section>`;
   if (b.lifts.length) {
@@ -1703,16 +1772,16 @@ function renderPostep(){
       const hp = hardSetsByPart(sets, (DATA && DATA.parts) || {}, today), hpMax = Math.max(1, ...hp.map(x => Math.max(x.now, x.avg)));
       const ws = weeklyTonnage(sets, today, 12), z = zoneReps(sets), zt = ZONES.reduce((s, q) => s + z[q[0]], 0), cal = loadCalendar(
         ((DATA && DATA.sessions) || []).map(s => ({ date: dates[s.tydzien + '|' + s.jednostka] || dayOf(s.data), rpe: s.rpe_sesji, min: s.czas_min })), sets, today, 12);
-      body = !sets.length ? emptyCard('chart', 'Tu będzie Twoja objętość', 'Objętość pojawi się po pierwszych zapisanych seriach.', ES_GO)
-        : `<section class="card first"><div class="cn">Tonaż tygodniowy</div><div class="sub">Ostatnie 12 tygodni, kg × powtórzenia, bez rozgrzewki.</div>
-            ${chartBars(ws, { label: 'Tonaż tygodniowy, ostatnie 12 tygodni' })}<p class="tip" aria-live="polite">${TIP0}</p>
-            ${tableOf(['Tydzień od', 'Tonaż kg'], ws.map(w => [ddmm(w.week), w.ton.toLocaleString('pl-PL')]))}</section>
+      body = !sets.length ? (SIMPLE ? emptyCard('chart', 'Tu zobaczysz, ile pracy za Tobą', 'Wykres pojawi się po pierwszych zapisanych seriach.', ES_GO) : emptyCard('chart', 'Tu będzie Twoja objętość', 'Objętość pojawi się po pierwszych zapisanych seriach.', ES_GO))
+        : `<section class="card first"><div class="cn">${SIMPLE ? 'Podniesione kg w tygodniu' : 'Tonaż tygodniowy'}</div><div class="sub">Ostatnie 12 tygodni, kg × powtórzenia, bez rozgrzewki.</div>
+            ${chartBars(ws, { label: (SIMPLE ? 'Podniesione kg w tygodniu' : 'Tonaż tygodniowy') + ', ostatnie 12 tygodni' })}<p class="tip" aria-live="polite">${TIP0}</p>
+            ${tableOf(['Tydzień od', SIMPLE ? 'Podniesione kg' : 'Tonaż kg'], ws.map(w => [ddmm(w.week), w.ton.toLocaleString('pl-PL')]))}</section>
           ${zt && !SIMPLE ? `<section class="card"><div class="cn">Strefy intensywności</div><div class="sub">Zaliczone powtórzenia w bojach, ciągach i przysiadach wg % 1RM z planu. Kolory jak talerze.</div>
             <div class="zbar" role="img" aria-label="Udział powtórzeń w strefach">${ZONES.filter(q => z[q[0]]).map(q => `<i class="${q[0]}" style="flex:${z[q[0]]}"></i>`).join('')}</div>
             ${ZONES.map(q => `<div class="kv"><span><i class="zone ${q[0]}"></i> ${q[1]}</span><b>${z[q[0]]} powt. · ${Math.round(100 * z[q[0]] / zt)}%</b></div>`).join('')}</section>` : ''}
           ${hp.length ? `<section class="card"><div class="cn">${SIMPLE ? 'Mocne serie na partię' : 'Serie twarde na partię'}</div><div class="sub">Ten tydzień: ${SIMPLE ? 'serie z oceną Lekko, Średnio albo Ciężko' : 'serie z RPE ≥ 7'}, nieudane i dropy. Kreska = średnia z 4 poprzednich tygodni.</div>
             ${hp.map(x => `<div class="hp"><span>${esc(x.part)}</span><div class="hpb" role="img" aria-label="${esc(x.part)}: ${x.now} serii twardych, średnio ${fmtKg(x.avg)}"><i style="width:${Math.round(100 * x.now / hpMax)}%"></i>${x.avg ? `<u style="left:${Math.round(100 * x.avg / hpMax)}%"></u>` : ''}</div><b>${x.now}</b><small>śr. ${fmtKg(x.avg)}</small></div>`).join('')}</section>` : ''}
-          <section class="card"><div class="cn">Kalendarz obciążenia</div><div class="sub">12 tygodni. Obciążenie dnia = ${SIMPLE ? 'jak ciężki był trening' : 'RPE sesji'} × minuty (bez nich: tonaż).</div>
+          <section class="card"><div class="cn">Kalendarz obciążenia</div><div class="sub">12 tygodni. Obciążenie dnia = ${SIMPLE ? 'jak ciężki był trening' : 'RPE sesji'} × minuty (bez nich: ${SIMPLE ? 'podniesione kg' : 'tonaż'}).</div>
             <div class="cal" role="img" aria-label="Kalendarz obciążenia, 12 tygodni"><div class="cald">${['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'].map(x => `<span>${x}</span>`).join('')}</div>
               <div class="calg">${cal.map(c => `<i class="h${c.level} ${c.future ? 'fut' : ''} ${c.date === today ? 'now' : ''}" data-tip="${weekday(c.date)} ${ddmm(c.date)} · ${c.load ? 'obciążenie ' + c.load : 'bez treningu'}"></i>`).join('')}</div></div>
             <div class="calk"><span>mniej</span><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><span>więcej</span></div>
@@ -1725,7 +1794,7 @@ function renderPostep(){
           ${chartLine(ser, { unit, band, label: title, dec })}<p class="tip" aria-live="polite">${TIP0}</p>
           ${tableOf(['Data', unit], ser.map(p => [ddmm(p.date) + '.' + p.date.slice(0, 4), p.v.toLocaleString('pl-PL')]))}</section>`;
       body = !cmj.length && !vb.length ? emptyCard('pulse', 'Tu będzie Twoja dyspozycja', 'Wykresy pojawią się po pierwszych zapisach na ekranie Dyspozycja.', ['data-go="dysp"', 'Przejdź do dyspozycji'])
-        : one(cmj, 'Skok CMJ', 'cm', cmj.length ? { mid: mean(cmj.map(p => p.v)), pct: 0.05 } : null, 'Średnia z 3 skoków w dniu. Szary pas: Twoja średnia ±5%.', 1) +
+        : one(cmj, SIMPLE ? 'Skok w górę' : 'Skok CMJ', 'cm', cmj.length ? { mid: mean(cmj.map(p => p.v)), pct: 0.05 } : null, 'Średnia z 3 skoków w dniu. Szary pas: Twoja średnia ±5%.', 1) +
           one(vb, 'Prędkość na rozgrzewce', 'm/s', null, 'To samo ćwiczenie i ciężar, najlepsza próba.', 2);
     }
     return body;
@@ -1733,7 +1802,7 @@ function renderPostep(){
   if (PT === 'pulpit' && !PULPIT_MQ.matches) PT = 'tyd';
   const body = PT === 'pulpit' ? pulpitCards(sets, dates, today, bodyOf) : bodyOf(PT);
   $('#postep').classList.toggle('pd', PT === 'pulpit');
-  $('#postep').innerHTML = `<div class="row tabs" role="tablist">${(PULPIT_MQ.matches ? [['pulpit', 'Pulpit']] : []).concat([['tyd', 'Tydzień'], ['mies', 'Miesiąc'], ['blok', 'Blok'], ['sila', 'Siła'], ['obj', 'Objętość'], ['dys', 'Dyspozycja']]).concat(bodyOn() ? [['cialo', 'Ciało']] : []).map(([k, n]) =>
+  $('#postep').innerHTML = `<div class="row tabs" role="tablist">${(PULPIT_MQ.matches ? [['pulpit', 'Pulpit']] : []).concat([['tyd', 'Tydzień'], ['mies', 'Miesiąc'], ['blok', 'Blok'], ['sila', 'Siła'], ['obj', SIMPLE ? 'Ile pracy' : 'Objętość'], ['dys', 'Dyspozycja']]).concat(bodyOn() ? [['cialo', 'Ciało']] : []).map(([k, n]) =>
     `<button class="chip ${PT === k ? 'on' : ''}" data-pt="${k}" role="tab" aria-selected="${PT === k}">${n}</button>`).join('')}</div>` + body;
   document.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { PT = b.dataset.pt; renderPostep(); });
   document.querySelectorAll('#postep [data-go]').forEach(b => b.onclick = () => { TAB = b.dataset.go; WK = null; render(); window.scrollTo(0, 0); });
@@ -2430,15 +2499,14 @@ function renderTrener(){
   // przejście do panelu: tylko na urządzeniu, na którym trener raz zalogował się do panelu (trener.html ustawia tr_dev)
   let dev = false; try { dev = !!localStorage.getItem('tr_dev') && !VIEW; } catch (e) {}   // w widoku klienta bez przejścia do panelu: wraca „✕ Mój trening”
   $('#trener').innerHTML = (dev ? '<a class="btn trp" href="trener.html">Panel trenera ›</a>' : '') + pkgClient() + (!all.length
-    ? emptyCard('note', 'Jeszcze bez komentarzy', 'Tu pojawią się komentarze trenera do Twoich filmów i treningów.')
+    ? emptyCard('note', 'Jeszcze bez komentarzy', 'Tu pojawią się komentarze trenera do Twoich filmów i treningów. Nagraj serię ikoną kamery, a trener ją obejrzy.', ['data-help="film"', 'Jak nagrać film'])
     : weeks.map((w, i) => {
         const n = w.units.reduce((s, u) => s + notesMerge(u.notes).length, 0), nw = w.units.reduce((s, u) => s + notesMerge(u.notes).filter(x => cnNew(x, isNew)).length, 0);
         return `<details class="card cw ${i ? '' : 'first'}" ${!i || nw ? 'open' : ''}><summary><span><span class="cn">${esc(weekLabel(+w.week || w.week))}</span>
           <span class="sub">${range(w)}${range(w) ? ' · ' : ''}${n} ${n === 1 ? 'komentarz' : n < 5 ? 'komentarze' : 'komentarzy'}${nw ? ' · ' + nw + ' ' + (nw === 1 ? 'nowy' : 'nowe') : ''}</span></span></summary>
           ${w.units.map(u => `<div class="cw-u">${unitHead(w, u)}</div>${cnList(u.notes, isNew, false)}`).join('')}</details>`;
       }).join('') + '<p class="cn-s" style="margin-top:12px">Dotknij ▶ przy komentarzu, żeby obejrzeć swój film od tej chwili.</p>') +
-    '<button type="button" class="btn wl-again" id="wel-open">Jak zacząć · ekran główny</button>';
-  $('#wel-open').onclick = welOpen;
+    '<button type="button" class="ghost wl-again" id="help-open" data-help=""><i aria-hidden="true">?</i>Pomoc i słowniczek</button>';
   cnMark(all.filter(n => seen.indexOf(n.key) < 0).map(n => n.key));
 }
 /* ---------- własny trening klienta: składanie z ćwiczeń z bazy, zapis do Planu jako W1, W2… ---------- */
@@ -2793,7 +2861,7 @@ function renderTrening(){
   const ledC = !!s0.led && !LIVE;                                    // trening z trenerem (P…): klient dopisuje swoje serie, serie trenera stoją (🔒, ledSetErr_ w Code.gs)
   head(weekLabel(cur.week) + ' · ' + window.TL.dayLabel(cur.day, s0.title) + (!s0.win ? ' · ' + weekday(s0.date) + ' ' + ddmm(s0.date) : sessDone(cur.week, cur.day) ? ' · ' + weekday(curDate()) + ' ' + ddmm(curDate()) : '') + (sessDone(cur.week, cur.day) ? ' · zrobiona ✓' : ''),
     s0.title || cur.day,
-    `<span>Czas <b class="clock">${clockText()}</b></span><span>Serie <b id="st-sets"></b></span><span>Tonaż <b id="st-ton"></b> kg</span>`,
+    `<span>Czas <b class="clock">${clockText()}</b></span><span>Serie <b id="st-sets"></b></span><span>${TONW()} <b id="st-ton"></b> kg</span>`,
     (SIMPLE ? '' : `<span class="sc" role="group" aria-label="Skala">${['RPE', 'RIR'].map(s => `<button type="button" data-sc="${s}" aria-pressed="${SCALE === s}">${s}</button>`).join('')}</span>`) +
     (!ro && !ledC && (exs.length > 1 || LIVE || ordOk(s0) || addKind(s0, !sessDone(cur.week, cur.day)) || (!sessDone(cur.week, cur.day) && unitEntries().length)) ? `<button type="button" class="hmore" id="umore" aria-label="Więcej akcji: ${esc(s0.title || cur.day)}">${MORE_SVG}</button>` : ''));
   document.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => {
@@ -3693,7 +3761,7 @@ function openDone(u, off){
     <div class="dn-t">
       ${tile('Czas', u.min ? (h ? h + '<i> h </i>' + (u.min % 60) : u.min) + '<i> min</i>' : '–', cmp(u.dMin, ' min'))}
       ${tile('Serie', u.done + (u.all ? '<i> / ' + u.all + '</i>' : ''), u.all && u.done >= u.all ? 'cały plan' : '')}
-      ${tile('Tonaż', u.ton.toLocaleString('pl-PL') + '<i> kg</i>', cmp(u.dTon, '%'))}</div>
+      ${tile(TONW(), u.ton.toLocaleString('pl-PL') + '<i> kg</i>', cmp(u.dTon, '%'))}</div>
     ${u.dMin !== null || u.dTon !== null ? `<p class="sub dn-cmp">Porównanie z poprzednim razem: ${esc(cur.day)}${u.prev.date ? ', ' + weekday(u.prev.date) + ' ' + ddmm(u.prev.date) : ''}.</p>` : ''}
     ${u.records.length ? `<div><div class="dn-s">Rekordy z tego treningu</div>${u.records.map(r =>
       (SIMPLE && !r.oly ? `<div class="kv"><span><i class="key pr"></i> ${esc(r.name)}<small> · najlepsza seria</small></span><b>${setTxt(r)}</b></div>`

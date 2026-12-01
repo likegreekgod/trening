@@ -49,6 +49,9 @@
   .pl.on{background:var(--ink-2);color:var(--bg)}
   .btn:disabled,.ghost:disabled{opacity:.45}
   .w{width:auto}
+  .hhelp{position:relative;width:44px;height:44px;display:grid;place-items:center;color:var(--bar-ink)}
+  .hhelp span{width:26px;height:26px;border:1.5px solid var(--bar-muted);border-radius:50%;display:grid;place-items:center;font:700 var(--fs-3)/1 var(--f-body)}
+  .hhelp.dot::after{content:'';position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:2px solid var(--bar)}
 </style>
 </head>
 <body>
@@ -76,6 +79,16 @@
       <tr><td>Cichy</td><td><code>.ghost</code>, <code>.tr-more</code>, <code>.pk-more</code>, <code>.ow-new</code></td><td>Dokładanie (+ seria, + własny trening) i „pokaż więcej”.</td></tr>
       <tr><td>Niszczący</td><td><code>.btn.bad</code>, <code>.btn.x</code></td><td>Usuwanie i czyszczenie, zawsze z drugim dotknięciem.</td></tr>
     </table>
+  </section>
+
+  <section>
+    <h2>Pomoc: ? w pasku i „Co nowego”</h2>
+    <p class="lbl">Ikona w górnym pasku · cel 44 px · kropka = nowe</p>
+    <div class="row" style="background:var(--bar);border-radius:var(--r);padding:8px 12px;max-width:420px;justify-content:flex-end"><span class="hhelp dot"><span>?</span></span></div>
+    <p class="lbl">Karta „Co nowego” · pasek w kolorze tekstu</p>
+    <div class="card"><p class="lbl" style="margin:0">Nowe w aplikacji · 01.12</p><p style="margin:6px 0 0;font:800 var(--fs-5)/1.1 var(--f-display);text-transform:uppercase">Pomoc i słowniczek pod ?</p><p style="margin:6px 0 10px;color:var(--ink-2)">Dwa, trzy zdania. „Zobacz” otwiera pomoc, „Rozumiem” chowa kartę.</p>
+      <div class="row"><button class="btn w" style="flex:1">Zobacz</button><button class="ghost w" style="flex:1;justify-content:center">Rozumiem</button></div></div>
+    <p class="tip">Treść pomocy, nowości i słowniczka: <code>web/pomoc.json</code>. Zasady: <code>docs/wyglad.md</code>, „Pomoc klienta”.</p>
   </section>
 
   <section>
