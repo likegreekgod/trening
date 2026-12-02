@@ -5,6 +5,7 @@ Aplikacja, w której klienci trenera personalnego (ciężary, siła, sylwetka) w
 Marka od 17.11.2026 to „Siła z Ruchu”: tę nazwę widzi klient (pod ikoną na ekranie głównym, w karcie przeglądarki, w nagłówku przed wczytaniem planu, w animacji otwarcia). „Trening” zostaje jako nazwa repozytorium i adresu strony, arkusza, folderów Drive („Trening – Klienci”), pliku podglądu, menu arkusza, tematu alertu mailowego, panelu trenera (`web/trener.html`, widzi go tylko trener) i ekranu w dolnym menu. Nie zmieniaj ich: nazwa folderu jest w kodzie (`ROOT_FOLDER_NAME`) i w skillu trenera, a adres strony jest w linkach klientów.
 
 Rozmawiaj z Damianem po polsku, zwięźle. Interfejs aplikacji jest po polsku.
+Wspólne zasady dla wszystkich agentów (Claude Code i Google Antigravity: role Autor / Sprawdzający, recenzja komentarzem pod PR-em, grafiki w `web/img/`) są tylko w `AGENTS.md`, wczytywanym tutaj: @AGENTS.md. Ten plik to szczegółowa mapa kodu; zasady współpracy zmieniaj w `AGENTS.md`.
 Zasady pracy (PR dopiero po zgodzie Damiana, oznaczanie zadań w md od razu, tłumaczenie testów) są w `docs/stan.md`, „Jak pracujemy”.
 
 ## Dokumenty

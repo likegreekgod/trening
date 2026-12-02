@@ -15,6 +15,7 @@ Stan na 2026-11-23, `main` = v80 (scalone PR #76: panel trenera PR 1–2, #77: m
 - Scalenie `web/**` publikuje aplikację (GitHub Pages; `VERSION` w `web/sw.js` nadaje publikacja, w repo zostaje `'dev'`), scalenie `apps-script/**` wdraża skrypt (Action z clasp). `clasp push` z komputera jest zablokowany.
 - Zmiany wyglądu: najpierw szkic do akceptacji, potem kod. Po każdym zadaniu odpowiedź kończy się listą zadań.
 - Pomiar ładowania: `getData` zwraca `ms` z czasami etapów (16.10: skrypt 2,0–2,8 s, całość 3,3–4,8 s).
+- Współpraca z Google Antigravity (od 2.12): zasady dla obu agentów tylko w `AGENTS.md` (`CLAUDE.md` i `GEMINI.md` do niego odsyłają). Jedna gałąź = jeden agent, Sprawdzający tylko komentuje pod PR-em (APPROVED / CHANGES_REQUESTED), grafiki Antigravity w `web/img/`, wpis w `sw.js` dopisuje Claude po scaleniu.
 - Skill trenera dla claude.ai leży poza repo (`Desktop\hgvtjv\skill-aplikacja-treningowa-klienta`, zawiera identyfikatory arkusza). Po zmianie SKILL.md przebuduj ZIP.
 
 ## Ostatnio zrobione

@@ -1548,3 +1548,20 @@ test('pkUrl / pkMsg: wiadomość z linkiem i stroną „Pierwsze kroki” (PR 7 
   assert.match(L.pkMsg('', link), /^Cześć! Twój link/);
   assert.doesNotMatch(m[4], /k=/, 'klucz tylko w linku klienta');
 });
+
+// Grafiki od Antigravity (AGENTS.md, sekcja 5, od 2.12): w web/img/ tylko SVG / WebP do 200 KB, SVG bez skryptów,
+// a animowany SVG ma wersję dla „ogranicz ruch”. Folder może jeszcze nie istnieć, wtedy test nic nie sprawdza.
+test('grafiki w web/img: format, rozmiar ≤ 200 KB, SVG bez skryptów, animacja z prefers-reduced-motion', () => {
+  const fs = require('node:fs'), path = require('node:path'), dir = path.join(__dirname, '../web/img');
+  if (!fs.existsSync(dir)) return;
+  for (const f of fs.readdirSync(dir, { recursive: true })) {
+    const p = path.join(dir, String(f));
+    if (fs.statSync(p).isDirectory()) continue;
+    assert.match(String(f), /^[a-z0-9\-/]+\.(svg|webp)$/, f + ': tylko .svg / .webp, małe litery bez polskich znaków');
+    assert.ok(fs.statSync(p).size <= 200 * 1024, f + ': więcej niż 200 KB');
+    if (!/\.svg$/.test(f)) continue;
+    const s = fs.readFileSync(p, 'utf8');
+    assert.doesNotMatch(s, /<script|\son[a-z]+\s*=|javascript:/i, f + ': SVG bez skryptów');
+    if (/@keyframes|<animate/i.test(s)) assert.match(s, /prefers-reduced-motion/, f + ': animacja bez prefers-reduced-motion');
+  }
+});
