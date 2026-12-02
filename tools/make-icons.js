@@ -1,6 +1,6 @@
 // Ikony „Siła z Ruchu” (web/icons/): talerz z nazwą marki na obwodzie, jak na prawdziwych talerzach do podnoszenia.
 // Wcześniejsze ikony były wycinkiem toru z animacji otwarcia; w małym rozmiarze nie było widać, co to jest (docs/decyzje.md, 2026-11-18).
-// Kolory marki są brane z tokenów --intro-* w web/index.html. Litery to kontury czcionki marki (Big Shoulders Display 800, licencja OFL)
+// Kolory marki są brane z tokenów --intro-* w web/tokens.css. Litery to kontury czcionki marki (Big Shoulders Display 800, licencja OFL)
 // zapisane w tools/icon-glyphs.json (tworzy je tools/icon-glyphs.py), bo plik ikony nie może wczytać czcionki z web/fonts/.
 //   node tools/make-icons.js [katalog]    zapisuje wszystkie pliki (domyślnie do web/icons/); PNG rysuje przeglądarka z Playwright
 // VERSION w web/sw.js nadaje publikacja (pages.yml). Test „Ikona …” w tests/ui.test.js pilnuje, żeby pliki w web/icons/ były tym, co rysuje to narzędzie.

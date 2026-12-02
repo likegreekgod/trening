@@ -10,7 +10,8 @@ Nowy ekran składa się z części opisanych niżej. Nowa część (inny przycis
 
 ## Tokeny (`web/tokens.css`)
 
-- Jeden plik dla trzech stron, ładowany przed `<style>` strony (`<link rel="stylesheet" href="tokens.css">`), w `SHELL` w `sw.js`. Strona tokenów nie nadpisuje.
+- Jeden plik dla trzech stron, ładowany przed stylami strony (`tokens.css`, potem `app.css` / `trener.css` / `para.css`; od 2.12 bez `<style>` w HTML), w `SHELL` w `sw.js` razem z `app.css` i `para.css`. Strona tokenów nie nadpisuje.
+- Warstwy (`z-index`) tylko ze skali `--z-*` (patrz „Warstwy”).
 - Kolory tylko przez zmienne. Jasny motyw w `:root`, ciemny w `@media (prefers-color-scheme: dark)`.
 - Tokeny marki `--intro-*` czyta też `tools/make-icons.js` (ikony).
 - Czcionki (`@font-face`, OFL, `web/fonts/`) też są w tym pliku.
@@ -128,6 +129,10 @@ Dwa progi wspólne dla aplikacji, panelu i pary (od 1.12, PR 5 przeglądu): **76
 Tryb skupienia od 768 px jest domyślny, dopóki klient sam nie wybierze „Cała lista” (`fx_<klucz>`). Zrobiony krok listy kroków ma klasę `.dn` (zielone kółko z ✓, licznik serii), nie `.ok`, bo `.ok` to przycisk ✓ serii. Dwie kolumny kart to `column-count: 2` z `break-inside: avoid` (kolejność czytania w dół kolumny), Dyspozycja ma siatkę z dwoma `.rd-col`. Okno `#sheet` od 768 px to karta zaokrąglona ze wszystkich stron, 16 px nad dolnym menu, z przewijaniem w środku (`max-height` z `dvh`); na telefonie arkusz od dolnej krawędzi.
 
 Wyjątek: 399 px dla małych telefonów (iPhone SE / mini). Media query nie zna zmiennych CSS, więc liczby są wpisane; test „progi szerokości” odrzuca inne wartości. Ekran dotykowy (`(pointer: coarse)`, telefon i iPad) dostaje w panelu cele 44 px; z myszą panel zostaje gęstszy.
+
+## Warstwy
+
+Skala `--z-*` w `web/tokens.css` (od 2.12, PR 8 przeglądu), od dołu: `--z-tresc` 3 (przypięty nagłówek karty, karta w ruchu), `--z-dymek` 4 (podpowiedź), `--z-pasek` 5 (górny pasek, w panelu też przycisk menu), `--z-przerwa` 7, `--z-menu` 8 (dolne menu, przyciski pary), `--z-pelny` 15 (EMOM, stoper, film w panelu na pełnym ekranie), `--z-okno` 20 (`#sheet`, okno jednostki i filmu w panelu, wybór osoby w parze), `--z-powitanie` 25, `--z-komunikat` 30 (`#toast`), `--z-blysk` 40, `--z-zaslona` 60 (`#intro`). Element tuż nad sąsiadem: `calc(var(--z-…) + 1)` (podpowiedź przy pasku, okno filmu nad tłem). Nowy element = jedna z tych warstw; test „warstwy i pliki stylów” odrzuca liczby. Wyjątek: kopie kart w trybie skupienia (`fxGhost`, 1–2, pod kartą).
 
 ## Czytelność (testy)
 
