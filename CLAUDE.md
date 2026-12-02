@@ -19,6 +19,7 @@ Zasady pracy (PR dopiero po zgodzie Damiana, oznaczanie zadań w md od razu, tł
 - `docs/plan-v3.md`: plan v3 (przegląd dla trenera, menu Trening, zakładka Ćwiczenia, alert mailowy) ze stanem PR-ów.
 - `docs/plan-v4.md`: plan v4 (odświeżenie wyglądu i nowe funkcje: lżejsza karta, podsumowanie po treningu, historia ćwiczenia, rekord przy zapisie, dalej ekran „dziś” i tryb skupienia) ze stanem PR-ów. Zamknięty.
 - `docs/plan-panel.md`: panel trenera (`web/trener.html`, `apps-script/Trener.gs`, Claude API) ze stanem PR-ów. **Bieżąca praca.**
+- `docs/nauka/gdzie-co-jest.md`: lekcja dla Damiana (mapa plików `web/`, droga zapisu serii od ✓ do arkusza, kolejka offline). Aktualizuj, gdy zmienia się zapis serii albo podział plików.
 - `docs/wyglad.md`: **zasady wyglądu** (tokeny `web/tokens.css`, cztery rodzaje przycisków, kolor akcentu, skala liter, słowa); żywe przykłady `web/styl.html`. Przy każdej zmianie UI zacznij tutaj; nowa część wymaga wpisu tam i w `styl.html`.
 
 ## Architektura
