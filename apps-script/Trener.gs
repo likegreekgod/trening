@@ -1477,6 +1477,7 @@ const KL_KOM = 19;                     // T mail_kom: panel zapisuje A–P i T; 
 const KL_CIALO = 22;                   // W cialo (TAK = pomiary ciała): panel zapisuje też W
 const KL_SUFIT_MAX = 20;               // sufit w bojach: najwyżej 20% maksa ponad plan
 const KL_SUFIT_KG = 26;                // AA sufit_kg (29.11.2026): kg ponad plan dla podpowiedzi ciężaru; panel zapisuje, gdy przysłał pole ceilKg
+const KL_KOM_CZYT = 27;               // AB kom_czytane (1.12.2026): przeczytane komentarze trenera (JSON kluczy), pisze tylko readNotes (Code.gs)
 const KL_MAX_KG = 400;                 // Q max_rwanie, R max_podrzut: najwyżej 400 kg
 
 /** Czysta: wiersz Klienci → ustawienia dla panelu; base = adres aplikacji (link liczony z klucza, bo kolumna E bywa nieaktualna). */
@@ -1537,11 +1538,12 @@ const KL_DOMYSLNE = { on: true, mode: 'PRO', scale: 'RPE', swap: 'NIE', pain: fa
  * T mail_kom (TAK = wieczorny mail po komentarzu, zapisuje panel), U otwarta (ostatnie otwarcie aplikacji), V urzadzenia (JSON, seen_),
  * W cialo (TAK = pomiary ciała, zapisuje panel).
  */
-const KL_EXTRA = ['max_rwanie', 'max_podrzut', 'start', 'mail_kom', 'otwarta', 'urzadzenia', 'cialo', 'api_klucz', 'api_ustawienia', 'ograniczenia_ai', 'sufit_kg'];   // X–Z: Agent.gs; AA sufit_kg (KL_SUFIT_KG)
+const KL_EXTRA = ['max_rwanie', 'max_podrzut', 'start', 'mail_kom', 'otwarta', 'urzadzenia', 'cialo', 'api_klucz', 'api_ustawienia', 'ograniczenia_ai', 'sufit_kg', 'kom_czytane'];   // X–Z: Agent.gs; AA sufit_kg (KL_SUFIT_KG); AB kom_czytane (KL_KOM_CZYT)
 
 /** Arkusz Klienci; brakujące nagłówki (puste komórki A1–Z1) dopisuje, istniejących nie zmienia. Kolumna „start” jako tekst. */
 function klSheet_() {
   const sh = sheet_('Klienci', KL_HEAD.slice(0, 9)), all = KL_HEAD.concat(KL_EXTRA);
+  if (sh.getMaxColumns && sh.insertColumnsAfter && sh.getMaxColumns() < all.length) sh.insertColumnsAfter(sh.getMaxColumns(), all.length - sh.getMaxColumns());   // nowa kolumna za siatką (AB i dalej)
   const h = sh.getRange(1, 1, 1, all.length).getValues()[0];
   if (h.some((x, i) => String(x).trim() === '')) {
     const si = all.indexOf('start');

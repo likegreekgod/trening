@@ -1776,6 +1776,48 @@ test('Komentarze trenera: karta z nowymi, „Przeczytane”, zakładka Trener z 
   await t2.ctx.close();
 });
 
+// 1.12: „Przeczytane” także na serwerze (Klienci AB, readNotes → cfg.cnRead): Safari i aplikacja z ekranu głównego na iPhonie
+// mają osobne pamięci, a link z maila otwiera Safari; odpowiedź i film z komentarza też = przeczytane; „Widok klienta” nic nie oznacza
+test('Komentarze trenera: przeczytane na serwerze widać na innym urządzeniu, odpowiedź = przeczytane, widok trenera nie oznacza', async () => {
+  const data = Object.assign({}, PROG, { logs: PROG.logs.map((l, i) => i === 0 ? Object.assign({}, l, { komentarz_trenera: 'Łokcie wyżej' }) : l),
+    sessions: PROG.sessions.map((s, i) => i === 0 ? Object.assign({}, s, { komentarz_trenera: 'Dobry trening' }) : s) });
+  const calls = [], last = () => calls.filter(c => c.fn === 'readNotes').pop();   // atrapa serwera pamięta ostatnią listę (Klienci AB)
+  const a = await page(calls, false, { data: () => last() ? Object.assign({}, data, { cfg: Object.assign({}, data.cfg, { cnRead: last().args[0] }) }) : data });
+  await a.p.goto(base + '?k=kabc'); await a.p.waitForSelector('.cnote');
+  assert.equal(calls.filter(c => c.fn === 'readNotes').length, 0, 'bez przeczytanych nic nie idzie na serwer');
+  await notesOpen(a.p); await a.p.click('#cn-ok');
+  await a.p.waitForFunction(() => !document.querySelector('.cnote'));
+  const sent = calls.filter(c => c.fn === 'readNotes');
+  assert.equal(sent.length, 1); assert.equal(sent[0].key, 'kabc');
+  const keys = sent[0].args[0];
+  assert.equal(keys.length, 2); assert.ok(keys.every(k => /^[LS]\|/.test(k)));
+  await a.p.reload(); await a.p.waitForSelector('.set');
+  assert.equal(calls.filter(c => c.fn === 'readNotes').length, 1, 'serwer zna już listę: bez ponownego wysyłania');
+  assert.deepEqual(a.p.errors, []);
+  await a.ctx.close();
+  // inne urządzenie (pusta pamięć), serwer zna przeczytane: bez karty i bez kropki
+  const b = await page([], false, { data: Object.assign({}, data, { cfg: Object.assign({}, data.cfg, { cnRead: keys }) }) });
+  await b.p.goto(base + '?k=kabc'); await b.p.waitForSelector('.set');
+  assert.deepEqual([await b.p.$('.cnote'), await b.p.$('#nav [data-tab="trener"] .nd')], [null, null]);
+  await b.ctx.close();
+  // odpowiedź na komentarz = przeczytany (kropka znika dopiero, gdy wszystkie przeczytane)
+  const c2 = [], c = await page(c2, false, { data: Object.assign({}, data, { sessions: PROG.sessions }) });
+  await c.p.goto(base + '?k=kabc'); await c.p.waitForSelector('.cnote'); await notesOpen(c.p);
+  assert.ok(await c.p.$('#nav [data-tab="trener"] .nd'));
+  await c.p.click('.cnote [data-rep-ed]'); await c.p.fill('.cnote .cn-ed textarea', 'Dzięki'); await c.p.click('.cnote [data-rep-go]');
+  await c.p.waitForFunction(() => !document.querySelector('#nav [data-tab="trener"] .nd'));
+  assert.equal(c2.filter(x => x.fn === 'readNotes').length, 1);
+  await c.ctx.close();
+  // „Widok klienta” na urządzeniu trenera: wejście w zakładkę Trener nie oznacza u klienta
+  const d2 = [], d = await page(d2, false, { data });
+  await d.ctx.addInitScript(() => { try { localStorage.setItem('tr_dev', '1'); localStorage.setItem('tr_own', 'k0123456789a'); } catch (e) {} });
+  await d.p.goto(base + '?k=kabc'); await d.p.waitForSelector('.card');
+  assert.ok(await d.p.evaluate(() => document.body.classList.contains('view')));
+  await d.p.click('#nav [data-tab="trener"]'); await d.p.click('#nav [data-tab="trening"]'); await d.p.waitForTimeout(200);
+  assert.equal(d2.filter(x => x.fn === 'readNotes').length, 0);
+  await d.ctx.close();
+});
+
 test('Film z komentarza trenera: ▶ Film i chwile otwierają odtwarzacz (filmPart kawałkami), przewijanie, bez sieci komunikat', async () => {
   const FILMB = fs.readFileSync(path.join(__dirname, 'fixtures', 'film.webm')), half = Math.ceil(FILMB.length / 2);
   const data = Object.assign({}, PROG, { logs: PROG.logs.map((l, i) => i === 0 ? Object.assign({}, l, { komentarz_trenera: '0:01,5 Kolano do środka\nBez czasu', film_link: 'https://drive.google.com/file/d/abcdefghijklmnopqrstuv/view' }) : l) });
@@ -1873,7 +1915,9 @@ test('Odpowiedź na komentarz trenera: pisanie, wysyłka (replyNote), zmiana, us
   await t2.p.waitForFunction(() => /Brak sieci/.test(document.querySelector('#toast').textContent));
   await t2.p.evaluate(k => { const d = JSON.parse(localStorage.getItem(k)); d.logs[0].odpowiedz_klienta = ''; localStorage.setItem(k, JSON.stringify(d)); }, 'd_kabc');
   await t2.p.reload(); await t2.p.waitForSelector('.cnote'); await notesOpen(t2.p);
-  assert.match(await t2.p.textContent('.cnote .cn-rep[data-rk="L|' + logId + '"]'), /Bez sieci/);
+  assert.equal(await t2.p.$('.cnote .cn-rep[data-rk="L|' + logId + '"]'), null, 'komentarz z odpowiedzią jest przeczytany (1.12)');
+  await t2.p.click('#nav [data-tab="trener"]');
+  assert.match(await t2.p.textContent('#trener .cn-rep[data-rk="L|' + logId + '"]'), /Bez sieci/);
   assert.equal(await t2.p.evaluate(() => JSON.parse(localStorage.getItem('q_kabc')).filter(q => q.fn === 'replyNote').length), 1);
   assert.deepEqual(t2.p.errors, []);
   await t2.ctx.close();
