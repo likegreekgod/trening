@@ -108,6 +108,13 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Dymki (`TIPS`): każda funkcja, której klient może nie zauważyć, dostaje dymek (raz; `tab` = zakładka). Licznik „n z m” liczy tylko dymki dostępne na ekranie.
 - Pusty stan mówi, co tu będzie, i ma przycisk do najbliższej akcji albo tematu pomocy.
 
+## Pomoc trenera
+
+- Panel → „Pomoc” (`#pomoc[/temat]`, `renderPomoc`): w menu po lewej nad Ustawieniami (`#hlp`), na telefonie w „Więcej”. Tematy w grupach, każdy rozwija się w miejscu (`details.hqt`), wyszukiwarka `#hq-q`, od 1024 px dwie kolumny kart.
+- Treść tylko w `web/pomoc-trener.json` (jak `pomoc.json` u klienta): `grupy[].tematy[]` z `id`, `h`, `k` (słowa do szukania), `t`; `**pogrubienie**`, `` `klawisz` `` = `<kbd>`. `id` to adres `#pomoc/<id>` i cel znaku ?, nie zmieniaj go.
+- Znak ? (`hq(id, co)`, `.hq`): tylko przy karcie, w której coś działa bez widocznego przycisku (przeciąganie, Shift, klawisze, gesty rysika). Widoczne kółko 24 px, cel dotyku 44 px, `aria-label` „Pomoc: …”. Nowy ukryty gest = temat w pliku + znak ? przy jego karcie.
+- „Pierwsze kroki” (`web/pierwsze-kroki.html`): zwykła strona dla nowego klienta, bez skryptów i bez klucza, na tokenach; zrzuty w `web/pk/` rysuje `tools/pk-zrzuty.js` (dane przykładowe, 2×). Zmiana wyglądu karty ćwiczenia, świateł, podsumowania albo ekranu powitalnego = uruchom narzędzie ponownie.
+
 ## Szerokości
 
 Dwa progi wspólne dla aplikacji, panelu i pary (od 1.12, PR 5 przeglądu): **768 px** i **1024 px**.

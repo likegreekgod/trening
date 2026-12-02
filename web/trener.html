@@ -74,6 +74,23 @@
   .top:has(>.tools>.b.p:only-child)>div:first-child{flex:1 1 0}/* sam przycisk główny zostaje obok tytułu, napis nad tytułem się łamie */
   .top .tools{display:flex;gap:8px;align-items:center}
   .search{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:0 14px;min-height:44px;width:260px}
+  /* Pomoc trenera (#pomoc, pomoc-trener.json): grupy jako karty, tematy rozwijane; ? przy kartach z ukrytymi gestami */
+  .hq-q{width:100%;max-width:520px;font:400 15px var(--f-body);color:var(--ink)}
+  .hqg{display:grid;gap:var(--gap);align-items:start}
+  @media (min-width:1024px){.hqg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .hqc[hidden],details.hqt[hidden]{display:none}
+  details.hqt{border-top:1px solid var(--line);scroll-margin-top:72px}
+  .hqc h2 + details.hqt{border-top:0}
+  details.hqt > summary{min-height:var(--h);display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;font:600 15px/1.3 var(--f-body);color:var(--ink);padding:6px 0}
+  details.hqt > summary::-webkit-details-marker{display:none}
+  details.hqt > summary::after{content:'';margin-left:auto;flex:none;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-top:-4px}
+  details.hqt[open] > summary::after{transform:rotate(225deg);margin-top:4px}
+  details.hqt p{margin:0 0 10px;font-size:15px;line-height:1.5;color:var(--ink-2)}
+  details.hqt[open]{padding-bottom:4px}
+  kbd{font:500 13px/1 var(--f-mono);padding:2px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:var(--r-s);background:var(--bg);color:var(--ink);white-space:nowrap}
+  .hq{display:inline-grid;place-items:center;width:44px;height:44px;margin:-10px -8px;font:700 13px/1 var(--f-body);color:var(--muted);text-decoration:none;vertical-align:middle;position:relative}   /* cel 44 px, widać kółko 24 px */
+  .hq::before{content:'';position:absolute;left:10px;top:10px;width:24px;height:24px;box-sizing:border-box;border:1.5px solid currentColor;border-radius:50%}
+  .hq:hover{color:var(--ink)}
   .pg{padding:10px 24px 32px;display:grid;gap:var(--gap)}
   .card{background:var(--surface);border-radius:var(--rc);padding:14px 16px;box-shadow:var(--shadow);min-width:0}
   .kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--gap)}
@@ -703,6 +720,7 @@
     <nav id="rail-kl" aria-label="Klienci"></nav>
     <div class="ft">
       <a href="./" id="mine"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h3M17 12h3M7 8v8M17 8v8M7 12h10"/></svg> Mój trening</a>
+      <a id="hlp" href="#pomoc" data-v="pomoc"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.1-1.5 2.2"/><circle cx="12" cy="17" r=".9" fill="currentColor"/></svg> Pomoc</a>
       <a id="set" href="#ustawienia" data-v="ustawienia"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg> Ustawienia</a>
       <div class="sy"><svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8a8 8 0 00-14-2M5 16a8 8 0 0014 2M19 4v4h-4M5 20v-4h4"/></svg><span id="at"></span> · <button id="recalc" type="button">przelicz</button></div>
       <button class="mi" id="logout" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H6a2 2 0 00-2 2v10a2 2 0 002 2h4M15 8l4 4-4 4M19 12H9"/></svg> Wyloguj</button>
