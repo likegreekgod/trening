@@ -121,7 +121,7 @@ function liveLogin(){
  * Najwyżej ERR_DAY zgłoszeń dziennie, ten sam opis raz na dzień; bez kolejki (gdy nie ma sieci, nie ma czego zgłaszać).
  */
 const ERR_DAY = 5, ERK = 'err_' + KEY;
-const isNet = e => /Failed to fetch|NetworkError|Load failed|HTTP 5|timeout/i.test(String(e && e.message || e));
+const isNet = e => /Failed to fetch|NetworkError|Load failed|HTTP 5|timeout|^offline – w kolejce/i.test(String(e && e.message || e));
 function reportErr(kind, msg){
   try {
     if (!KEY || navigator.onLine === false || !msg || /Logowanie: /.test(String(msg))) return;
@@ -133,17 +133,58 @@ function reportErr(kind, msg){
 }
 window.addEventListener('error', e => reportErr('js', (e.message || 'błąd') + ' @' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || '')));
 window.addEventListener('unhandledrejection', e => { const r = e.reason; if (!isNet(r)) reportErr('js', 'obietnica: ' + (r && r.message || r)); });
+/* kolejka offline (P01 przeglądu Antigravity, docs/zmiany/2026-12-02-kolejka-offline.md):
+   jedna kolejka FIFO w localStorage; wysyła ją tylko jeden flush naraz (QRUN), każda pozycja schodzi z kolejki
+   dopiero po udanym zapisie i po ponownym odczycie kolejki (po id), więc zapis dopisany w trakcie wysyłania zostaje;
+   nowy zapis przy niepustej kolejce idzie na jej koniec, żeby starszy zapis nie nadpisał nowszego */
+const QW = {};                 // id pozycji → {res, rej}: send() czekający na wysłanie z kolejki
+const QBAD = new Set();        // pozycje odrzucone przez serwer w tej wizycie: zapis z send() ich nie ponawia (load / online / odświeżenie tak)
+let QRUN = null, QAGAIN = false, QFULL = false;
+const qId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const qStop = e => isNet(e) || /^Logowanie: /.test(String(e && e.message || e));   // bez sieci / bez logowania: dalsze pozycje też nie przejdą
+function qPush(fn, payload){ const q = qGet(), it = { id: qId(), fn, payload, t: Date.now() }; q.push(it); qSet(q); return it; }
+function qWait(id, ok, v){ const w = QW[id]; if (!w) return; delete QW[id]; ok ? w.res(v) : w.rej(v); }
 function send(fn, payload){
   setSync('zapisywanie…');
+  if (qGet().length) {                                            // starsze zapisy czekają: ten idzie za nimi
+    const { id } = qPush(fn, payload), pr = new Promise((res, rej) => QW[id] = { res, rej });
+    flush(true); return pr;
+  }
   return call(fn, payload).then(r => { setSync('zapisano ✓'); return r; })
-    .catch(err => { const q = qGet(); q.push({fn, payload, t: Date.now()}); qSet(q); setSync('offline – w kolejce (' + q.length + ')');
+    .catch(err => { qPush(fn, payload); setSync('offline – w kolejce (' + qGet().length + ')');
       if (!isNet(err)) reportErr('zapis', fn + ': ' + err.message); throw err; });
 }
-async function flush(){
-  const q = qGet(); if (!q.length) return;
-  const rest = [];
-  for (const it of q) { try { await call(it.fn, it.payload); } catch(e) { rest.push(it); } }
-  qSet(rest); setSync(rest.length ? 'offline – w kolejce (' + rest.length + ')' : 'zsynchronizowano ✓');
+/** wysyła kolejkę; drugie wywołanie w trakcie nie startuje drugiej wysyłki, tylko zamawia jeszcze jedno przejście (quick = z send(): bez pozycji odrzuconych w tej wizycie) */
+function flush(quick){
+  if (QRUN) { QFULL = QFULL || !quick; QAGAIN = true; return QRUN; }
+  if (!qGet().length) return Promise.resolve();                  // pusta kolejka: bez zmiany napisu „gotowe”
+  QFULL = !quick;
+  QRUN = (async () => {
+    try { do { QAGAIN = false; const full = QFULL; QFULL = false; await qPass(!full); } while (QAGAIN); }
+    catch (e) {}
+    finally { QRUN = null; qAfter(); }
+  })();
+  return QRUN;
+}
+async function qPass(skipBad){
+  const q0 = qGet(); if (q0.some(it => !it.id)) qSet(q0.map(it => it.id ? it : Object.assign({ id: qId() }, it)));   // kolejka sprzed 2.12 (bez id)
+  const tried = new Set();
+  for (;;) {
+    const it = qGet().find(x => !tried.has(x.id) && !(skipBad && QBAD.has(x.id))); if (!it) return;
+    tried.add(it.id);
+    let r;
+    try { r = await call(it.fn, it.payload); }
+    catch (e) {
+      if (qStop(e)) return;                                       // kolejność zostaje: nic dalej nie idzie przed tą pozycją
+      QBAD.add(it.id); qWait(it.id, false, e); continue;          // serwer odrzucił: zostaje w kolejce (zgłoszenie po dobie niżej), reszta idzie dalej
+    }
+    qSet(qGet().filter(x => x.id !== it.id)); QBAD.delete(it.id); qWait(it.id, true, r);
+  }
+}
+function qAfter(){
+  const rest = qGet();
+  rest.forEach(it => qWait(it.id, false, new Error('offline – w kolejce')));   // send() czekający na pozycję, która nie przeszła = „w kolejce”
+  setSync(rest.length ? 'offline – w kolejce (' + rest.length + ')' : 'zsynchronizowano ✓');
   const old = rest.filter(it => it.t && Date.now() - it.t > 864e5);           // zapis, który nie przechodzi od ponad doby mimo sieci
   if (old.length && navigator.onLine !== false) reportErr('kolejka', old.length + ' zapisów czeka od ' + Math.round((Date.now() - Math.min(...old.map(it => it.t))) / 36e5) + ' h: ' + [...new Set(old.map(it => it.fn))].join(', '));
   // wysłane serie przestają być żółte
@@ -152,7 +193,7 @@ async function flush(){
     if (ex && !queued(ex, r.dataset.s)) b.classList.remove('pend');
   });
 }
-window.addEventListener('online', flush);
+window.addEventListener('online', () => flush());
 function setSync(t){ const e = $('#sync'); e.textContent = t; e.classList.toggle('quiet', /^(gotowe|zapisywanie…|zapisano ✓|zsynchronizowano ✓)?$/.test(t)); }   // quiet = nic do zrobienia (para obok siebie chowa)
 function toast(t){ const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', 2500); }
 

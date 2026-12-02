@@ -1453,6 +1453,60 @@ for (const scheme of ['light', 'dark']) test(`Trening zrobiony ${scheme}: okno p
   await ctx.close();
 });
 
+// P01 przeglądu Antigravity (2.12): zapis dopisany w trakcie wysyłania kolejki nie znika, dwa flush() nie wysyłają dwa razy,
+// po błędzie sieci kolejność zostaje, nowy zapis przy niepustej kolejce idzie za starszymi; kolejka sprzed 2.12 (bez id) działa
+test('kolejka offline: zapis w trakcie wysyłania zostaje, jedna wysyłka naraz, kolejność FIFO, stara kolejka bez id', async () => {
+  const { ctx, p } = await page([]);
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+  const sent = []; let down = new Set();                           // down: numery serii, przy których „gaśnie sieć”
+  await ctx.unroute('**/macros/**');
+  await ctx.route('**/macros/**', async r => {
+    const b = JSON.parse(r.request().postData() || '{}');
+    if (b.fn === 'logSet') { const s = b.args[0].set; if (down.has(s)) return r.abort(); await new Promise(z => setTimeout(z, 150)); sent.push(s + ':' + b.args[0].kg); }
+    await r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }, body: JSON.stringify({ ok: true, result: b.fn === 'getData' ? DATA : { ok: true } }) });
+  });
+  const set = (s, kg) => ({ week: 1, day: 'T1', order: 1, set: s, kg, reps: 6, rpe: 8, done: true });
+  // 1) stara kolejka (bez id) z trzema seriami; w trakcie wysyłki drugi flush() i nowa seria 4 przez send()
+  await p.evaluate(q => localStorage.setItem('q_kabc', JSON.stringify(q)), [1, 2, 3].map(s => ({ fn: 'logSet', payload: set(s, 50), t: Date.now() })));
+  const r1 = await p.evaluate(async s4 => {
+    const a = flush(); await new Promise(z => setTimeout(z, 50));
+    const b = flush(), c = send('logSet', s4).then(() => 'ok', e => 'błąd: ' + e.message);
+    await Promise.all([a, b]); return { c: await c, q: JSON.parse(localStorage.getItem('q_kabc')), sync: document.querySelector('#sync').textContent };
+  }, set(4, 50));
+  assert.deepEqual(sent, ['1:50', '2:50', '3:50', '4:50']);         // każda seria raz, w kolejności; seria 4 nie przepadła
+  assert.equal(r1.c, 'ok'); assert.deepEqual(r1.q, []); assert.equal(r1.sync, 'zsynchronizowano ✓');
+  // 2) sieć gaśnie przy serii 2: wysyłka staje, 2 i 3 zostają w kolejce w tej samej kolejności; poprawka serii 2 (85 kg) idzie za starszym 80 kg
+  sent.length = 0; down = new Set([2]);
+  await p.evaluate(q => localStorage.setItem('q_kabc', JSON.stringify(q)), [[1, 80], [2, 80], [3, 80]].map(([s, kg]) => ({ fn: 'logSet', payload: set(s, kg), t: Date.now() })));
+  const r2 = await p.evaluate(async s2 => { await flush(); const c = await send('logSet', s2).then(() => 'ok', e => 'kolejka: ' + e.message);
+    return { c, q: JSON.parse(localStorage.getItem('q_kabc')).map(x => x.payload.set + ':' + x.payload.kg + ':' + !!x.id) }; }, set(2, 85));
+  assert.deepEqual(sent, ['1:80']);
+  assert.match(r2.c, /^kolejka: offline – w kolejce/);
+  assert.deepEqual(r2.q, ['2:80:true', '3:80:true', '2:85:true']);
+  down = new Set();
+  await p.evaluate(() => flush());
+  assert.deepEqual(sent, ['1:80', '2:80', '3:80', '2:85']);         // na końcu w arkuszu zostaje nowsze 85 kg
+  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('q_kabc'))), []);
+  // 3) serwer odrzuca jedną pozycję: zostaje w kolejce, reszta przechodzi; zapis z send() nie ponawia jej, flush() z load / online tak
+  sent.length = 0;
+  await ctx.unroute('**/macros/**');
+  let tries = 0;
+  await ctx.route('**/macros/**', async r => {
+    const b = JSON.parse(r.request().postData() || '{}'), bad = b.fn === 'logNote';
+    if (bad) tries++; if (b.fn === 'logSet') sent.push(b.args[0].set + ':' + b.args[0].kg);
+    await r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }, body: JSON.stringify(bad ? { ok: false, error: 'zły zapis' } : { ok: true, result: { ok: true } }) });
+  });
+  await p.evaluate(q => localStorage.setItem('q_kabc', JSON.stringify(q)), [{ fn: 'logNote', payload: { week: 1, day: 'T1', order: 1, note: 'x' }, t: Date.now() }, { fn: 'logSet', payload: set(1, 60), t: Date.now() }]);
+  await p.evaluate(() => flush());
+  assert.deepEqual(sent, ['1:60']); assert.equal(tries, 1);
+  await p.evaluate(s => send('logSet', s).catch(() => {}), set(2, 60));
+  assert.deepEqual(sent, ['1:60', '2:60']); assert.equal(tries, 1);
+  assert.deepEqual((await p.evaluate(() => JSON.parse(localStorage.getItem('q_kabc')))).map(x => x.fn), ['logNote']);
+  await p.evaluate(() => flush()); assert.equal(tries, 2);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 test('Trening zrobiony bez sieci: okno z dopiskiem, zapis w kolejce; pierwsza jednostka bez porównania i rekordów', async () => {
   const { ctx, p } = await page([]);
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
