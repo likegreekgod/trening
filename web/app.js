@@ -75,6 +75,14 @@ const unitWord = (t, j) => LIVE ? j : t;
 const QK = 'q_' + KEY;
 function qGet(){ try { return JSON.parse(localStorage.getItem(QK) || '[]'); } catch(e){ return []; } }
 function qSet(q){ try { localStorage.setItem(QK, JSON.stringify(q)); } catch(e){} }
+/* wysłane od ostatniego getData (2.12, docs/zmiany/2026-12-02-serie-po-odswiezeniu.md): serie zapisane z siecią są tylko w pamięci strony,
+   a kopia `d_` pochodzi z ostatniego getData; bez tej listy odświeżenie strony bez sieci pokazywało je jako niezrobione.
+   useData nakłada ją na dane jak kolejkę; świeże getData zostawia tylko zapisy nowsze niż jego wysłanie */
+const QSK = 'qs_' + KEY, QS_FNS = ['logSet', 'deleteSet', 'logNote'], QS_MAX = 400;
+function qsGet(){ try { return JSON.parse(localStorage.getItem(QSK) || '[]'); } catch(e){ return []; } }
+function qsSet(q){ try { q.length ? localStorage.setItem(QSK, JSON.stringify(q.slice(-QS_MAX))) : localStorage.removeItem(QSK); } catch(e){} }
+function qsAdd(fn, payload, t){ if (QS_FNS.indexOf(fn) >= 0) { const q = qsGet(); q.push({ fn, payload, t: t || Date.now() }); qsSet(q); } }
+const qsTrim = t0 => qsSet(qsGet().filter(it => it.t >= t0));
 // API Apps Script: POST text/plain (bez preflight CORS) → {ok, result} | {ok:false, error}
 function call(fn, ...args){
   const body = LIVE ? { fn, token: liveTok(), as: LIVE, args } : { fn, key: KEY, args };
@@ -150,7 +158,8 @@ function send(fn, payload){
     const { id } = qPush(fn, payload), pr = new Promise((res, rej) => QW[id] = { res, rej });
     flush(true); return pr;
   }
-  return call(fn, payload).then(r => { setSync('zapisano ✓'); return r; })
+  const t = Date.now();
+  return call(fn, payload).then(r => { qsAdd(fn, payload, t); setSync('zapisano ✓'); return r; })
     .catch(err => { qPush(fn, payload); setSync('offline – w kolejce (' + qGet().length + ')');
       if (!isNet(err)) reportErr('zapis', fn + ': ' + err.message); throw err; });
 }
@@ -178,7 +187,7 @@ async function qPass(skipBad){
       if (qStop(e)) return;                                       // kolejność zostaje: nic dalej nie idzie przed tą pozycją
       QBAD.add(it.id); qWait(it.id, false, e); continue;          // serwer odrzucił: zostaje w kolejce (zgłoszenie po dobie niżej), reszta idzie dalej
     }
-    qSet(qGet().filter(x => x.id !== it.id)); QBAD.delete(it.id); qWait(it.id, true, r);
+    qSet(qGet().filter(x => x.id !== it.id)); qsAdd(it.fn, it.payload, it.t); QBAD.delete(it.id); qWait(it.id, true, r);
   }
 }
 function qAfter(){
@@ -728,8 +737,8 @@ function useData(d){
   if (!FXM) FXI = null;                                           // tryb skupienia: świeże dane (start z pamięci telefonu, potem serwer) wybierają krok od nowa, dopóki klient sam nie przeszedł dalej
   d.logs.forEach(l => LOGS[l.id] = l);
   d.sessions.forEach(s => SESS[s.id] = s);
-  // lokalne, jeszcze niewysłane zapisy z kolejki nadpisują dane z serwera
-  qGet().forEach(it => {
+  // lokalne zapisy nadpisują dane z serwera: najpierw wysłane po ostatnim getData (kopia `d_` ich nie ma), potem niewysłane z kolejki
+  qsGet().concat(qGet()).forEach(it => {
     const p = it.payload;
     if (it.fn === 'logSet') { const id = ['local', p.week, p.day, p.order, p.set].join('|'); LOGS[id] = { id, kg: p.kg, powt: p.reps, rpe: p.rpe, vbt_ms: p.vbt, wykonane: p.done ? 'TAK' : '', film_link: p.video, typ: p.typ, ocena: p.ocena || '', zamiana: p.swap || '', vbt_peak: p.vbtPeak, wysokosc_cm: p.height, sciezka: p.path, uwagi: p.note || '', tempo: p.tempo === undefined ? undefined : p.tempo, strony: p.sides }; }
     if (it.fn === 'deleteSet') { const id = ['local', p.week, p.day, p.order, p.set].join('|'); LOGS[id] = { id, deleted: true }; }   // usunięte bez sieci (np. cofnięte pominięcie)
@@ -758,8 +767,9 @@ function load(){
   let cached = null;
   try { cached = JSON.parse(localStorage.getItem(DK) || 'null'); } catch (e) {}
   if (cached) { useData(cached); pickDefault(); render(); setSync('offline – ostatnie dane'); welMaybe(); }
+  const t0 = Date.now();
   call('getData', ...dataArgs()).then(d => {
-    try { localStorage.setItem(DK, JSON.stringify(d)); } catch (e) {}
+    try { localStorage.setItem(DK, JSON.stringify(d)); } catch (e) {} qsTrim(t0);
     const keep = cached ? { w: cur.week, d: cur.day } : null;
     useData(d);
     if (keep && !LIVE_J) { cur.week = keep.w; cur.day = keep.d;
@@ -781,8 +791,9 @@ function load(){
 }
 /** świeże dane z serwera bez zmiany ekranu i bieżącej jednostki (najpierw wysyła kolejkę) */
 function refreshData(){
-  return flush().then(() => call('getData', ...dataArgs())).then(d => {
-    try { localStorage.setItem(DK, JSON.stringify(d)); } catch (e) {}
+  let t0;
+  return flush().then(() => { t0 = Date.now(); return call('getData', ...dataArgs()); }).then(d => {
+    try { localStorage.setItem(DK, JSON.stringify(d)); } catch (e) {} qsTrim(t0);
     const w = cur.week, dd = cur.day;
     useData(d); cur.week = w; cur.day = dd; render(); setSync('gotowe');
   }).catch(() => {});

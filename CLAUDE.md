@@ -224,6 +224,7 @@ Konwencje Damiana:
 - Offline:
   - ostatnie getData leży w `localStorage` (`d_<klucz>`);
   - zapisy bez sieci trafiają do kolejki `q_<klucz>` i wysyłają się po powrocie połączenia; `useData` nakłada niewysłane zapisy z kolejki (serie, przesunięcia dat) na dane z serwera;
+  - serie wysłane od ostatniego getData (`logSet`, `deleteSet`, `logNote`) leżą w `qs_<klucz>` (`qsAdd`, `qsTrim`) i `useData` nakłada je przed kolejką, więc odświeżenie bez sieci ich nie gubi (`docs/zmiany/2026-12-02-serie-po-odswiezeniu.md`);
   - `sw.js` trzyma pliki aplikacji w pamięci telefonu.
 - Dostępność:
   - bez powiększania dwoma palcami (26.11, prośba Damiana: przypadkowe powiększenie w trakcie treningu): viewport `maximum-scale=1, user-scalable=no`, `html{touch-action:pan-x pan-y}` i `gesturestart` w `app.js` / `trener.js` (iPhone); własne powiększanie tylko na zdarzeniach pointer z `touch-action:none` (odtwarzacz w panelu);
