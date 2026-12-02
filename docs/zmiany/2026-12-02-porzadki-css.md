@@ -6,7 +6,7 @@
 - `app.css` i `para.css` są w `SHELL` w `web/sw.js` (aplikacja i para działają bez sieci). `trener.css` nie, bo panel nie ma trybu offline.
 - Skala warstw `--z-*` w `web/tokens.css` (11 poziomów, od przypiętego nagłówka karty do animacji otwarcia) zamiast 11 różnych liczb w aplikacji, 6 w panelu i 3 w parze. Kolejność warstw w aplikacji jest taka sama jak przedtem. W panelu i parze liczby są mniejsze, a kolejność się nie zmieniła tam, gdzie elementy mogą się nakładać.
 - Nowy test „warstwy i pliki stylów”: strony bez `<style>`, `tokens.css` przed plikiem strony, `z-index` tylko przez `var(--z-…)`, skala rośnie od dołu. Test „skala liter” czyta teraz `app.css`, test „progi szerokości” obejmuje też pliki `.css`, a test CSP sprawdza `app.css` i `para.css` w `SHELL`.
-- Sprawdzenie wyglądu: zrzuty „Pierwsze kroki” (`node tools/pk-zrzuty.js`) wyszły bajt w bajt takie same jak przed zmianą, a zrzuty z `npm test` porównane piksel po pikselu z wersją sprzed zmiany.
+- Sprawdzenie wyglądu: zrzuty „Pierwsze kroki” (`node tools/pk-zrzuty.js`) wyszły bajt w bajt takie same jak przed zmianą, a 293 zrzuty z `npm test` porównane piksel po pikselu z dwoma przebiegami wersji sprzed zmiany: różnice są tylko tam, gdzie dwa przebiegi starej wersji też się różnią (zegar, animacje, chwila zrzutu w trakcie zapisu).
 - Opis: `docs/wyglad.md` (Tokeny, nowa sekcja „Warstwy”), `CLAUDE.md` (gdzie są style).
 
 ## Ustalenia
