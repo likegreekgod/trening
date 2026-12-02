@@ -1267,11 +1267,24 @@ test('panel: prywatne wnioski trenera przy filmie i „Twoje wnioski” w Blokac
   await ctx.close();
 });
 
+// Filmy w oknie: po zmianie filmu `filmLoad` przerysowuje okno dopiero po odpowiedzi Dysku (rozmiar, plik). Kliknięcie
+// trafione w tę chwilę gubi się (wciśnięcie na starym przycisku, puszczenie na nowym), więc test czeka na stan, nie na czas:
+// najpierw film wczytany (#pvv, nic już nie przerysuje okna), potem strzałka, potem nagłówek z właściwą serią i jej film.
+async function vReady(p, set) {
+  await p.waitForFunction(s => { const t = document.querySelector('.vwin .vwh .t span');
+    return !!t && t.textContent.endsWith('seria ' + s) && !!document.querySelector('.vwin #pvv'); }, set);
+}
+async function vGo(p, d, set) {
+  await p.waitForSelector('.vwin #pvv');
+  await p.click('.vwin [data-vgo="' + d + '"]');
+  await vReady(p, set);
+}
+
 test('panel: ta sama uwaga do kilku serii, „Jak w serii N” i ostatnie uwagi do ćwiczenia (29.11)', async () => {
   // Ania ma dwa filmy przysiadu z tej samej jednostki (seria 3 i 1), bez komentarza; od 761 px film otwiera się w oknie
   const calls = [], { ctx, p } = await page(calls, { loggedIn: true, vp: { width: 1180, height: 820 } });
   await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('[data-vk="film1|3"]');
-  await p.click('[data-vk="film1|3"]'); await p.waitForSelector('#kf-txt');
+  await p.click('[data-vk="film1|3"]'); await vReady(p, 3); await p.waitForSelector('#kf-txt');
   assert.match(await p.textContent('#kf-same'), /Seria 3 · ten film/);
   assert.equal(await p.getAttribute('[data-kfa]', 'aria-pressed'), 'false');              // nic z góry: kolejnych filmów jeszcze nie widział
   assert.equal(await p.$('#kf-like'), null);                                               // nikt jeszcze nie skomentował tej jednostki
@@ -1287,19 +1300,19 @@ test('panel: ta sama uwaga do kilku serii, „Jak w serii N” i ostatnie uwagi 
   assert.match(await p.textContent('#kfw .saved'), /przy seriach 1, 3/);
   assert.equal(await p.$$eval('.vi .new.done', a => a.length), 2);                          // oba filmy oznaczone jako skomentowane
   // seria 1: ma już wspólną uwagę; „Jak w serii 3” w rzędzie przycisków i pigułka „ma komentarz”
-  await p.click('[data-vgo="1"]'); await p.waitForSelector('#kf-like');
+  await vGo(p, 1, 1); await p.waitForSelector('#kf-like');
   assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wysoko.');
   assert.match(await p.textContent('#kf-like'), /Jak w serii 3/);
   assert.match(await p.textContent('[data-kfa]'), /ma komentarz · dopisze/);
   // pusty komentarz: duża karta „Seria 3 ma już uwagę” z jednym przyciskiem (zwykła kolejność: film po filmie)
-  await p.fill('#kf-txt', ''); await p.click('[data-vgo="-1"]'); await p.click('[data-vgo="1"]'); await p.waitForSelector('#kf-likebox');
+  await p.fill('#kf-txt', ''); await vGo(p, -1, 3); await vGo(p, 1, 1); await p.waitForSelector('#kf-likebox');
   assert.match(await p.textContent('#kf-likebox'), /Seria 3 ma już uwagę\s*Łokcie wysoko\./);
   await shot(p, 'trener-filmy-jak-w-serii.png');
   await p.click('#kf-like');
   assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wysoko.');                            // bez linii z chwilą innego filmu
   assert.equal(await p.$('#kf-likebox'), null);
   // ostatnie uwagi do ćwiczenia: z komentarzy z 14 dni, bez tych, które już są w polu
-  await p.fill('#kf-txt', ''); await p.click('[data-vgo="-1"]'); await p.click('[data-vgo="1"]'); await p.waitForSelector('[data-kfq]');
+  await p.fill('#kf-txt', ''); await vGo(p, -1, 3); await vGo(p, 1, 1); await p.waitForSelector('[data-kfq]');
   assert.deepEqual(await p.$$eval('[data-kfq]', a => a.map(b => b.textContent)), ['+ Łokcie wysoko.']);
   await p.click('[data-kfq="0"]');
   assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wysoko.');
