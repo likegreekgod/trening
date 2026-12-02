@@ -1702,7 +1702,7 @@ test('blokada obcych skryptów (CSP, punkt 14 przeglądu v80): bez skryptów w H
   const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
   assert.match(csp, /script-src 'self';/); assert.doesNotMatch(csp, /script-src[^;]*unsafe/);
   const sw = fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8');
-  ['app.js', 'intro.js', 'tokens.css'].forEach(f => assert.match(sw, new RegExp("'" + f.replace('.', '\\.') + "'"), 'w pamięci telefonu: ' + f));
+  ['app.js', 'intro.js', 'tokens.css', 'app.css', 'para.css'].forEach(f => assert.match(sw, new RegExp("'" + f.replace('.', '\\.') + "'"), 'w pamięci telefonu: ' + f));
   const { ctx, p } = await page([]);
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   const r = await p.evaluate(async () => {
@@ -4915,7 +4915,7 @@ const A11Y_KNOWN_APP = [];
 // zostały z czasów przed PR 3; przenosimy je przy zmianach ekranów. Liczba tylko maleje: po przeniesieniu zmniejsz FONT_POZA_SKALA.
 const FONT_POZA_SKALA = 147;
 test('skala liter: rozmiarów spoza skali w aplikacji nie przybywa', () => {
-  const css = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8').split('</style>')[0];
+  const css = fs.readFileSync(path.join(WEB, 'app.css'), 'utf8');
   const all = [...css.matchAll(/(?:font-size:\s*|font:[^;}]*?\s)(\d+(?:\.\d+)?)px/g)].map(m => +m[1]);
   const off = all.filter(v => ![12, 13, 15, 17, 22, 28, 40].includes(v));
   assert.ok(off.length <= FONT_POZA_SKALA, `rozmiary spoza skali: ${off.length} > ${FONT_POZA_SKALA}; nowe style tylko z var(--fs-1…7), zegary to wyjątek opisany w docs/wyglad.md`);
@@ -4926,9 +4926,32 @@ test('skala liter: rozmiarów spoza skali w aplikacji nie przybywa', () => {
 // 768 px (tablet) i 1024 px (szeroki ekran); 399 px tylko dla małych telefonów. Nowy próg = najpierw zmiana w docs/wyglad.md.
 test('progi szerokości: aplikacja, panel i para tylko 768 i 1024 px (plus 399 px dla małych telefonów)', () => {
   const ok = [399, 767, 768, 1023, 1024], bad = [];
-  for (const f of fs.readdirSync(WEB).filter(f => /\.(html|js)$/.test(f))) {
+  for (const f of fs.readdirSync(WEB).filter(f => /\.(html|js|css)$/.test(f))) {
     const src = fs.readFileSync(path.join(WEB, f), 'utf8');
     for (const m of src.matchAll(/\((?:max|min)-width:\s*(\d+(?:\.\d+)?)px\)/g)) if (!ok.includes(+m[1])) bad.push(f + ': ' + m[0]);
+  }
+  assert.deepEqual(bad, []);
+});
+
+// Porządki (PR 8 przeglądu po #195, K4 i K5): style stron są w osobnych plikach (app.css, trener.css, para.css), a warstwy (z-index)
+// tylko przez skalę --z-* z tokens.css. Wyjątek: kopie kart w trybie skupienia (fxGhost w app.js) dostają 1–2, czyli pod --z-tresc.
+test('warstwy i pliki stylów: bez <style> w stronach aplikacji, z-index tylko ze skali --z-* w tokens.css', () => {
+  for (const [h, c] of [['index.html', 'app.css'], ['trener.html', 'trener.css'], ['para.html', 'para.css']]) {
+    const html = fs.readFileSync(path.join(WEB, h), 'utf8');
+    assert.doesNotMatch(html, /<style/, h + ': style w ' + c);
+    assert.ok(html.indexOf('href="tokens.css"') > 0 && html.indexOf('href="tokens.css"') < html.indexOf('href="' + c + '"'), h + ': najpierw tokens.css, potem ' + c);
+  }
+  const tok = fs.readFileSync(path.join(WEB, 'tokens.css'), 'utf8');
+  const Z = Object.fromEntries([...tok.matchAll(/(--z-[a-z]+):(\d+);/g)].map(m => [m[1], +m[2]]));
+  assert.deepEqual(Object.values(Z), Object.values(Z).slice().sort((a, b) => a - b), 'skala warstw rośnie od dołu');
+  const bad = [];
+  for (const f of fs.readdirSync(WEB).filter(f => /\.(html|js|css)$/.test(f) && f !== 'tokens.css')) {
+    const src = fs.readFileSync(path.join(WEB, f), 'utf8');
+    for (const m of src.matchAll(/z-index:\s*([^;}"']+)/g)) {
+      const v = m[1].trim(), names = [...v.matchAll(/var\((--z-[a-z]+)\)/g)].map(n => n[1]);
+      if (!names.length || names.some(n => !(n in Z))) bad.push(f + ': z-index:' + v);
+    }
+    if (/zIndex/.test(src) && f !== 'app.js') bad.push(f + ': zIndex w skrypcie');
   }
   assert.deepEqual(bad, []);
 });
