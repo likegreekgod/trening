@@ -103,7 +103,7 @@ export function tutS(t, reps) {
   return n && sec ? sec * n : '';
 }
 const exRow = r => nz({ nr: r.order, cwiczenie: r.name, prio: r.prio, serie: r.sets, powt: r.reps, kg: r.kg, procent: r.pct !== null && r.pct !== undefined ? Math.round(r.pct * 1000) / 10 + '%' : '',
-  rpe_max: r.rpe, tempo: tempoTxt(r.tempo), tut_s: tutS(r.tempo, r.reps), sufit: r.ceil === 'plan' ? 'plan (bez dokładania)' : r.ceil ? '+' + r.ceil + ' kg' : '', latwiej: r.easy || '', uwagi: r.note, sekcja: SEKCJA[r.section] || '', obwod: r.circuit, tryb: r.mode, od_trenera_na_zywo: r.coach || '', dodane_przez_klienta: (r.added && !r.extra) || '', dopisane_poza_planem: r.extra || '' });
+  rpe_max: r.rpe, tempo: tempoTxt(r.tempo), tut_s: tutS(r.tempo, r.reps), sufit: r.ceil === 'plan' ? 'plan (bez dokładania)' : r.ceil ? '+' + r.ceil + ' kg' : '', latwiej: r.easy || '', uwagi: r.note, sekcja: SEKCJA[r.section] || '', obwod: r.circuit, tryb: r.mode, od_trenera_na_zywo: r.coach || '', dodane_przez_klienta: (r.added && !r.appended) || '', dopisane_poza_planem: r.appended || '' });
 
 /** Wykonanie jednostki z Logu: ćwiczenia po numerze, serie w skrócie (bez rozgrzewki). */
 function doneEx(logs) {
