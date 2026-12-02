@@ -1735,7 +1735,7 @@ function trPlanVal_(f, raw) {
   if (f === 'section') { const x = sekcja_(t); return x === null ? { error: 'Sekcja: Rozgrzewka, Główne, Korekcyjne albo puste.' } : { v: x, c: x }; }
   if (f === 'tempo') { if (!t || t === '-') return { v: '', c: '' }; const x = tempoNorm_(t); return x.err ? { error: x.err } : { v: x.t, c: x.t }; }
   if (f === 'ceil') { const x = sufitPlan_(t); return x.err ? { error: 'Sufit: „plan” (bez dokładania) albo kg ponad plan 0–' + SUFIT_MAX + ', puste = jak u klienta.' } : { v: x.v, c: x.v }; }
-  if (f === 'easy') return t.length <= LATWIEJ_MAX ? { v: latwiej_(t), c: latwiej_(t) } : { error: 'Łatwiejsza wersja: nazwa do ' + LATWIEJ_MAX + ' znaków albo puste.' };
+  if (f === 'easy') { const er = latwiejErr_(t); return er ? { error: er } : { v: latwiej_(t), c: latwiej_(t) }; }
   if (f === 'circuit') return !t || /^[A-Z]$/i.test(t) ? { v: t.toUpperCase(), c: t.toUpperCase() } : { error: 'Obwód: jedna litera A–Z albo puste.' };
   return { error: 'Nieznane pole: ' + f };
 }
@@ -2316,7 +2316,7 @@ function trExOps_(plan, done, logged, clientId, e) {
     if (a.section !== undefined && a.section !== null) { const sk = sekcja_(a.section); if (sk === null) return { error: name + ': sekcja Rozgrzewka, Główne, Korekcyjne albo pusta.' }; it.ext.sekcja = sk; }
     if (a.tempo !== undefined && a.tempo !== null) { const t = tempoNorm_(a.tempo); if (t.err) return { error: name + ': ' + t.err + '.' }; it.ext.tempo = t.t; }
     if (a.ceil !== undefined && a.ceil !== null) { const c = sufitPlan_(a.ceil); if (c.err) return { error: name + ': ' + c.err + '.' }; it.ext.sufit = c.v; }   // 1.12.2026: sufit też przy dodawaniu
-    if (a.easy !== undefined && a.easy !== null) it.ext.latwiej = latwiej_(a.easy);
+    if (a.easy !== undefined && a.easy !== null) { const er = latwiejErr_(a.easy); if (er) return { error: name + ': ' + er }; it.ext.latwiej = latwiej_(a.easy); }   // 2.12.2026: błąd zamiast cichego ucięcia
     if (it.after !== null && it.after !== 0 && !list.some(x => !x.isNew && x.order === it.after)) return { error: 'po_nr ' + it.after + ': nie ma takiego ćwiczenia w jednostce (albo je usuwasz).' };
     let j;
     if (it.after === null) j = list.length;

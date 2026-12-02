@@ -22,7 +22,7 @@ const num = v => { const x = typeof v === 'number' ? v : parseFloat(s(v).replace
  */
 const DAY_PL = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' });
 export const d10 = v => { const t = s(v); if (!/^\d{4}-\d\d-\d\dT\d/.test(t)) return t.slice(0, 10); const ms = Date.parse(t); return isNaN(ms) ? t.slice(0, 10) : DAY_PL.format(ms); };
-const LATWIEJ_D = 'łatwiejsza wersja ćwiczenia do szybkiej zmiany w aplikacji w trakcie serii (np. Pompki → „Pompki na kolanach”); serie od zmiany liczą się do łatwiejszego ćwiczenia; pusty = z bazy (albo brak)';
+const LATWIEJ_D = 'łatwiejsza wersja ćwiczenia do szybkiej zmiany w aplikacji w trakcie serii (np. Pompki → „Pompki na kolanach”); serie od zmiany liczą się do łatwiejszego ćwiczenia; pusty = z bazy (albo brak); najwyżej 80 znaków (dłuższa = błąd)';
 const SUFIT_D = 'sufit podpowiedzi ciężaru w aplikacji: „plan” = bez dokładania ponad kg z planu (np. lżejszy tydzień), liczba = do plan + tyle kg (np. „5”), pusty = jak w ustawieniach klienta';
 const TEMPO_D = 'tempo 4 znaki: w dół, pauza na dole, w górę, pauza na górze (s), np. „3010”, „31X1”; X = wybuchowo, tylko na 3. miejscu; myślniki wolno';
 const nz = o => { Object.keys(o).forEach(k => { const v = o[k]; if (v === '' || v === null || v === undefined || (Array.isArray(v) && !v.length)) delete o[k]; }); return o; };
@@ -529,7 +529,7 @@ TOOLS.push(
         prio: { type: 'string', enum: ['A', 'B', 'K'] }, serie: { type: 'integer', minimum: 1, maximum: 40 }, powt: { type: 'string', description: 'np. 8, 6-8, 8/str, 30 s' },
         kg: { type: 'string', description: 'liczba albo BW / guma' }, procent: { type: 'number', description: '% maksa, np. 75' }, rpe_max: { type: 'number' }, uwagi: { type: 'string' },
         sekcja: { type: 'string', enum: ['Rozgrzewka', 'Główne', 'Korekcyjne', ''] }, tempo: { type: 'string', description: '4 znaki, np. 3010 albo 31X1' },
-        sufit: { type: 'string', description: SUFIT_D }, latwiej: { type: 'string', description: 'łatwiejsza wersja ćwiczenia do „Za trudno?” w aplikacji; pusty = z bazy' },
+        sufit: { type: 'string', description: SUFIT_D }, latwiej: { type: 'string', description: 'łatwiejsza wersja ćwiczenia do „Za trudno?” w aplikacji; pusty = z bazy; najwyżej 80 znaków (dłuższa = błąd)' },
         z_jednostki: { type: 'object', properties: { tydzien: WEEK, jednostka: DAY, nr: { type: 'integer' } }, required: ['tydzien', 'jednostka', 'nr'], additionalProperties: false,
           description: 'kopia ćwiczenia z innej jednostki klienta' } }, additionalProperties: false } },
       kolejne_tygodnie: { type: 'boolean' } }, required: ['id', 'tydzien', 'jednostka', 'cwiczenia'], additionalProperties: false },
