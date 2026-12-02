@@ -609,8 +609,11 @@ test('dopisz_wykonane: tryb obowiązkowy, po_nr, usun_nr, kolejne tygodnie; dopi
   assert.deepEqual(calls[2][2].ex, [{ nr: 12, przed_nr: 1 }, { nr: 13, przed_nr: 1 }]);
   calls.forEach(c => assert.ok(ZAPIS.includes(c[0]), c[0]));
   const t = TOOLS.find(x => x.name === 'dopisz_wykonane'); assert.match(t.description, /wyraźną prośbę trenera/); assert.deepEqual(t.inputSchema.required, ['id', 'tydzien', 'jednostka', 'tryb']);
-  const dd = { cfg: { id: 'damian', name: 'Damian' }, plan: [{ week: 12, day: 'T1', order: 51, name: 'Przenoszenie', sets: 1, reps: '5', added: true, extra: true }], logs: [], sessions: [] };
+  const dd = { cfg: { id: 'damian', name: 'Damian' }, plan: [{ week: 12, day: 'T1', order: 51, name: 'Przenoszenie', sets: 1, reps: '5', added: true, appended: true, extra: null }], logs: [], sessions: [] };
   assert.equal(JSON.stringify(jednostka(dd, 12, 'T1')).includes('dopisane_poza_planem'), true);
+  // extra = limit serii dodatkowych z planu (dod_serie), nie znacznik „dopisane”
+  const dz = { cfg: dd.cfg, logs: [], sessions: [], plan: [{ week: 12, day: 'T1', order: 1, name: 'Przysiad', sets: 3, reps: '5', added: false, appended: false, extra: 2 }] };
+  assert.equal(JSON.stringify(jednostka(dz, 12, 'T1')).includes('dopisane_poza_planem'), false);
   // kolejność wyświetlania: pos (Plan „kolejnosc”) przed nr
   const dp = { cfg: dd.cfg, logs: [], sessions: [], plan: [1, 2, 12].map((o, k) => ({ week: 12, day: 'T1', order: o, pos: [2, 3, 1][k], name: 'E' + o, sets: 1, reps: '5' })) };
   assert.deepEqual(JSON.stringify(jednostka(dp, 12, 'T1').plan.map(x => x.nr)), JSON.stringify([12, 1, 2]));

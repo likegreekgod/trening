@@ -3613,6 +3613,27 @@ test('dopisz_wykonane: poprawka i dodatek w zaczętej / zamkniętej jednostce pl
   assert.match(pe.error, /dopisał trener/);
 });
 
+test('getData: extra = limit serii dodatkowych (Plan dod_serie), appended = „dopisane” (2.12.2026, dwa klucze extra od 29.11)', () => {
+  const S = require('./load-code')(), H = Array.from(S.PLAN_HEADERS);
+  const row = (nr, dod, zr) => H.map(h => ({ klient: 'anna', tydzien: 8, jednostka: 'A', tytul: 'Siła', data: '2026-11-26', nr, cwiczenie: 'Przysiad', prio: 'A', serie: 3, powt: '5', kg: 100, blok: 'B2', dod_serie: dod, zrodlo: zr })[h] ?? '');
+  const F = fakeSheets({ Plan: [H, row(1, '', ''), row(2, 2, ''), row(3, 0, ''), row(51, '', 'dopisane'), row(52, 1, 'dodane')] });
+  S.SpreadsheetApp = { getActive: () => F.ss };
+  S.CacheService = { getScriptCache: () => ({ get: () => null, getAll: () => ({}), putAll() {}, remove() {} }) };
+  S.Utilities = { formatDate: d => d.toISOString().slice(0, 10) };
+  S.Session = { getScriptTimeZone: () => 'Europe/Warsaw' };
+  const d = S.clientData_({ id: 'anna', name: 'Anna', extra: 1, olyCeil: 0.05 }, Date.now());
+  const by = n => d.plan.find(r => r.order === n);
+  // puste dod_serie = null (bierze się domyślne klienta), liczba = liczba, 0 = 0; nigdy true/false
+  assert.deepEqual([1, 2, 3, 51, 52].map(n => by(n).extra), [null, 2, 0, null, 1]);
+  assert.deepEqual([1, 2, 3, 51, 52].map(n => by(n).appended), [false, false, false, true, false]);
+  assert.deepEqual([1, 51, 52].map(n => by(n).added), [false, true, true]);
+  // asystent AI: limit z planu albo z ustawień klienta (najwyżej 1), nie 0
+  const ex = plain(S.agPlan_(d, { today: '2026-11-26', done: {}, dayOf: () => '' })).jednostki[0].cwiczenia;
+  assert.deepEqual(ex.map(c => c.dod_serie), [1, 1, 0, 1, 1]);
+  assert.equal(plain(S.agSet_({ tydzien: 8, jednostka: 'A', nr: 1, seria: '4', kg: 100, powt: 5, swiatlo: 'zielone' }, d, { today: '2026-11-26' })).error, undefined);
+  assert.match(plain(S.agSet_({ tydzien: 8, jednostka: 'A', nr: 3, seria: '4', kg: 100, powt: 5, swiatlo: 'zielone' }, d, { today: '2026-11-26' })).error, /Najwyżej 0/);
+});
+
 test('sufit podpowiedzi ciężaru (29.11.2026): Klienci AA sufit_kg, Plan „sufit”, walidacja, panel, asystent', () => {
   const L = require('../web/lib.js');
   // Plan „sufit”: ta sama normalizacja na serwerze i w telefonie
