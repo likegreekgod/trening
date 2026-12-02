@@ -726,6 +726,7 @@ function load(){
     } else pickDefault();
     LIVE_J = '';
     render(); setSync('gotowe'); flush(); vqRun(); welMaybe();
+    cnMark([]);                                                // przeczytane tylko w tej przeglądarce (np. sprzed 1.12) → na serwer
     if (NOPLAN_ASK) { NOPLAN_ASK = false; const t = localDate();   // „Prowadź” bez jednostki na dziś: trening bez planu
       if (!unitList().some(u => !u.own && u.date === t)) openNoPlan(true); }
   }).catch(e => {
@@ -2358,9 +2359,32 @@ function edUndel(order){
 
 /* ---------- ekran Trening ---------- */
 /* ---------- komentarze trenera (do serii, filmu albo całego treningu) ---------- */
+/* Przeczytane (1.12.2026, docs/zmiany/2026-12-01-przeczytane-komentarze.md): pamięć telefonu cn_<klucz> + lista z serwera
+ * (Klienci AB, getData cfg.cnRead), bo na iPhonie Safari (link z maila) i aplikacja z ekranu głównego mają osobne pamięci,
+ * a klient bywa na dwóch urządzeniach. Oznaczenie idzie na serwer (readNotes) z pełną listą kluczy istniejących komentarzy. */
 const CNK = 'cn_' + KEY;
-function cnSeen(){ try { return JSON.parse(localStorage.getItem(CNK) || '[]'); } catch (e) { return []; } }
-function cnMark(keys){ try { localStorage.setItem(CNK, JSON.stringify(cnSeen().concat(keys).slice(-400))); } catch (e) {} }
+const cnLocal = () => { try { const a = JSON.parse(localStorage.getItem(CNK) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+const cnServer = () => DATA && DATA.cfg && Array.isArray(DATA.cfg.cnRead) ? DATA.cfg.cnRead : [];
+function cnSeen(){ return [...new Set(cnLocal().concat(cnServer()))]; }
+function cnMark(keys){
+  if (!DATA) return;
+  const now = new Set(cnAll().map(n => n.key)), all = [...new Set(cnSeen().concat(keys || []))].filter(k => now.has(k));   // tylko istniejące komentarze: lista nie rośnie bez końca
+  try { localStorage.setItem(CNK, JSON.stringify(all)); } catch (e) {}
+  cnPush(all);
+}
+/** lista przeczytanych na serwer, gdy ma coś, czego serwer nie zna; nie w „Prowadź” i nie w „Widoku klienta” (to trener patrzy) */
+function cnPush(all){
+  if (LIVE || VIEW || !DATA || !DATA.cfg) return;
+  const srv = new Set(cnServer()); if (all.every(k => srv.has(k))) return;
+  const cfg = DATA.cfg;
+  call('readNotes', all).then(() => { cfg.cnRead = [...new Set(all.concat(cfg.cnRead || []))]; try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {} }).catch(() => {});   // bez sieci: następne oznaczenie albo otwarcie wyśle całą listę jeszcze raz
+}
+/** komentarz, na który klient odpowiedział albo którego film obejrzał, jest przeczytany (karta zostaje do następnego rysowania) */
+function cnRead(rk){
+  const all = cnAll(), n = all.find(x => rkOf(x) === rk); if (!n) return;
+  const m = notesMerge(all).find(x => (x.keys || [x.key]).indexOf(n.key) >= 0);       // uwaga scalona z serii 1–3: przeczytana cała
+  cnMark((m && m.keys) || [n.key]); navDot();
+}
 /** logi do objętości i tonażu: bez ćwiczeń z sekcji Rozgrzewka (lib volLogs) */
 const vLogs = () => volLogs(PLAN, (DATA && DATA.logs) || []);
 const cnAll = () => coachNotes((DATA && DATA.logs) || [], (DATA && DATA.sessions) || []);
@@ -2403,6 +2427,7 @@ function repDraw(rk, focus){
 function repSend(rk, text){
   const i = rk.indexOf('|'), r = { kind: rk.slice(0, i), id: rk.slice(i + 1), text: String(text || '').trim().slice(0, REPLY_MAX) };
   delete REPD[rk]; applyReply(r, true); repDraw(rk);
+  if (r.text) cnRead(rk);
   send('replyNote', r).then(() => toast(r.text ? 'Wysłano trenerowi.' : 'Usunięto odpowiedź.'))
     .catch(() => toast('Brak sieci – wyślę, gdy wróci połączenie.'));
 }
@@ -2435,6 +2460,7 @@ async function fvLoad(n, st, prog){
 }
 function openFilm(rk, sec){
   const n = cnAll().find(x => rkOf(x) === rk); if (!n || !n.video) return;
+  cnRead(rk);
   const times = n.lines.filter(l => l.t && l.s >= 0), st = { stop: false };
   const line = l => l.t && l.s >= 0 ? `<button type="button" class="fv-m" data-fs="${l.s}"><b class="cn-t">${esc(l.t)}</b><span>${esc(l.txt)}</span></button>` : `<p class="fv-p">${esc(l.txt)}</p>`;
   openSheet(`<h2 id="sheet-t" data-free>${esc(n.title)}</h2><p class="sub">${n.date ? weekday(n.date) + ' ' + ddmm(n.date) + ' · ' : ''}${times.length ? 'dotknij chwili, żeby przewinąć film' : 'Twój film z tej serii'}</p>
