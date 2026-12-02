@@ -19,10 +19,10 @@
         "pro": ["W wierszu widzisz RPE albo RIR (przełącznik w nagłówku). Pod zaznaczonym światłem **Dokładniej** daje pół stopnia."] },
       { "id": "rozgrzewka", "h": "Rozgrzewka i dodatkowe serie", "k": "rozgrzewka drop dodaj usuń talerze",
         "t": ["Przy ćwiczeniu głównym pasek **Rozgrzewka** proponuje lżejsze serie, a **Wstaw** dodaje je jako wiersze. Pod seriami są **+ rozgrzewka**, **+ seria** i **+ drop set**.",
-              "Wiersz dodany przez pomyłkę usuniesz: **✕** przy numerze, potem **usuń?**. Dotknięcie podkreślonego ciężaru pokazuje talerze na stronę."] },
+              "Wiersz dodany przez pomyłkę usuniesz: **kosz** przy numerze, potem **usuń?**. Dotknięcie podkreślonego ciężaru pokazuje talerze na stronę."] },
       { "id": "przerwa", "h": "Przerwa i sygnał", "k": "przerwa minutnik sygnał dźwięk wibracja",
         "t": ["Po zaliczonej serii nad dolnym menu odlicza się przerwa: **−15**, **+15** albo **Pomiń**. Na koniec telefon zapika i zawibruje.",
-              "Dźwięk, wibrację i powiadomienie w tle ustawisz pod **♪**."] },
+              "Dźwięk, wibrację i powiadomienie w tle ustawisz pod ikoną **głośnika** przy przerwie."] },
       { "id": "stoper", "h": "Ćwiczenie na czas", "k": "stoper czas sekundy deska plank",
         "t": ["Seria na czas, np. 45 s, ma przycisk **▶ 45**. Po 5 s przygotowania stoper liczy do celu, daje sygnał 3-2-1 i liczy dalej. **Stop** kończy, potem oceniasz serię.",
               "Wolisz wpisać czas sam? **Wpiszę czas ręcznie**."] },
@@ -36,14 +36,14 @@
         "t": ["Pod **⋯** przy nazwie ćwiczenia są komentarz, **Zamień** (gdy trener na to pozwala) i **Pomiń**. **Za trudno?** pod ćwiczeniem podaje łatwiejszą wersję od trenera, jeśli ją przygotował.",
               "Brakuje czasu? **⋯** w górnym pasku, potem **Skróć trening**: aplikacja zaproponuje, co pominąć."] },
       { "id": "skupienie", "h": "Tryb skupienia", "k": "skupienie jedno ćwiczenie lista",
-        "t": ["Jedno ćwiczenie na ekranie zamiast całej listy. Włączysz go pod **⋯** w górnym pasku. Dalej idziesz przyciskiem **Następne ›** albo przesuwając palcem w bok, a **☰ Cała lista** wraca do listy."] },
+        "t": ["Jedno ćwiczenie na ekranie zamiast całej listy. Włączysz go pod **⋯** w górnym pasku. Dalej idziesz przyciskiem **Następne ›** albo przesuwając palcem w bok, a **Cała lista** wraca do listy."] },
       { "id": "koniec", "h": "Koniec treningu", "k": "koniec zakończ zapisz czas ból samopoczucie",
         "t": ["Przewiń na dół, oceń cały trening, samopoczucie i ewentualny ból, potem **Zakończ i zapisz trening**.",
               "Czas liczy się sam od pierwszej serii. Włączył się za wcześnie? **Licz czas od teraz** albo popraw minuty w polu."] }
     ] },
     { "h": "Plan i dni", "tematy": [
       { "id": "dzien", "h": "Inny dzień albo przeniesienie", "k": "dzień przenieś tydzień kalendarz data",
-        "t": ["W pasku tygodnia dotknięcie dnia otwiera trening, a **przytrzymanie** pozwala przenieść go na inny dzień. **◀ ▶** zmienia tydzień.",
+        "t": ["W pasku tygodnia dotknięcie dnia otwiera trening, a **przytrzymanie** pozwala przenieść go na inny dzień. **Strzałki** obok zmieniają tydzień.",
               "Trening w kalendarzu telefonu: **⋯**, potem **Dodaj do kalendarza**."] },
       { "id": "wlasny", "h": "Własny trening", "k": "własny trening dodaj ćwiczenie baza",
         "t": ["**+ własny trening** składa trening z ćwiczeń z bazy. Trener go zobaczy, ale nie liczy się do wykonania planu."] }
@@ -56,7 +56,7 @@
         "pro": ["Skok wpiszesz w cm albo zmierzysz z filmu slow-mo. Prędkość na rozgrzewce dopisuje porównanie z urządzenia VBT."] },
       { "id": "komentarze", "h": "Komentarze trenera", "k": "komentarz trener odpowiedz film",
         "t": ["W zakładce **Trener** są komentarze do Twoich filmów i treningów, nowe z kropką. **▶ Film** odtwarza Twój film od chwili, o której pisze trener.",
-              "**↩ Odpowiedz** wysyła jedną odpowiedź na komentarz."] }
+              "**Odpowiedz** wysyła jedną odpowiedź na komentarz."] }
     ] },
     { "h": "Postęp", "tematy": [
       { "id": "postep", "h": "Co pokazuje Postęp", "k": "postęp wykres siła rekord tydzień miesiąc",

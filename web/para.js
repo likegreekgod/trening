@@ -68,14 +68,14 @@ function sub(p){
 function draw(){
   const bar = $('#pb');
   if (!side()) FAB = false;
-  bar.innerHTML = (side() ? `<button type="button" class="pfab" id="p-fab" aria-expanded="${FAB}" aria-label="${FAB ? 'Zwiń opcje' : 'Opcje: skala, zakładki, wyjście'}">${FAB ? '✕' : '⋯'}</button>` : '') + P.map((p, i) => { const s = sub(p), rest = p.rest && p.rest.end > Date.now();
+  bar.innerHTML = (side() ? `<button type="button" class="pfab" id="p-fab" aria-expanded="${FAB}" aria-label="${FAB ? 'Zwiń opcje' : 'Opcje: skala, zakładki, wyjście'}">${ik(FAB ? 'close' : 'more')}</button>` : '') + P.map((p, i) => { const s = sub(p), rest = p.rest && p.rest.end > Date.now();
     return `<div class="pt ${i === ACT || side() ? 'on' : ''} ${rest ? 'rest' : ''} ${p.due ? 'due' : ''} ${ASK === i ? 'ask' : ''}" data-i="${i}" role="tab" tabindex="0" aria-selected="${i === ACT}">
       <span class="tx"><b>${esc(p.name || p.id)}</b><small>${esc(s.t)}</small></span>${s.c ? `<span class="clk">${esc(s.c)}</span>` : ''}
-      ${P.length > 1 ? `<button type="button" class="x" data-x="${i}" aria-label="${ASK === i ? 'Potwierdź: zamknij' : 'Zamknij'} ${esc(p.name || p.id)}">${ASK === i ? 'Zamknąć?' : '✕'}</button>` : ''}</div>`; }).join('') +
+      ${P.length > 1 ? `<button type="button" class="x" data-x="${i}" aria-label="${ASK === i ? 'Potwierdź: zamknij' : 'Zamknij'} ${esc(p.name || p.id)}">${ASK === i ? 'Zamknąć?' : ik('close')}</button>` : ''}</div>`; }).join('') +
     (side() && SC() ? `<span class="psc" role="group" aria-label="Skala wysiłku u obu osób">${['RPE', 'RIR'].map(k => `<button type="button" data-sc="${k}" aria-pressed="${SC() === k}">${k}</button>`).join('')}</span>` : '') +
-    (P.length < 2 ? '<button type="button" class="pa" id="p-add">＋ <span>Druga osoba</span></button>' : '') +
-    (P.length === 2 && SIDE_MQ.matches ? `<button type="button" class="pq" id="p-side" aria-pressed="${SIDE_ON}" aria-label="${SIDE_ON ? 'Pokaż jako zakładki' : 'Pokaż obok siebie'}">${SIDE_ON ? '<i aria-hidden="true">▭</i> <span>Zakładki</span>' : '<i aria-hidden="true">▥</i> <span>Obok siebie</span>'}</button>` : '') +
-    '<a class="pq" id="p-out" href="trener.html#dzis" aria-label="Wyjdź z prowadzenia pary do panelu"><i aria-hidden="true">✕</i> <span>Wyjdź</span></a>';
+    (P.length < 2 ? '<button type="button" class="pa" id="p-add">' + ik('add') + ' <span>Druga osoba</span></button>' : '') +
+    (P.length === 2 && SIDE_MQ.matches ? `<button type="button" class="pq" id="p-side" aria-pressed="${SIDE_ON}" aria-label="${SIDE_ON ? 'Pokaż jako zakładki' : 'Pokaż obok siebie'}">${SIDE_ON ? '<i aria-hidden="true">' + ik('tabs') + '</i> <span>Zakładki</span>' : '<i aria-hidden="true">' + ik('side') + '</i> <span>Obok siebie</span>'}</button>` : '') +
+    '<a class="pq" id="p-out" href="trener.html#dzis" aria-label="Wyjdź z prowadzenia pary do panelu"><i aria-hidden="true">' + ik('close') + '</i> <span>Wyjdź</span></a>';
   bar.setAttribute('role', side() ? 'toolbar' : 'tablist'); bar.classList.toggle('rail', side()); bar.classList.toggle('open', side() && FAB);
   const due = P.findIndex((p, i) => p.due && i !== ACT), ban = $('#pban');
   ban.hidden = due < 0;

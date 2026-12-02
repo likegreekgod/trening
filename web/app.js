@@ -322,7 +322,7 @@ const emBox = o => document.querySelector(`.emom[data-emom="${o}"]`);
 function emomBox(ex){
   return `<div class="emom" data-emom="${ex.order}" role="group" aria-label="EMOM">
       <div class="em-top"><span class="em-l">EMOM · rundy</span><b class="em-n">0</b><span class="em-of">/ ${ex.sets}</span><b class="em-t" aria-label="Minuta EMOM">–</b></div>
-      <div class="em-b"><button type="button" class="btn em-go">▶ Start minut</button><button type="button" class="btn go em-fs">⛶ Pełny ekran</button></div>
+      <div class="em-b"><button type="button" class="btn em-go">${ik('play')} Start minut</button><button type="button" class="btn go em-fs">${ik('full')} Pełny ekran</button></div>
       ${emTgHtml(ex, 'em-tg')}</div>`;
 }
 /** „Ile rund dziś − n +”: liczba serii roboczych ćwiczenia */
@@ -368,7 +368,7 @@ function bindEmom(ex, s0, h){
     return row;
   };
   const plus = n => { let k = 0; for (let i = 0; i < n; i++) if (addOne()) k++; redraw(); return k; };
-  const minus = () => { const r = lastFree(); if (!r) { toast(rows().length > (ex.planSets || ex.sets) ? 'Ostatnia runda jest zapisana: usuń ją ✕ w tabeli.' : 'Mniej rund niż w planie: „⋯” → Pomiń / Skróć.'); return; } r.remove(); h.refreshDel(o); placeStep(o); refreshStats(); redraw(); };
+  const minus = () => { const r = lastFree(); if (!r) { toast(rows().length > (ex.planSets || ex.sets) ? 'Ostatnia runda jest zapisana: usuń ją w tabeli.' : 'Mniej rund niż w planie: „⋯” → Pomiń / Skróć.'); return; } r.remove(); h.refreshDel(o); placeStep(o); refreshStats(); redraw(); };
   const start = (from) => { audioUnlock(); askNotify(); EM = { k: emKey(ex), start: Date.now() - (from || 0) * 60000, m: (from || 0) + 1 }; emSave(); beep(1, 988, 0.25); vib(200); wake(true); markStart(); emTick(); };
   const stop = () => { EM = null; emSave(); };
   // pełny ekran: odliczanie minuty, pasek rund, ciężar następnej rundy, ocena = zapis rundy
@@ -380,7 +380,7 @@ function bindEmom(ex, s0, h){
     let fs = $('#emfs'); if (!EMFS || EMFS.o !== o) return;
     if (!fs) { document.body.insertAdjacentHTML('beforeend', '<div id="emfs" role="dialog" aria-modal="true" aria-label="EMOM na pełnym ekranie"></div>'); fs = $('#emfs'); document.body.classList.add('emfs-on'); }
     const rs = rows(), segs = emomSegs(rs.map(r => ({ st: r.dataset.st, rate: r.dataset.rate, rpe: r.dataset.rpe }))), nd = done().length, nx = nextRow();
-    const head = `<div class="ef-h"><b>${esc(ex.name)}</b><button type="button" class="ef-x">✕ Zmniejsz</button></div>`;
+    const head = `<div class="ef-h"><b>${esc(ex.name)}</b><button type="button" class="ef-x">${ik('close')} Zmniejsz</button></div>`;
     const bar = `<div class="ef-seg" style="--n:${rs.length}" aria-label="Zrobione rundy: ${nd} z ${rs.length}">${segs.map(c => `<i class="${c}"></i>`).join('')}</div>`;
     if (EMFS.end) {
       const kg = emomKg(done().filter(r => r.dataset.st === 'ok').map(r => num(kgOf(r))));
@@ -400,7 +400,7 @@ function bindEmom(ex, s0, h){
              : `<div class="ef-r"><div class="t">Wszystkie rundy zrobione<b>${nd} z ${rs.length}</b></div></div>`}
         <div class="ef-ev">${KEYS.map(k => `<button type="button" class="${CLS[k]}" data-emrate="${k}">${k === 'X' ? '✖' : '●'} ${LBL(k)}</button>`).join('')}</div>
         ${emTgHtml(ex, 'ef-tg')}
-        <button type="button" class="ef-go">${on() ? '■ Zatrzymaj zegar' : '▶ Start minut'}</button>`;
+        <button type="button" class="ef-go">${on() ? ik('stop') + ' Zatrzymaj zegar' : ik('play') + ' Start minut'}</button>`;
       fs.querySelector('.ef-tg small').textContent = 'Plan ' + (ex.planSets || ex.sets) + ' · ocena powyżej zapisuje rundę';
       fs.querySelector('.em-cnt').textContent = rs.length;
     }
@@ -431,7 +431,7 @@ function bindEmom(ex, s0, h){
     box.querySelector('.em-cnt').textContent = rows().length;
     box.querySelector('.em-minus').disabled = !lastFree();
     box.querySelector('.em-plus').disabled = rows().length >= SETS_MAX;
-    go.textContent = on() ? '■ Stop' : '▶ Start minut'; go.setAttribute('aria-pressed', String(on()));
+    go.innerHTML = on() ? ik('stop') + ' Stop' : ik('play') + ' Start minut'; go.setAttribute('aria-pressed', String(on()));
     if (!on()) box.querySelector('.em-t').textContent = '–';
     fsDraw();
   };
@@ -480,7 +480,7 @@ function stwDraw(){
   let d = $('#stfs');
   if (!d) { document.body.insertAdjacentHTML('beforeend', '<div id="stfs" role="dialog" aria-modal="true" aria-label="Stoper serii"></div>'); d = $('#stfs'); document.body.classList.add('emfs-on'); }
   const p = STW.k.split('|'), v = stwNow();
-  const head = `<div class="ef-h"><b>${esc(STW.name)}</b><button type="button" class="ef-x" data-sw="close">✕ Zamknij</button></div>
+  const head = `<div class="ef-h"><b>${esc(STW.name)}</b><button type="button" class="ef-x" data-sw="close">${ik('close')} Zamknij</button></div>
     <div class="ef-mn"><span>${stwSide()}Seria ${esc(p[3])}</span><b>cel ${STW.goal} s</b></div>`;
   if (STW.end) {
     const keys = ['L', 'S', 'W', 'X'];
@@ -501,9 +501,9 @@ function stwDraw(){
     d.className = prep ? 'prep' : over ? 'over' : '';
     d.innerHTML = head + `<div class="ef-clk" aria-live="off"><small class="sw-l"></small><b class="sw-t"></b></div>
       <div class="ef-bar"><i class="sw-bar"></i></div>
-      ${prep ? `<button type="button" class="sw-go" data-sw="go">▶ Start teraz</button><button type="button" class="sw-z" data-sw="hand">Wpiszę czas ręcznie</button>`
-        : `<button type="button" class="sw-stop" data-sw="stop">■ Stop${STW.sides && !STW.side ? ' · strona L' : ''}</button>
-      <div class="sw-2"><button type="button" data-sw="pause">${pause ? '▶ Wznów' : 'Ⅱ Pauza'}</button><button type="button" data-sw="again">↺ Od nowa</button></div>`}
+      ${prep ? `<button type="button" class="sw-go" data-sw="go">${ik('play')} Start teraz</button><button type="button" class="sw-z" data-sw="hand">Wpiszę czas ręcznie</button>`
+        : `<button type="button" class="sw-stop" data-sw="stop">${ik('stop')} Stop${STW.sides && !STW.side ? ' · strona L' : ''}</button>
+      <div class="sw-2"><button type="button" data-sw="pause">${pause ? ik('play') + ' Wznów' : ik('pause') + ' Pauza'}</button><button type="button" data-sw="again">${ik('again')} Od nowa</button></div>`}
       <p class="ef-p">Sygnał 3-2-1 przed celem i na ${STW.goal} s, potem liczę dalej. Ekran nie gaśnie.</p>`;
   }
   d.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => stwAct(b.dataset.sw));
@@ -820,8 +820,8 @@ function renderHome(h){
       <div class="td-e">Dziś · ${esc(weekday(today) + ' ' + ddmm(today))}</div><div class="td-t">Trening zrobiony</div>
       <div class="td-s">${esc(d.title || window.TL.dayLabel(d.day, d.title))} · zapisany</div>
       <div class="dn-t">${tile('Czas', u.min ? u.min + '<i> min</i>' : '–')}${tile('Serie', u.done + (u.all ? '<i> / ' + u.all + '</i>' : ''))}${SIMPLE
-        ? tile('Rekordy', u.records.length ? '★ ' + u.records.length : '–') : tile('Tonaż', u.ton.toLocaleString('pl-PL') + '<i> kg</i>')}</div>
-      ${r ? `<p class="dz-r">★ Rekord: ${esc(r.name)} · ${SIMPLE && !r.oly ? setTxt(r) : (r.oly ? 'zaliczone ' : 'szac. maks. ') + kgTxt(r.v) + ' kg'}${u.records.length > 1 ? ' i ' + (u.records.length - 1) + ' więcej' : ''}</p>` : ''}
+        ? tile('Rekordy', u.records.length ? ik('star') + ' ' + u.records.length : '–') : tile('Tonaż', u.ton.toLocaleString('pl-PL') + '<i> kg</i>')}</div>
+      ${r ? `<p class="dz-r">${ik('star')} Rekord: ${esc(r.name)} · ${SIMPLE && !r.oly ? setTxt(r) : (r.oly ? 'zaliczone ' : 'szac. maks. ') + kgTxt(r.v) + ' kg'}${u.records.length > 1 ? ' i ' + (u.records.length - 1) + ' więcej' : ''}</p>` : ''}
       <button type="button" class="dz-l" id="dz-done">Zobacz zapisany trening ›</button></section>`;
   }
   if (n) {
@@ -876,9 +876,9 @@ function welClose(){
   try { localStorage.setItem(WELK, '1'); } catch (e) {}
   WEL = null; $('#wel').hidden = true; $('#wel').innerHTML = ''; scrollLockSync();
 }
-const SHARE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 8l5-5 5 5M5 12v8h14v-8"/></svg>';
-const ADDSQ_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg>';
-const KEBAB_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></svg>';
+const SHARE_SVG = ik('share');
+const ADDSQ_SVG = ik('addsq');
+const KEBAB_SVG = ik('kebab');
 function welDraw(){
   const w = WEL, n = 3, inApp = TL.welInApp(navigator.userAgent);
   const ol = items => `<div class="wl-box"><ol class="wl-list">${items.map((t, i) => `<li><span class="n">${i + 1}</span><span>${t}</span></li>`).join('')}</ol></div>`;
@@ -1347,7 +1347,7 @@ function renderStan(){
       <label class="fl" for="st-n-${id}">Notatka (opcjonalnie)</label><input class="st-note" id="st-n-${id}" maxlength="300" value="${esc(e.note)}" placeholder="np. kłuje przy zejściu w dół"></div>`;
   };
   const rows = list.map(r => `<div class="kv st-r"><span><b>${weekday(r.day)} ${ddmm(r.day)}</b> · ${esc(r.miejsce)}${r.strona ? ' ' + esc(r.strona) : ''} <b class="st-o ${painSev(+r.ocena)}">${esc(String(r.ocena))}/10</b>${r.kontekst ? '<small> · ' + esc(ctxTxt(r.kontekst, r.cwiczenie)) + '</small>' : ''}${r.notatka ? '<small> · ' + esc(r.notatka) + '</small>' : ''}</span>
-      <button type="button" class="st-del" data-del="${esc(stanKey(r.day, r.miejsce, r.strona))}" aria-label="Usuń wpis: ${esc(r.miejsce)}${r.strona ? ' ' + esc(r.strona) : ''}, ${ddmm(r.day)}">✕</button></div>`).join('');
+      <button type="button" class="st-del" data-del="${esc(stanKey(r.day, r.miejsce, r.strona))}" aria-label="Usuń wpis: ${esc(r.miejsce)}${r.strona ? ' ' + esc(r.strona) : ''}, ${ddmm(r.day)}">${ik('trash')}</button></div>`).join('');
   box.innerHTML = `<section class="card stan"><div class="cn">Ból / napięcie</div>
       <div class="sub">Możesz zapisać w dowolny dzień, także bez treningu. Zaznacz miejsca, oceń i zapisz. Trener zobaczy historię.</div>
       <div class="pls st-pl" role="group" aria-label="Miejsce">${opts.map(o => `<button type="button" class="pl ${SD.sel.includes(o.k) ? 'on' : ''}" data-st="${esc(o.k)}" aria-pressed="${SD.sel.includes(o.k)}">${o.k === 'inne' ? 'Inne' : esc(o.k)}</button>`).join('')}</div>
@@ -1382,7 +1382,7 @@ function renderStan(){
   };
   // ✕ przy wpisie: 1. dotknięcie = „usuń?”, 2. = usunięcie (też bez sieci, przez kolejkę)
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
-    if (!b.classList.contains('arm')) { b.classList.add('arm'); b.textContent = 'usuń?'; setTimeout(() => { if (b.isConnected) { b.classList.remove('arm'); b.textContent = '✕'; } }, 3000); return; }
+    if (!b.classList.contains('arm')) { b.classList.add('arm'); b.textContent = 'usuń?'; setTimeout(() => { if (b.isConnected) { b.classList.remove('arm'); b.innerHTML = ik('trash'); } }, 3000); return; }
     const i = b.dataset.del.indexOf('|'), date = b.dataset.del.slice(0, i), r = list.find(x => stanKey(x.day, x.miejsce, x.strona) === b.dataset.del);
     if (!r) return;
     const e = { date, place: r.miejsce, side: r.strona || '' };
@@ -1459,7 +1459,7 @@ function openCMJ(rd, done){
       <div id="cmj-warn"></div>
       <div class="vbox"><video id="cmj-v" muted playsinline preload="auto"></video></div>
       <label class="fl">Przewiń film<input type="range" class="scrub" id="cmj-s" min="0" max="1000" value="0"></label>
-      <div class="seg" role="group" aria-label="Klatka po klatce"><button type="button" data-step="-5" aria-label="5 klatek wstecz">◀◀</button><button type="button" data-step="-1" aria-label="klatka wstecz">◀</button><button type="button" data-step="1" aria-label="klatka dalej">▶</button><button type="button" data-step="5" aria-label="5 klatek dalej">▶▶</button></div>
+      <div class="seg" role="group" aria-label="Klatka po klatce"><button type="button" data-step="-5" aria-label="5 klatek wstecz">${ik('prev2')}</button><button type="button" data-step="-1" aria-label="klatka wstecz">${ik('prev')}</button><button type="button" data-step="1" aria-label="klatka dalej">${ik('next')}</button><button type="button" data-step="5" aria-label="5 klatek dalej">${ik('next2')}</button></div>
       <div class="seg"><button type="button" id="cmj-k">To odbicie</button><button type="button" id="cmj-l">To lądowanie</button></div><div id="cmj-out"></div>`;
     $('#cmj-fps').onchange = ev => { realFps = +ev.target.value; upd(); };
     vid = $('#cmj-v'); vid.src = url;
@@ -1523,9 +1523,9 @@ function weekCards(sets, dates, today){
   let mon = PWK || now, w = sum(mon), prev = false;
   if (!PWK && PWA && w.empty) { const p = sum(addDays(now, -7)); if (!p.empty) { mon = addDays(now, -7); w = p; prev = true; } }   // pusty bieżący tydzień (np. poniedziałek rano): pokaż poprzedni
   PWS = mon; const t = wkTitle(mon, list);
-  const nav = `<section class="wk" aria-label="Tydzień ${t.range}"><div class="wk-h"><button type="button" class="wk-a" data-pw="-1" aria-label="Poprzedni tydzień">◀</button>
+  const nav = `<section class="wk" aria-label="Tydzień ${t.range}"><div class="wk-h"><button type="button" class="wk-a" data-pw="-1" aria-label="Poprzedni tydzień">${ik('prev')}</button>
       <div class="wk-t"><b>${esc(t.t)}</b><small>${t.range}</small></div>
-      <button type="button" class="wk-a" data-pw="1" aria-label="Następny tydzień" ${mon >= now ? 'disabled' : ''}>▶</button>
+      <button type="button" class="wk-a" data-pw="1" aria-label="Następny tydzień" ${mon >= now ? 'disabled' : ''}>${ik('next')}</button>
       <button type="button" class="btn sm wk-now" data-pw="0" ${mon === now ? 'aria-pressed="true"' : ''}>Dziś</button></div>${prev ? '<p class="wk-hint">W tym tygodniu jeszcze nic, więc pokazuję poprzedni.</p>' : ''}</section>`;
   const kv = (k, v, sm) => `<div class="kv"><span>${k}${sm ? `<small> · ${sm}</small>` : ''}</span><b>${v}</b></div>`;
   const ulist = w.units.list.map(u => esc(u.day) + (u.done ? ' ✓' : '')).join(' · ');
@@ -1568,9 +1568,9 @@ const minTxt = m => { const h = Math.floor(m / 60), r = Math.round(m % 60); retu
 function monthCards(sets, dates, today){
   const now = today.slice(0, 7), mo = PMO || now, M = monthSummary(mo, { units: unitList(), sessions: (DATA && DATA.sessions) || [], sets, dates, today });
   const mi = +mo.slice(5, 7) - 1, name = MON_N[mi], pn = MON_N[+M.prev.month.slice(5, 7) - 1];
-  const nav = `<section class="wk" aria-label="Miesiąc ${name} ${mo.slice(0, 4)}"><div class="wk-h"><button type="button" class="wk-a" data-pm="-1" aria-label="Poprzedni miesiąc" ${M.firstEver && M.first <= M.firstEver ? 'disabled' : ''}>◀</button>
+  const nav = `<section class="wk" aria-label="Miesiąc ${name} ${mo.slice(0, 4)}"><div class="wk-h"><button type="button" class="wk-a" data-pm="-1" aria-label="Poprzedni miesiąc" ${M.firstEver && M.first <= M.firstEver ? 'disabled' : ''}>${ik('prev')}</button>
       <div class="wk-t"><b class="mo-n">${name} ${mo.slice(0, 4)}</b><small>${M.n ? M.n + ' ' + plural(M.n, 'trening', 'treningi', 'treningów') : 'bez treningów'}</small></div>
-      <button type="button" class="wk-a" data-pm="1" aria-label="Następny miesiąc" ${mo >= now ? 'disabled' : ''}>▶</button>
+      <button type="button" class="wk-a" data-pm="1" aria-label="Następny miesiąc" ${mo >= now ? 'disabled' : ''}>${ik('next')}</button>
       <button type="button" class="btn sm wk-now" data-pm="0" ${mo === now ? 'aria-pressed="true"' : ''}>Dziś</button></div></section>`;
   const tile = (k, v, sm) => `<div><span>${k}</span><b>${v}</b>${sm ? `<small>${sm}</small>` : ''}</div>`;
   const pms = MON_S[+M.prev.month.slice(5, 7) - 1] + '.', vs = (a, b, f) => !b ? '' : (a > b ? '▲ ' : a < b ? '▼ ' : '= ') + pms + ' ' + f(b);
@@ -1587,7 +1587,7 @@ function monthCards(sets, dates, today){
   const sel = PMD && PMD.slice(0, 7) === mo ? M.days.find(x => x.date === PMD) : null;
   const detail = !sel ? `<p class="tip">Dotknij dnia, żeby zobaczyć trening.</p>` : `<div class="mo-sel"><div class="mo-st">${weekday(sel.date)} ${+sel.date.slice(8)} ${MON_D[mi]}</div>
     ${sel.units.length ? sel.units.map((u, i) => `<button type="button" class="mo-u" data-mu="${i}"><span><b>${esc(window.TL.dayLabel(u.day, u.title))}</b> ${esc(window.TL.importDay(u.day) ? '' : u.title || '')}</span>
-      <small>${u.done ? '✓ ' + (u.min ? minTxt(u.min) + ' · ' : '') + MO_KIND[u.kind] : u.skip ? '⊘ pominięty przez trenera: ' + esc(u.skip) : sel.st === 'plan' ? 'zaplanowany' : 'niezrobiony'} ›</small></button>`).join('') : '<div class="sub">Dzień bez treningu.</div>'}</div>`;
+      <small>${u.done ? '✓ ' + (u.min ? minTxt(u.min) + ' · ' : '') + MO_KIND[u.kind] : u.skip ? ik('skip') + ' pominięty przez trenera: ' + esc(u.skip) : sel.st === 'plan' ? 'zaplanowany' : 'niezrobiony'} ›</small></button>`).join('') : '<div class="sub">Dzień bez treningu.</div>'}</div>`;
   const cal = `<section class="card first"><div class="cn">Kalendarz</div>${tiles}
     <div class="mo-g" role="group" aria-label="Kalendarz: ${name} ${mo.slice(0, 4)}">${WD.map(d => `<span class="mo-h">${d}</span>`).join('')}${'<span></span>'.repeat(M.lead)}${M.days.map(cell).join('')}</div>
     <div class="mo-lg"><span><i class="done"></i>trening</span><span><i class="done led"></i>z trenerem</span><span><i class="plan"></i>zaplanowany</span>${M.miss ? '<span><i class="miss"></i>niezrobiony</span>' : ''}${M.days.some(x => x.st === 'skip') ? '<span><i class="skip"></i>pominięty przez trenera</span>' : ''}</div>
@@ -1642,9 +1642,9 @@ function blockCards(sets, dates, today){
   const tile = (k, v, sm) => `<div><span>${k}</span><b>${v}</b>${sm ? `<small>${sm}</small>` : ''}</div>`;
   const range = b.from ? ddmm(b.from) + (b.to && b.to !== b.from ? '–' + ddmm(b.to) : '') : '';
   const wks = b.weeks ? (b.weeks[0] === b.weeks[1] ? 'tydz. ' + b.weeks[0] : 'tydz. ' + b.weeks[0] + '–' + b.weeks[1]) : '';
-  const nav = `<section class="wk" aria-label="Blok ${esc(b.block)}"><div class="wk-h"><button type="button" class="wk-a" ${i ? `data-pb="${esc(list[i - 1].block)}"` : 'disabled'} aria-label="Poprzedni blok">◀</button>
+  const nav = `<section class="wk" aria-label="Blok ${esc(b.block)}"><div class="wk-h"><button type="button" class="wk-a" ${i ? `data-pb="${esc(list[i - 1].block)}"` : 'disabled'} aria-label="Poprzedni blok">${ik('prev')}</button>
       <div class="wk-t"><b>Blok ${esc(b.block)} · ${st}</b><small>${[range, wks].filter(Boolean).join(' · ')}</small></div>
-      <button type="button" class="wk-a" ${i < list.length - 1 ? `data-pb="${esc(list[i + 1].block)}"` : 'disabled'} aria-label="Następny blok">▶</button></div></section>`;
+      <button type="button" class="wk-a" ${i < list.length - 1 ? `data-pb="${esc(list[i + 1].block)}"` : 'disabled'} aria-label="Następny blok">${ik('next')}</button></div></section>`;
   const t = b.ton >= 1000 ? kgTxt(b.ton / 1000) + '<i> t</i>' : b.ton + '<i> kg</i>';
   const perW = b.state === 'done' && b.nWeeks > 1 && b.ton ? (b.ton / b.nWeeks >= 1000 ? kgTxt(b.ton / b.nWeeks / 1000) + ' t' : Math.round(b.ton / b.nWeeks) + ' kg') + ' / tydz.' : '';
   const h = Math.floor(b.min / 60), m = Math.round(b.min % 60);
@@ -1707,7 +1707,7 @@ function cialoCards(today){
   const pills = obw.length ? `<section class="card"><div class="cn">Obwody</div><div class="sub">Ostatni pomiar i zmiana w 12 tygodniach.</div>
       <div class="cia-p">${obw.map(([n, x]) => `<span class="cia-o"><b>${n}</b> ${cmTxt(x.now)} cm${x.since !== x.date ? ` <i class="${x.d < 0 ? 'dn' : x.d > 0 ? 'up' : ''}">${sgn(x.d)}</i>` : ''}</span>`).join('')}</div></section>` : '';
   const rows = list.slice(-8).reverse().map(o => `<div class="kv st-r"><span><b>${weekday(o.date)} ${ddmm(o.date)}</b> · ${CIALO.filter(([k]) => o[k] !== null).map(([k, n, u]) => esc(n.split(' ')[0].toLowerCase()) + ' ' + cmTxt(o[k]) + ' ' + u).join(', ')}</span>
-      <button type="button" class="st-del" data-cbdel="${o.date}" aria-label="Usuń pomiar z ${ddmm(o.date)}">✕</button></div>`).join('');
+      <button type="button" class="st-del" data-cbdel="${o.date}" aria-label="Usuń pomiar z ${ddmm(o.date)}">${ik('trash')}</button></div>`).join('');
   return form + chart + pills + `<section class="card stan"><div class="cn">Ostatnie pomiary</div>${rows}</section>`;
 }
 function cialoBind(today){
@@ -1729,7 +1729,7 @@ function cialoBind(today){
     renderPostep();
   };
   document.querySelectorAll('[data-cbdel]').forEach(b => b.onclick = () => {
-    if (!b.classList.contains('arm')) { b.classList.add('arm'); b.textContent = 'usuń?'; setTimeout(() => { if (b.isConnected) { b.classList.remove('arm'); b.textContent = '✕'; } }, 3000); return; }
+    if (!b.classList.contains('arm')) { b.classList.add('arm'); b.textContent = 'usuń?'; setTimeout(() => { if (b.isConnected) { b.classList.remove('arm'); b.innerHTML = ik('trash'); } }, 3000); return; }
     applyCialoDel(b.dataset.cbdel, true);
     send('deleteCialo', b.dataset.cbdel).then(() => toast('Usunięto.')).catch(() => toast('Brak sieci – usunę, gdy wróci połączenie.'));
     renderPostep();
@@ -1779,7 +1779,7 @@ function renderPostep(){
           ${chartLine(ser, { unit: 'kg', label: (kgm ? 'Najcięższy ciężar, kg: ' : 'e1RM: ') + PEX })}
           <p class="tip" aria-live="polite">${TIP0}</p>
           <p class="sub">${r.oly ? 'Boje: najcięższy zaliczony ciężar danego dnia.' : SIMPLE ? 'Najcięższa zaliczona seria danego dnia.' : 'e1RM = kg × (1 + (powt. + RIR) / 30), najlepsza seria dnia z wpisanym RPE.'} <i class="key pr"></i> rekord.</p>
-          ${tableOf(['Data', SIMPLE ? 'Seria' : r.oly ? 'kg' : 'e1RM kg'], ser.map(p => [ddmm(p.date) + '.' + p.date.slice(0, 4), (SIMPLE ? setTxt(p) : kgTxt(p.v)) + (p.pr ? ' ★' : '')]))}</section>
+          ${tableOf(['Data', SIMPLE ? 'Seria' : r.oly ? 'kg' : 'e1RM kg'], ser.map(p => [ddmm(p.date) + '.' + p.date.slice(0, 4), (SIMPLE ? setTxt(p) : kgTxt(p.v)) + (p.pr ? ' ' + ik('star') : '')]))}</section>
           <section class="card"><div class="cn">Rekordy</div>${recs.map(x => `<div class="kv"><span>${esc(x.name)}<small> · ${SIMPLE ? ddmm(x.date) : x.oly ? 'zaliczone' : 'e1RM'}</small></span><b>${SIMPLE ? setTxt(x) : kgTxt(x.best) + ' kg · ' + ddmm(x.date)}</b></div>`).join('')}</section>`;
     } else if (pt === 'obj') {
       const hp = hardSetsByPart(sets, (DATA && DATA.parts) || {}, today), hpMax = Math.max(1, ...hp.map(x => Math.max(x.now, x.avg)));
@@ -1870,9 +1870,9 @@ function weekBar(mode){
       <button class="btn sm" data-shift>Przesuń też kolejne (${lastMove.delta > 0 ? '+' : ''}${lastMove.delta} ${Math.abs(lastMove.delta) === 1 ? 'dzień' : 'dni'})</button>
       <button class="btn sm" data-noshift>Nie</button></div>` : ''; })() : '';
   return `<section class="wk" data-wk="${mode}" aria-label="Tydzień ${t.range}">
-    <div class="wk-h"><button type="button" class="wk-a" data-wkd="-1" aria-label="Poprzedni tydzień">◀</button>
+    <div class="wk-h"><button type="button" class="wk-a" data-wkd="-1" aria-label="Poprzedni tydzień">${ik('prev')}</button>
       <div class="wk-t"><b>${esc(t.t)}</b><small>${t.range}</small></div>
-      <button type="button" class="wk-a" data-wkd="1" aria-label="Następny tydzień">▶</button>
+      <button type="button" class="wk-a" data-wkd="1" aria-label="Następny tydzień">${ik('next')}</button>
       <button type="button" class="btn sm wk-now" data-wkd="0" ${mon === mondayOf(today) ? 'aria-pressed="true"' : ''}>Dziś</button></div>
     <div class="wk-s" role="group" aria-label="Dni · przesuń palcem">${stripWeeks(list.map(u => u.date), today, mon).map(m => weekDays(list, m, today).map((d, i) => {
       const curIn = mode === 't' && d.items.some(it => it.week === cur.week && it.day === cur.day);
@@ -1965,7 +1965,7 @@ function renderPlan(){
   units(PLAN).forEach(u => { byKey[u.week + '|' + u.day] = u; });
   const state = u => u.done ? 'done' : u.skip ? 'skip' : u.date === today ? 'today' : '';
   let h = weekBar('p');
-  if (!us.length) h += `<p class="empty">W tym tygodniu nie ma treningów. ${list.some(u => u.date > addDays(mon, 6)) ? 'Następne: ▶' : ''}</p>`;
+  if (!us.length) h += `<p class="empty">W tym tygodniu nie ma treningów. ${list.some(u => u.date > addDays(mon, 6)) ? 'Następne ' + ik('next') : ''}</p>`;
   us.forEach(u => {
     const k = u.week + '|' + u.day, exs = byKey[k].rows.slice().sort(byPos);
     const fl = !u.date && u.win;                       // okno tygodnia: dowolny dzień do niedzieli
@@ -1991,8 +1991,8 @@ function renderPlan(){
   document.querySelectorAll('[data-cal]').forEach(b => b.onclick = () => openCal(unitOf(b.dataset.cal), us.filter(calOk)));
 }
 /* ---------- „Dodaj do kalendarza” (lib icsFile, gcalUrl): niezrobiona jednostka od dziś; godzina i przypomnienie w kal_<klucz> ---------- */
-const CAL_SVG = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-const CAL_ADD_SVG = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4M12 12.5v5M9.5 15h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const CAL_SVG = ik('cal', 'ic');
+const CAL_ADD_SVG = ik('caladd', 'ic');
 const CAL_ALARM = [[0, 'Bez'], [30, '30 min'], [60, '1 h'], [120, '2 h']];
 const calOk = u => !!u && !u.done && u.date >= localDate();
 /** wydarzenie jednostki: tytuł, ćwiczenia z planu, notatka trenera, adres aplikacji bez klucza (wpis w kalendarzu może trafić do innych osób) */
@@ -2094,8 +2094,8 @@ const easyName = ex => !ex.swap && !ex.own && !isOly(ex) && String(ex.easy || ''
 function easyStart(ex){ const L0 = exLogs(ex); let n = 1; while (L0[n] && L0[n].wykonane === 'TAK') n++; return n; }
 function easyLine(ex){
   const to = easyName(ex), e = easyOf(ex); if (!to && !e) return '';
-  if (e) return `<div class="easy on" data-ez="${ex.order}"><span><b>⇣ ${esc(e.to)}</b><small>od serii ${e.from} · łatwiejsza wersja</small></span><button type="button" class="btn sm" data-ezu="${ex.order}">↶ Wróć</button></div>`;
-  return `<div class="easy" data-ez="${ex.order}"><button type="button" class="ghost ezb" data-eza="${ex.order}"><i aria-hidden="true">⇣</i><span>Za trudno? <b>${esc(to)}</b></span></button></div>`;
+  if (e) return `<div class="easy on" data-ez="${ex.order}"><span><b>${ik('easier')} ${esc(e.to)}</b><small>od serii ${e.from} · łatwiejsza wersja</small></span><button type="button" class="btn sm" data-ezu="${ex.order}">${ik('undo')} Wróć</button></div>`;
+  return `<div class="easy" data-ez="${ex.order}"><button type="button" class="ghost ezb" data-eza="${ex.order}"><i aria-hidden="true">${ik('easier')}</i><span>Za trudno? <b>${esc(to)}</b></span></button></div>`;
 }
 /** włącza / cofa łatwiejszą wersję: niezapisane serie od „from” dostają nową nazwę; zapisane nie zmieniają się (cofnięcie zapisuje je jeszcze raz bez zamiany) */
 function easySet0(ex, on){
@@ -2236,11 +2236,11 @@ const secOf = reps => timeUnit(reps) === 's' ? String(reps).replace(/^\s*(\d+(?:
 /** rodzaj obciążenia (lib loadKind): Z ciężarem / Masa ciała (BW) / Guma (pomoc: kolor gumy jako tekst, bez tonażu) */
 const LOAD_SEG = [['kg', 'Z ciężarem'], ['bw', 'Masa ciała'], ['band', 'Guma (pomoc)']];
 const kindSeg = (lk, tm) => `<div class="ed-k"><div class="seg" role="group" aria-label="Ciężar">${LOAD_SEG.map(([k, t]) => `<button type="button" data-kbw="${k}" aria-pressed="${k === lk}">${t}</button>`).join('')}</div>
-    <div class="seg" role="group" aria-label="Powtórzenia czy czas"><button type="button" data-ktm="0" aria-pressed="${!tm}">Powtórzenia</button><button type="button" data-ktm="1" aria-pressed="${!!tm}">⏱ Na czas</button></div></div>`;
+    <div class="seg" role="group" aria-label="Powtórzenia czy czas"><button type="button" data-ktm="0" aria-pressed="${!tm}">Powtórzenia</button><button type="button" data-ktm="1" aria-pressed="${!!tm}">${ik('timer')} Na czas</button></div></div>`;
 /** tryb trenera: priorytet ćwiczenia (A główne / B opcjonalne / K korekcja) i „⛓ Połącz z poprzednim” (obwód, serie łączone) */
 const PRIOS = [['A', 'Główne'], ['B', 'Opcjonalne'], ['K', 'Korekcja']];
 const prioSeg = pr => `<div class="lbl ed-q">Priorytet</div><div class="seg" role="group" aria-label="Priorytet">${PRIOS.map(([k, t]) => `<button type="button" data-kpr="${k}" aria-pressed="${k === pr}">${t}</button>`).join('')}</div>`;
-const linkBtn = (prev, on) => prev ? `<button type="button" class="btn tg ed-ln" data-klink aria-pressed="${!!on}">⛓ Połącz z poprzednim: ${esc(prev.name)}</button>
+const linkBtn = (prev, on) => prev ? `<button type="button" class="btn tg ed-ln" data-klink aria-pressed="${!!on}">${ik('link')} Połącz z poprzednim: ${esc(prev.name)}</button>
     <p class="sub ed-s">Serie łączone: ćwiczenia na zmianę, przerwa po całej rundzie.</p>` : '';
 /** przełączniki z prioSeg i linkBtn w otwartym oknie; zwraca {prio(), link()} */
 function bindPrio(pr, on){
@@ -2390,11 +2390,11 @@ const vLogs = () => volLogs(PLAN, (DATA && DATA.logs) || []);
 const cnAll = () => coachNotes((DATA && DATA.logs) || [], (DATA && DATA.sessions) || []);
 /** chwila z komentarza: przy serii z filmem przycisk, który otwiera film od tej chwili (openFilm) */
 const cnTime = (n, l) => { const sl = l.set ? 's.' + l.set + ' · ' : '';
-  return !l.t ? '' : (l.rk ? l.video : n.video) && l.s >= 0 ? `<button type="button" class="cn-t cn-tb" data-fv="${esc(l.rk || rkOf(n))}" data-ft="${l.s}" aria-label="Film${l.set ? ' serii ' + esc(l.set) : ''} od ${esc(l.t)}">▶ ${esc(sl + l.t)}</button> ` : `<b class="cn-t">${esc(sl + l.t)}</b> `; };
+  return !l.t ? '' : (l.rk ? l.video : n.video) && l.s >= 0 ? `<button type="button" class="cn-t cn-tb" data-fv="${esc(l.rk || rkOf(n))}" data-ft="${l.s}" aria-label="Film${l.set ? ' serii ' + esc(l.set) : ''} od ${esc(l.t)}">${ik('play')} ${esc(sl + l.t)}</button> ` : `<b class="cn-t">${esc(sl + l.t)}</b> `; };
 /** przycisk filmu: jeden film = „▶ Film”, uwaga scalona z kilku serii (notesMerge) = „▶ 1”, „▶ 2”… */
 const cnFilms = n => LIVE || !n.video ? '' : n.films && n.films.length > 1
-  ? `<span class="cn-fs">${n.films.map(f => `<button type="button" class="btn sm cn-fb" data-fv="${esc(f.rk)}" aria-label="Obejrzyj film serii ${esc(f.set)}">▶ ${esc(f.set)}</button>`).join('')}</span>`
-  : `<button type="button" class="btn sm cn-fb" data-fv="${esc(n.films && n.films[0] ? n.films[0].rk : rkOf(n))}" aria-label="Obejrzyj film: ${esc(n.title)}">▶ Film</button>`;
+  ? `<span class="cn-fs">${n.films.map(f => `<button type="button" class="btn sm cn-fb" data-fv="${esc(f.rk)}" aria-label="Obejrzyj film serii ${esc(f.set)}">${ik('play')} ${esc(f.set)}</button>`).join('')}</span>`
+  : `<button type="button" class="btn sm cn-fb" data-fv="${esc(n.films && n.films[0] ? n.films[0].rk : rkOf(n))}" aria-label="Obejrzyj film: ${esc(n.title)}">${ik('play')} Film</button>`;
 const cnNew = (n, isNew) => !!isNew && (n.keys || [n.key]).some(k => isNew({ key: k }));
 const cnList = (notes, isNew, withDate = true) => '<ul class="cn-l">' + notesMerge(notes).map(n => `<li class="${cnNew(n, isNew) ? 'new' : ''}"><div class="cn-hr"><span class="cn-h">${esc(n.title)}${withDate && n.date ? ' · ' + ddmm(n.date) : ''}${cnNew(n, isNew) ? '<span class="cw-new">NOWE</span>' : ''}</span>` +
   cnFilms(n) + '</div>' +
@@ -2409,7 +2409,7 @@ function repArea(n){
     <span class="cnt">${d.length}/${REPLY_MAX}</span><div class="row"><button type="button" class="btn" data-rep-x>Anuluj</button>${n.rep ? '<button type="button" class="btn x" data-rep-del>Usuń</button>' : ''}<button type="button" class="btn go" data-rep-go>Wyślij</button></div></div>`;
   if (n.rep) return `<div class="cn-rep" data-rk="${esc(rk)}"><div class="cn-my"><span class="cn-mh">Twoja odpowiedź${n.repAt ? ' · ' + ddmm(n.repAt) : ''}</span><p>${esc(n.rep)}</p>
     <button type="button" class="lnk" data-rep-ed aria-label="Zmień odpowiedź do: ${esc(n.title)}">Zmień</button></div></div>`;
-  return `<div class="cn-rep" data-rk="${esc(rk)}"><button type="button" class="btn sm cn-rb" data-rep-ed aria-label="Odpowiedz na komentarz: ${esc(n.title)}">↩ Odpowiedz</button></div>`;
+  return `<div class="cn-rep" data-rk="${esc(rk)}"><button type="button" class="btn sm cn-rb" data-rep-ed aria-label="Odpowiedz na komentarz: ${esc(n.title)}">${ik('reply')} Odpowiedz</button></div>`;
 }
 /** odpowiedź od razu w danych aplikacji (zakładka Trener, karta „Trener skomentował”); save = pamięć telefonu */
 function applyReply(r, save){
@@ -2592,7 +2592,7 @@ function pkTiles(st){
   const rs = pkRegs();
   if (!rs.some(r => r.id !== 'inne' && r.id !== 'boje')) return '';
   return `<div class="lbl pk-l">Albo przeglądaj według partii</div><div class="pk-g" role="group" aria-label="Partie">${rs.map(r =>
-    `<button type="button" class="pk-t" data-pkr="${r.id}"><b>${esc(r.name)}</b><small>${r.n} ${plural(r.n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}${r.f ? ` · <i>▶ ${r.f}</i>` : ''}</small></button>`).join('')}</div>`;
+    `<button type="button" class="pk-t" data-pkr="${r.id}"><b>${esc(r.name)}</b><small>${r.n} ${plural(r.n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}${r.f ? ` · <i>${ik('play')} ${r.f}</i>` : ''}</small></button>`).join('')}</div>`;
 }
 /** lista regionu: nagłówek, pigułki partii, „tylko z filmem”, wiersze (wybór + film / opis), „Pokaż dalsze” */
 function pkList(st, q){
@@ -2602,15 +2602,15 @@ function pkList(st, q){
   const row = x => {
     const fx = !x.film && FXD && FXD[x.name], open = st.pv === x.name && fx, f = EXN.list.find(e => e[0] === x.name);
     const sub = [x.pl ? x.name : '', x.parts.map(p => EX_PART_SHORT[p] || p).join(' · ')].filter(Boolean).join(' · ');
-    const v = x.film && f && /^https?:\/\//i.test(String(f[1])) ? `<a class="pk-v" href="${esc(f[1])}" target="_blank" rel="noopener" aria-label="Film: ${esc(x.name)}"><span aria-hidden="true">▶</span>film</a>`
-      : fx ? `<button type="button" class="pk-v" data-pkv="${esc(x.name)}" aria-expanded="${!!open}" aria-label="Zdjęcia i opis: ${esc(x.name)}"><span aria-hidden="true">▦</span>opis</button>`
+    const v = x.film && f && /^https?:\/\//i.test(String(f[1])) ? `<a class="pk-v" href="${esc(f[1])}" target="_blank" rel="noopener" aria-label="Film: ${esc(x.name)}"><span aria-hidden="true">${ik('play')}</span>film</a>`
+      : fx ? `<button type="button" class="pk-v" data-pkv="${esc(x.name)}" aria-expanded="${!!open}" aria-label="Zdjęcia i opis: ${esc(x.name)}"><span aria-hidden="true">${ik('photo')}</span>opis</button>`
       : '<span class="pk-v off" aria-hidden="true"><span>–</span>brak</span>';
     const d = open ? FXD[x.name] : null;
     return `<div class="pk-r${open ? ' open' : ''}"><button type="button" class="${cls}" ${sel}="${esc(x.name)}"><b>${esc(x.pl || x.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>${v}${d ? `<div class="pk-pv">${d.i ? `<div class="fxi">${[0, 1].map(k => `<img src="cw/${encodeURIComponent(d.i)}/${k}.jpg" alt="${k ? 'Koniec ruchu' : 'Początek ruchu'}: ${esc(x.name)}" width="400" height="267" loading="lazy" decoding="async">`).join('')}</div>` : ''}<ol class="fxk">${d.k.map(t => `<li>${esc(t)}</li>`).join('')}</ol><button type="button" class="btn p pk-ok${st.cls ? ' ' + st.cls : ''}" ${sel}="${esc(x.name)}">Wybierz to ćwiczenie</button></div>` : ''}</div>`;
   };
   return `<div class="pk-h"><button type="button" class="btn sm" data-pkb>‹ Partie</button><b>${esc(reg.name)}</b><small>${q.trim() || st.part || st.film ? n + ' z ' + b.total : b.total}</small></div>
     <div class="pk-ch" role="group" aria-label="Partia: ${esc(reg.name)}">${b.parts.length > 1 ? `<button type="button" data-pkp="" aria-pressed="${!st.part}">Wszystkie ${b.total}</button>` + b.parts.map(([p, c]) =>
-      `<button type="button" data-pkp="${esc(p)}" aria-pressed="${st.part === p}">${esc(EX_PART_SHORT[p] || p)} ${c}</button>`).join('') : ''}<button type="button" class="pk-fl" data-pkf aria-pressed="${st.film}">▶ tylko z filmem</button></div>
+      `<button type="button" data-pkp="${esc(p)}" aria-pressed="${st.part === p}">${esc(EX_PART_SHORT[p] || p)} ${c}</button>`).join('') : ''}<button type="button" class="pk-fl" data-pkf aria-pressed="${st.film}">${ik('play')} tylko z filmem</button></div>
     ${b.mine.length ? `<div class="lbl pk-s">W planie${st.who ? ': ' + esc(st.who) : ''}</div>` + b.mine.map(row).join('') : ''}
     ${rest.length ? `<div class="lbl pk-s">${b.mine.length ? 'Z bazy' : 'Baza'} · najpierw z filmem</div>` + rest.map(row).join('') : ''}
     ${n > lim ? `<button type="button" class="pk-more" data-pkm>Pokaż dalsze (${n - lim})</button>` : ''}
@@ -2663,7 +2663,7 @@ function openNoPlan(auto){
   tpls.forEach((t, i) => opts.push(['t' + i, 'Szablon: ' + t.name, 'Twój szablon · ' + n(t.ex.length) + ' · kg z historii']));
   opts.push(['empty', 'Pusty trening', 'Dodajesz ćwiczenia sam']);
   openSheet(`<h2 id="sheet-t">${auto ? 'Trening bez planu' : 'Nowa jednostka'}</h2><p class="sub">${auto ? esc(NAME || 'Klient') + ' nie ma dziś jednostki w planie. ' : ''}Od czego zaczynasz?</p>
-    <div class="opts act" id="np">${opts.map(o => `<button type="button" class="opt" data-np="${o[0]}"><i aria-hidden="true">${o[0] === 'empty' ? '＋' : o[0] === 'last' ? '↻' : '⧉'}</i><b>${esc(o[1])}</b><small>${esc(o[2])}</small></button>`).join('')}</div>
+    <div class="opts act" id="np">${opts.map(o => `<button type="button" class="opt" data-np="${o[0]}"><i aria-hidden="true">${ik(o[0] === 'empty' ? 'add' : o[0] === 'last' ? 'again' : 'copy')}</i><b>${esc(o[1])}</b><small>${esc(o[2])}</small></button>`).join('')}</div>
     <p class="sub">Trening trafi do planu jako Twoja jednostka (bieżący blok); przed zapisem poprawisz ćwiczenia, serie i kg.${tpls.length ? '' : ' Szablon zapiszesz z „⋯ → Zapisz jako szablon” w dowolnym treningu.'}</p>
     <button type="button" class="btn" data-close>${auto ? 'Nie teraz' : 'Anuluj'}</button>`);
   $('#np').onclick = e => { const b = e.target.closest('[data-np]'); if (!b) return; const k = b.dataset.np;
@@ -2733,8 +2733,8 @@ function ownRes(q){
 }
 /* ---------- kolejność i nazwa ćwiczenia (kreator i „Kolejność i nazwy”): strzałki ↑ ↓ (lib orderMove), ✎ = nazwa w miejscu ---------- */
 /** strzałki pozycji i (grp = cały obwód); a = [{c, lock}] w kolejności listy */
-const ordMvBtns = (a, i, grp, nm) => [-1, 1].map(d => `<button type="button" class="ow-mv" data-mv="${i}" data-d="${d}"${grp ? ' data-g="1"' : ''}${orderMove(a, i, d, grp) ? '' : ' disabled'} aria-label="${esc(nm)}: ${d < 0 ? 'wyżej' : 'niżej'}">${d < 0 ? '↑' : '↓'}</button>`).join('');
-const ordRenBtn = (i, nm) => `<button type="button" class="ow-mv ow-ed" data-ren-go="${i}" aria-label="Zmień nazwę: ${esc(nm)}">✎</button>`;
+const ordMvBtns = (a, i, grp, nm) => [-1, 1].map(d => `<button type="button" class="ow-mv" data-mv="${i}" data-d="${d}"${grp ? ' data-g="1"' : ''}${orderMove(a, i, d, grp) ? '' : ' disabled'} aria-label="${esc(nm)}: ${d < 0 ? 'wyżej' : 'niżej'}">${ik(d < 0 ? 'up' : 'down')}</button>`).join('');
+const ordRenBtn = (i, nm) => `<button type="button" class="ow-mv ow-ed" data-ren-go="${i}" aria-label="Zmień nazwę: ${esc(nm)}">${ik('edit')}</button>`;
 const ordNameIn = (i, nm) => `<div class="ow-nm"><input class="ow-ni" data-ren="${i}" maxlength="80" value="${esc(nm)}" aria-label="Nazwa ćwiczenia" autocomplete="off"><button type="button" class="ow-tm" data-ren-ok="${i}">OK</button></div>`;
 /** st = {list: [{name, c, old | lock}], ren}; redraw = rysuje listę od nowa. Nazwa zmienia się od razu przy pisaniu, OK / Enter zamyka pole. */
 function ordBind(box, st, redraw){
@@ -2779,16 +2779,16 @@ function ownList(){
     const link = canJoin(i) || canCirc(i);
     return `<div class="ow-it ${e.c ? 'in' : ''}">${OWN.ren === i ? ordNameIn(i, e.name) : `<div class="ow-nm"><b>${esc(nm)}</b>${ordRenBtn(i, e.name)}${ordMvBtns(mvL, i, false, e.name)}</div>`}
         <div class="ow-row">${cx ? `<span class="ow-tag">kompleks</span><button type="button" class="ow-tm" data-split="${i}" aria-label="Rozłącz kompleks ${esc(e.name)}">Rozłącz</button>`
-          : `<button type="button" class="ow-tm" data-tm="${i}" aria-pressed="${!!e.t}" aria-label="${esc(e.name)}: ćwiczenie na czas">⏱ na czas</button>`}
+          : `<button type="button" class="ow-tm" data-tm="${i}" aria-pressed="${!!e.t}" aria-label="${esc(e.name)}: ćwiczenie na czas">${ik('timer')} na czas</button>`}
           <button type="button" class="ow-tm" data-lk="${i}" aria-label="${esc(e.name)}: ciężar ${OWN_LK[e.k || 'kg']}, dotknij, aby zmienić">${OWN_LK[e.k || 'kg']}</button>
           ${e.c && oldHead(i) ? `<button type="button" class="ow-tm" data-unlink="${i}" aria-label="Rozłącz ${esc(e.name)} z obwodu ${esc(e.c)}">Rozłącz</button>` : ''}
-          ${link ? `<button type="button" class="ow-tm" data-link="${i}" aria-expanded="${OWN.pick === i}" aria-label="Połącz ${esc(e.name)} z poprzednim: ${esc(L[i - 1].name)}">⛓ Połącz z poprzednim</button>` : ''}</div>
+          ${link ? `<button type="button" class="ow-tm" data-link="${i}" aria-expanded="${OWN.pick === i}" aria-label="Połącz ${esc(e.name)} z poprzednim: ${esc(L[i - 1].name)}">${ik('link')} Połącz z poprzednim</button>` : ''}</div>
         ${link && OWN.pick === i ? `<div class="ow-ch">${canJoin(i) ? `<button type="button" class="opt" data-join="${i}"><b>Kompleks</b><small>Jedno po drugim bez odkładania ciężaru. Jedno ćwiczenie „A + B”, powt. „1+1”.</small></button>` : ''}
           ${canCirc(i) ? `<button type="button" class="opt" data-circ="${i}"><b>Obwód / superseria</b><small>Na zmianę: po serii jednego od razu następne, przerwa po całej rundzie.</small></button>` : ''}</div>` : ''}<span></span>
         ${e.c ? '' : `<label>serie<input inputmode="numeric" data-i="${i}" data-f="sets" value="${esc(String(e.sets))}"></label>`}
         <label>${e.t ? 'sek.' : 'powt.'}<input ${e.t ? 'inputmode="numeric" ' : ''}${cx ? 'placeholder="1+1" ' : ''}data-i="${i}" data-f="reps" value="${esc(e.reps)}"></label>
         ${e.k === 'bw' ? '<label>kg<input value="BW" disabled aria-label="masa ciała"></label>' : e.k === 'band' ? `<label>guma<input data-i="${i}" data-f="kg" value="${esc(e.kg)}" placeholder="kolor"></label>` : `<label>kg<input inputmode="decimal" data-i="${i}" data-f="kg" value="${esc(e.kg)}" placeholder="—"></label>`}
-        <button type="button" class="ow-rm" data-rm="${i}" aria-label="Usuń ${esc(e.name)}">✕</button></div>`;
+        <button type="button" class="ow-rm" data-rm="${i}" aria-label="Usuń ${esc(e.name)}">${ik('trash')}</button></div>`;
   };
   box.innerHTML = !L.length ? '<p class="sub">Jeszcze nic. Wyszukaj ćwiczenie powyżej i dotknij, żeby dodać.</p>'
     : L.map((e, i) => (first(i) && size(e.c) > 1 ? `<div class="ow-grp"><div class="ow-gh k"><b>${size(e.c) === 2 ? 'Superseria' : 'Obwód'} ${esc(e.c)} · na zmianę</b>` +
@@ -2883,7 +2883,7 @@ const curExs = () => PLAN.filter(r => r.week === cur.week && r.day === cur.day).
 /** notatka trenera do całej jednostki (Plan.uwagi_jedn, pierwszy wiersz z treścią) */
 function unoteCard(exs){
   const r = exs.slice().sort(byPos).find(x => String(x.unote || '').trim());
-  return r ? `<section class="unote" id="unote" aria-label="Notatka trenera do tego treningu"><h3>✎ Od trenera do tego treningu</h3><p>${esc(String(r.unote).trim())}</p></section>` : '';
+  return r ? `<section class="unote" id="unote" aria-label="Notatka trenera do tego treningu"><h3>${ik('edit')} Od trenera do tego treningu</h3><p>${esc(String(r.unote).trim())}</p></section>` : '';
 }
 /** „Dodaj ćwiczenie” w otwartej jednostce: 'own' = własny trening (kreator openOwn), 'edit' = zmiany klienta / tryb „Prowadź” w jednostce trenera (openAdd), '' = brak */
 function addKind(s0, open){
@@ -2893,7 +2893,7 @@ function addKind(s0, open){
   return EDIT && open ? 'edit' : '';
 }
 /** duży przycisk pod listą ćwiczeń (id own-add / ed-add zostają dla testów i fxDraw) */
-const addBtn = k => `<button type="button" class="addx own-add" id="${k === 'own' ? 'own-add' : 'ed-add'}"><i aria-hidden="true">＋</i><span><b>Dodaj ćwiczenie</b><small>${k === 'own' ? 'z bazy albo własne · możesz dodawać w trakcie' : 'z bazy albo własne'}</small></span></button>`;
+const addBtn = k => `<button type="button" class="addx own-add" id="${k === 'own' ? 'own-add' : 'ed-add'}"><i aria-hidden="true">${ik('add')}</i><span><b>Dodaj ćwiczenie</b><small>${k === 'own' ? 'z bazy albo własne · możesz dodawać w trakcie' : 'z bazy albo własne'}</small></span></button>`;
 function addGo(){
   const s0 = curExs()[0];
   if (s0 && s0.own) openOwn(units(PLAN).find(u => u.week === cur.week && u.day === cur.day)); else openAdd();
@@ -2930,7 +2930,7 @@ function renderTrening(){
   const fx = FX && exs.length > 1;
   let h = sbNote() + (fx ? '<section class="fx" id="fx" aria-label="Tryb skupienia"></section>' : '') + unoteCard(exs) + (open ? '<section class="today" id="today" aria-label="Ten trening" hidden></section><div class="wkm" id="wkm"></div>' : '') + weekBar('t') + notesCard(open && !unitEntries().length) + readyBanner()
     + (skipU ? '<section class="card ledro skipro"><b>Trener pominął ten trening</b><p class="sub">' + esc(skipU) + '</p><p class="sub">Nie zapisujesz w nim serii i nie liczy się jako zaległy.' + (LIVE ? ' Przywrócisz go w panelu (okno jednostki) albo w Claude.' : ' Jeśli chcesz go jednak zrobić, napisz do trenera.') + '</p></section>'
-      : ledC ? '<section class="card ledro"><b>Trening z trenerem</b><p class="sub">Ten trening prowadził trener. Serie, które zapisał (🔒), zostają bez zmian; możesz dopisać swoje (niezrobione serie i „+ seria”). Liczy się do Twojego Postępu, ale nie do planu.</p></section>' : '');
+      : ledC ? '<section class="card ledro"><b>Trening z trenerem</b><p class="sub">Ten trening prowadził trener. Serie, które zapisał (' + ik('lock') + '), zostają bez zmian; możesz dopisać swoje (niezrobione serie i „+ seria”). Liczy się do Twojego Postępu, ale nie do planu.</p></section>' : '');
   const grps = circuitGroups(exs), gOf = o => grps.find(g => g.orders.includes(o));
   SKALL = sectionRuns(exs);
   const sks = fx ? [] : SKALL;                                      // sekcje (Rozgrzewka / Główne / Korekcyjne): nagłówki tylko w całej liście
@@ -2969,18 +2969,18 @@ function renderTrening(){
   const um = $('#umore'); if (um) um.onclick = () => {
     openSheet(`<h2 id="sheet-t">${esc(s0.title || cur.day)}</h2><p class="sub">Więcej akcji</p>
       <div class="opts act">
-        ${ak ? '<button type="button" class="opt" id="u-add"><i aria-hidden="true">＋</i>Dodaj ćwiczenie<small>z bazy albo własne</small></button>' : ''}
-        ${open ? '<button type="button" class="opt" id="cut"><i aria-hidden="true">⏱</i>Skróć trening<small>gdy brakuje czasu</small></button>' : ''}
-        ${fx ? '' : '<button type="button" class="opt" id="fold-all"><i aria-hidden="true">▴</i>Zwiń zrobione</button>'}
+        ${ak ? '<button type="button" class="opt" id="u-add"><i aria-hidden="true">' + ik('add') + '</i>Dodaj ćwiczenie<small>z bazy albo własne</small></button>' : ''}
+        ${open ? '<button type="button" class="opt" id="cut"><i aria-hidden="true">' + ik('timer') + '</i>Skróć trening<small>gdy brakuje czasu</small></button>' : ''}
+        ${fx ? '' : '<button type="button" class="opt" id="fold-all"><i aria-hidden="true">' + ik('collapse') + '</i>Zwiń zrobione</button>'}
         ${calOk(unitList().find(x => x.week === cur.week && x.day === cur.day)) ? `<button type="button" class="opt" id="u-cal"><i aria-hidden="true">${CAL_SVG}</i>Dodaj do kalendarza<small>Google, iPhone</small></button>` : ''}
-        ${ordOk(s0) ? '<button type="button" class="opt" id="u-ord"><i aria-hidden="true">⇅</i>Kolejność i nazwy<small>przesuń ćwiczenie, popraw nazwę</small></button>' : ''}
-        ${LIVE ? '<button type="button" class="opt" id="u-new"><i aria-hidden="true">＋</i>Nowa jednostka<small>jak ostatnio, z szablonu albo pusta</small></button>' : ''}
-        ${LIVE && exs.length && !exs[0].own ? '<button type="button" class="opt" id="u-tpl"><i aria-hidden="true">⧉</i>Zapisz jako szablon<small>ćwiczenia, serie, powt. (bez kg)</small></button>' : ''}
-        ${EMB && document.body.classList.contains('pside') ? '<button type="button" class="opt" id="u-plan"><i aria-hidden="true">▦</i>Plan<small>tydzień i kolejne jednostki</small></button><button type="button" class="opt" id="u-post"><i aria-hidden="true">↗</i>Postęp<small>siła, objętość, bloki</small></button>' : ''}
-        ${LIVE && !EMB ? `<a class="opt" id="u-para" href="para.html?a=${encodeURIComponent(LIVE)}&amp;ja=${encodeURIComponent(cur.week + '|' + cur.day)}"><i aria-hidden="true">⇆</i>Prowadź parę<small>drugi klient obok, przełączasz zakładką</small></a>` : ''}
-        ${LIVE && !EMB ? `<a class="opt" id="u-exit" href="${esc($('#live-back').href)}"><i aria-hidden="true">✕</i>Wyjdź z prowadzenia<small>wracasz do panelu, zapisy zostają</small></a>` : ''}
-        <button type="button" class="opt" id="fx-sw"><i aria-hidden="true">${fx ? '☰' : '▣'}</i>${fx ? 'Cała lista' : 'Tryb skupienia'}<small>${fx ? 'wszystkie ćwiczenia' : 'jedno ćwiczenie na ekranie'}</small></button>
-        ${open && unitEntries().length ? '<button type="button" class="opt warnopt" id="u-reset"><i aria-hidden="true">↺</i>Wyczyść trening<small>od zera</small></button>' : ''}
+        ${ordOk(s0) ? '<button type="button" class="opt" id="u-ord"><i aria-hidden="true">' + ik('order') + '</i>Kolejność i nazwy<small>przesuń ćwiczenie, popraw nazwę</small></button>' : ''}
+        ${LIVE ? '<button type="button" class="opt" id="u-new"><i aria-hidden="true">' + ik('add') + '</i>Nowa jednostka<small>jak ostatnio, z szablonu albo pusta</small></button>' : ''}
+        ${LIVE && exs.length && !exs[0].own ? '<button type="button" class="opt" id="u-tpl"><i aria-hidden="true">' + ik('copy') + '</i>Zapisz jako szablon<small>ćwiczenia, serie, powt. (bez kg)</small></button>' : ''}
+        ${EMB && document.body.classList.contains('pside') ? '<button type="button" class="opt" id="u-plan"><i aria-hidden="true">' + ik('cal') + '</i>Plan<small>tydzień i kolejne jednostki</small></button><button type="button" class="opt" id="u-post"><i aria-hidden="true">' + ik('chart') + '</i>Postęp<small>siła, objętość, bloki</small></button>' : ''}
+        ${LIVE && !EMB ? `<a class="opt" id="u-para" href="para.html?a=${encodeURIComponent(LIVE)}&amp;ja=${encodeURIComponent(cur.week + '|' + cur.day)}"><i aria-hidden="true">${ik('pair')}</i>Prowadź parę<small>drugi klient obok, przełączasz zakładką</small></a>` : ''}
+        ${LIVE && !EMB ? `<a class="opt" id="u-exit" href="${esc($('#live-back').href)}"><i aria-hidden="true">${ik('close')}</i>Wyjdź z prowadzenia<small>wracasz do panelu, zapisy zostają</small></a>` : ''}
+        <button type="button" class="opt" id="fx-sw"><i aria-hidden="true">${ik(fx ? 'list' : 'focus')}</i>${fx ? 'Cała lista' : 'Tryb skupienia'}<small>${fx ? 'wszystkie ćwiczenia' : 'jedno ćwiczenie na ekranie'}</small></button>
+        ${open && unitEntries().length ? '<button type="button" class="opt warnopt" id="u-reset"><i aria-hidden="true">' + ik('again') + '</i>Wyczyść trening<small>od zera</small></button>' : ''}
       </div>
       <button type="button" class="btn" data-close>Zamknij</button>`);
     const ua = $('#u-add'); if (ua) ua.onclick = () => { closeSheet(); addGo(); };
@@ -3270,7 +3270,7 @@ function liveNoteOf(ex){
 function liveNoteBox(ex){
   const n = liveNoteOf(ex);
   return `<div class="tnote" data-tn="${ex.order}"><div class="tn-h"><b>Notatka trenera</b><span class="seg2" role="group" aria-label="Kto widzi notatkę">` +
-    `<button type="button" data-tnp="0" aria-pressed="${!n.pub}">🔒 tylko ja</button><button type="button" data-tnp="1" aria-pressed="${!!n.pub}">👁 dla klienta</button></span></div>` +
+    `<button type="button" data-tnp="0" aria-pressed="${!n.pub}">${ik('lock')} tylko ja</button><button type="button" data-tnp="1" aria-pressed="${!!n.pub}">${ik('eye')} dla klienta</button></span></div>` +
     `<textarea rows="2" maxlength="600" aria-label="Notatka trenera: ${esc(ex.name)}" placeholder="np. kolana uciekają w 5. powt.">${esc(n.text)}</textarea>` +
     `<div class="tn-f"><small class="tn-s" aria-live="polite">${n.pub ? 'Klient zobaczy ją w zakładce Trener.' : 'Widzisz ją tylko Ty (arkusz i ten tryb).'}</small><button type="button" class="btn sm" data-tns>Zapisz</button></div></div>`;
 }
@@ -3352,7 +3352,7 @@ function openOrder(){
   ORD = { list: exs.map(ex => ({ order: ex.order, name: ex.name, name0: ex.name, c: isEmom(ex) ? '' : ex.circuit || '', lock: Object.keys(exLogs(ex)).length > 0,
     info: ex.sets + ' × ' + ex.reps + (ex.kg !== '' ? ' · ' + (typeof ex.kg === 'number' ? fmtKg(ex.kg) + ' kg' : ex.kg) : ''), sw: (withSwap(ex).swap || {}).to || '' })), seq0: exs.map(ex => ex.order), ren: -1, pick: -1 };
   const nx = LIVE && !exs[0].own;
-  openSheet(`<h2 id="sheet-t">Kolejność i nazwy</h2><p class="sub">${esc(exs[0].title || cur.day)} · ↑ ↓ przesuwa, ✎ poprawia nazwę</p>
+  openSheet(`<h2 id="sheet-t">Kolejność i nazwy</h2><p class="sub">${esc(exs[0].title || cur.day)} · ${ik('up')} ${ik('down')} przesuwa, ${ik('edit')} poprawia nazwę</p>
     <div id="or-list"></div>
     ${nx ? '<label class="chk"><input type="checkbox" id="or-next"> Nową nazwę także w kolejnych tygodniach tej jednostki</label>' : ''}
     <p class="hint" id="or-err" role="alert" hidden></p>
@@ -3365,7 +3365,7 @@ function ordDraw(){
   const box = $('#or-list'); if (!box) return;
   const L = ORD.list, a = L.map(e => ({ c: e.c, lock: e.lock }));
   const same = (i, j) => !!L[j] && L[i].c && L[j].c === L[i].c, size = c => L.filter(e => e.c === c).length;
-  const item = (e, i) => `<div class="ow-it ord">${ORD.ren === i ? ordNameIn(i, e.name) : `<div class="ow-nm"><b>${esc(e.name)}</b>${ordRenBtn(i, e.name)}${e.lock ? '<span class="lk">🔒</span>' : ordMvBtns(a, i, false, e.name)}</div>`}
+  const item = (e, i) => `<div class="ow-it ord">${ORD.ren === i ? ordNameIn(i, e.name) : `<div class="ow-nm"><b>${esc(e.name)}</b>${ordRenBtn(i, e.name)}${e.lock ? '<span class="lk">' + ik('lock') + '</span>' : ordMvBtns(a, i, false, e.name)}</div>`}
       <small>${esc(e.info)}${e.sw ? ' · dziś zamiana: ' + esc(e.sw) : ''}${e.lock ? ' · zapisane serie, zostaje na miejscu' : ''}</small></div>`;
   box.innerHTML = L.map((e, i) => (e.c && !same(i, i - 1) && size(e.c) > 1 ? `<div class="ow-grp"><div class="ow-gh"><b>${size(e.c) === 2 ? 'Superseria' : 'Obwód'} ${esc(e.c)} · na zmianę</b>${ordMvBtns(a, i, true, (size(e.c) === 2 ? 'superseria ' : 'obwód ') + e.c)}</div>` : '') +
     item(e, i) + (e.c && !same(i, i + 1) && size(e.c) > 1 ? '</div>' : '')).join('');
@@ -3405,7 +3405,7 @@ function ordSave(){
 }
 if (VIEW) {   // widok klienta na urządzeniu trenera: pasek w kolorze ostrzeżenia, „✕ Mój trening” = plan trenera (adres bez ?k=)
   document.body.classList.add('view');
-  const lb = $('#live-back'); lb.hidden = false; lb.textContent = '✕ Mój trening'; lb.href = './'; lb.setAttribute('aria-label', 'Widok klienta: wróć do swojego treningu');
+  const lb = $('#live-back'); lb.hidden = false; lb.innerHTML = ik('close') + ' Mój trening'; lb.href = './'; lb.setAttribute('aria-label', 'Widok klienta: wróć do swojego treningu');
 }
 if (LIVE) {
   document.body.classList.add('live');
@@ -3493,7 +3493,7 @@ const effPick = (q, rpe, wide) => `<div class="efp" role="group" aria-label="Jak
 /** seria czeka w kolejce offline → pole żółte także po ponownym otwarciu */
 const queued = (ex, set) => qGet().some(it => it.fn === 'logSet' && it.payload.week === cur.week && it.payload.day === cur.day && it.payload.order === ex.order && String(it.payload.set) === String(set));
 const STATE_TXT = { '': 'niezapisana – dotknij: zrobiona', ok: 'zrobiona – dotknij: nieudana', x: 'nieudana – dotknij: wyczyść' };
-const CAM_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/></svg>';
+const CAM_SVG = ik('cam');
 /** seria „/str” z dwoma polami L / P: robocza, dodatkowa i drop; bez bojów (strony 1.12) */
 const sidesRow = (ex, kind) => (kind === 'p' || kind === 'x' || kind === 'd') && !isOly(ex) && perSide(ex.reps);
 const sidesHead = ex => !isOly(ex) && perSide(ex.reps);
@@ -3531,7 +3531,7 @@ function rowHtml(ex, set, kind, def){
     sdIn = `<div class="sdp">${side('L', so ? fmtKg(so.l) : '', 'lewa')}${side('P', so ? fmtKg(so.p) : '', 'prawa')}</div>`;
   }
   const repsCell = !goal ? (sd ? `<div class="sdw">${sdIn}${repsIn}</div>` : repsIn)
-    : `<div class="rw">${sdIn}${repsIn}<button type="button" class="stw" aria-label="Stoper: seria ${setLabel(set, kind)}, cel ${goal.sec} s${goal.sides ? ' na stronę, najpierw lewa' : ''}"><i aria-hidden="true">▶</i><b>${goal.sec}</b>${sd ? '<small>L → P</small>' : ''}</button></div>`;
+    : `<div class="rw">${sdIn}${repsIn}<button type="button" class="stw" aria-label="Stoper: seria ${setLabel(set, kind)}, cel ${goal.sec} s${goal.sides ? ' na stronę, najpierw lewa' : ''}"><i aria-hidden="true">${ik('play')}</i><b>${goal.sec}</b>${sd ? '<small>L → P</small>' : ''}</button></div>`;
   const rpe0 = st === 'ok' && isNum(num(l.rpe)) ? num(l.rpe) : '';                    // światło = widok RPE z Logu; bez wpisu brak oceny
   const rpeCell = kind === 'w' ? `<div class="lbl">${SIMPLE ? 'rozgrzewka' : 'rozgrz.'}</div>` : effBtn(rpe0, st);
   const oly = isOly(ex) && kind !== 'w', q = oly ? rateOf(l) : '';
@@ -3569,8 +3569,8 @@ const warmPlan = ex => ex.prio !== 'A' || timeUnit(ex.reps) || (ex.skip && !ex.s
   : window.TL.warmupSets(num(ex.kg), repsDefault(ex.reps), { bar: BAR, oly: isOly(ex), noBar: window.TL.noBar(ex.name) });
 const warmTxt = w => `<span class="wu-s">${w.map(x => `<span>${x.bar ? (SIMPLE ? 'sam gryf' : 'gryf') : fmtKg(x.kg)} × ${x.reps}</span>`).join('<span class="sr"> · </span>')}</span>`;
 const dropDefault = (ex, fromKg) => window.TL.dropDefault(ex.kg, fromKg);   // ~80% ostatniego ciężaru, w dół do 2,5 kg
-const PLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 8l6 4-6 4z" fill="currentColor"/></svg>';
-const MORE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>';
+const PLAY_SVG = ik('how');
+const MORE_SVG = ik('more');
 /** „⋯” w nagłówku karty: rzadkie akcje (komentarz, zamiana, pominięcie) */
 /** PROSTY: „+ drop set” schowany pod „⋯” karty, chyba że plan ma drop sety albo jakiś już jest */
 const dropHid = (ex, nd) => SIMPLE && !plannedDrops(ex) && !nd;
@@ -3578,13 +3578,13 @@ function openMore(ex){
   const sk = ex.skip, gone = sk && !ex.sets;
   openSheet(`<h2 id="sheet-t">${esc(ex.name)}</h2><p class="sub">Więcej akcji</p>
     <div class="opts act">
-      <button type="button" class="opt" data-mnote="${ex.order}"><i aria-hidden="true">✎</i>Komentarz do ćwiczenia</button>
-      ${SWAP && !gone && (!ex.swap || (LIVE && ex.led)) ? `<button type="button" class="opt" data-swap="${ex.order}"><i aria-hidden="true">⇄</i>${LIVE && ex.led ? 'Zmień ćwiczenie<small>trening bez planu: na stałe w tej jednostce</small>' : 'Zamień ćwiczenie'}</button>` : ''}
-      ${exTempo(ex) && tempoSaved(ex) ? `<button type="button" class="opt" data-tmpm="${ex.order}"><i aria-hidden="true">⏱</i>${tempoMiss(ex) ? '<span>Tempo jednak wyszło</span><small>cofa znacznik dla trenera</small>' : '<span>Tempo nie wyszło</span><small>trener zobaczy to przy seriach</small>'}</button>` : ''}
-      ${SIMPLE && !gone && document.querySelector(`[data-drop="${ex.order}"][hidden]`) ? `<button type="button" class="opt" data-mdrop="${ex.order}"><i aria-hidden="true">⇣</i>Dodaj drop set<small>od razu lżej, do zmęczenia</small></button>` : ''}
-      ${sk ? '' : `<button type="button" class="opt" data-skip="${ex.order}"><i aria-hidden="true">✕</i>${ex.prio === 'B' ? 'Pomiń' : 'Pomiń…<small>z powodem dla trenera</small>'}</button>`}
-      ${circOpt(ex) ? `<button type="button" class="opt" data-mcirc="${circOpt(ex)}"><i aria-hidden="true">⛓</i>${circOpt(ex) === 'on' ? 'Połącz z poprzednim<small>superseria z: ' + esc(circPrev(ex).name) + '</small>' : 'Rozłącz z poprzednim<small>osobno od: ' + esc(circPrev(ex).name) + '</small>'}</button>` : ''}
-      ${edOn(ex) ? `<button type="button" class="opt" data-del="${ex.order}"><i aria-hidden="true">−</i>Usuń z treningu…<small>np. brak sprzętu</small></button>` : ''}
+      <button type="button" class="opt" data-mnote="${ex.order}"><i aria-hidden="true">${ik('edit')}</i>Komentarz do ćwiczenia</button>
+      ${SWAP && !gone && (!ex.swap || (LIVE && ex.led)) ? `<button type="button" class="opt" data-swap="${ex.order}"><i aria-hidden="true">${ik('swap')}</i>${LIVE && ex.led ? 'Zmień ćwiczenie<small>trening bez planu: na stałe w tej jednostce</small>' : 'Zamień ćwiczenie'}</button>` : ''}
+      ${exTempo(ex) && tempoSaved(ex) ? `<button type="button" class="opt" data-tmpm="${ex.order}"><i aria-hidden="true">${ik('timer')}</i>${tempoMiss(ex) ? '<span>Tempo jednak wyszło</span><small>cofa znacznik dla trenera</small>' : '<span>Tempo nie wyszło</span><small>trener zobaczy to przy seriach</small>'}</button>` : ''}
+      ${SIMPLE && !gone && document.querySelector(`[data-drop="${ex.order}"][hidden]`) ? `<button type="button" class="opt" data-mdrop="${ex.order}"><i aria-hidden="true">${ik('easier')}</i>Dodaj drop set<small>od razu lżej, do zmęczenia</small></button>` : ''}
+      ${sk ? '' : `<button type="button" class="opt" data-skip="${ex.order}"><i aria-hidden="true">${ik('skip')}</i>${ex.prio === 'B' ? 'Pomiń' : 'Pomiń…<small>z powodem dla trenera</small>'}</button>`}
+      ${circOpt(ex) ? `<button type="button" class="opt" data-mcirc="${circOpt(ex)}"><i aria-hidden="true">${ik('link')}</i>${circOpt(ex) === 'on' ? 'Połącz z poprzednim<small>superseria z: ' + esc(circPrev(ex).name) + '</small>' : 'Rozłącz z poprzednim<small>osobno od: ' + esc(circPrev(ex).name) + '</small>'}</button>` : ''}
+      ${edOn(ex) ? `<button type="button" class="opt" data-del="${ex.order}"><i aria-hidden="true">${ik('trash')}</i>Usuń z treningu…<small>np. brak sprzętu</small></button>` : ''}
     </div>
     <button type="button" class="btn" data-close>Zamknij</button>`);
   const on = (sel, f) => { const b = $('#sheet ' + sel); if (b) b.onclick = () => { closeSheet(); f(); }; };
@@ -3671,7 +3671,7 @@ function openFx(ex){
 /** kompleks z kilkoma filmami: lista „Jak wykonać” */
 function openInf(ex){
   openSheet(`<h2 id="sheet-t">Jak wykonać</h2><p class="sub">${esc(ex.name)}</p>
-    <div class="opts act">${(ex.infos || []).map(i => `<a class="opt inf" href="${esc(i.u)}" target="_blank" rel="noopener"><i aria-hidden="true">▶</i>${esc(i.n)}</a>`).join('')}</div>
+    <div class="opts act">${(ex.infos || []).map(i => `<a class="opt inf" href="${esc(i.u)}" target="_blank" rel="noopener"><i aria-hidden="true">${ik('play')}</i>${esc(i.n)}</a>`).join('')}</div>
     <button type="button" class="btn" data-close>Zamknij</button>`);
 }
 function card(ex, tag){
@@ -3698,7 +3698,7 @@ function card(ex, tag){
   const sk = ex.skip, gone = sk && !ex.sets, emom = isEmom(ex) && !gone;
   const note = exNote(ex);
   // komentarz: pusty schowany (dodaje go „⋯” → Komentarz), wpisany widoczny w karcie; dotknięcie otwiera okno z tym samym komentarzem do poprawy
-  const noteBox = `<button type="button" class="exn" data-note="${ex.order}" ${note ? '' : 'hidden'} aria-label="Popraw komentarz do ćwiczenia ${esc(ex.name)}"><span><small>Twój komentarz</small><span class="exn-x">${esc(note)}</span></span><i aria-hidden="true">✎</i></button>`;
+  const noteBox = `<button type="button" class="exn" data-note="${ex.order}" ${note ? '' : 'hidden'} aria-label="Popraw komentarz do ćwiczenia ${esc(ex.name)}"><span><small>Twój komentarz</small><span class="exn-x">${esc(note)}</span></span><i aria-hidden="true">${ik('edit')}</i></button>`;
   const skipLine = sk ? `<div class="skipped"><span>${gone ? 'Pominięte' : 'Skrócone do ' + ex.sets + ' z ' + ex.planSets + ' ' + plural(ex.planSets, 'serii', 'serii', 'serii')}${sk.why ? ' · ' + esc(sk.why) : ''}</span><button type="button" class="btn sm" data-unskip="${ex.order}">Przywróć</button></div>` : '';
   // film „Jak wykonać”: ikona w nagłówku (jeden film = link, kilka = lista); bez filmu puste miejsce, żeby „⋯” i strzałka stały w miejscu
   const infs = ex.swap ? [] : (ex.infos || []), prioTxt = ex.prio === 'K' ? 'korekcja' : ex.prio === 'B' ? 'opcjonalne' : 'główne';
@@ -3715,7 +3715,7 @@ function card(ex, tag){
     ${skipLine}`;
   if (gone) return top + noteBox + '</div></div>';
   return top + `
-    <div class="rx">${prioHide ? '' : `<span class="badge ${ex.prio} bp">${prioTxt}</span>`}${SIMPLE ? rxSimple(ex) : rxPro(ex)}${tempoBadge(ex)}${LIVE && !ex.own ? `<button type="button" class="tplan" data-tplan="${ex.order}" aria-label="Zmień plan: ${esc(ex.name)}">✎ zmień plan</button>` : ''}</div>
+    <div class="rx">${prioHide ? '' : `<span class="badge ${ex.prio} bp">${prioTxt}</span>`}${SIMPLE ? rxSimple(ex) : rxPro(ex)}${tempoBadge(ex)}${LIVE && !ex.own ? `<button type="button" class="tplan" data-tplan="${ex.order}" aria-label="Zmień plan: ${esc(ex.name)}">${ik('edit')} zmień plan</button>` : ''}</div>
     ${tempoBox(ex)}
     ${lastLine(ex)}
     ${SIMPLE ? hintSimple(ex) : ''}
@@ -3817,8 +3817,8 @@ function recDraw(ex){
   row.classList.add('isrec');
   const val = (r.oly ? 'najlepsze zaliczone ' : 'szacowane maks. ') + kgTxt(r.v) + ' kg';
   row.insertAdjacentHTML('afterend', r.first
-    ? `<div class="rec first" data-o="${ex.order}" role="status"><b>★ Pierwszy wynik</b><span>${SIMPLE ? 'Od niego liczymy rekordy' : val}</span></div>`
-    : `<div class="rec" data-o="${ex.order}" role="status"><b>★ Rekord</b><span>${SIMPLE ? 'Najlepszy wynik w tym ćwiczeniu' : val + ' · było ' + kgTxt(r.was)}</span></div>`);
+    ? `<div class="rec first" data-o="${ex.order}" role="status"><b>${ik('star')} Pierwszy wynik</b><span>${SIMPLE ? 'Od niego liczymy rekordy' : val}</span></div>`
+    : `<div class="rec" data-o="${ex.order}" role="status"><b>${ik('star')} Rekord</b><span>${SIMPLE ? 'Najlepszy wynik w tym ćwiczeniu' : val + ' · było ' + kgTxt(r.was)}</span></div>`);
   recSum(ex);
 }
 /** „★ rekord” w wyniku zwiniętej karty: pasek pod serią chowa się razem z kartą */
@@ -3989,7 +3989,7 @@ function foldSum(o){
   const s = document.querySelector(`.card[data-card="${o}"] .fsum`); if (!s) return;
   if (s.closest('.card').classList.contains('skip')) { s.textContent = 'pominięte'; return; }
   const w = work(o), done = w.filter(r => r.dataset.st), ton = done.reduce((a, r) => { const kg = num(fv(r.querySelector('.kg'))), n = rowTonReps(r); return a + (r.dataset.st === 'ok' && isNum(kg) && isNum(n) && !(r.querySelector('.reps').dataset.u || '').match(/sek|min/) ? kg * n : 0); }, 0);
-  s.textContent = done.length + ' z ' + w.length + ' ' + plural(w.length, 'serii', 'serii', 'serii') + (ton ? ' · ' + fmtKg(Math.round(ton)) + ' kg' : '') + (cardDone(o) ? ' · ✓' : '') + (document.querySelector(`.rec[data-o="${o}"]`) ? (document.querySelector(`.rec.first[data-o="${o}"]`) ? ' · ★ pierwszy wynik' : ' · ★ rekord') : '');
+  s.innerHTML = done.length + ' z ' + w.length + ' ' + plural(w.length, 'serii', 'serii', 'serii') + (ton ? ' · ' + fmtKg(Math.round(ton)) + ' kg' : '') + (cardDone(o) ? ' · ✓' : '') + (document.querySelector(`.rec[data-o="${o}"]`) ? (document.querySelector(`.rec.first[data-o="${o}"]`) ? ' · ' + ik('star') + ' pierwszy wynik' : ' · ' + ik('star') + ' rekord') : '');
 }
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** płynna zmiana wysokości karty przy zwijaniu i rozwijaniu; stan (klasa fold) zmienia się od razu, animuje się tylko wysokość */
@@ -4110,12 +4110,12 @@ function fxDraw(){
   show.forEach(o => { const c = document.querySelector(`.card[data-card="${o}"]`); if (c) { c.classList.remove('fold'); c.classList.add('fxc'); } });
   const title = !st ? 'Podsumowanie' : show.length > 1 ? `Ćwiczenia ${pos(show[0])}–${pos(show[show.length - 1])} z ${exs.length}` : `Ćwiczenie ${pos(show[0])} z ${exs.length}`;
   const skr = sectionRuns(exs).find(r => st && r.orders.includes(st.orders[0]));   // etykieta sekcji, gdy jednostka ma ich kilka
-  bar.innerHTML = `<div class="fx-t"><span class="fx-tt">${skr ? `<small class="fx-sk">${esc(skr.name)}</small>` : ''}<b id="fx-title">${title}</b></span><button type="button" class="fx-l" id="fx-list">☰ Cała lista</button></div>
+  bar.innerHTML = `<div class="fx-t"><span class="fx-tt">${skr ? `<small class="fx-sk">${esc(skr.name)}</small>` : ''}<b id="fx-title">${title}</b></span><button type="button" class="fx-l" id="fx-list">${ik('list')} Cała lista</button></div>
     <div class="fx-seg" role="img" aria-label="Zrobione ${done.length} z ${exs.length} ćwiczeń">${exs.map(ex => `<i class="${done.includes(ex.order) ? 'd' : show.includes(ex.order) ? 'c' : ''}"></i>`).join('')}</div>`;
   $('#fx-list').onclick = () => fxSet(false);
   const nx = steps[FXI + 1], nav = $('#fx-nav');
   const nxName = nx ? (nx.grp ? (nx.orders.length === 2 ? 'Superseria ' : 'Obwód ') + nx.grp : swName(exs.find(ex => ex.order === nx.orders[0]))) : 'Podsumowanie';
-  const add = exs[0] && addKind(exs[0], !sessDone(cur.week, cur.day) && !$('#main').classList.contains('ro')) ? '<button type="button" class="fx-add" id="fx-add" aria-label="Dodaj ćwiczenie">＋ Ćwiczenie</button>' : '';
+  const add = exs[0] && addKind(exs[0], !sessDone(cur.week, cur.day) && !$('#main').classList.contains('ro')) ? '<button type="button" class="fx-add" id="fx-add" aria-label="Dodaj ćwiczenie">' + ik('add') + ' Ćwiczenie</button>' : '';
   nav.innerHTML = (st
     ? `<button type="button" id="fx-prev" aria-label="Poprzednie ćwiczenie" ${FXI ? '' : 'disabled'}>‹</button>${add}<button type="button" class="n" id="fx-next"><small>${nx ? 'Następne' : 'Dalej'}</small><span>${esc(nxName)} ›</span></button>`
     : '<button type="button" class="b" id="fx-prev">‹ Wróć do ćwiczeń</button>' + add);
@@ -4143,7 +4143,7 @@ function tlDraw(steps, exs, done){
   const byO = o => exs.find(ex => ex.order === o) || {}, kgT = v => typeof v === 'number' ? fmtKg(v) + ' kg' : esc(v);
   const sub = ex => [ex.prio, (ex.sets || '') + ' × ' + esc(String(ex.reps)), ex.kg === '' || ex.kg === null || ex.kg === undefined ? '' : kgT(ex.kg)].filter(Boolean).join(' · ');
   const runs = sectionRuns(exs), sek = st => { const r = runs.length > 1 && runs.find(x => x.orders[0] === st.orders[0]); return r ? `<div class="tl-s">${esc(r.name)}</div>` : ''; };   // sekcje (na telefonie etykieta w pasku #fx)
-  l.innerHTML = `<div class="tl-h"><span>${exs.length} ${plural(exs.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}</span><button type="button" class="fx-l tl-all" id="tl-all">☰ Cała lista</button></div>` + steps.map((st, i) => {
+  l.innerHTML = `<div class="tl-h"><span>${exs.length} ${plural(exs.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}</span><button type="button" class="fx-l tl-all" id="tl-all">${ik('list')} Cała lista</button></div>` + steps.map((st, i) => {
     const xs = st.orders.map(byO), sd = unitStats(xs, exLogs), ok = st.orders.every(o => done.includes(o));
     const name = st.grp ? (st.orders.length === 2 ? 'Superseria ' : 'Obwód ') + st.grp : xs[0].name;
     return sek(st) + `<button type="button" class="tl-i ${i === FXI ? 'on' : ''} ${ok ? 'dn' : ''}" data-tl="${i}" ${i === FXI ? 'aria-current="step"' : ''}><i>${ok ? '✓' : i + 1}</i>
@@ -4199,7 +4199,7 @@ function tlCoach(ex){
   const how = document.querySelector(`#main .card[data-card="${ex.order}"] .infb:not(span)`), a = how && how.matches('a[href]');   // jeden film = prawdziwy link: iPad (Safari) nie otwiera nowej karty z a.click() wywołanego przez inny przycisk
   if (!n && !how) return '';
   return `<section class="tr-c"><div class="tr-h">Od trenera</div>${n ? `<p class="tr-q">${n.lines.map(l => esc((l.t ? l.t + ' ' : '') + l.txt)).join('<br>')}<small>${n.video ? 'do filmu' : 'do serii ' + esc(n.set)} · ${n.date ? weekday(n.date) + ' ' + ddmm(n.date) : ''}</small></p>` : ''}
-    ${how ? `${a ? `<a class="tr-how" id="tr-how" href="${esc(how.getAttribute('href'))}" target="_blank" rel="noopener">` : '<button type="button" class="tr-how" id="tr-how">'}<i aria-hidden="true">▶</i><span><b>Jak wykonać</b><small>${how.matches('[data-fx]') ? 'zdjęcia i opis' : 'film'}</small></span>${a ? '</a>' : '</button>'}` : ''}</section>`;
+    ${how ? `${a ? `<a class="tr-how" id="tr-how" href="${esc(how.getAttribute('href'))}" target="_blank" rel="noopener">` : '<button type="button" class="tr-how" id="tr-how">'}<i aria-hidden="true">${ik('how')}</i><span><b>Jak wykonać</b><small>${how.matches('[data-fx]') ? 'zdjęcia i opis' : 'film'}</small></span>${a ? '</a>' : '</button>'}` : ''}</section>`;
 }
 [TL_MQ, TL_WIDE].forEach(m => m.addEventListener('change', () => { if (TAB === 'trening') fxDraw(); }));
 PULPIT_MQ.addEventListener('change', () => { if (PULPIT_MQ.matches && PT === 'tyd') PT = 'pulpit'; if (TAB === 'postep') renderPostep(); });   // obrót tabletu   // obrót tabletu, Split View
@@ -4292,14 +4292,14 @@ function tempoField(ex, set, prev){
 }
 function tempoBadge(ex){
   const t = exTempo(ex); if (!t) return '';
-  return `<button type="button" class="tmp" data-tmp="${ex.order}" aria-expanded="${TMO.has(ex.order)}" aria-label="Tempo ${esc(tempoTxt(t))}: pokaż fazy"><span><i aria-hidden="true">⏱</i>${esc(tempoTxt(t))}</span></button>`;
+  return `<button type="button" class="tmp" data-tmp="${ex.order}" aria-expanded="${TMO.has(ex.order)}" aria-label="Tempo ${esc(tempoTxt(t))}: pokaż fazy"><span><i aria-hidden="true">${ik('timer')}</i>${esc(tempoTxt(t))}</span></button>`;
 }
 function tempoBox(ex){
   const t = exTempo(ex); if (!t) return '';
   const sec = tempoTut(t, 1), tut = tempoTut(t, ex.reps);
   const txt = SIMPLE ? tempoSay(t) : 'Jedno powtórzenie ok. ' + sec + ' s' + (tut ? ' · seria ok. ' + tutTxt(tut) + ' pod napięciem' : '');
   return `<div class="tmpx" data-tmpx="${ex.order}" ${TMO.has(ex.order) ? '' : 'hidden'}><div class="tg">${tempoPhases(t).map(f => `<div class="tc${f.v === 'X' ? ' x' : ''}"><b>${f.v === 'X' ? 'X' : f.v + ' s'}</b><span>${f.s}</span></div>`).join('')}</div><p>${esc(txt)}</p></div>
-    <div class="tmpq" data-tmpq="${ex.order}" ${tempoMiss(ex) ? '' : 'hidden'}><span>⏱ Tempo nie wyszło</span><button type="button" class="btn sm" data-tmpu="${ex.order}">Cofnij</button></div>`;
+    <div class="tmpq" data-tmpq="${ex.order}" ${tempoMiss(ex) ? '' : 'hidden'}><span>${ik('timer')} Tempo nie wyszło</span><button type="button" class="btn sm" data-tmpu="${ex.order}">Cofnij</button></div>`;
 }
 /** zaznacza / cofa „Tempo nie wyszło”: zapisane serie robocze idą do Logu jeszcze raz z tempo „-” albo pustym (ten sam id, upsert) */
 function setTempoMiss(ex, miss){
@@ -4409,7 +4409,7 @@ function bind(exs, s0){
       if (!last) return;
       if (k === 'd' && rs.length <= plannedDrops(ex)) return;       // drop z planu – nie usuwamy
       if (last.classList.contains('lk')) return;                    // seria trenera w treningu z trenerem
-      last.querySelector('.n').insertAdjacentHTML('beforeend', '<button class="del" aria-label="usuń serię">✕</button>');
+      last.querySelector('.n').insertAdjacentHTML('beforeend', '<button class="del" aria-label="usuń serię">' + ik('trash') + '</button>');
     });
     recDraw(ex);                                                    // pasek rekordu zostaje pod swoją serią po dodaniu / usunięciu wiersza
     const b = document.querySelector(`[data-extra="${o}"]`);
@@ -4487,7 +4487,7 @@ function bind(exs, s0){
   $('#main').onclick = e => {
     if (sessClick(e)) return;
     const del = e.target.closest('.del'); if (!del) return;
-    if (!del.classList.contains('arm')) { del.classList.add('arm'); del.textContent = 'usuń?'; setTimeout(() => { if (del.isConnected) { del.classList.remove('arm'); del.textContent = '✕'; } }, 3000); return; }
+    if (!del.classList.contains('arm')) { del.classList.add('arm'); del.textContent = 'usuń?'; setTimeout(() => { if (del.isConnected) { del.classList.remove('arm'); del.innerHTML = ik('trash'); } }, 3000); return; }
     const row = del.closest('.set'), o = row.dataset.o, ex = exOf(o), set = setKey(row.dataset.s);
     const saved = !!getLog(ex, set), suffix = lid(ex, set);
     Object.keys(LOGS).forEach(k => { if (k.endsWith(suffix)) delete LOGS[k]; });

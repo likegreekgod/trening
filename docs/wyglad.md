@@ -130,6 +130,15 @@ Tryb skupienia od 768 px jest domyślny, dopóki klient sam nie wybierze „Cał
 
 Wyjątek: 399 px dla małych telefonów (iPhone SE / mini). Media query nie zna zmiennych CSS, więc liczby są wpisane; test „progi szerokości” odrzuca inne wartości. Ekran dotykowy (`(pointer: coarse)`, telefon i iPad) dostaje w panelu cele 44 px; z myszą panel zostaje gęstszy.
 
+## Ikony
+
+Jeden zestaw w `web/ikony.js` (od 2.12, PR 8 przeglądu, W4) dla aplikacji, panelu i pary: siatka 24 px, kreska 2 px, kwadratowe końce, kolor z tekstu (`currentColor`), rozmiar 1,2 litery (`svg.ik` na początku `app.css`, `trener.css`, `para.css`), więc ikona rośnie z napisem obok. W kodzie `ik('nazwa')` (drugi argument = dodatkowa klasa); nieznana nazwa rzuca błąd. Ikona jest zawsze `aria-hidden`: znaczenie niesie napis obok albo `aria-label` przycisku. Wszystkie ikony z nazwami: `web/styl.html`, „Ikony”.
+
+- Jedno znaczenie = jedna ikona: ✕ (`close`) tylko zamyka, Usuń = kosz (`trash`), Pomiń = przekreślone kółko (`skip`), Zamień = dwie strzałki (`swap`), Połącz = ogniwo (`link`), na czas = stoper (`timer`), Jak wykonać = kółko z trójkątem (`how`).
+- Znakami zostają: ✓ i ✕ stanu serii, światła 🟢 🟡 🔴 ✖, ▲ ▼ przy liczbach, ▾ rozwinięcia, ⊘ pominiętej jednostki w pasku dni i kalendarzu, ‹ › przy filmach w panelu, −15 / +15 i „− seria / + seria”.
+- Menu panelu po lewej (`.ico`) ma swoje ikony z zaokrąglonymi końcami; zostały bez zmian.
+- Nowa ikona tylko w `web/ikony.js` (i jej kopia w `styl.html`); test „ikony” odrzuca dawne znaki (✎ ⏱ ⛓ ⧉ ⇄ ☰ ↺ ★ …) w szablonach i nazwy spoza zestawu. W treści pomocy (`pomoc.json`, `pomoc-trener.json`) przyciski nazywamy słowem, bez znaku.
+
 ## Warstwy
 
 Skala `--z-*` w `web/tokens.css` (od 2.12, PR 8 przeglądu), od dołu: `--z-tresc` 3 (przypięty nagłówek karty, karta w ruchu), `--z-dymek` 4 (podpowiedź), `--z-pasek` 5 (górny pasek, w panelu też przycisk menu), `--z-przerwa` 7, `--z-menu` 8 (dolne menu, przyciski pary), `--z-pelny` 15 (EMOM, stoper, film w panelu na pełnym ekranie), `--z-okno` 20 (`#sheet`, okno jednostki i filmu w panelu, wybór osoby w parze), `--z-powitanie` 25, `--z-komunikat` 30 (`#toast`), `--z-blysk` 40, `--z-zaslona` 60 (`#intro`). Element tuż nad sąsiadem: `calc(var(--z-…) + 1)` (podpowiedź przy pasku, okno filmu nad tłem). Nowy element = jedna z tych warstw; test „warstwy i pliki stylów” odrzuca liczby. Wyjątek: kopie kart w trybie skupienia (`fxGhost`, 1–2, pod kartą).

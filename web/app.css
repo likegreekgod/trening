@@ -1,4 +1,8 @@
 /* Style aplikacji klienta (web/index.html). Tokeny (kolory, litery, odstępy) są w tokens.css; zasady w docs/wyglad.md. */
+/* ikony (web/ikony.js, ik('nazwa')): rozmiar z napisu obok; komponent może nadpisać rozmiar niżej */
+svg.ik{width:1.2em;height:1.2em;vertical-align:-.25em;flex:none;overflow:visible}
+/* przycisk w układzie flex gubi odstęp między ikoną a napisem, więc margines */
+:is(.btn,.cn-tb) > svg.ik:first-child{margin-inline-end:.35em}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 /* bez powiększania dwoma palcami i podwójnym dotknięciem (26.11, prośba Damiana): przypadkowe powiększenie w trakcie treningu.
    Android: user-scalable=no w viewport (wyłącza je ustawienie „Wymuś powiększanie” w Chrome); iPhone ignoruje viewport, więc touch-action tutaj i gesturestart w JS. */

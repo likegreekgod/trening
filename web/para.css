@@ -1,4 +1,6 @@
 /* Style widoku pary (web/para.html: dwie osoby prowadzone naraz). Tokeny są w tokens.css. */
+/* ikony (web/ikony.js, ik('nazwa')): rozmiar z napisu obok; komponent może nadpisać rozmiar niżej */
+svg.ik{width:1.2em;height:1.2em;vertical-align:-.25em;flex:none;overflow:visible}
 /* Prowadzenie pary (docs/zmiany/2026-11-29-prowadz-para.md): pasek z zakładkami klientów, pod nim ramki z aplikacją w trybie „Prowadź”.
    Ramka nieaktywna jest niewidoczna, ale ma pełny rozmiar (visibility), więc jej układ (tablet, kolumny) i zegar przerwy działają dalej. */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
