@@ -1139,7 +1139,9 @@ for (const scheme of ['light', 'dark']) test(`Postęp ${scheme}: siła z rekorda
 });
 
 // plan z trzema tygodniami bloku B1 i jednym B2; flaga „edycja” włącza zmiany w jednostce trenera
-const EDROW = (week, order, name) => ({ week, day: 'T1', title: 'Siła – dół', date: '2026-12-0' + week, order, name, prio: order === 1 ? 'A' : 'B', sets: 3, reps: '5', pct: null, kg: 100, rpe: 8, note: '', extra: null, drop: 0, block: week <= 3 ? 'B1' : 'B2', group: '', swaps: [], infos: [], parts: [] });
+// data jednostki tygodnia n = dziś + (n − 1) dni: tydzień 1 jest zawsze „dzisiejszy” (stałe daty 1–4.12 psuły test od 2.12, bo aplikacja wybierała tydzień 2)
+const EDDAY = week => new Date(Date.now() + (week - 1) * 864e5).toISOString().slice(0, 10);
+const EDROW = (week, order, name) => ({ week, day: 'T1', title: 'Siła – dół', date: EDDAY(week), order, name, prio: order === 1 ? 'A' : 'B', sets: 3, reps: '5', pct: null, kg: 100, rpe: 8, note: '', extra: null, drop: 0, block: week <= 3 ? 'B1' : 'B2', group: '', swaps: [], infos: [], parts: [] });
 const EDIT = Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { edit: true, swap: 'DOWOLNA' }), removed: [],
   plan: [].concat(...[1, 2, 3, 4].map(w => [EDROW(w, 1, 'Przysiad ze sztangą'), EDROW(w, 2, 'Wypychanie nóg na suwnicy')])) });
 const EXNAMES = [['Wykroki z hantlami', 'https://example.com/wykroki', 'czworogłowe; pośladki'], ['Wykroki chodzone', '', 'pośladki'], ['Goblet squat', '', 'czworogłowe']];

@@ -9,6 +9,7 @@ PR 7 przeglądu spójności po #195 (pozycje I4 i I5 raportu). Szkic przed / po 
 - **Link klienta z instrukcją**: w ustawieniach klienta → „Link i telefony” i po dodaniu klienta „Kopiuj z instrukcją” (imię, link, jedno zdanie i adres strony „Pierwsze kroki”) i „Pierwsze kroki ›” (podgląd strony). „↗ Wyślij…” wysyła tę samą wiadomość.
 - **Strona „Pierwsze kroki”** (`web/pierwsze-kroki.html`): 6 kroków dla nowego klienta (otwórz link w przeglądarce, dodaj na ekran główny na iPhonie i Androidzie, zapisz serię, oceń światłem, nagraj film, zakończ trening) i odesłanie do ? w aplikacji. Bez skryptów, bez logowania, bez danych klienta; zrzuty z danych przykładowych w ostrości 2× rysuje `tools/pk-zrzuty.js`.
 - Testy: pomoc (plik, szukanie, adres tematu, znak ? z celem 44 px, „Więcej” na telefonie), kopiowanie z instrukcją i „Wyślij”, strona „Pierwsze kroki” (bez skryptów i klucza, zrzuty 2×, czytelność w obu motywach na telefonie i komputerze), `pkUrl` / `pkMsg` w `tests/lib.test.js`; test czytelności panelu sprawdza też Pomoc i kartę linku.
+- Naprawa testu (2.12): „Zmiany w jednostce” miały w danych przykładowych stałe daty 1–4.12, więc od 2.12 aplikacja otwierała tydzień 2 i trzy testy padały (także na `main` po #208). Daty liczą się teraz od dzisiejszego dnia (`EDDAY` w `tests/ui.test.js`).
 
 ## Ustalenia
 
