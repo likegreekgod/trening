@@ -530,7 +530,7 @@ function stwAct(a){
 /** zapis: sekundy do pola serii, światło jak w wierszu (✖ = nieudana, puste = bez oceny) */
 function stwFin(q){
   const r = stwRow(), sec = STW.end;
-  if (!r || !r._save) { toast('Tej serii nie ma na ekranie: otwórz ' + unitWord('trening', 'jednostkę') + ' i dotknij ▶ jeszcze raz.'); return; }
+  if (!r || !r._save) { toast('Tej serii nie ma na ekranie: otwórz ' + unitWord('trening', 'jednostkę') + ' i dotknij przycisku stopera jeszcze raz.'); return; }
   const i = r.querySelector('.reps'); if (i) { i.value = String(sec); i.classList.remove('ph'); }
   const lp = STW.lp, sl = r.querySelector('.sdl'), sr = r.querySelector('.sdr');   // strony L/P: oba czasy do pól serii
   if (lp && sl && sr) { sl.value = String(lp[0]); sr.value = String(lp[1]); sl.classList.remove('ph'); sr.classList.remove('ph'); }
@@ -951,7 +951,7 @@ const TIPS = [
   { id: 'dzien', sel: '.wk[data-wk="t"] .wk-d.cur, .wk[data-wk="t"] .wk-d:not(.free)', h: 'Inny dzień?', t: 'Przytrzymaj dzień w pasku, żeby przenieść trening. Dotknięcie otwiera trening z tego dnia.' },
   // od 1.12 (PR 4 przeglądu): funkcje dodane bez słowa
   { id: 'pomoc', sel: '#help-b', h: 'Pomoc pod ?', t: 'Krótkie odpowiedzi i słowniczek. Tu zajrzysz, gdy coś jest niejasne.' },
-  { id: 'stoper', up: true, sel: '.card[data-card]:not(.fold) .set .stw', h: 'Stoper', t: 'Dotknij ▶: 5 s na przygotowanie, potem odliczanie do celu z sygnałem. Stop zapisuje czas.' },
+  { id: 'stoper', up: true, sel: '.card[data-card]:not(.fold) .set .stw', h: 'Stoper', t: 'Dotknij przycisku z czasem: 5 s na przygotowanie, potem odliczanie do celu z sygnałem. Stop zapisuje czas.' },
   { id: 'latwiej', up: true, sel: '.card[data-card]:not(.fold) .ezb', h: 'Za trudno?', t: 'Trener przygotował łatwiejszą wersję tego ćwiczenia. Jedno dotknięcie ją wstawia.' },
   { id: 'skupienie', sel: '#umore', h: 'Tryb skupienia', t: 'Pod „⋯” włączysz jedno ćwiczenie na ekranie zamiast całej listy.' },
   { id: 'odpowiedz', tab: 'trener', up: true, sel: '#trener .cn-rb', h: 'Odpowiedz trenerowi', t: 'Jedna odpowiedź na komentarz. Trener zobaczy ją w swoim panelu.' }
@@ -2515,7 +2515,7 @@ function notesCard(short){
   const fresh = cnFresh(); if (!fresh.length) return '';
   if (short && !CNX) return `<section class="cnote cn1" aria-label="Nowe komentarze trenera"><button type="button" class="cn-line" id="cn-open" aria-expanded="false"><span><b>Trener skomentował</b><small>${fresh.length} ${plural(fresh.length, 'nowy komentarz', 'nowe komentarze', 'nowych komentarzy')} · dotknij, żeby przeczytać</small></span><i aria-hidden="true">›</i></button></section>`;
   return `<section class="cnote" aria-label="Nowe komentarze trenera"><h3>Trener skomentował</h3>${cnList(fresh)}
-    <p class="cn-s">Dotknij ▶ przy komentarzu, żeby obejrzeć swój film od tej chwili.</p>
+    <p class="cn-s">Dotknij „Film” albo chwili przy komentarzu, żeby obejrzeć swój film od tej chwili.</p>
     <div class="row"><button type="button" class="btn" id="cn-ok">Przeczytane</button><button type="button" class="btn" id="cn-all">Wszystkie komentarze</button></div></section>`;
 }
 function bindNotes(){
@@ -2562,7 +2562,7 @@ function renderTrener(){
         return `<details class="card cw ${i ? '' : 'first'}" ${!i || nw ? 'open' : ''}><summary><span><span class="cn">${esc(weekLabel(+w.week || w.week))}</span>
           <span class="sub">${range(w)}${range(w) ? ' · ' : ''}${n} ${n === 1 ? 'komentarz' : n < 5 ? 'komentarze' : 'komentarzy'}${nw ? ' · ' + nw + ' ' + (nw === 1 ? 'nowy' : 'nowe') : ''}</span></span></summary>
           ${w.units.map(u => `<div class="cw-u">${unitHead(w, u)}</div>${cnList(u.notes, isNew, false)}`).join('')}</details>`;
-      }).join('') + '<p class="cn-s" style="margin-top:12px">Dotknij ▶ przy komentarzu, żeby obejrzeć swój film od tej chwili.</p>') +
+      }).join('') + '<p class="cn-s" style="margin-top:12px">Dotknij „Film” albo chwili przy komentarzu, żeby obejrzeć swój film od tej chwili.</p>') +
     '<button type="button" class="ghost wl-again" id="help-open" data-help=""><i aria-hidden="true">?</i>Pomoc i słowniczek</button>';
   cnMark(all.filter(n => seen.indexOf(n.key) < 0).map(n => n.key));
 }
@@ -3544,7 +3544,7 @@ function rowHtml(ex, set, kind, def){
     ? `<button type="button" class="nt" aria-label="Seria ${setLabel(set, kind)}: ${fail ? 'nieudana' : drop ? 'drop' : 'zwykła'}, dotknij, aby zmienić typ">${setLabel(set, kind)}<small></small></button>`
     : `<span>${setLabel(set, kind)}</span>`;
   if (oly) return `<div class="set ${cls}${lk} oly k-${kind} ${fail ? 'fail' : ''}" data-o="${ex.order}" data-s="${set}" data-k="${kind}" data-st="${st}" data-rate="${q}" data-rpe="${esc(String(rpe0))}">
-      <div class="n">${num0}</div>
+      <div class="n">${num0}${lk ? ik('lock', 'lkm') : ''}</div>
       ${kgIn}
       ${repsIn}
       <button type="button" class="lt ${queued(ex, set) ? 'pend' : ''}" aria-label="Ocena: ${q ? RATE[q].label : 'brak'} – dotknij, aby ocenić">${lightsHtml(q)}<small>${q ? RATE[q].label : 'oceń'}</small></button>
@@ -3552,7 +3552,7 @@ function rowHtml(ex, set, kind, def){
     </div>`;
   const ez = kind !== 'w' && easySet(easyOf(ex), set) ? ' ez' : '';
   return `<div class="set ${cls}${lk} k-${kind} ${fail ? 'fail' : ''} ${drop ? 't-d' : ''}${ez}${sd ? ' sd' : ''}" data-o="${ex.order}" data-s="${set}" data-k="${kind}" data-st="${st}" data-rpe="${esc(String(rpe0))}">
-      <div class="n">${num0}</div>
+      <div class="n">${num0}${lk ? ik('lock', 'lkm') : ''}</div>
       ${kgIn}
       ${repsCell}
       ${rpeCell}

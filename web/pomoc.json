@@ -24,11 +24,11 @@
         "t": ["Po zaliczonej serii nad dolnym menu odlicza się przerwa: **−15**, **+15** albo **Pomiń**. Na koniec telefon zapika i zawibruje.",
               "Dźwięk, wibrację i powiadomienie w tle ustawisz pod ikoną **głośnika** przy przerwie."] },
       { "id": "stoper", "h": "Ćwiczenie na czas", "k": "stoper czas sekundy deska plank",
-        "t": ["Seria na czas, np. 45 s, ma przycisk **▶ 45**. Po 5 s przygotowania stoper liczy do celu, daje sygnał 3-2-1 i liczy dalej. **Stop** kończy, potem oceniasz serię.",
+        "t": ["Seria na czas, np. 45 s, ma przycisk z celem, np. **45**. Po 5 s przygotowania stoper liczy do celu, daje sygnał 3-2-1 i liczy dalej. **Stop** kończy, potem oceniasz serię.",
               "Wolisz wpisać czas sam? **Wpiszę czas ręcznie**."] },
       { "id": "strony", "h": "Lewa i prawa strona", "k": "strona str lewa prawa jednostronne L P",
         "t": ["Przy ćwiczeniu „na stronę” (np. **10/str**, **30 s/str**) seria ma dwa pola: **L** (lewa) i **P** (prawa). Puste pole przy ✓ = tyle, ile w planie.",
-              "Seria na czas: **▶ L → P** mierzy najpierw lewą, po 5 s prawą. Na końcu poprawisz każdą stronę osobno."] },
+              "Seria na czas: **L → P** mierzy najpierw lewą, po 5 s prawą. Na końcu poprawisz każdą stronę osobno."] },
       { "id": "film", "h": "Film z serii", "k": "film kamera nagranie wideo",
         "t": ["Ikona kamery przy serii nagrywa film albo wybiera go z galerii. Film trafia do trenera razem z tą serią. Najlepiej krótki, w 720p.",
               "Wysyłka wymaga zasięgu. Bez niego aplikacja powie, żeby spróbować później."] },
@@ -55,7 +55,7 @@
         "t": ["Przed treningiem odpowiedz na 4 pytania (sen, stres, zmęczenie, bolesność mięśni) i, jeśli chcesz, zrób 3 skoki w górę. Po 5 dniach aplikacja porównuje dzień z Twoją średnią."],
         "pro": ["Skok wpiszesz w cm albo zmierzysz z filmu slow-mo. Prędkość na rozgrzewce dopisuje porównanie z urządzenia VBT."] },
       { "id": "komentarze", "h": "Komentarze trenera", "k": "komentarz trener odpowiedz film",
-        "t": ["W zakładce **Trener** są komentarze do Twoich filmów i treningów, nowe z kropką. **▶ Film** odtwarza Twój film od chwili, o której pisze trener.",
+        "t": ["W zakładce **Trener** są komentarze do Twoich filmów i treningów, nowe z kropką. **Film** odtwarza Twój film od chwili, o której pisze trener.",
               "**Odpowiedz** wysyła jedną odpowiedź na komentarz."] }
     ] },
     { "h": "Postęp", "tematy": [

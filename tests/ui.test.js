@@ -4967,8 +4967,8 @@ test('ikony: jeden zestaw w web/ikony.js, bez dawnych znaków w szablonach', () 
   assert.match(svg, /^<svg class="ik" viewBox="0 0 24 24" aria-hidden="true" focusable="false"/);
   assert.match(ik('trash', 'x'), /class="ik x"/);
   assert.throws(() => ik('nie-ma'), /nie ma ikony/);
-  const BAN = /[✎⏱＋⇣⛓🔒👁☰↺▦⧉⇄⛶↶↷↩↻⇅↗⇆▣⋮❚Ⅱ✦⚠⚙⇪⤢⟲⇩✉📂♪▴■★▭▥]/u, bad = [], miss = [];
-  for (const f of ['app.js', 'trener.js', 'para.js', 'index.html', 'trener.html', 'para.html']) {
+  const BAN = /[✎⏱＋⇣⛓🔒👁☰↺▦⧉⇄⛶↶↷↩↻⇅↗⇆▣⋮❚Ⅱ✦⚠⚙⇪⤢⟲⇩✉📂♪▴■★▭▥▶◀]/u, bad = [], miss = [];
+  for (const f of ['app.js', 'trener.js', 'para.js', 'index.html', 'trener.html', 'para.html', 'pomoc.json', 'pomoc-trener.json']) {
     const src = fs.readFileSync(path.join(WEB, f), 'utf8');
     src.split('\n').forEach((l, i) => {
       const t = l.trim();
@@ -4977,6 +4977,7 @@ test('ikony: jeden zestaw w web/ikony.js, bez dawnych znaków w szablonach', () 
       if (m) bad.push(f + ':' + (i + 1) + ' ' + m[0]);
     });
     for (const m of src.matchAll(/\bik\('([a-z0-9]+)'/g)) if (!ik.names.includes(m[1])) miss.push(f + ': ' + m[1]);
+    for (const m of src.matchAll(/<svg class="ik[^]*?<\/svg>/g)) if (!ik.names.some(n => ik(n) === m[0])) miss.push(f + ': ikona wpisana w HTML inna niż w ikony.js');   // kopie w index.html
     if (/\.html$/.test(f)) assert.ok(src.indexOf('src="ikony.js"') > 0 && src.indexOf('src="ikony.js"') < src.indexOf('src="' + f.replace('index', 'app').replace('.html', '.js') + '"'), f + ': ikony.js przed skryptem strony');
   }
   assert.deepEqual(bad, [], 'dawne znaki zamiast ikon');

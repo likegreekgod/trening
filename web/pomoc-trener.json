@@ -3,7 +3,7 @@
   "grupy": [
     { "h": "Codziennie", "tematy": [
       { "id": "dzis", "h": "Dziś i Skrzynka", "k": "pulpit skrzynka sygnały dziś trenują odpowiedzi przelicz",
-        "t": ["**Dziś trenują** to jednostki klientów z datą na dziś: czeka, w trakcie (z paskiem serii) albo zrobiona. Przy czekającej i trwającej jest **▶ Prowadź**, przy zrobionej **Sesja**.",
+        "t": ["**Dziś trenują** to jednostki klientów z datą na dziś: czeka, w trakcie (z paskiem serii) albo zrobiona. Przy czekającej i trwającej jest **Prowadź**, przy zrobionej **Sesja**.",
               "**Skrzynka** zbiera to, co wymaga Twojej uwagi: czerwone sygnały, filmy bez komentarza, bloki do zamknięcia, koniec planu, pakiety i propozycje asystenta AI. Filtry nad listą zawężają ją do jednego rodzaju.",
               "Liczby i sygnały pochodzą z przeliczenia arkusza. Godzina przeliczenia jest na dole menu („dane z …”). **przelicz** robi to od razu."] },
       { "id": "kalendarz", "h": "Kalendarz i przesuwanie", "k": "kalendarz tydzień miesiąc przeciągnij przesuń dzień bez daty",
@@ -36,7 +36,7 @@
     ] },
     { "h": "Na sali", "tematy": [
       { "id": "prowadz", "h": "Prowadź trening", "k": "prowadź trening telefon klienta zmień plan ćwiczenie notatka zaplanuj następną",
-        "t": ["**▶ Prowadź** (Dziś trenują, karta klienta, Plan) otwiera aplikację klienta na Twoim telefonie albo iPadzie z pomarańczowym paskiem „Prowadzisz · imię”. Zapisy idą do danych klienta.",
+        "t": ["**Prowadź** (Dziś trenują, karta klienta, Plan) otwiera aplikację klienta na Twoim telefonie albo iPadzie z pomarańczowym paskiem „Prowadzisz · imię”. Zapisy idą do danych klienta.",
               "W trakcie: **+ Ćwiczenie**, **zmień plan**, **− seria / + seria**, notatka przy ćwiczeniu **tylko ja** (kłódka) albo **dla klienta** (oko).",
               "Po **Zakończ i zapisz** okno **Zaplanuj następną** proponuje tę jednostkę w kolejnym tygodniu. **Wyjdź** wraca do panelu."] },
       { "id": "para", "h": "Dwie osoby naraz", "k": "para dwie osoby prowadź parę przerwa ipad obok",
@@ -63,7 +63,7 @@
       { "id": "claude", "h": "Panel w Claude", "k": "claude mcp konektor narzędzia karta polecenie",
         "t": ["W Claude (konektor „Siła z Ruchu – trener”) pytasz zwykłym językiem, np. „kto dziś trenuje”, „pokaż kalendarz Ani na ten tydzień”, „przesuń jej czwartek na piątek”.",
               "Claude czyta dane od razu, ale zmienia plan, komentarze i bazę ćwiczeń tylko wtedy, gdy wyraźnie o to poprosisz. Każdy taki zapis jest w zakładce API arkusza jako „claude: …”.",
-              "Karty w Claude (Dziś, klient, kalendarz, plan bloku, film) mają te same przyciski co panel: przeciąganie, **▶ Prowadź**, **Otwórz w panelu**."] },
+              "Karty w Claude (Dziś, klient, kalendarz, plan bloku, film) mają te same przyciski co panel: przeciąganie, **Prowadź**, **Otwórz w panelu**."] },
       { "id": "asystent", "h": "Asystent AI klienta", "k": "asystent ai bot klienta propozycje zasady klucz",
         "t": ["Ustawienia klienta → **Asystent AI**: klucz dla bota klienta i uprawnienia. Bot działa tylko w granicach Twoich zasad (Ustawienia → AI).",
               "Propozycje bota czekają na Dziś w karcie **Od asystenta AI**: **Tak**, **Nie** albo „zapamiętaj jako zasadę”. Zmiany zrobione samodzielnie (gdy włączysz „sam skraca”) cofniesz przyciskiem **Cofnij**."] }
