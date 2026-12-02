@@ -3406,6 +3406,11 @@ test('pominięcie jednostki (trSkip_), dodanie / usunięcie ćwiczeń (trExOps_)
   assert.match(ops({ week: 12, day: 'T1', del: [9] }).error, /nr 9/);
   assert.match(ops({ week: 12, day: 'T1', add: [{ from: { week: 12, day: 'T2', order: 7 } }] }).error, /nr 7 w tyg. 12 T2/);
   assert.match(ops({ week: 12, day: 'T1', add: [{ name: 'X', tempo: '1X11' }] }).error, /X tylko/);
+  // sufit i łatwiejsza wersja przy dodawaniu (1.12.2026, MCP dodaj_cwiczenie)
+  o = ops({ week: 12, day: 'T1', add: [{ name: 'Hip Thrust', sets: 4, reps: '8', kg: '60', ceil: '+5 kg', easy: ' Glute Bridge ' }] });
+  assert.deepEqual([o.add[0].sufit, o.add[0].latwiej], [5, 'Glute Bridge']);
+  assert.equal(ops({ week: 12, day: 'T1', add: [{ name: 'Hip Thrust', sets: 4, reps: '8', ceil: '0' }] }).add[0].sufit, 'plan');
+  assert.match(ops({ week: 12, day: 'T1', add: [{ name: 'X', sets: 1, reps: '5', ceil: '+5%' }] }).error, /sufit/);
   assert.match(ops({ week: 12, day: 'T1', add: [{ name: 'X', section: 'Finisz' }] }).error, /sekcja/);
   assert.match(ops({ week: 12, day: 'T1' }).error, /Nie ma czego zmienić/);
   assert.match(ops({ week: 11, day: 'T1', del: [1] }).error, /zrobiona/);

@@ -521,7 +521,7 @@ TOOLS.push(
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } },
   { name: 'dodaj_cwiczenie', title: 'Dodaj ćwiczenia do jednostki',
     description: 'Dopisuje ćwiczenia do niezaczętej jednostki trenera: domyślnie na koniec, po_nr = za ćwiczeniem o tym numerze (0 = na początek); dalsze ćwiczenia dostają kolejne numery. Nie w środek obwodu (superserii). '
-      + 'Każde ćwiczenie: albo cwiczenie + serie + powt (+ prio, kg / procent, rpe_max, uwagi, sekcja, tempo), albo z_jednostki = kopia ćwiczenia nr N z innej jednostki tego klienta ze wszystkimi parametrami, uwagami, sekcją i tempem (pola podane obok nadpisują kopię). '
+      + 'Każde ćwiczenie: albo cwiczenie + serie + powt (+ prio, kg / procent, rpe_max, uwagi, sekcja, tempo, sufit, latwiej), albo z_jednostki = kopia ćwiczenia nr N z innej jednostki tego klienta ze wszystkimi parametrami, uwagami, sekcją i tempem (pola podane obok nadpisują kopię). '
       + 'Nazwę sprawdź najpierw w „cwiczenia”; spoza bazy zapisze się bez filmu, a odpowiedź poda propozycje z bazy. kolejne_tygodnie = też w kolejnych niezrobionych tygodniach tej jednostki w bloku (na końcu). Zapis tylko na wyraźną prośbę trenera; powiedz, co dodałeś.',
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
       cwiczenia: { type: 'array', minItems: 1, maxItems: 15, items: { type: 'object', properties: {
@@ -529,6 +529,7 @@ TOOLS.push(
         prio: { type: 'string', enum: ['A', 'B', 'K'] }, serie: { type: 'integer', minimum: 1, maximum: 40 }, powt: { type: 'string', description: 'np. 8, 6-8, 8/str, 30 s' },
         kg: { type: 'string', description: 'liczba albo BW / guma' }, procent: { type: 'number', description: '% maksa, np. 75' }, rpe_max: { type: 'number' }, uwagi: { type: 'string' },
         sekcja: { type: 'string', enum: ['Rozgrzewka', 'Główne', 'Korekcyjne', ''] }, tempo: { type: 'string', description: '4 znaki, np. 3010 albo 31X1' },
+        sufit: { type: 'string', description: SUFIT_D }, latwiej: { type: 'string', description: 'łatwiejsza wersja ćwiczenia do „Za trudno?” w aplikacji; pusty = z bazy' },
         z_jednostki: { type: 'object', properties: { tydzien: WEEK, jednostka: DAY, nr: { type: 'integer' } }, required: ['tydzien', 'jednostka', 'nr'], additionalProperties: false,
           description: 'kopia ćwiczenia z innej jednostki klienta' } }, additionalProperties: false } },
       kolejne_tygodnie: { type: 'boolean' } }, required: ['id', 'tydzien', 'jednostka', 'cwiczenia'], additionalProperties: false },
@@ -613,7 +614,7 @@ function addOf(z) {
   const f = z.z_jednostki ? { from: { week: Number(need(z.z_jednostki, 'tydzien')), day: s(need(z.z_jednostki, 'jednostka')), order: Number(need(z.z_jednostki, 'nr')) } } : {};
   if (!f.from && (!s(z.cwiczenie) || z.serie === undefined || !s(z.powt))) throw new Error('Każde ćwiczenie potrzebuje „cwiczenie”, „serie” i „powt” (albo „z_jednostki”).');
   const o = Object.assign(f, z.po_nr === undefined || z.po_nr === null ? {} : { after: Number(z.po_nr) });
-  [['cwiczenie', 'name'], ['prio', 'prio'], ['serie', 'sets'], ['powt', 'reps'], ['kg', 'kg'], ['procent', 'pct'], ['rpe_max', 'rpe'], ['uwagi', 'note'], ['sekcja', 'section'], ['tempo', 'tempo']]
+  [['cwiczenie', 'name'], ['prio', 'prio'], ['serie', 'sets'], ['powt', 'reps'], ['kg', 'kg'], ['procent', 'pct'], ['rpe_max', 'rpe'], ['uwagi', 'note'], ['sekcja', 'section'], ['tempo', 'tempo'], ['sufit', 'ceil'], ['latwiej', 'easy']]
     .forEach(([k, t]) => { if (z[k] !== undefined && z[k] !== null && !(k === 'cwiczenie' && !s(z[k]))) o[t] = typeof z[k] === 'string' ? z[k].trim() : z[k]; });
   return o;
 }

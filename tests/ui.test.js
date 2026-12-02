@@ -1201,6 +1201,7 @@ test('Zmiany w jednostce bez flagi „edycja”: nie ma „+ ćwiczenie” ani �
 for (const scheme of ['light', 'dark']) test(`Zmiany w jednostce ${scheme}: dodanie na stałe, usunięcie i przywrócenie, zamiana na stałe`, async () => {
   const calls = [];
   const { ctx, p } = await page(calls, false, { data: EDIT, scheme, api: b => b.fn === 'getExNames' ? EXNAMES : null });
+  await p.clock.install({ time: new Date('2026-12-01T09:00:00') });   // plan EDIT ma daty 1–4.12: bez stałej daty od 2.12 „dziś” to tydz. 2
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   const edits = () => calls.filter(c => c.fn === 'editPlan').map(c => c.args[0]);
   // 1. dodanie ćwiczenia z bazy, na stałe: ten trening i dwa kolejne tygodnie bloku B1 (tydz. 4 to już B2)
@@ -1258,6 +1259,7 @@ for (const scheme of ['light', 'dark']) test(`Zmiany w jednostce ${scheme}: doda
 
 test('Zmiany w jednostce bez sieci: kolejka, po ponownym otwarciu zmiana zostaje; ostatniego ćwiczenia nie da się usunąć', async () => {
   const { ctx, p } = await page([], false, { data: EDIT, api: b => b.fn === 'getExNames' ? EXNAMES : null });
+  await p.clock.install({ time: new Date('2026-12-01T09:00:00') });   // plan EDIT ma daty 1–4.12: bez stałej daty od 2.12 „dziś” to tydz. 2
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.click('#ed-add'); await p.fill('#ed-q', 'Plank boczny'); await p.dispatchEvent('#ed-q', 'input'); await p.click('#ed-res .ow-new');
