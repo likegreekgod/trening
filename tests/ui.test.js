@@ -467,6 +467,32 @@ test('Serie: bez sieci pole żółte, także po ponownym otwarciu', async () => 
   await ctx.close();
 });
 
+// 2.12 (nagranie Damiana): seria zapisana z siecią, potem odświeżenie strony bez sieci → kopia `d_` jest sprzed zapisu,
+// więc seria wyglądała na niezrobioną; lista „wysłane od ostatniego getData” (qs_) ją przywraca, świeże getData ją czyści
+test('Serie: zapisane z siecią zostają po odświeżeniu bez sieci; usunięcie też', async () => {
+  const { ctx, p } = await page([], false, { data: PRO });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+  await p.click('.set[data-o="1"][data-s="1"] .ok'); await p.waitForTimeout(200);
+  await p.click('.set[data-o="1"][data-s="2"] .ok'); await p.waitForTimeout(200);
+  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('q_kabc') || '[]')), []);   // poszły od razu, kolejka pusta
+  assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('qs_kabc')).map(i => i.fn + ':' + i.payload.set)), ['logSet:1', 'logSet:2']);
+  await p.evaluate(() => send('deleteSet', { week: 1, day: 'T1', order: 1, set: 2 }));             // np. „Wyczyść trening”: usunięcie też przetrwa
+  await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
+  await p.goto(base); await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
+  assert.match(await p.textContent('#sync'), /offline/);
+  assert.equal(await p.getAttribute('.set[data-o="1"][data-s="1"]', 'data-st'), 'ok');
+  assert.equal(await p.$eval('.set[data-o="1"][data-s="1"] .ok', b => b.classList.contains('pend')), false);   // wysłana: nie żółta
+  assert.notEqual(await p.getAttribute('.set[data-o="1"][data-s="2"]', 'data-st'), 'ok');
+  // sieć wraca: getData ma już te zapisy, lista się czyści
+  await ctx.unroute('**/macros/**');
+  await ctx.route('**/macros/**', async r => { const b = JSON.parse(r.request().postData() || '{}');
+    await r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }, body: JSON.stringify({ ok: true, result: b.fn === 'getData' ? PRO : { ok: true } }) }); });
+  await p.goto(base); await p.waitForFunction(() => /gotowe|zsynchronizowano/.test(document.querySelector('#sync').textContent));
+  assert.equal(await p.evaluate(() => localStorage.getItem('qs_kabc')), null);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 // --- PR 5: przerwa, Wake Lock, talerze ---
 const KPLAN = Object.assign({}, PRO, { plan: PRO.plan.concat([{ week: 1, day: 'T1', title: 'FBW A', date: '2026-10-06', order: 3, name: 'Plank', prio: 'K', sets: 2, reps: '30 s', pct: null, kg: 'BW', rpe: '', note: '', extra: 0, drop: 0 }]) });
 
