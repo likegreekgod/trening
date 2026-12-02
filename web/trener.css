@@ -1,4 +1,8 @@
 /* Style panelu trenera (web/trener.html). Tokeny są w tokens.css; zasady w docs/wyglad.md. */
+/* ikony (web/ikony.js, ik('nazwa')): rozmiar z napisu obok; komponent może nadpisać rozmiar niżej */
+svg.ik{width:1.2em;height:1.2em;vertical-align:-.25em;flex:none;overflow:visible}
+/* przycisk w układzie flex gubi odstęp między ikoną a napisem, więc margines */
+:is(.sb,a.b) > svg.ik:first-child{margin-inline-end:.35em}
 /* ---------- panel trenera: układ na komputer (lista po lewej, treść), na telefonie w jednej kolumnie ---------- */
 *{box-sizing:border-box}
 /* bez powiększania dwoma palcami i podwójnym dotknięciem (26.11, prośba Damiana): przypadkowe powiększenie w trakcie treningu.

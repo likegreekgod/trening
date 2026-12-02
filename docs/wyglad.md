@@ -28,7 +28,7 @@ Nowy ekran składa się z części opisanych niżej. Nowa część (inny przycis
 - Wersaliki tylko w przycisku głównym i w tytułach. Przełączniki (`.seg`, `.btn.tg`, `.sc`) zdaniowo, 13 px.
 - Wysokość: `--h` 44 px (cel dotyku), `--h-main` 52 px (główny i pasek „‹ / Następne” trybu skupienia).
 - Ikona w górnym pasku (`.hhelp`, ? pomocy): cel 44 px, kółko 26 px z obrysem `--bar-muted`, kropka `--accent` = coś nowego (znacznik „teraz”). Nowa ikona w pasku tylko tak.
-- **Panel trenera** ma te same cztery rodzaje pod swoimi klasami: główny `.b.p`, `.sb.acc` (▶ Prowadź), `.kgo` (▶ Prowadź trening w nagłówku karty klienta), 44 px zamiast 52; zwykły `.b`, `.sb`, `.cp` (z myszą 40 px, 13 px); cichy `.b.q`; niszczący `.b.x`, `.cp.danger`. Link w zdaniu: `.txl`; pozycja lewego menu: `aside .mi`. Jeden główny na ekranie: w „Dziś trenują” tylko przy pierwszym treningu do poprowadzenia, w karcie klienta ▶ Prowadź trening w nagłówku (przy jednostkach w Planie zwykłe ▶ Prowadź), w formularzu „Zapisz” (do pierwszej zmiany wyszarzony). Bez `style="…"` w szablonach panelu: klasy pomocnicze `.w1` / `.w2` (szerokość karty 640 / 820 px), `.t2` (13 px), `.m0`, `.mt0`…`.mt14`, `.mb6`, `.nob`, `.bare`, `.plain`, `.ci`; `style` tylko dla wartości liczonych (szerokość paska, kolor klienta).
+- **Panel trenera** ma te same cztery rodzaje pod swoimi klasami: główny `.b.p`, `.sb.acc` (Prowadź), `.kgo` (Prowadź trening w nagłówku karty klienta), 44 px zamiast 52; zwykły `.b`, `.sb`, `.cp` (z myszą 40 px, 13 px); cichy `.b.q`; niszczący `.b.x`, `.cp.danger`. Link w zdaniu: `.txl`; pozycja lewego menu: `aside .mi`. Jeden główny na ekranie: w „Dziś trenują” tylko przy pierwszym treningu do poprowadzenia, w karcie klienta Prowadź trening w nagłówku (przy jednostkach w Planie zwykłe Prowadź), w formularzu „Zapisz” (do pierwszej zmiany wyszarzony). Bez `style="…"` w szablonach panelu: klasy pomocnicze `.w1` / `.w2` (szerokość karty 640 / 820 px), `.t2` (13 px), `.m0`, `.mt0`…`.mt14`, `.mb6`, `.nob`, `.bare`, `.plain`, `.ci`; `style` tylko dla wartości liczonych (szerokość paska, kolor klienta).
 - Pełny ekran zegara (EMOM, stoper, oceny) ma własne duże przyciski na ciemnym tle `--panel`: to wyjątek, nie wzór.
 
 ## Kolor akcentu
@@ -86,7 +86,7 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 | Zamiana ćwiczenia | Zamień | „⋯” ćwiczenia |
 | Brak czasu | Skróć trening | „⋯” górnego paska |
 | Czyszczenie | Wyczyść trening; Usuń → usuń? | niszczące, drugie dotknięcie |
-| Odpowiedź klienta | ↩ Odpowiedz | komentarze trenera |
+| Odpowiedź klienta | Odpowiedz (ikona odpowiedzi) | komentarze trenera |
 | Przejście do akcji z pustego stanu | Przejdź do treningu, Przejdź do dyspozycji, Sprawdź ponownie | `emptyCard` |
 | Widok | Tryb skupienia / Cała lista | „⋯” górnego paska |
 
@@ -98,7 +98,7 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 
 - Plan i Trening mają nad listą pasek dni (`weekBar` / `bindWeekBar`): taśma `.wk-s` przewijana palcem w bok z dociąganiem do dnia (`scroll-snap-type: x mandatory`, `scroll-snap-align: center`), pełne tygodnie z lib `stripWeeks` (jednostki z planu, nie dalej niż pół roku wstecz, dziś ± 2 tyg.). Przed poniedziałkiem kreska przerywana (`.wk-d.mon`), brzegi przygaszone maską.
 - Dziś (`.wk-d.now`): szerszy i wyższy kafel, ramka akcentu, podpis „Dziś”, cyfra `--fs-6`; to jedyny znacznik „teraz” w pasku. Dzień z treningiem: tło `--surface-2` (`.has`), oznaczenia S1 / T1 w kolorach stanu jak dotąd (zrobiony `--ok`, zaległy `--bad`, dziś akcent, pominięty przekreślony).
-- Na starcie na środku stoi dziś (albo dzień bieżącej jednostki, gdy oglądany tydzień nie jest bieżący). Po zatrzymaniu przewijania (`scrollend`, zapas 140 ms) tydzień dnia na środku staje się oglądanym tygodniem (`WK`, dzień `WKF`): tytuł „Blok · tydz.”, okno tygodnia i lista Planu. W trakcie przewijania lista stoi. ◀ ▶ przewijają o tydzień, „Dziś” wraca. Dotknięcie dnia = trening, przytrzymanie = zmiana dnia (przewijanie przerywa przytrzymanie).
+- Na starcie na środku stoi dziś (albo dzień bieżącej jednostki, gdy oglądany tydzień nie jest bieżący). Po zatrzymaniu przewijania (`scrollend`, zapas 140 ms) tydzień dnia na środku staje się oglądanym tygodniem (`WK`, dzień `WKF`): tytuł „Blok · tydz.”, okno tygodnia i lista Planu. W trakcie przewijania lista stoi. Strzałki przewijają o tydzień, „Dziś” wraca. Dotknięcie dnia = trening, przytrzymanie = zmiana dnia (przewijanie przerywa przytrzymanie).
 - Kafle ≥ 44 px (telefon 46 / dziś 60, od 768 px 58 / 76). `docs/zmiany/2026-12-01-pasek-dni.md`.
 
 ## Pomoc klienta
@@ -129,6 +129,15 @@ Dwa progi wspólne dla aplikacji, panelu i pary (od 1.12, PR 5 przeglądu): **76
 Tryb skupienia od 768 px jest domyślny, dopóki klient sam nie wybierze „Cała lista” (`fx_<klucz>`). Zrobiony krok listy kroków ma klasę `.dn` (zielone kółko z ✓, licznik serii), nie `.ok`, bo `.ok` to przycisk ✓ serii. Dwie kolumny kart to `column-count: 2` z `break-inside: avoid` (kolejność czytania w dół kolumny), Dyspozycja ma siatkę z dwoma `.rd-col`. Okno `#sheet` od 768 px to karta zaokrąglona ze wszystkich stron, 16 px nad dolnym menu, z przewijaniem w środku (`max-height` z `dvh`); na telefonie arkusz od dolnej krawędzi.
 
 Wyjątek: 399 px dla małych telefonów (iPhone SE / mini). Media query nie zna zmiennych CSS, więc liczby są wpisane; test „progi szerokości” odrzuca inne wartości. Ekran dotykowy (`(pointer: coarse)`, telefon i iPad) dostaje w panelu cele 44 px; z myszą panel zostaje gęstszy.
+
+## Ikony
+
+Jeden zestaw w `web/ikony.js` (od 2.12, PR 8 przeglądu, W4) dla aplikacji, panelu i pary: siatka 24 px, kreska 2 px, kwadratowe końce, kolor z tekstu (`currentColor`), rozmiar 1,2 litery (`svg.ik` na początku `app.css`, `trener.css`, `para.css`), więc ikona rośnie z napisem obok. W kodzie `ik('nazwa')` (drugi argument = dodatkowa klasa); nieznana nazwa rzuca błąd. Ikona jest zawsze `aria-hidden`: znaczenie niesie napis obok albo `aria-label` przycisku. Wszystkie ikony z nazwami: `web/styl.html`, „Ikony”.
+
+- Jedno znaczenie = jedna ikona: ✕ (`close`) tylko zamyka, Usuń = kosz (`trash`), Pomiń = przekreślone kółko (`skip`), Zamień = dwie strzałki (`swap`), Połącz = ogniwo (`link`), na czas = stoper (`timer`), Jak wykonać = kółko z trójkątem (`how`).
+- Znakami zostają: ✓ i ✕ stanu serii, światła 🟢 🟡 🔴 ✖, ▲ ▼ przy liczbach, ▾ rozwinięcia, ⊘ pominiętej jednostki w pasku dni i kalendarzu, ‹ › przy filmach w panelu, −15 / +15 i „− seria / + seria”.
+- Menu panelu po lewej (`.ico`) ma swoje ikony z zaokrąglonymi końcami; zostały bez zmian.
+- Nowa ikona tylko w `web/ikony.js` (i jej kopia w `styl.html`); test „ikony” odrzuca dawne znaki (✎ ⏱ ⛓ ⧉ ⇄ ☰ ↺ ★ …) w szablonach i nazwy spoza zestawu. W treści pomocy (`pomoc.json`, `pomoc-trener.json`) przyciski nazywamy słowem, bez znaku.
 
 ## Warstwy
 

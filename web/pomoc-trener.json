@@ -3,7 +3,7 @@
   "grupy": [
     { "h": "Codziennie", "tematy": [
       { "id": "dzis", "h": "Dziś i Skrzynka", "k": "pulpit skrzynka sygnały dziś trenują odpowiedzi przelicz",
-        "t": ["**Dziś trenują** to jednostki klientów z datą na dziś: czeka, w trakcie (z paskiem serii) albo zrobiona. Przy czekającej i trwającej jest **▶ Prowadź**, przy zrobionej **Sesja**.",
+        "t": ["**Dziś trenują** to jednostki klientów z datą na dziś: czeka, w trakcie (z paskiem serii) albo zrobiona. Przy czekającej i trwającej jest **Prowadź**, przy zrobionej **Sesja**.",
               "**Skrzynka** zbiera to, co wymaga Twojej uwagi: czerwone sygnały, filmy bez komentarza, bloki do zamknięcia, koniec planu, pakiety i propozycje asystenta AI. Filtry nad listą zawężają ją do jednego rodzaju.",
               "Liczby i sygnały pochodzą z przeliczenia arkusza. Godzina przeliczenia jest na dole menu („dane z …”). **przelicz** robi to od razu."] },
       { "id": "kalendarz", "h": "Kalendarz i przesuwanie", "k": "kalendarz tydzień miesiąc przeciągnij przesuń dzień bez daty",
@@ -12,7 +12,7 @@
               "**Bez daty** to najbliższy tydzień planu, w którym jednostki nie mają dni (np. okno tygodnia)."] },
       { "id": "jednostka", "h": "Okno jednostki i edycja", "k": "okno jednostki edytuj kolejność usuń pomiń połącz obwód strzałki esc",
         "t": ["Dotknij jednostki w Kalendarzu albo w Planie. `←` `→` przechodzą do sąsiedniej, `Esc` zamyka. Okno ze zmianami nie zamyka się od kliknięcia obok.",
-              "**✎ Edytuj**: kolejność przez przeciągnięcie za **⋮⋮**, strzałki **↑ ↓** albo `Alt` + `↑` `↓`; **✕** usuwa ćwiczenie, **A/B/K** zmienia priorytet, **⛓ Połącz zaznaczone** robi obwód. **Także kolejne tygodnie** przenosi zmianę dalej w bloku.",
+              "**Edytuj**: kolejność przez przeciągnięcie za **uchwyt** (sześć kropek), strzałki w górę i w dół albo `Alt` + `↑` `↓`; **kosz** usuwa ćwiczenie, **A/B/K** zmienia priorytet, **Połącz zaznaczone** robi obwód. **Także kolejne tygodnie** przenosi zmianę dalej w bloku.",
               "**Usuń z planu** i **Pomiń…** działają tylko w jednostce bez zapisanych serii. Usuwanie wymaga dwóch dotknięć."] },
       { "id": "plan", "h": "Plan bloku: siatka i kopiowanie", "k": "plan siatka lista shift kopiuj tydzień dodaj tydzień edytuj kg",
         "t": ["Karta klienta → **Plan**. Na komputerze **Siatka** (tygodnie × dni) albo **Lista**; na telefonie lista.",
@@ -22,13 +22,13 @@
     { "h": "Filmy", "tematy": [
       { "id": "filmy", "h": "Odtwarzacz i klawisze", "k": "film odtwarzacz klawisze spacja klatka tempo pełny ekran powiększ pętla",
         "t": ["`Spacja` start / pauza, `←` `→` klatka w tył i w przód, `1` `2` `3` tempo ¼×, ½×, 1×, `F` pełny ekran, `Esc` wyjście.",
-              "Powiększenie palcami albo kółkiem myszy; dwa dotknięcia wracają do 1×. **⟲ Pętla** odtwarza film w kółko.",
+              "Powiększenie palcami albo kółkiem myszy; dwa dotknięcia wracają do 1×. **Pętla** odtwarza film w kółko.",
               "Czarny obraz, a słychać dźwięk? Pod filmem jest podpowiedź z formatem pliku i przycisk **Otwórz na Dysku**."] },
       { "id": "komentarz", "h": "Komentarz z chwilą w filmie", "k": "komentarz chwila czas wstaw kreski ta sama uwaga inne serie",
-        "t": ["**⏱ Wstaw chwilę** dopisuje na początku linii czas, np. „0:23,5”. Taka linia jest kreską na pasku filmu, a klient może ją dotknąć i film przewinie się w to miejsce.",
-              "**Zapisz też do innych serii** dopisuje tę samą uwagę do zaznaczonych serii ćwiczenia (bez linii z chwilą). **↺ Ten sam błąd** wstawia uwagę z poprzedniej serii."] },
+        "t": ["**Wstaw chwilę** dopisuje na początku linii czas, np. „0:23,5”. Taka linia jest kreską na pasku filmu, a klient może ją dotknąć i film przewinie się w to miejsce.",
+              "**Zapisz też do innych serii** dopisuje tę samą uwagę do zaznaczonych serii ćwiczenia (bez linii z chwilą). **Ten sam błąd** wstawia uwagę z poprzedniej serii."] },
       { "id": "rysuj", "h": "Rysowanie po filmie", "k": "rysuj rysik pencil linia kąt strzałka cofnij ponów",
-        "t": ["**✎ Rysuj** zatrzymuje film i otwiera narzędzia. Rysik rysuje, palec przesuwa i powiększa obraz.",
+        "t": ["**Rysuj** zatrzymuje film i otwiera narzędzia. Rysik rysuje, palec przesuwa i powiększa obraz.",
               "Dwa palce stuknięciem = cofnij, trzy = ponów. Narysuj i przytrzymaj = prosta albo okrąg; kąt = trzy stuknięcia (np. bark, biodro, kolano). Klient zobaczy rysunek w chwili, w której go zrobiłeś: film sam się tam zatrzyma."] },
       { "id": "wgraj", "h": "Film z komputera i tor sztangi", "k": "wgraj komputer tor sztangi prędkość vbt",
         "t": ["Filmy → **Wgraj z komputera**: wybierz klienta, jednostkę i serię, a film trafi do tej serii na Dysk klienta.",
@@ -36,11 +36,11 @@
     ] },
     { "h": "Na sali", "tematy": [
       { "id": "prowadz", "h": "Prowadź trening", "k": "prowadź trening telefon klienta zmień plan ćwiczenie notatka zaplanuj następną",
-        "t": ["**▶ Prowadź** (Dziś trenują, karta klienta, Plan) otwiera aplikację klienta na Twoim telefonie albo iPadzie z pomarańczowym paskiem „Prowadzisz · imię”. Zapisy idą do danych klienta.",
-              "W trakcie: **+ Ćwiczenie**, **✎ zmień plan**, **− seria / + seria**, notatka przy ćwiczeniu **🔒 tylko ja** albo **👁 dla klienta**.",
-              "Po **Zakończ i zapisz** okno **Zaplanuj następną** proponuje tę jednostkę w kolejnym tygodniu. **✕ Wyjdź** wraca do panelu."] },
+        "t": ["**Prowadź** (Dziś trenują, karta klienta, Plan) otwiera aplikację klienta na Twoim telefonie albo iPadzie z pomarańczowym paskiem „Prowadzisz · imię”. Zapisy idą do danych klienta.",
+              "W trakcie: **+ Ćwiczenie**, **zmień plan**, **− seria / + seria**, notatka przy ćwiczeniu **tylko ja** (kłódka) albo **dla klienta** (oko).",
+              "Po **Zakończ i zapisz** okno **Zaplanuj następną** proponuje tę jednostkę w kolejnym tygodniu. **Wyjdź** wraca do panelu."] },
       { "id": "para", "h": "Dwie osoby naraz", "k": "para dwie osoby prowadź parę przerwa ipad obok",
-        "t": ["**⇆ Prowadź parę** w Dziś trenują albo „⋯” → Para w Prowadź. Każda osoba ma swoją zakładkę z przerwą i postępem; koniec przerwy u drugiej osoby miga na jej zakładce.",
+        "t": ["**Prowadź parę** w Dziś trenują albo „⋯” → Para w Prowadź. Każda osoba ma swoją zakładkę z przerwą i postępem; koniec przerwy u drugiej osoby miga na jej zakładce.",
               "Na iPadzie w poziomie obie osoby są obok siebie."] },
       { "id": "bezplanu", "h": "Trening bez planu i szablony", "k": "bez planu szablon jak ostatnio nowa jednostka",
         "t": ["Wejście w Prowadź bez jednostki na dziś proponuje **Jak ostatnio**, szablon albo pustą listę. Jednostka zapisuje się jako trening prowadzony (P), poza wykonaniem planu.",
@@ -49,7 +49,7 @@
     { "h": "Klienci i rozliczenia", "tematy": [
       { "id": "nowy", "h": "Nowy klient, link i Pierwsze kroki", "k": "nowy klient link kopiuj wyślij pierwsze kroki instrukcja nowy link",
         "t": ["Klienci → **+ Nowy klient**: imię, tryb (PROSTY albo PRO), zamiana. Dostajesz link z kluczem.",
-              "**⧉ Kopiuj link** albo **↗ Wyślij…**. **Kopiuj z instrukcją** dokłada link do strony **Pierwsze kroki**: jak dodać aplikację na ekran główny, zapisać serię i nagrać film.",
+              "**Kopiuj link** albo **Wyślij…**. **Kopiuj z instrukcją** dokłada link do strony **Pierwsze kroki**: jak dodać aplikację na ekran główny, zapisać serię i nagrać film.",
               "**Wygeneruj nowy link** (dwa dotknięcia) unieważnia stary link, a dane klienta zostają."] },
       { "id": "pakiety", "h": "Pakiety i rozliczenia", "k": "pakiet rozliczenia prowadzone csv licznik",
         "t": ["Karta klienta → **Pakiet treningów**: zakup (liczba, ważność, cena) albo korekta ±1. **Klient widzi licznik** pokazuje stan pakietu w jego aplikacji.",
@@ -57,16 +57,16 @@
               "Rozliczenia: miesiąc prowadzonych treningów z **Pobierz CSV** i lista wszystkich pakietów, najmniej zostało na górze."] },
       { "id": "bloki", "h": "Zamknięcie bloku i następny blok", "k": "blok zamknij wnioski dla klienta szkic ai następny blok",
         "t": ["Karta klienta → **Bloki**: **Wnioski (tylko Ty)** i **Dla klienta**. Klient widzi tylko drugie pole, w raporcie po bloku.",
-              "**✦ Szkic AI** pisze propozycję z danych bloku (bez imienia); zapisujesz dopiero Ty. **Następny blok** szkicuje plan, który po **Wczytaj do planu** trafia do planu klienta."] }
+              "**Szkic AI** pisze propozycję z danych bloku (bez imienia); zapisujesz dopiero Ty. **Następny blok** szkicuje plan, który po **Wczytaj do planu** trafia do planu klienta."] }
     ] },
     { "h": "Claude", "tematy": [
       { "id": "claude", "h": "Panel w Claude", "k": "claude mcp konektor narzędzia karta polecenie",
         "t": ["W Claude (konektor „Siła z Ruchu – trener”) pytasz zwykłym językiem, np. „kto dziś trenuje”, „pokaż kalendarz Ani na ten tydzień”, „przesuń jej czwartek na piątek”.",
               "Claude czyta dane od razu, ale zmienia plan, komentarze i bazę ćwiczeń tylko wtedy, gdy wyraźnie o to poprosisz. Każdy taki zapis jest w zakładce API arkusza jako „claude: …”.",
-              "Karty w Claude (Dziś, klient, kalendarz, plan bloku, film) mają te same przyciski co panel: przeciąganie, **▶ Prowadź**, **Otwórz w panelu**."] },
+              "Karty w Claude (Dziś, klient, kalendarz, plan bloku, film) mają te same przyciski co panel: przeciąganie, **Prowadź**, **Otwórz w panelu**."] },
       { "id": "asystent", "h": "Asystent AI klienta", "k": "asystent ai bot klienta propozycje zasady klucz",
         "t": ["Ustawienia klienta → **Asystent AI**: klucz dla bota klienta i uprawnienia. Bot działa tylko w granicach Twoich zasad (Ustawienia → AI).",
-              "Propozycje bota czekają na Dziś w karcie **Od asystenta AI**: **Tak**, **Nie** albo „zapamiętaj jako zasadę”. Zmiany zrobione samodzielnie (gdy włączysz „sam skraca”) cofniesz przyciskiem **↶ Cofnij**."] }
+              "Propozycje bota czekają na Dziś w karcie **Od asystenta AI**: **Tak**, **Nie** albo „zapamiętaj jako zasadę”. Zmiany zrobione samodzielnie (gdy włączysz „sam skraca”) cofniesz przyciskiem **Cofnij**."] }
     ] }
   ]
 }

@@ -3,6 +3,8 @@
 /* Panel trenera (docs/plan-panel.md). Dane tylko z serwera, nic o klientach nie zostaje w przeglądarce poza biletem logowania. */
 const TL = window.TL, $ = s => document.querySelector(s);
 const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+/** element listy z ikoną: { ik: 'nazwa', t: 'tekst' } → ikona + tekst (ucieczka), zwykły napis → esc (np. [..].filter(Boolean).map(escI).join(' · ')) */
+const escI = x => x && typeof x === 'object' ? ik(x.ik) + ' ' + esc(x.t) : esc(x);
 const nf = v => { const x = Number(String(v === undefined || v === null ? '' : v).replace(',', '.').replace(/\s/g, '')); return v === '' || v === null || v === undefined || !isFinite(x) ? NaN : x; };
 const pl = n => String(n).replace('.', ',');
 const fmt1 = v => isFinite(v) ? pl(Math.round(v * 10) / 10) : '–';
@@ -217,7 +219,7 @@ function dzisRow(u, i, all){
   // „▶ Prowadź”: aplikacja klienta w trybie trenera (zapis serii, notatki, ćwiczenia) na tę jednostkę;
   // przycisk główny (akcent) tylko przy pierwszej niezrobionej (w trakcie są na górze), reszta zwykłe: jeden główny na ekranie
   const first = all.findIndex(x => x.st !== 'done') === i;
-  const act = u.st === 'done' ? go(kHref(u.id, 'sesje'), 'Sesja') : go(liveHref(u.id, u.week, u.day), '▶ Prowadź', first ? 'acc' : '');
+  const act = u.st === 'done' ? go(kHref(u.id, 'sesje'), 'Sesja') : go(liveHref(u.id, u.week, u.day), ik('play') + ' Prowadź', first ? 'acc' : '');
   return '<div class="dr" data-dz="' + esc(u.id + '|' + u.week + '|' + u.day) + '"><span class="ini ' + lvOf(c) + '">' + esc((u.name || '?')[0].toUpperCase()) + '<i></i></span>' +
     '<div class="tx"><b>' + esc(u.name) + '</b><small>' + esc(sub) + '</small>' + bar + '</div>' + act + '</div>';
 }
@@ -235,7 +237,7 @@ function renderDzis(){
     st(idle ? 'lv-warn' : '', idle, 'bez treningu 7+ dni', '', ' st5') + '</div>';
   const dz = PUL.dzis || [];
   const dzIds = [...new Set(dz.filter(u => u.st !== 'done').map(u => u.id))];   // para: dwóch klientów naraz w jednym oknie (para.html)
-  const today = '<div class="card dz-tr"><div class="dz-h"><h2>Dziś trenują · ' + dz.length + '</h2>' + (dzIds.length > 1 ? '<a class="b dz-para" href="' + paraHref([], dzIds) + '">⇆ Prowadź parę</a>' : '') + '</div>' + (dz.length ? '<div class="drs">' + dz.map(dzisRow).join('') + '</div>'
+  const today = '<div class="card dz-tr"><div class="dz-h"><h2>Dziś trenują · ' + dz.length + '</h2>' + (dzIds.length > 1 ? '<a class="b dz-para" href="' + paraHref([], dzIds) + '">' + ik('pair') + ' Prowadź parę</a>' : '') + '</div>' + (dz.length ? '<div class="drs">' + dz.map(dzisRow).join('') + '</div>'
     : '<p class="muted">Nikt nie ma dziś treningu w planie i nikt jeszcze nic nie zapisał.</p>') + '</div>';
   const td = todoItems(), nRep = (PUL.replies || []).length, f = SKF;
   const n = k => k === 'all' ? td.length + nRep : k === 'odp' ? nRep : td.filter(t => t.k === k).length;
@@ -275,7 +277,7 @@ function asyAutoItem(x){
   const meta = [dowDm(x.at.slice(0, 10)) + (x.at.length > 10 ? ' ' + mailAt(x.at).split(' ').pop() : ''), x.week ? 'tydz. ' + x.week + ' · ' + x.day : ''].filter(Boolean).join(' · ');
   return '<div class="api" data-asy="' + pid + '"><div class="aph"><a href="' + kHref(x.id) + '"><b>' + esc(x.name) + '</b></a><span class="muted">' + esc(meta) + '</span><span class="atag">' + (x.typ === 'skrot' ? 'skrócony' : 'zamiana') + '</span></div>' +
     '<p class="apw">' + esc(x.text) + '</p>' + (x.why ? '<p class="apr">Powód klienta: „' + esc(x.why) + '”</p>' : '') +
-    '<div class="row2"><button class="cp" type="button" data-asy-undo="' + pid + '"' + dis + '>' + (st.busy ? 'Cofam…' : st.sure ? 'Na pewno cofnąć?' : '↶ Cofnij') + '</button></div>' +
+    '<div class="row2"><button class="cp" type="button" data-asy-undo="' + pid + '"' + dis + '>' + (st.busy ? 'Cofam…' : st.sure ? 'Na pewno cofnąć?' : ik('undo') + ' Cofnij') + '</button></div>' +
     (st.err ? '<p class="err" role="alert">' + esc(st.err) + '</p>' : '') + '</div>';
 }
 function asyCard(){
@@ -329,7 +331,7 @@ function renderWiecej(){
   $('#recalc-w').onclick = recalc; $('#logout-w').onclick = logout;
 }
 /** odpowiedź klienta na komentarz trenera (Log / Sesje odpowiedz_klienta), pokazywana pod komentarzem */
-const repBox = (text, at, name) => text ? '<div class="rep"><div class="eb">↩ ' + esc(name || 'Klient') + ' odpowiada' + (at ? ' · ' + esc(dowDm(String(at).slice(0, 10))) : '') + '</div><p>' + esc(text) + '</p></div>' : '';
+const repBox = (text, at, name) => text ? '<div class="rep"><div class="eb">' + ik('reply') + ' ' + esc(name || 'Klient') + ' odpowiada' + (at ? ' · ' + esc(dowDm(String(at).slice(0, 10))) : '') + '</div><p>' + esc(text) + '</p></div>' : '';
 function repliesCard(){
   const rs = PUL.replies || [];
   const go = r => r.film ? '#filmy/' + encodeURIComponent(r.id) : '#k/' + encodeURIComponent(r.id) + '/sesje';
@@ -412,9 +414,9 @@ function renderFilmy(who){
     '<p class="row2"><a class="b" target="_blank" rel="noopener" href="' + esc(cur.link) + '">Otwórz na Dysku</a> <a class="b" href="#k/' + encodeURIComponent(cur.id) + '/sesje">Karta klienta</a></p>' +
     '<p class="hint kbd">Klawiatura: spacja = start / pauza, ← → = klatka, 1 / 2 / 3 = ¼× ½× 1×, F = pełny ekran.</p></div>'
     : '<div class="card es"><b>' + (all.length ? 'Wszystkie filmy skomentowane' : 'Brak filmów z 14 dni') + '</b>' + (all.length ? 'Przełącz na „Wszystkie”, żeby obejrzeć skomentowane.' : '') + '</div>';
-  $('#main').innerHTML = head('Ostatnie 14 dni' + (who1 ? ' · ' + esc(who1) : ''), 'Filmy', '<div class="chips"><button class="chip" type="button" data-vall="0" aria-pressed="' + !VALL + '">Bez komentarza</button><button class="chip" type="button" data-vall="1" aria-pressed="' + VALL + '">Wszystkie</button>' + (who ? '<a class="chip" href="#filmy">Wszyscy klienci</a>' : '') + '<a class="chip wgb" href="#filmy/wgraj' + (who ? '/' + encodeURIComponent(who) : '') + '">⇪ Wgraj z komputera</a>' + '</div>') +
+  $('#main').innerHTML = head('Ostatnie 14 dni' + (who1 ? ' · ' + esc(who1) : ''), 'Filmy', '<div class="chips"><button class="chip" type="button" data-vall="0" aria-pressed="' + !VALL + '">Bez komentarza</button><button class="chip" type="button" data-vall="1" aria-pressed="' + VALL + '">Wszystkie</button>' + (who ? '<a class="chip" href="#filmy">Wszyscy klienci</a>' : '') + '<a class="chip wgb" href="#filmy/wgraj' + (who ? '/' + encodeURIComponent(who) : '') + '">' + ik('upload') + ' Wgraj z komputera</a>' + '</div>') +
     '<div class="pg">' + (win ? '' : sw) + '<div class="vids' + (items ? '' : ' one') + (win ? ' win' + (VWIN && cur ? ' open' : '') : '') + '">' + (items ? '<div class="vlist">' + items + '</div>' : '') +
-    (win && cur && !VWIN ? '' : win && cur ? '<div class="vbk" data-vx></div><div class="vwin" role="dialog" aria-modal="true" aria-label="Film"><div class="vwh"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t"><b>Film ' + (ix + 1) + ' z ' + list.length + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span></div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button><button class="ib vxb" type="button" data-vx aria-label="Zamknij film">✕</button></div>' + view + '</div>' : view) + '</div></div>';
+    (win && cur && !VWIN ? '' : win && cur ? '<div class="vbk" data-vx></div><div class="vwin" role="dialog" aria-modal="true" aria-label="Film"><div class="vwh"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t"><b>Film ' + (ix + 1) + ' z ' + list.length + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span></div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button><button class="ib vxb" type="button" data-vx aria-label="Zamknij film">' + ik('close') + '</button></div>' + view + '</div>' : view) + '</div></div>';
   const redraw = () => { if (location.hash.startsWith('#filmy')) renderFilmy(who); };
   document.querySelectorAll('[data-vk]').forEach(b => b.onclick = () => { VSEL = b.dataset.vk; VWIN = true; redraw(); });
   document.querySelectorAll('[data-vx]').forEach(b => b.onclick = () => { VWIN = false; redraw(); const c = document.querySelector('.vi[aria-current="true"]'); if (c) c.focus(); });
@@ -481,15 +483,15 @@ function picMsg(fmt){
 }
 function playerHtml(v){
   const f = FB[v.file] || { st: 'load', pct: 0 };
-  const stage = f.st === 'ok' ? '<video id="pvv" src="' + esc(filmUrl(v.file)) + '" playsinline preload="auto"' + (VLOOP ? ' loop' : '') + '></video><canvas class="rys" id="pvc" aria-hidden="true"></canvas><span class="zoom" hidden></span><span class="buf" hidden>Wczytuję…</span><button class="fsb" type="button" data-pv="fs" aria-label="Pełny ekran">⤢</button>'
+  const stage = f.st === 'ok' ? '<video id="pvv" src="' + esc(filmUrl(v.file)) + '" playsinline preload="auto"' + (VLOOP ? ' loop' : '') + '></video><canvas class="rys" id="pvc" aria-hidden="true"></canvas><span class="zoom" hidden></span><span class="buf" hidden>Wczytuję…</span><button class="fsb" type="button" data-pv="fs" aria-label="Pełny ekran">' + ik('full') + '</button>'
     : f.st === 'err' ? '<div class="pmsg"><b>' + esc(f.err) + '</b>' + (f.more ? '<div class="more">' + f.more.map(x => '<span>' + esc(x) + '</span>').join('') + '</div>' : '') + '<span>' + (f.codec ? '' : '<button class="b" type="button" id="pv-retry">Spróbuj ponownie</button> ') + '<a class="b" target="_blank" rel="noopener" href="' + esc(v.link) + '">Otwórz na Dysku</a></span></div>'
     : '<div class="pmsg"><b>' + (f.pct ? 'Pobieram film…' : 'Łączę z Dyskiem…') + '</b><span class="ld"><b style="width:' + (f.pct || 0) + '%"></b></span></div>';
   const dis = f.st === 'ok' ? '' : ' disabled';
   return '<div class="pv' + (RYSON && f.st === 'ok' ? ' draw' : '') + '" data-file="' + esc(v.file) + '"><div class="stage">' + stage + '</div><div class="ctl">' +
     '<div class="fst" id="pvf" hidden></div><div class="tl"><span id="pvt">0:00,0</span><div class="bar"><input type="range" id="pvr" min="0" max="1" step="0.01" value="0" aria-label="Chwila filmu"' + dis + '><span class="mk" id="pvm"></span></div><span id="pvd">–</span></div>' +
-    '<div class="btns"><button class="ib" type="button" data-pv="back" aria-label="Klatka wstecz"' + dis + '>‹ klatka</button><button class="ib big" type="button" data-pv="play" aria-label="Odtwarzaj"' + dis + '>▶</button><button class="ib" type="button" data-pv="fwd" aria-label="Klatka naprzód"' + dis + '>klatka ›</button><span class="sp"></span>' +
+    '<div class="btns"><button class="ib" type="button" data-pv="back" aria-label="Klatka wstecz"' + dis + '>‹ klatka</button><button class="ib big" type="button" data-pv="play" aria-label="Odtwarzaj"' + dis + '>' + ik('play') + '</button><button class="ib" type="button" data-pv="fwd" aria-label="Klatka naprzód"' + dis + '>klatka ›</button><span class="sp"></span>' +
     '<div class="spd" role="group" aria-label="Prędkość">' + [[0.25, '¼×'], [0.5, '½×'], [1, '1×']].map(x => '<button class="ib" type="button" data-spd="' + x[0] + '" aria-pressed="' + (VSPD === x[0]) + '"' + dis + '>' + x[1] + '</button>').join('') + '</div>' +
-    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>⟲</button><button class="ib rysb" type="button" data-pv="draw" aria-pressed="' + (RYSON && f.st === 'ok') + '" title="Rysuj po filmie: linie, kąty, napisy"' + dis + '>✎ Rysuj</button>' + hq('filmy', 'klawisze i gesty w odtwarzaczu') + '<button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">✕</button></div>' +
+    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>' + ik('again') + '</button><button class="ib rysb" type="button" data-pv="draw" aria-pressed="' + (RYSON && f.st === 'ok') + '" title="Rysuj po filmie: linie, kąty, napisy"' + dis + '>' + ik('edit') + ' Rysuj</button>' + hq('filmy', 'klawisze i gesty w odtwarzaczu') + '<button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">' + ik('close') + '</button></div>' +
     '<div class="rtb" id="pvrt" hidden></div>' +
     '<div class="hint tch">Powiększ dwoma palcami, przesuń jednym. Dwa dotknięcia = z powrotem 1×.</div></div></div>';
 }
@@ -503,8 +505,8 @@ function playerBind(v, redraw){
     vid.style.transform = Z.s === 1 ? '' : 'translate(' + Z.x + 'px,' + Z.y + 'px) scale(' + Z.s + ')'; if (cv) cv.style.transform = vid.style.transform;
     zl.hidden = Z.s === 1; zl.textContent = pl(Z.s.toFixed(1)) + '× · dotknij dwa razy, żeby wrócić'; };
   const tick = () => { if (!vid.isConnected || !$('#pvt')) return; const d = vid.duration || 0; $('#pvt').textContent = tFmt(vid.currentTime, true); if (d) { rng.max = d; rng.value = vid.currentTime; rng.style.setProperty('--p', (vid.currentTime / d * 100) + '%'); }
-    pv.querySelector('[data-pv="play"]').textContent = vid.paused ? '▶' : '❚❚'; pv.querySelector('[data-pv="play"]').setAttribute('aria-label', vid.paused ? 'Odtwarzaj' : 'Pauza');
-    const w = $('#kf-ins'); if (w) w.textContent = '⏱ Wstaw chwilę ' + tFmt(vid.currentTime, true); if (rb) rb.tick(); };
+    pv.querySelector('[data-pv="play"]').innerHTML = ik(vid.paused ? 'play' : 'pause'); pv.querySelector('[data-pv="play"]').setAttribute('aria-label', vid.paused ? 'Odtwarzaj' : 'Pauza');
+    const w = $('#kf-ins'); if (w) w.innerHTML = ik('timer') + ' Wstaw chwilę ' + tFmt(vid.currentTime, true); if (rb) rb.tick(); };
   let raf = 0; const loop = () => { tick(); raf = vid.paused ? 0 : requestAnimationFrame(loop); };
   // rozmiar filmu liczony z jego wymiarów i wpisany w piksele: Edge potrafi zignorować object-fit i rozciągnąć obraz na całą scenę
   const fit = () => { const vw = vid.videoWidth, vh = vid.videoHeight, sw = st.clientWidth, sh = st.clientHeight;
@@ -590,7 +592,7 @@ function rysBind(v, pv, vid, st){
     tbar.innerHTML = '<div class="rr"><div class="rt" role="group" aria-label="Narzędzie">' + RYS.TOOLS.map(x => '<button class="ib" type="button" data-rt="' + x[0] + '" aria-pressed="' + (ed.tool === x[0]) + '" title="' + esc(x[2]) + '" aria-label="' + esc(x[2]) + '">' + x[1] + '</button>').join('') + '</div>' +
       '<div class="rc" role="group" aria-label="Kolor">' + RYS.COLORS.map((c, i) => '<button type="button" data-rc="' + i + '" aria-pressed="' + (ed.color === i) + '" aria-label="' + RYS.NAMES[i] + '" title="' + RYS.NAMES[i] + '" style="--c:' + c + '"></button>').join('') + '</div></div>' +
       '<div class="rr"><div class="rd" role="group" aria-label="Jak długo widać rysunek"><button class="ib" type="button" data-rd="' + TL.RYS_D + '" aria-pressed="' + (ed.dur > 0) + '">' + pl(TL.RYS_D) + ' s</button><button class="ib" type="button" data-rd="0" aria-pressed="' + (ed.dur === 0) + '">do końca</button></div>' +
-      '<button class="ib" type="button" data-ra="undo" aria-label="Cofnij" title="Cofnij (stuknij dwoma palcami)">↶</button><button class="ib" type="button" data-ra="redo" aria-label="Ponów" title="Ponów (stuknij trzema palcami)">↷</button>' +
+      '<button class="ib" type="button" data-ra="undo" aria-label="Cofnij" title="Cofnij (stuknij dwoma palcami)">' + ik('undo') + '</button><button class="ib" type="button" data-ra="redo" aria-label="Ponów" title="Ponów (stuknij trzema palcami)">' + ik('redo') + '</button>' +
       '<button class="ib" type="button" data-ra="clear" title="Usuwa rysunki widoczne w tej chwili filmu">Usuń z tej chwili</button><span class="sp"></span>' +
       '<button class="b p" type="button" data-ra="save"' + (dirty && !SV.busy ? '' : ' disabled') + '>Zapisz rysunki</button></div>' +
       '<p class="hint" id="pvrs" role="status">' + msg + '</p>' +
@@ -654,7 +656,7 @@ document.addEventListener('keydown', e => {
 function marks(){
   const vid = $('#pvv'), m = $('#pvm'), t = $('#kf-txt'); if (!vid || !m || !vid.duration) { if (m) m.innerHTML = ''; return; }
   m.innerHTML = komTimes(t ? t.value : '').filter(s => s <= vid.duration).map(s => '<button type="button" style="left:' + (s / vid.duration * 100) + '%" data-seek="' + s + '" aria-label="Przejdź do ' + tFmt(s, true) + '" title="' + tFmt(s, true) + '"></button>').join('');
-  m.innerHTML += TL.rysTimes(PVK.rys ? PVK.rys() : []).filter(s => s <= vid.duration).map(s => '<button class="rm" type="button" style="left:' + (s / vid.duration * 100) + '%" data-seek="' + s + '" aria-label="Rysunek ' + tFmt(s, true) + '" title="✎ ' + tFmt(s, true) + '"></button>').join('');
+  m.innerHTML += TL.rysTimes(PVK.rys ? PVK.rys() : []).filter(s => s <= vid.duration).map(s => '<button class="rm" type="button" style="left:' + (s / vid.duration * 100) + '%" data-seek="' + s + '" aria-label="Rysunek ' + tFmt(s, true) + '" title="Rysunek ' + tFmt(s, true) + '"></button>').join('');
   m.querySelectorAll('[data-seek]').forEach(b => b.onclick = () => { vid.pause(); vid.currentTime = Number(b.dataset.seek); });
 }
 /* Ta sama uwaga do kilku serii (29.11.2026, docs/zmiany/2026-11-29-ta-sama-uwaga-filmy.md): inne serie tego ćwiczenia z filmem
@@ -682,14 +684,14 @@ function komFilmDraw(v, who){
     '<button class="cur" type="button" disabled>Seria ' + esc(v.set) + ' · ten film</button>' +
     sibs.map(x => { const on = st.also.indexOf(vKey(x)) >= 0;
       return '<button type="button" data-kfa="' + esc(vKey(x)) + '" aria-pressed="' + on + '"' + dis + '>' + (on ? '✓ ' : '') + 'Seria ' + esc(x.set) + ' <small>' + (x.kom ? 'ma komentarz · dopisze' : 'bez komentarza') + '</small></button>'; }).join('') + '</div>' +
-    '<p class="hint">' + (!sel.length ? 'Gdy już obejrzałeś inne serie i błąd jest ten sam, zaznacz je: jeden zapis trafi do wszystkich. Inaczej przy następnym filmie wystarczy „↺ Jak w serii …”.' : !shared && text.trim() ? 'Zostały same linie z chwilą filmu, więc zapiszą się tylko przy tym filmie.' : 'Linie z chwilą (np. „0:01,2 …”) zostają tylko przy tym filmie, bo w innym filmie ta chwila wypada gdzie indziej. Reszta trafi do zaznaczonych serii, a klient zobaczy ją raz, jako „serie ' + esc(TL.setsRange(setSort([v.set].concat(sel.map(x => x.set))))) + '”.') + '</p></div>' : '';
+    '<p class="hint">' + (!sel.length ? 'Gdy już obejrzałeś inne serie i błąd jest ten sam, zaznacz je: jeden zapis trafi do wszystkich. Inaczej przy następnym filmie wystarczy „Jak w serii …”.' : !shared && text.trim() ? 'Zostały same linie z chwilą filmu, więc zapiszą się tylko przy tym filmie.' : 'Linie z chwilą (np. „0:01,2 …”) zostają tylko przy tym filmie, bo w innym filmie ta chwila wypada gdzie indziej. Reszta trafi do zaznaczonych serii, a klient zobaczy ją raz, jako „serie ' + esc(TL.setsRange(setSort([v.set].concat(sel.map(x => x.set))))) + '”.') + '</p></div>' : '';
   const likeBig = like && !text.trim();
-  w.innerHTML = (likeBig ? '<div class="like" id="kf-likebox"><div class="t">Seria ' + esc(like.set) + ' ma już uwagę</div><p>' + esc(TL.komShared(like.komT) || like.komT) + '</p><button class="b p" type="button" id="kf-like"' + dis + '>↺ Ten sam błąd: wstaw tę uwagę</button></div>' : '') +
+  w.innerHTML = (likeBig ? '<div class="like" id="kf-likebox"><div class="t">Seria ' + esc(like.set) + ' ma już uwagę</div><p>' + esc(TL.komShared(like.komT) || like.komT) + '</p><button class="b p" type="button" id="kf-like"' + dis + '>' + ik('again') + ' Ten sam błąd: wstaw tę uwagę</button></div>' : '') +
     '<div class="eb" style="margin:14px 0 6px">Twój komentarz</div><textarea id="kf-txt" aria-label="Twój komentarz do filmu" placeholder="Np. 0:03,5 Łokcie wyżej przy wejściu pod sztangę."' + dis + '>' + esc(text) + '</textarea>' +
     (recent.length ? '<div class="kq" role="group" aria-label="Twoje ostatnie uwagi"><div class="eb">Twoje ostatnie uwagi do ' + esc(v.ex) + ' · dotknij, żeby dopisać</div>' + recent.map((t, i) => '<button type="button" data-kfq="' + i + '"' + dis + '>+ ' + esc(t) + '</button>').join('') + '</div>' : '') +
     sameBox +
-    '<div class="row2"><button class="b" type="button" id="kf-ins"' + (FB[v.file] && FB[v.file].st === 'ok' ? '' : ' disabled') + '>⏱ Wstaw chwilę 0:00,0</button>' +
-    (like && !likeBig ? '<button class="b" type="button" id="kf-like"' + dis + ' title="' + esc(like.komT) + '">↺ Jak w serii ' + esc(like.set) + '</button>' : '') + '<span class="sp"></span>' +
+    '<div class="row2"><button class="b" type="button" id="kf-ins"' + (FB[v.file] && FB[v.file].st === 'ok' ? '' : ' disabled') + '>' + ik('timer') + ' Wstaw chwilę 0:00,0</button>' +
+    (like && !likeBig ? '<button class="b" type="button" id="kf-like"' + dis + ' title="' + esc(like.komT) + '">' + ik('again') + ' Jak w serii ' + esc(like.set) + '</button>' : '') + '<span class="sp"></span>' +
     (st.ok ? '<span class="saved" role="status">✓ Zapisano' + (st.okSets ? ' przy seriach ' + esc(st.okSets) : '') + '</span>' : '') + '<button class="b p" type="button" id="kf-save"' + dis + '>' + (st.busy ? 'Zapisuję…' : n ? 'Zapisz do ' + (n + 1) + ' filmów' : 'Zapisz') + '</button></div>' +
     (st.err ? '<p class="err" role="alert">' + esc(st.err) + '</p>' : '') + repBox(v.rep, v.repAt, v.name) +
     '<p class="hint mt8">Klient zobaczy komentarz przy tej serii w zakładce Trener. Linia zaczynająca się od „0:03,5” (albo „0:03”) to chwila filmu z dokładnością do 1/10 s: w panelu pokazuje się jako kreska na pasku, którą możesz kliknąć.</p>' +
@@ -730,7 +732,7 @@ const pnRecent = (v, text) => { const have = new Set(String(text || '').split('\
   return out.slice(0, 4); };
 function pnBox(v){
   const st = PN[vKey(v)] = PN[vKey(v)] || {}, text = (st.text !== undefined ? st.text : v.pn) || '', dis = st.busy ? ' disabled' : '', rec = pnRecent(v, text);
-  return '<div class="pn" id="kf-pn"><div class="t">🔒 Twoje wnioski<small>tylko Ty · klient tego nie widzi</small></div>' +
+  return '<div class="pn" id="kf-pn"><div class="t">' + ik('lock') + ' Twoje wnioski<small>tylko Ty · klient tego nie widzi</small></div>' +
     '<textarea id="kf-pn-txt" aria-label="Twoje wnioski, niewidoczne dla klienta" placeholder="Np. Łokcie opóźnione w 3 seriach z rzędu. W następnym bloku: high pull i tall snatch."' + dis + '>' + esc(text) + '</textarea>' +
     (rec.length ? '<div class="kq" role="group" aria-label="Twoje wcześniejsze wnioski"><div class="eb">Wcześniej u ' + esc(v.name) + ' · ' + esc(v.ex) + '</div>' + rec.map((t, i) => '<button type="button" data-pnq="' + i + '"' + dis + '>+ ' + esc(t) + '</button>').join('') + '</div>' : '') +
     '<div class="row2"><span class="sp"></span>' + (st.ok ? '<span class="saved" role="status">✓ Zapisano wnioski</span>' : '') +
@@ -917,8 +919,8 @@ function szForm(){
     '<label class="szs"><span>serie</span><input class="inp" type="number" min="1" max="40" inputmode="numeric" data-szf="sets" value="' + esc(x.sets) + '"' + dis + '></label>' +
     '<label class="szs"><span>powt.</span><input class="inp" data-szf="reps" value="' + esc(x.reps) + '" placeholder="8" autocomplete="off"' + dis + '></label>' +
     '<label class="szs szc"><span>obwód</span><input class="inp" data-szf="circuit" maxlength="1" value="' + esc(x.circuit) + '" placeholder="–" autocomplete="off" title="Ta sama litera przy sąsiednich ćwiczeniach = robione na zmianę"' + dis + '></label>' +
-    '<span class="szm"><button class="cp" type="button" data-szmv="-1" aria-label="W górę"' + (i ? '' : ' disabled') + dis + '>↑</button><button class="cp" type="button" data-szmv="1" aria-label="W dół"' + (i < e.ex.length - 1 ? '' : ' disabled') + dis + '>↓</button>' +
-    '<button class="cp danger" type="button" data-szx aria-label="Usuń ćwiczenie"' + (e.ex.length > 1 ? '' : ' disabled') + dis + '>✕</button></span></div>').join('');
+    '<span class="szm"><button class="cp" type="button" data-szmv="-1" aria-label="W górę"' + (i ? '' : ' disabled') + dis + '>' + ik('up') + '</button><button class="cp" type="button" data-szmv="1" aria-label="W dół"' + (i < e.ex.length - 1 ? '' : ' disabled') + dis + '>' + ik('down') + '</button>' +
+    '<button class="cp danger" type="button" data-szx aria-label="Usuń ćwiczenie"' + (e.ex.length > 1 ? '' : ' disabled') + dis + '>' + ik('trash') + '</button></span></div>').join('');
   return '<div class="card" id="sz-form"><h2>' + (e.old ? 'Edytuj szablon' : 'Nowy szablon') + '</h2>' +
     '<label class="szl">Nazwa<input class="inp" id="sz-name" maxlength="40" value="' + esc(e.name) + '" placeholder="np. Full body A" autocomplete="off"' + dis + '></label>' +
     '<div class="szrs">' + rows + '</div><datalist id="sz-dl">' + szDl() + '</datalist>' +
@@ -930,7 +932,7 @@ function szForm(){
 function szDraw(){
   const L = SZ || [], m = SZM;
   const list = L.length ? '<ul class="szlst">' + L.map(t => '<li data-szt="' + esc(t.name) + '"><div class="szh"><b>' + esc(t.name) + '</b><small>' + t.ex.length + ' ' + plN(t.ex.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń') + ' · ' + t.ex.reduce((a, x) => a + x.sets, 0) + ' serii</small>' +
-      '<span class="szb"><button class="cp" type="button" data-szed' + (m.busy ? ' disabled' : '') + '>✎ Edytuj</button><button class="cp danger" type="button" data-szdel' + (m.busy ? ' disabled' : '') + '>' +
+      '<span class="szb"><button class="cp" type="button" data-szed' + (m.busy ? ' disabled' : '') + '>' + ik('edit') + ' Edytuj</button><button class="cp danger" type="button" data-szdel' + (m.busy ? ' disabled' : '') + '>' +
       (m.busy === 'del:' + t.name ? 'Usuwam…' : m.del === t.name ? 'Na pewno usunąć?' : 'Usuń') + '</button></span></div>' +
       '<ol class="szex">' + t.ex.map(e => '<li>' + szLine(e) + '</li>').join('') + '</ol></li>').join('') + '</ul>'
     : '<div class="es"><b>Nie masz jeszcze szablonów</b>Zapisz jednostkę w „Prowadź” (⋯ → Zapisz jako szablon) albo dodaj szablon tutaj.</div>';
@@ -1008,7 +1010,7 @@ async function renderUstawienia(){
     if (!location.hash.startsWith('#ustawienia')) return; }
   const a = AIS, m = AIM, dis = m.busy ? ' disabled' : '';
   const sec = usSec(), aiCard = '<div class="card w1" id="aikey-card"><h2>Szkic AI · klucz Claude API</h2>' +
-    '<p class="kstat"><span class="dot' + (a.set ? ' on' : '') + '"></span>' + (a.set ? '<span>Klucz ustawiony <span class="mono">' + esc(a.end) + '</span> · dziś ' + a.n + ' z ' + a.limit + ' szkiców</span>' : '<span>Brak klucza: „✦ Szkic AI” jest wyłączony.</span>') + '</p>' +
+    '<p class="kstat"><span class="dot' + (a.set ? ' on' : '') + '"></span>' + (a.set ? '<span>Klucz ustawiony <span class="mono">' + esc(a.end) + '</span> · dziś ' + a.n + ' z ' + a.limit + ' szkiców</span>' : '<span>Brak klucza: „Szkic AI” jest wyłączony.</span>') + '</p>' +
     '<div class="keyf"><label for="aikey">' + (a.set ? 'Nowy klucz (zastąpi obecny)' : 'Klucz') + '</label><input id="aikey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…"' + dis + '></div>' +
     '<div class="row"><button class="b p" type="button" id="aikey-save"' + dis + '>' + (m.busy ? 'Sprawdzam klucz…' : 'Zapisz klucz') + '</button>' +
     (a.set ? '<button class="b" type="button" id="aikey-del"' + dis + '>' + (m.del ? 'Na pewno usunąć?' : 'Usuń klucz') + '</button>' : '') + '</div>' +
@@ -1118,7 +1120,7 @@ function agentCard(k){
   const url = String(window.API_URL || '');
   return h + '<p class="kstat"><span class="dot' + (a.on ? ' on' : '') + '"></span><span>' + stat + '</span></p>' +
     (m.key ? '<div class="okbox" role="status"><b>Klucz dla bota ' + esc(k.name) + '</b>Pokazuję go tylko teraz. Klient wpisuje go w ustawieniach swojego bota (nie w czacie).' +
-      '<div class="linkbox mono agkey" id="ag-key">' + esc(m.key) + '</div><button class="cp' + (m.cp === 'key' ? ' done' : '') + '" type="button" id="ag-cpkey">' + (m.cp === 'key' ? '✓ Skopiowano' : '⧉ Kopiuj klucz') + '</button></div>' : '') +
+      '<div class="linkbox mono agkey" id="ag-key">' + esc(m.key) + '</div><button class="cp' + (m.cp === 'key' ? ' done' : '') + '" type="button" id="ag-cpkey">' + (m.cp === 'key' ? '✓ Skopiowano' : ik('copy') + ' Kopiuj klucz') + '</button></div>' : '') +
     '<div class="row2"><button class="' + (a.on ? 'cp' : 'b p') + '" type="button" id="ag-new"' + dis + '>' + (m.busy === 'nowy' ? 'Tworzę…' : m.sure === 'nowy' ? 'Na pewno? Stary klucz przestanie działać' : a.on ? 'Nowy klucz' : 'Utwórz klucz i włącz') + '</button>' +
     (a.has ? '<button class="cp danger" type="button" id="ag-off"' + dis + '>' + (m.busy === 'wylacz' ? 'Wyłączam…' : m.sure === 'wylacz' ? 'Na pewno wyłączyć?' : 'Wyłącz dostęp') + '</button>' : '') + '</div>' +
     (a.on ? '' : '<p class="agoffn" id="ag-offn">Zadziała po utworzeniu klucza. Bez klucza bot nie ma żadnego dostępu.</p>') +
@@ -1132,8 +1134,8 @@ function agentCard(k){
     '<p class="legend">To dane o zdrowiu: widzi je tylko bot tego klienta, zostają w arkuszu.</p>' +
     (a.on ? '<div class="row2 mt10"><button class="b p" type="button" id="ag-save"' + (ch && !m.busy ? '' : ' disabled') + '>' + (m.busy === 'save' ? 'Zapisuję…' : 'Zapisz') + '</button></div>' : '') + '</fieldset>' +
     (m.ok ? '<p class="saved" role="status">' + esc(m.ok) + '</p>' : '') + (m.err ? '<p class="err" role="alert">' + esc(m.err) + '</p>' : '') +
-    '<div class="sec nob">Dla bota</div><div class="row2"><button class="cp' + (m.cp === 'ins' ? ' done' : '') + '" type="button" id="ag-ins">' + (m.cp === 'ins' ? '✓ Skopiowano' : '⧉ Kopiuj instrukcję dla bota') + '</button>' +
-    '<a class="cp" id="ag-oapi" download="sila-z-ruchu-api.json" href="data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(TL.agOpenApi(url), null, 2)) + '">⇩ Opis API (OpenAPI)</a></div>' +
+    '<div class="sec nob">Dla bota</div><div class="row2"><button class="cp' + (m.cp === 'ins' ? ' done' : '') + '" type="button" id="ag-ins">' + (m.cp === 'ins' ? '✓ Skopiowano' : ik('copy') + ' Kopiuj instrukcję dla bota') + '</button>' +
+    '<a class="cp" id="ag-oapi" download="sila-z-ruchu-api.json" href="data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(TL.agOpenApi(url), null, 2)) + '">' + ik('download') + ' Opis API (OpenAPI)</a></div>' +
     '<p class="legend">Klucz idzie w adresie (?api=…), bo skrypt Google nie czyta nagłówków. Wystarczy to botom pisanym samodzielnie i automatyzacjom (Make, n8n). ChatGPT i Claude jako „narzędzie” dojdą w następnym kroku.</p>' +
     (a.dziennik && a.dziennik.length ? '<div class="sec nob">Ostatnie zapytania</div><ul class="aglog">' + a.dziennik.map(l => '<li><span class="mono">' + esc(mailAt(l.at)) + '</span> <b>' + esc(l.fn) + '</b> ' +
       (l.ok ? '<span class="saved">ok</span>' : '<span class="err">odmowa</span>' + (l.why ? ' · ' + esc(l.why) : '')) + '</li>').join('') + '</ul>' : '') + '</div>';
@@ -1267,7 +1269,7 @@ function seenTxt(k){
   if (!k.seen) return '<span class="muted">aplikacja: brak danych o otwarciu</span>';
   const m = Math.max(0, Math.round((Date.now() - Date.parse(k.seen)) / 60000)), ago = m < 2 ? 'przed chwilą' : m < 60 ? m + ' min temu' : m < 1440 ? Math.round(m / 60) + ' h temu' : Math.round(m / 1440) === 1 ? 'wczoraj' : Math.round(m / 1440) + ' dni temu';
   const d = k.devs || 0, dev = d ? d + ' ' + plN(d, 'telefon', 'telefony', 'telefonów') : '';
-  return 'otwarta ' + ago + (dev ? ' · ' + (d >= 3 ? '<b class="warn" title="Ten sam link na 3 lub więcej telefonach w 60 dni: może poszedł dalej? „Wygeneruj nowy link” w ustawieniach klienta.">⚠ ' + dev + '</b>' : dev) : '');
+  return 'otwarta ' + ago + (dev ? ' · ' + (d >= 3 ? '<b class="warn" title="Ten sam link na 3 lub więcej telefonach w 60 dni: może poszedł dalej? „Wygeneruj nowy link” w ustawieniach klienta.">' + ik('warn') + ' ' + dev + '</b>' : dev) : '');
 }
 // lista klientów: każde ustawienie osobno (na telefonie jako „pigułki”), kropki tylko na komputerze
 const klFlagsH = k => (k.on ? [] : ['<b>nieaktywny</b>']).concat(klFlags(k).split(' · ').map(esc)).map(t => '<span class="fl">' + t + '</span>').join('<span class="sp"> · </span>');
@@ -1276,10 +1278,10 @@ async function copyTxt(t){
   const a = document.createElement('textarea'); a.value = t; a.setAttribute('readonly', ''); a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select();
   let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} a.remove(); return ok;
 }
-const cpBtn = (k, cls) => k.link ? '<button class="cp' + (KLC === k.id ? ' done' : '') + (cls || '') + '" type="button" data-copy="' + esc(k.id) + '">' + (KLC === k.id ? '✓ Skopiowano' : '⧉ Kopiuj link') + '</button>' +
-  (navigator.share ? '<button class="cp" type="button" data-share="' + esc(k.id) + '">↗ Wyślij…</button>' : '') : '';
+const cpBtn = (k, cls) => k.link ? '<button class="cp' + (KLC === k.id ? ' done' : '') + (cls || '') + '" type="button" data-copy="' + esc(k.id) + '">' + (KLC === k.id ? '✓ Skopiowano' : ik('copy') + ' Kopiuj link') + '</button>' +
+  (navigator.share ? '<button class="cp" type="button" data-share="' + esc(k.id) + '">' + ik('share') + ' Wyślij…</button>' : '') : '';
 /** „Kopiuj z instrukcją”: link + strona „Pierwsze kroki” (lib pkMsg), w karcie linku i po dodaniu klienta */
-const cpiBtn = k => k.link ? '<button class="cp' + (KLC === k.id + '|i' ? ' done' : '') + '" type="button" data-copyi="' + esc(k.id) + '">' + (KLC === k.id + '|i' ? '✓ Skopiowano' : '⧉ Kopiuj z instrukcją') + '</button>' +
+const cpiBtn = k => k.link ? '<button class="cp' + (KLC === k.id + '|i' ? ' done' : '') + '" type="button" data-copyi="' + esc(k.id) + '">' + (KLC === k.id + '|i' ? '✓ Skopiowano' : ik('copy') + ' Kopiuj z instrukcją') + '</button>' +
   '<a class="cp" href="' + esc(TL.pkUrl(k.link)) + '" target="_blank" rel="noopener">Pierwsze kroki ›</a>' : '';
 function klBind(redraw){
   redraw = redraw || (() => { if (location.hash.startsWith('#klienci')) renderKlienci(curSub()); });
@@ -1356,7 +1358,7 @@ function klCtl(st, re){   // przełączniki formularza zmieniają stan st i rysu
 function mailTestH(k, ch){   // „Wyślij próbny do mnie” (zapisany adres, bez niezapisanych zmian) + ostatnia wysyłka
   const t = MT.id === k.id ? MT : { busy: false, ok: '', err: '' }, last = MS && MS.log && MS.log[k.id];
   const why = ch ? 'Zapisz zmiany, potem wyślij próbę.' : !k.email ? 'Najpierw wpisz e-mail klienta i zapisz.' : 'Najbliższy trening ' + esc(k.name) + ' przyjdzie na Twój adres, klient nic nie dostanie.';
-  return '<div class="fr fr1"><div class="mrow"><button class="cp" type="button" id="kl-mailtest"' + (!k.email || ch || t.busy ? ' disabled' : '') + '>' + (t.busy ? 'Wysyłam…' : '✉ Wyślij próbny do mnie') + '</button>' +
+  return '<div class="fr fr1"><div class="mrow"><button class="cp" type="button" id="kl-mailtest"' + (!k.email || ch || t.busy ? ' disabled' : '') + '>' + (t.busy ? 'Wysyłam…' : ik('mail') + ' Wyślij próbny do mnie') + '</button>' +
     (t.ok ? '<span class="saved" role="status">' + esc(t.ok) + '</span>' : '<span class="hint">' + why + '</span>') + '</div>' +
     (t.err ? '<p class="err" role="alert">' + esc(t.err) + '</p>' : '') +
     (last ? '<div class="mstat">Ostatnio wysłany: <b>' + esc(mailAt(last.at)) + (last.title ? ' (' + esc(last.title) + ')' : '') + '</b></div>' : '') + '</div>';
@@ -1484,9 +1486,9 @@ function importCard(k){
     '<button class="cp danger" type="button" id="hv-undo"' + (h.busy ? ' disabled' : '') + '>' + (h.busy === 'undo' ? 'Usuwam…' : h.sure === 'undo' ? 'Na pewno? Usuń wczytaną historię' : 'Cofnij import') + '</button></div>' : '';
   const msg = (h.ok ? '<div class="okbox" role="status">' + h.ok + '</div>' : '') + (h.err ? '<p class="err" role="alert">' + esc(h.err) + '</p>' : '');
   if (!pick) return top + msg + prevH + '<p class="legend t2 mt0">' + esc(k.name) + ' eksportuje treningi i wysyła Ci plik CSV. Przed zapisem zobaczysz podgląd.</p>' +
-    '<ul class="hvh"><li><b>Hevy:</b> Profil → ⚙ → Export &amp; Import Data → Export Workouts</li><li><b>Strong:</b> Profil → ⚙ → Export Strong Data</li>' +
+    '<ul class="hvh"><li><b>Hevy:</b> Profil → ustawienia (koło zębate) → Export &amp; Import Data → Export Workouts</li><li><b>Strong:</b> Profil → ustawienia (koło zębate) → Export Strong Data</li>' +
     '<li><b>Inna aplikacja albo zeszyt:</b> <a href="' + HV_TPL + '" download="szablon-treningi.csv">szablon CSV</a> (jedna linia = jedna seria, otwiera się w Excelu)</li></ul>' +
-    '<label class="cp hvf' + (h.busy ? ' dis' : '') + '">' + (h.busy === 'look' ? 'Czytam plik…' : '📂 Wybierz plik CSV') + '<input type="file" id="hv-file" accept=".csv,text/csv"' + (h.busy ? ' disabled' : '') + ' hidden></label></div>';
+    '<label class="cp hvf' + (h.busy ? ' dis' : '') + '">' + (h.busy === 'look' ? 'Czytam plik…' : ik('folder') + ' Wybierz plik CSV') + '<input type="file" id="hv-file" accept=".csv,text/csv"' + (h.busy ? ' disabled' : '') + ' hidden></label></div>';
   const M = srv.match || {}, miss = pick.names.filter(([n]) => !M[n]), hit = pick.names.filter(([n]) => M[n]);
   const exRow = ([n, c], m) => '<li><span class="hvn">' + esc(n) + '</span>' + (m ? '<span class="hva">→ ' + esc(m) + '</span>' : '<span class="hva no">zostaje pod tą nazwą</span>') + '<span class="hvc">' + c + '×</span></li>';
   return top + msg +
@@ -1705,7 +1707,7 @@ async function renderKalendarz(a, b){
   const okH = okn.length && !month ? '<div class="card okc"><h2>Okno tygodnia <small>treningi bez stałego dnia · klient wybiera dzień</small></h2>' + okn.map(w => {
       const left = w.n - w.done, days = Math.round((Date.parse(w.to) - Date.parse(w.from > today ? w.from : today)) / 864e5) + 1, past = w.to < today;
       const warn = past && left ? 'tydzień minął: ' + left + ' bez treningu' : !past && left > 1 && left >= days ? 'zostały ' + left + ' na ' + days + ' ' + plN(days, 'dzień', 'dni', 'dni') : '';
-      return '<div class="okr"><div class="nm"><b>' + esc(w.name) + '</b><small>' + w.done + ' z ' + w.n + (past ? '' : ' w tym tygodniu') + '</small>' + (warn ? '<small class="w">⚠ ' + esc(warn) + '</small>' : '') + '</div>' +
+      return '<div class="okr"><div class="nm"><b>' + esc(w.name) + '</b><small>' + w.done + ' z ' + w.n + (past ? '' : ' w tym tygodniu') + '</small>' + (warn ? '<small class="w">' + ik('warn') + ' ' + esc(warn) + '</small>' : '') + '</div>' +
         '<div class="okl">' + (w.units.length ? w.units.map(u => kuHtml(u, idx(u))).join('') : '<span class="hint">wszystkie zrobione ✓</span>') + '</div></div>'; }).join('') +
     '<p class="hint">Klient robi je w dowolne dni. Przeciągnij na dzień, żeby ustalić termin; zrobiony trafia sam na dzień, w którym klient zaczął.</p></div>' : '';
   const undH = und.length ? '<div class="card kund"><h2>Bez daty · ' + und.length + '</h2><div class="kul">' + und.map(u => kuHtml(u, idx(u))).join('') + '</div>' +
@@ -1730,7 +1732,7 @@ async function kwOpen(i){
   const st = { done: 'zrobiona', live: 'w trakcie', late: 'zaległa', skip: 'pominięta', wait: u.date === PUL.today ? 'dziś' : 'zaplanowana' }[u.st];
   const eb = [u.name, u.block ? 'blok ' + u.block : '', u.week ? 'tydz. ' + u.week : '', u.day, st + (u.date ? ' ' + dowDm(u.date) : ' · bez daty'), u.led ? 'prowadzona przez Ciebie' : ''].filter(Boolean).map(esc).join(' · ');
   const shell = body => '<div class="kwd" role="dialog" aria-modal="true" aria-labelledby="kw-t" style="--c:' + kColor(u.id) + '"><header class="kwh"><div><div class="eb">' + eb + '</div><h2 id="kw-t">' + esc(u.title) + '</h2></div>' +
-    hq('jednostka', 'okno jednostki i edycja') + '<a class="sb" href="' + kHref(u.id, u.st === 'done' ? 'sesje' : 'plan') + '">Karta klienta ›</a><button type="button" class="b kwx" data-kwx aria-label="Zamknij">✕</button></header>' +
+    hq('jednostka', 'okno jednostki i edycja') + '<a class="sb" href="' + kHref(u.id, u.st === 'done' ? 'sesje' : 'plan') + '">Karta klienta ›</a><button type="button" class="b kwx" data-kwx aria-label="Zamknij">' + ik('close') + '</button></header>' +
     '<div class="kwb">' + body + '</div><footer class="kwf">' + near(i - 1) + '<span class="hint hide-m">← → poprzednia / następna z kalendarza</span>' + near(i + 1) + '</footer></div>';
   if (!CK[u.id]) {
     o.innerHTML = shell('<div class="es">Ładowanie…</div>');
@@ -1763,13 +1765,13 @@ function kwBody(u, d){
   if (s && s.uwagi) h += '<div class="card"><p class="note m0"><span class="eb">Uwaga klienta</span><br>' + esc(s.uwagi) + '</p></div>';
   if (s) h += '<div class="card">' + komBox(s, ex.length) + '</div>';
   else if (c && u.st === 'skip') h += '<div class="card kwsk"><p class="note m0"><span class="eb">Pominięta · klient widzi powód i nie zapisuje w niej serii</span><br>' + esc(u.skip) + '</p>' +
-    '<div class="row kwgo"><span class="sp"></span><button type="button" class="b" data-kwunskip>↶ Przywróć do planu</button></div><div class="kwmsg">' + kMsgHtml() + '</div></div>';
+    '<div class="row kwgo"><span class="sp"></span><button type="button" class="b" data-kwunskip>' + ik('undo') + ' Przywróć do planu</button></div><div class="kwmsg">' + kMsgHtml() + '</div></div>';
   else if (c && u.st !== 'done') h += '<div class="row kwgo">' + (kMovable(u) && rows.length ? '<label class="pc kwdt"><i class="lb">Dzień</i><input type="date" data-kwdate value="' + esc(u.date || '') + '" aria-label="Zmień dzień jednostki"></label>' : '') +
     '<span class="hint">' + (u.st === 'live' ? 'Klient jest w trakcie.' : u.own ? 'Własny trening klienta.' : u.prow ? 'Trening prowadzony, poza planem.' : u.win && !u.date ? 'Okno tygodnia: klient wybiera dzień. Ustaw dzień, żeby go przypisać.' : '') + '</span><span class="sp"></span>' +
-    (kMovable(u) && rows.length && !u.win ? '<button type="button" class="b" data-kwwin title="Klient zrobi ją w dowolny dzień tego tygodnia">⇄ Do okna tygodnia</button>' : '') +
+    (kMovable(u) && rows.length && !u.win ? '<button type="button" class="b" data-kwwin title="Klient zrobi ją w dowolny dzień tego tygodnia">' + ik('swap') + ' Do okna tygodnia</button>' : '') +
     (kMovable(u) && rows.length && !u.done ? '<button type="button" class="b del" data-kwdel>Usuń z planu</button>' : '') +
     (kMovable(u) && rows.length && !u.done ? '<button type="button" class="b" data-kwskip aria-expanded="false">Pomiń…</button>' : '') +
-    (kMovable(u) && rows.length ? '<button type="button" class="b" data-kwedit>✎ Edytuj</button>' : '') + go(liveHref(u.id, u.week, u.day), '▶ Prowadź', 'acc') + '</div>' +
+    (kMovable(u) && rows.length ? '<button type="button" class="b" data-kwedit>' + ik('edit') + ' Edytuj</button>' : '') + go(liveHref(u.id, u.week, u.day), ik('play') + ' Prowadź', 'acc') + '</div>' +
     (kMovable(u) && rows.length && !u.done ? '<div class="row kwskf" hidden><label class="pc"><i class="lb">Powód (klient go zobaczy)</i><input data-kwwhy maxlength="120" placeholder="np. regeneracja, część przeniesiona do T1"></label>' +
       '<button type="button" class="b p" data-kwskipgo>Pomiń jednostkę</button></div>' : '') + '<div class="kwmsg">' + kMsgHtml() + '</div>';
   return h;
@@ -1842,16 +1844,16 @@ function keHtml(){
         (f[0] === 'note' ? ' maxlength="300"' : ' inputmode="' + (f[0] === 'reps' || f[0] === 'kg' || f[0] === 'ceil' ? 'text' : 'decimal') + '"') + ' aria-label="' + esc(x.name + ': ' + f[1]) + '"' + (bad ? ' aria-invalid="true" title="' + esc(bad) + '"' : '') + dis + '>' +
         '<small class="was">' + (chg ? 'było ' + esc(was || '–') : '') + '</small></label>'; };
     const nameChg = o && x.name.trim() !== o.name.trim();
-    return (first && pair ? '<div class="kecg">⛓ Obwód ' + esc(c) + ' · na zmianę, przerwa po rundzie</div>' : '') +
+    return (first && pair ? '<div class="kecg">' + ik('link') + ' Obwód ' + esc(c) + ' · na zmianę, przerwa po rundzie</div>' : '') +
       '<div class="ke' + (o ? '' : ' kenew') + (pair ? ' cir' : '') + '" data-ke="' + i + '">' +
-      '<button type="button" class="keg" draggable="true" data-kedrag aria-label="Przeciągnij: ' + esc(x.name) + ' (albo Alt + ↑ ↓)"' + dis + '>⋮⋮</button>' +
+      '<button type="button" class="keg" draggable="true" data-kedrag aria-label="Przeciągnij: ' + esc(x.name) + ' (albo Alt + ↑ ↓)"' + dis + '>' + ik('grip') + '</button>' +
       '<input type="checkbox" class="kesel" data-kesel aria-label="Zaznacz: ' + esc(x.name) + '"' + (KE.sel[x.uid] ? ' checked' : '') + dis + '>' +
       '<div class="ken"><span class="ktag">' + esc(tag) + '</span><label class="pc' + (nameChg ? ' chg' : '') + '"><i class="lb">Ćwiczenie</i><input data-kef="name" value="' + esc(x.name) + '" maxlength="80" aria-label="Nazwa ćwiczenia ' + (i + 1) + '"' + dis + '></label>' +
       '<small>' + esc([o ? '' : 'nowe', nameChg ? 'było ' + o.name : '', x.tag, x.logged ? 'ma zapisane serie' : ''].filter(Boolean).join(' · ')) + '</small></div>' +
       '<div class="seg kep" role="group" aria-label="Priorytet">' + ['A', 'B', 'K'].map(p => '<button type="button" data-keprio="' + p + '" aria-pressed="' + (x.prio === p) + '"' + dis + '>' + p + '</button>').join('') + '</div>' +
       KE_F.map(cell).join('') +
-      '<div class="kebt"><button type="button" class="ib" data-kemv="-1" aria-label="Wyżej"' + (i ? '' : ' disabled') + dis + '>↑</button><button type="button" class="ib" data-kemv="1" aria-label="Niżej"' + (i < it.length - 1 ? '' : ' disabled') + dis + '>↓</button>' +
-      '<button type="button" class="ib" data-kedel aria-label="Usuń: ' + esc(x.name) + '"' + (x.logged ? ' disabled title="Ma zapisane serie"' : '') + dis + '>✕</button></div></div>';
+      '<div class="kebt"><button type="button" class="ib" data-kemv="-1" aria-label="Wyżej"' + (i ? '' : ' disabled') + dis + '>' + ik('up') + '</button><button type="button" class="ib" data-kemv="1" aria-label="Niżej"' + (i < it.length - 1 ? '' : ' disabled') + dis + '>' + ik('down') + '</button>' +
+      '<button type="button" class="ib" data-kedel aria-label="Usuń: ' + esc(x.name) + '"' + (x.logged ? ' disabled title="Ma zapisane serie"' : '') + dis + '>' + ik('trash') + '</button></div></div>';
   }).join('');
   const gone = KE.orig.filter(o => !KE.items.some(x => x.uid === o.uid));
   const later = keLater(), n = keChanges(), bad = keBad(), nsel = Object.keys(KE.sel).filter(k => KE.sel[k]).length;
@@ -1859,10 +1861,10 @@ function keHtml(){
     '<div class="kedt"><label class="pc"><i class="lb">Dzień</i><input type="date" data-kef="date" value="' + esc(KE.date) + '"' + dis + '></label>' +
     '<label class="pun"><span class="eb">Od trenera · notatka do całej jednostki</span><textarea data-kef="unote" rows="2" maxlength="500" placeholder="np. dziś technika w wyciskaniu, pauza 1 s na klatce"' + dis + '>' + esc(KE.unote) + '</textarea></label></div>' +
     '<div class="ke keh" aria-hidden="true"><span></span><span></span><span>Ćwiczenie</span><span>Prio</span>' + KE_F.map(f => '<span>' + f[1] + '</span>').join('') + '<span></span></div>' + rows +
-    (gone.length ? '<p class="kegone">Usunięte: ' + gone.map(o => '<button type="button" class="txl" data-keback="' + o.uid + '"' + dis + '>' + esc(o.name) + ' ↺</button>').join(', ') + '</p>' : '') +
+    (gone.length ? '<p class="kegone">Usunięte: ' + gone.map(o => '<button type="button" class="txl" data-keback="' + o.uid + '"' + dis + '>' + esc(o.name) + ' ' + ik('again') + '</button>').join(', ') + '</p>' : '') +
     '<div class="kea"><div class="keq"><input id="ke-q" type="search" autocomplete="off" placeholder="+ dodaj ćwiczenie: wpisz nazwę" aria-label="Dodaj ćwiczenie" value="' + esc(KE.q) + '"' + dis + '><div class="kes" id="ke-res" role="listbox"></div></div>' +
-    '<button type="button" class="b" data-kelink' + (nsel >= 2 && !KE.busy ? '' : ' disabled') + '>⛓ Połącz zaznaczone</button><button type="button" class="b" data-keunlink' + (nsel && !KE.busy ? '' : ' disabled') + '>Rozłącz</button>' +
-    '<span class="hint hide-m">przeciągnij ⋮⋮ albo Alt + ↑ ↓</span></div></div>' +
+    '<button type="button" class="b" data-kelink' + (nsel >= 2 && !KE.busy ? '' : ' disabled') + '>' + ik('link') + ' Połącz zaznaczone</button><button type="button" class="b" data-keunlink' + (nsel && !KE.busy ? '' : ' disabled') + '>Rozłącz</button>' +
+    '<span class="hint hide-m">przeciągnij ' + ik('grip') + ' albo Alt + ↑ ↓</span></div></div>' +
     '<div class="kef">' + (later.length ? '<label class="pnx"><input type="checkbox" data-kef="next"' + (KE.next ? ' checked' : '') + dis + '><span><b>Także kolejne tygodnie: ' + esc(KE.day) + ' w tyg. ' + esc(later.length > 1 ? later[0] + '–' + later[later.length - 1] : later[0]) + (KE.block ? ' bloku ' + esc(KE.block) : '') + '</b> (niezrobione): kg i % o tę samą różnicę, nowe i usunięte ćwiczenia po nazwie.</span></label>' : '<span></span>') +
     '<div class="row">' + (KE.err ? '<span class="err" role="alert">' + esc(KE.err) + '</span>' : bad && n ? '<span class="err">' + esc(bad) + '</span>' : '<span class="muted">Zmienione: ' + n + '</span>') + '<span class="sp"></span>' +
     '<button type="button" class="b" data-kecancel' + dis + '>Anuluj</button><button type="button" class="b p" data-kesave' + (n && !bad && !KE.busy ? '' : ' disabled') + '>' + (KE.busy ? 'Zapisuję…' : 'Zapisz zmiany') + '</button></div></div>';
@@ -1884,7 +1886,7 @@ function keRes(){
   const q = KE.q.trim(); if (!q) { box.innerHTML = ''; return; }
   const mine = [...new Set((CK[KE.id].plan || []).map(r => r.name))];
   const hits = TL.exSearch(mine, CWN || [], q, 7);
-  box.innerHTML = hits.map((h, i) => '<button type="button" role="option" data-keadd="' + esc(h.name) + '"' + (i ? '' : ' class="on"') + '><b>' + esc(h.name) + '</b>' + (h.film ? ' ▶' : '') + '<small>' + esc(h.mine ? 'z planu klienta' : h.alias ? h.alias : '') + '</small></button>').join('') +
+  box.innerHTML = hits.map((h, i) => '<button type="button" role="option" data-keadd="' + esc(h.name) + '"' + (i ? '' : ' class="on"') + '><b>' + esc(h.name) + '</b>' + (h.film ? ' ' + ik('play') : '') + '<small>' + esc(h.mine ? 'z planu klienta' : h.alias ? h.alias : '') + '</small></button>').join('') +
     (hits.some(h => h.name.toLowerCase() === q.toLowerCase()) ? '' : '<button type="button" role="option" data-keadd="' + esc(q) + '"' + (hits.length ? '' : ' class="on"') + '>+ „' + esc(q) + '” <small>własna nazwa</small></button>') +
     (CWN ? '' : '<p class="hint">Wczytuję bazę ćwiczeń…</p>');
 }
@@ -2068,7 +2070,7 @@ function khHtml(id, tab){
   }
   const on = !!c || !!(k && k.on), nv = PUL.videos.filter(v => v.id === id && !v.kom).length;
   // bez konkretnej jednostki: na treningu personalnym często robimy coś innego niż w planie (jednostkę z planu otwiera „▶ Prowadź” w zakładce Plan)
-  const live = on ? '<a class="kgo" href="' + liveHref(id) + '"><span>▶ Prowadź trening</span></a>' : '';
+  const live = on ? '<a class="kgo" href="' + liveHref(id) + '"><span>' + ik('play') + ' Prowadź trening</span></a>' : '';
   const T = (on ? [['przeglad', 'Przegląd'], ['plan', 'Plan'], ['sesje', 'Sesje'], ['bloki', 'Bloki'], ['dyspozycja', 'Dyspozycja']] : []).concat([['ustawienia', 'Ustawienia']]);
   const tabs = '<nav class="tabs" aria-label="Karta klienta">' + T.map(t => '<a href="' + kHref(id, t[0]) + '" aria-current="' + (t[0] === tab ? 'page' : 'false') + '">' + t[1] + '</a>').join('') +
     (on ? '<a href="#filmy/' + encodeURIComponent(id) + '" data-kf aria-current="false">Filmy' + (nv ? ' · ' + nv : '') + '</a>' : '') + '</nav>';
@@ -2180,20 +2182,20 @@ function setsOf(d, u){
   return Object.keys(by).sort((a, b) => pos(a) - pos(b) || a - b).map(k => by[k]);
 }
 const setTxt = l => { const t = (nf(l.kg) > 0 ? pl(l.kg) + '×' : '') + esc(TL.sidesShow(l.strony) || l.powt) + (l.ocena ? ' ' + esc(l.ocena) : nf(l.rpe) >= 0 ? ' @' + pl(l.rpe) : '') + (/FAIL/.test(l.typ || '') ? ' ✕' : '');
-  return ticked(l) ? t + (l.film_link ? ' ▶' : '') : '<span class="nd" title="Seria nie odhaczona w aplikacji">' + (t || 's. ' + esc(sv(l.seria))) + (l.film_link ? ' ▶' : '') + '</span>'; };
+  return ticked(l) ? t + (l.film_link ? ' ' + ik('play') : '') : '<span class="nd" title="Seria nie odhaczona w aplikacji">' + (t || 's. ' + esc(sv(l.seria))) + (l.film_link ? ' ' + ik('play') : '') + '</span>'; };
 /** serie w skrócie: ten sam ciężar i powtórzenia co poprzednia = sama ocena („84×5 @7,5 · @8 · @8,5”) */
 const setsShort = ss => ss.map((l, i) => { const p = ss[i - 1];
   if (!p || sv(p.kg) !== sv(l.kg) || sv(p.powt) !== sv(l.powt) || !(l.ocena || nf(l.rpe) >= 0)) return setTxt(l);
-  const t = (l.ocena ? esc(l.ocena) : '@' + pl(l.rpe)) + (/FAIL/.test(l.typ || '') ? ' ✕' : '') + (l.film_link ? ' ▶' : '');
+  const t = (l.ocena ? esc(l.ocena) : '@' + pl(l.rpe)) + (/FAIL/.test(l.typ || '') ? ' ✕' : '') + (l.film_link ? ' ' + ik('play') : '');
   return ticked(l) ? t : '<span class="nd" title="Seria nie odhaczona w aplikacji">' + t + '</span>'; }).join(' · ');
 /** tempo z planu w Sesjach: „⏱ 3-1-X-0”, „· nie wyszło”, gdy klient zaznaczył (Log tempo = „-”) */
-const tmpTxt = e => e.tempo || e.tmiss ? '<br><span class="tmpt' + (e.tmiss ? ' no' : '') + '">⏱ ' + esc(e.tempo ? TL.tempoTxt(e.tempo) : 'tempo') + (e.tmiss ? ' · nie wyszło' : '') + '</span>' : '';
+const tmpTxt = e => e.tempo || e.tmiss ? '<br><span class="tmpt' + (e.tmiss ? ' no' : '') + '">' + ik('timer') + ' ' + esc(e.tempo ? TL.tempoTxt(e.tempo) : 'tempo') + (e.tmiss ? ' · nie wyszło' : '') + '</span>' : '';
 /** czas pod napięciem serii z planu: „ · 40 s pod napięciem” (X = 1 s, szacunek) */
 const tutPl = r => { const s = TL.tempoTut(r.tempo, r.reps); return s ? ' · ' + TL.tutTxt(s) + ' pod napięciem' : ''; };
 /** zamiana ćwiczenia przez klienta (Log „zamiana” = „oryginał → zamiennik | powód”) */
-const swapTxt = sw => sw ? '<span class="swp">⇄ zamiast ' + esc(sw.from) + (sw.why ? ' · ' + esc(sw.why) : '') + '</span>' : '';
+const swapTxt = sw => sw ? '<span class="swp">' + ik('swap') + ' zamiast ' + esc(sw.from) + (sw.why ? ' · ' + esc(sw.why) : '') + '</span>' : '';
 /** łatwiejsza wersja w trakcie (Log „A → B | łatwiej” od serii n): „⇣ łatwiej od s.3: Pompki na kolanach” */
-const easyTxt = e => e.easy ? '<span class="swp">⇣ łatwiej od s.' + e.easy.from + ': ' + esc(e.easy.to) + '</span>' : '';
+const easyTxt = e => e.easy ? '<span class="swp">' + ik('easier') + ' łatwiej od s.' + e.easy.from + ': ' + esc(e.easy.to) + '</span>' : '';
 const ndNote = ex => ex.some(e => e.sets.some(l => !ticked(l))) ? '<p class="hint" style="margin:6px 0 0"><span class="nd">szare</span> = klient nagrał albo wpisał serię, ale jej nie odhaczył w aplikacji.</p>' : '';
 function przeglad(d, c, sets, dates, today, rd){
   const ss = sessRows(d, dates), wk = ss.filter(x => x.day >= TL.addDays(today, -6) && x.day <= today);
@@ -2239,7 +2241,7 @@ function sesList(d, dates){
   return '<div class="card"><h2>Sesje (' + ss.length + ')</h2>' + ss.map((x, i) => {
     const p = painOf(x.s), ex = setsOf(d, x.u);
     return '<details class="ses"' + (i === 0 || TN[x.u] ? ' open' : '') + '><summary>' + sesHead(x) +
-      '<span class="muted">' + [x.s.czas_min ? x.s.czas_min + ' min' : '', nf(x.s.rpe_sesji) >= 0 ? 'RPE ' + pl(x.s.rpe_sesji) : '', nf(x.s.samopoczucie) > 0 ? 'samopoczucie ' + x.s.samopoczucie + '/5' : '', isFinite(p[1]) && p[1] > 0 ? 'ból ' + pl(p[1]) + (p[0] ? ' ' + p[0] : '') : '', sv(x.s.odpowiedz_klienta) ? '↩ odpowiedź klienta' : ''].filter(Boolean).map(esc).join(' · ') + '</span></summary>' +
+      '<span class="muted">' + [x.s.czas_min ? x.s.czas_min + ' min' : '', nf(x.s.rpe_sesji) >= 0 ? 'RPE ' + pl(x.s.rpe_sesji) : '', nf(x.s.samopoczucie) > 0 ? 'samopoczucie ' + x.s.samopoczucie + '/5' : '', isFinite(p[1]) && p[1] > 0 ? 'ból ' + pl(p[1]) + (p[0] ? ' ' + p[0] : '') : '', sv(x.s.odpowiedz_klienta) ? { ik: 'reply', t: 'odpowiedź klienta' } : ''].filter(Boolean).map(escI).join(' · ') + '</span></summary>' +
       snBox(x) +
       '<div class="tw"><table><tbody>' + ex.map(e => '<tr><td><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + '</td><td class="sets">' + e.sets.map(setTxt).join(', ') + '</td><td>' + esc(e.note) + '</td></tr>').join('') + '</tbody></table></div>' + ndNote(ex) +
       (x.s.uwagi ? '<p class="note"><span class="eb">Uwagi klienta</span><br>' + esc(x.s.uwagi) + '</p>' : '') +
@@ -2251,7 +2253,7 @@ const TN = {};                  // tydzień|jednostka → {text, busy, err} (otw
 const TITLE_MAX = 40;
 const ownTitle = t => String(t || '').replace(/^Własny( · )?/, '');
 const sesHead = x => '<span class="sh"><b>' + esc(dowDm(x.day)) + ' · tydz. ' + esc(x.s.tydzien) + ' · ' + esc(x.s.jednostka) + (x.title ? ' · ' + esc(x.title) : '') + '</b>' +
-  '<button type="button" class="sren" data-sren="' + esc(x.u) + '" aria-label="Zmień nazwę sesji" title="Zmień nazwę sesji">✎</button></span>';
+  '<button type="button" class="sren" data-sren="' + esc(x.u) + '" aria-label="Zmień nazwę sesji" title="Zmień nazwę sesji">' + ik('edit') + '</button></span>';
 function snBox(x){
   const st = TN[x.u]; if (!st) return '';
   const r0 = (CUR.plan || []).find(r => uKey(r.week, r.day) === x.u) || {};
@@ -2303,7 +2305,7 @@ document.addEventListener('keydown', e => {
 });
 /* ---------- komentarz do sesji: zapis (trKomentarz) i szkic AI (trSzkic); stan pola tylko w pamięci strony ---------- */
 const KD = {};                  // klient|tydzień|jednostka → {text, edit, ai, busy, ok, err, cost, n, limit}
-const SPARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" fill="currentColor"/></svg>';
+const SPARK = ik('ai');
 const kdKey = s => CID + '|' + s.tydzien + '|' + s.jednostka;
 function komBox(s, nSets){
   if (nSets === undefined) nSets = setsOf(CUR, uKey(s.tydzien, s.jednostka)).length;
@@ -2370,14 +2372,14 @@ function wnGroups(logs, od){
 function wnCard(d, b){
   const od = !WNA && b ? sv(b.od).slice(0, 10) : '', gs = wnGroups(d.logs, od), all = wnGroups(d.logs, '').reduce((n, g) => n + g.items.length, 0);
   const n = gs.reduce((s, g) => s + g.items.length, 0);
-  return '<div class="card wn" id="wn"><h2>🔒 Twoje wnioski</h2>' +
+  return '<div class="card wn" id="wn"><h2>' + ik('lock') + ' Twoje wnioski</h2>' +
     (b ? '<div class="chips" role="group" aria-label="Zakres" style="margin:0 0 6px"><button class="chip" type="button" data-wna="0" aria-pressed="' + !WNA + '">Blok ' + esc(b.blok) + ' od ' + esc(dm(b.od)) + ' · ' + (WNA ? wnGroups(d.logs, sv(b.od).slice(0, 10)).reduce((s, g) => s + g.items.length, 0) : n) + '</button><button class="chip" type="button" data-wna="1" aria-pressed="' + WNA + '">Wszystkie · ' + all + '</button></div>' : '') +
     (gs.length ? gs.map(g => '<div class="wng"><b>' + esc(g.ex) + '<small>' + g.items.length + ' · ostatnio ' + esc(dm(g.last)) + '</small></b><ul>' +
       g.items.slice(0, 6).map(i => '<li><span class="d">' + esc(dm(i.dd)) + ' · s.' + esc(i.set) + (i.kg ? ' · ' + esc(i.kg) + (i.reps ? '×' + esc(i.reps) : '') : '') + '</span><p>' + esc(i.t) + '</p>' +
-        (i.film ? '<a href="' + esc(i.film) + '" target="_blank" rel="noopener">▶ film</a>' : '') + '</li>').join('') +
+        (i.film ? '<a href="' + esc(i.film) + '" target="_blank" rel="noopener">' + ik('play') + ' film</a>' : '') + '</li>').join('') +
       (g.items.length > 6 ? '<li class="muted">… i ' + (g.items.length - 6) + ' starszych</li>' : '') + '</ul></div>').join('')
-      : '<p class="muted" style="margin:4px 0">' + (all ? 'W tym bloku nie ma wniosków. Starsze są pod „Wszystkie”.' : 'Jeszcze nic. Wnioski wpisujesz przy filmie (Filmy → „🔒 Twoje wnioski”) albo w „Prowadź” jako notatkę „🔒 tylko ja”.') + '</p>') +
-    '<p class="legend">Klient ich nie widzi. Bierze je pod uwagę „✦ Szkic AI” następnego bloku, a w Claude pokazuje je narzędzie „wnioski”.</p></div>';
+      : '<p class="muted" style="margin:4px 0">' + (all ? 'W tym bloku nie ma wniosków. Starsze są pod „Wszystkie”.' : 'Jeszcze nic. Wnioski wpisujesz przy filmie (Filmy → „Twoje wnioski”) albo w „Prowadź” jako notatkę „tylko ja”.') + '</p>') +
+    '<p class="legend">Klient ich nie widzi. Bierze je pod uwagę „Szkic AI” następnego bloku, a w Claude pokazuje je narzędzie „wnioski”.</p></div>';
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-wna]'); if (!b || !CUR) return; WNA = b.dataset.wna === '1'; const el = $('#wn'); if (el) el.outerHTML = wnCard(CUR, blokLast(CUR)); });
 function blokList(d){
@@ -2646,7 +2648,7 @@ function planView(d, dates, today){
   }).join('');
   const head = '<div class="pgw pgh"><span></span>' + DN.map(x => '<span>' + x + '</span>').join('') + (hasUnd ? '<span>bez dnia</span>' : '') + '</div>';
   return bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + form + '<div class="card pgg' + (hasUnd ? ' und' : '') + '" style="--c:' + kColor(id) + '">' + head + rows + '</div>' +
-    '<p class="legend">Klik = okno jednostki (podgląd i „✎ Edytuj”). Przeciągnij niezrobioną jednostkę na inny dzień tego tygodnia; z Shift = kopia, także do innego tygodnia. Zrobione jednostki stoją.</p>';
+    '<p class="legend">Klik = okno jednostki (podgląd i „Edytuj”). Przeciągnij niezrobioną jednostkę na inny dzień tego tygodnia; z Shift = kopia, także do innego tygodnia. Zrobione jednostki stoją.</p>';
 }
 const pgCard = (u, i) => '<button type="button" class="ku st-' + u.st + '" data-ku="' + i + '" draggable="true"><span class="kt"><b>' + esc(pgDay(u.day)) + (u.title ? ' · ' + esc(u.title) : '') + '</b>' + kBadge(u) + '</span><small>' + esc(kMeta(u)) + '</small></button>';
 const pgDay = d => TL.dayLabel(d);
@@ -2697,7 +2699,7 @@ function planList(d, dates, today){
 /** ćwiczenie w widoku (bez edycji): „3 × 5 · 47 kg · 75% · RPE ≤ 8” w jednej linii, uwagi pod spodem */
 function puLine(r){
   const t = f => peTxt(r, f), sr = [t('sets'), t('reps')].filter(Boolean).join(' × ');
-  const rx = [sr, t('kg') && t('kg') !== '0' ? t('kg') + (/^[\d,.]+$/.test(t('kg')) ? ' kg' : '') : '', t('pct') ? t('pct') + '%' : '', t('rpe') ? 'RPE ≤ ' + t('rpe') : '', r.tempo ? '⏱ ' + TL.tempoTxt(r.tempo) + tutPl(r) : '', r.ceil === 'plan' ? 'bez dokładania' : r.ceil ? 'sufit +' + pl(r.ceil) + ' kg' : ''].filter(Boolean).map(esc).join(' · ');
+  const rx = [sr, t('kg') && t('kg') !== '0' ? t('kg') + (/^[\d,.]+$/.test(t('kg')) ? ' kg' : '') : '', t('pct') ? t('pct') + '%' : '', t('rpe') ? 'RPE ≤ ' + t('rpe') : '', r.tempo ? { ik: 'timer', t: TL.tempoTxt(r.tempo) + tutPl(r) } : '', r.ceil === 'plan' ? 'bez dokładania' : r.ceil ? 'sufit +' + pl(r.ceil) + ' kg' : ''].filter(Boolean).map(escI).join(' · ');
   return '<div class="pxl"><span class="pp pp-' + esc(String(r.prio || '').toUpperCase()) + '">' + esc(r.prio || '') + '</span><div class="pxt"><b>' + esc(r.name) + (r.extra ? ' <span class="muted">· dopisane przez Ciebie · poza planem</span>' : r.added ? ' <span class="muted">· dodane przez klienta</span>' : '') + (r.coach ? ' <span class="muted">· dodane przez Ciebie</span>' : '') + '</b>' +
     '<span class="mono">' + (rx || '–') + '</span>' + (t('note') ? '<small>' + esc(t('note')) + '</small>' : '') + '</div></div>';
 }
@@ -2706,7 +2708,7 @@ function puInner(x, units, today){
   const pill = !x.date ? '<span class="pill">bez daty</span>' : x.date < today ? '<span class="pill lv-warn">zaległa</span>' : x.date === today ? '<span class="pill lv-ok">dziś</span>' : '';
   const eb = esc(x.date ? dowDm(x.date) : 'bez daty');            // tydzień i blok są w nagłówku tygodnia
   const hd = '<div class="puh"><div><div class="eb">' + eb + '</div><h2>' + esc(x.day) + (x.title ? ' · ' + esc(x.title) : '') + '</h2></div><span class="sp"></span>' + pill +
-    (ed ? '' : go(liveHref(CID, x.week, x.day), '▶ Prowadź') + '<button class="b" type="button" data-pe="edit">Edytuj</button>')   /* główny jest w nagłówku karty klienta */ + '</div>';
+    (ed ? '' : go(liveHref(CID, x.week, x.day), ik('play') + ' Prowadź') + '<button class="b" type="button" data-pe="edit">Edytuj</button>')   /* główny jest w nagłówku karty klienta */ + '</div>';
   const un = ed ? '<label class="pun"><span class="eb">Od trenera · notatka do całej jednostki</span><textarea data-pf="unote" rows="2" maxlength="500" placeholder="np. Przysiad: pauza 2 s na dole, ostatnia seria bez walki."' + dis + '>' + esc(st.unote !== undefined ? st.unote : x.unote) + '</textarea></label>'
     : x.unote ? '<p class="note pun"><span class="eb">Od trenera</span><br>' + esc(x.unote) + '</p>' : '';
   const head = '<div class="per peh"><span></span><span>Ćwiczenie</span>' + PE_F.map(f => '<span>' + f[1] + '</span>').join('') + '</div>';
@@ -2828,7 +2830,7 @@ function wgSets(d, x, e){
   Object.keys(L).filter(k => !/^\d+$/.test(k)).sort().forEach(k => out.push({ set: k, log: L[k] }));
   return { list: out, next: String(mx + 1) };
 }
-const wgSetTxt = l => !l ? 'bez wpisu' : [(nf(l.kg) > 0 ? pl(l.kg) + ' kg' : sv(l.kg)) + (sv(l.powt) ? ' × ' + esc(TL.sidesShow(l.strony) || l.powt) : ''), l.ocena ? esc(l.ocena) : nf(l.rpe) >= 0 ? 'RPE ' + pl(l.rpe) : '', /FAIL/.test(l.typ || '') ? 'nieudana' : ''].filter(Boolean).join(' · ') + (l.film_link ? ' ▶' : '') + (nf(l.vbt_ms) > 0 ? ' · ' + pl(l.vbt_ms) + ' m/s' : '');
+const wgSetTxt = l => !l ? 'bez wpisu' : [(nf(l.kg) > 0 ? pl(l.kg) + ' kg' : sv(l.kg)) + (sv(l.powt) ? ' × ' + esc(TL.sidesShow(l.strony) || l.powt) : ''), l.ocena ? esc(l.ocena) : nf(l.rpe) >= 0 ? 'RPE ' + pl(l.rpe) : '', /FAIL/.test(l.typ || '') ? 'nieudana' : ''].filter(Boolean).join(' · ') + (l.film_link ? ' ' + ik('play') : '') + (nf(l.vbt_ms) > 0 ? ' · ' + pl(l.vbt_ms) + ' m/s' : '');
 const wgMB = n => pl((n / 1048576).toFixed(n < 104857600 ? 1 : 0)) + ' MB';
 function renderWgraj(who){
   if (!WG) WG = { id: '', file: null, url: '', u: '', order: 0, set: '', nw: {}, res: null, note: '', fc: '', st: '', pct: 0, msg: '', kg: '' };
@@ -3020,7 +3022,7 @@ function wgProgress(d, e, x){
     '<div class="wgpc"><div>' + speedChart(pts, what) + '</div><div>' + pathsSVG(paths) + '</div></div>' +
     '<div class="tw"><table><thead><tr><th>Dzień</th><th>Seria</th><th>Ciężar</th><th>' + what + ' m/s</th><th>v peak</th><th>' + (oly ? 'Uniesienie' : 'Zakres') + '</th><th></th></tr></thead><tbody>' +
     list.slice().reverse().slice(0, 12).map(r => '<tr><td>' + esc(dowDm(r.date)) + '</td><td>' + esc(r.l.seria) + '</td><td>' + (r.kg !== null ? pl(r.kg) + ' kg' : esc(sv(r.l.kg))) + (sv(r.l.powt) ? ' × ' + esc(r.l.powt) : '') + '</td><td><b>' + pl(r.l.vbt_ms) + '</b></td><td>' + (nf(r.l.vbt_peak) > 0 ? pl(r.l.vbt_peak) : '–') + '</td><td>' + (nf(r.l.wysokosc_cm) > 0 ? pl(r.l.wysokosc_cm) + ' cm' : '–') + '</td><td>' +
-      (r.l.film_link ? '<a href="' + esc(r.l.film_link) + '" target="_blank" rel="noopener">film</a>' : '') + (sv(r.l.notatka_trenera) ? ' <span class="muted" title="' + esc(sv(r.l.notatka_trenera)) + '">✎</span>' : '') + '</td></tr>').join('') + '</tbody></table></div></div>';
+      (r.l.film_link ? '<a href="' + esc(r.l.film_link) + '" target="_blank" rel="noopener">film</a>' : '') + (sv(r.l.notatka_trenera) ? ' <span class="muted" title="' + esc(sv(r.l.notatka_trenera)) + '">' + ik('edit') + '</span>' : '') + '</td></tr>').join('') + '</tbody></table></div></div>';
 }
 function speedChart(pts, what){
   if (pts.length < 2) return '<p class="muted">' + (pts.length ? 'Jeden pomiar: ' + pl(pts[0].v) + ' m/s (' + esc(dm(pts[0].date)) + '). Wykres od drugiego.' : '') + '</p>';

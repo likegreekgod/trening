@@ -1,4 +1,9 @@
 /* Style aplikacji klienta (web/index.html). Tokeny (kolory, litery, odstępy) są w tokens.css; zasady w docs/wyglad.md. */
+/* ikony (web/ikony.js, ik('nazwa')): rozmiar z napisu obok; komponent może nadpisać rozmiar niżej */
+svg.ik{width:1.2em;height:1.2em;vertical-align:-.25em;flex:none;overflow:visible}
+/* przycisk w układzie flex gubi odstęp między ikoną a napisem, więc margines */
+:is(.btn,.cn-tb) > svg.ik:first-child{margin-inline-end:.35em}
+.btn.cal > svg.ik{margin-inline-end:0}   /* przycisk z samą ikoną */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 /* bez powiększania dwoma palcami i podwójnym dotknięciem (26.11, prośba Damiana): przypadkowe powiększenie w trakcie treningu.
    Android: user-scalable=no w viewport (wyłącza je ustawienie „Wymuś powiększanie” w Chrome); iPhone ignoruje viewport, więc touch-action tutaj i gesturestart w JS. */
@@ -202,10 +207,10 @@ label.chk input{width:22px;height:22px;flex:none}
 #main.ro .set:not(.set-head){pointer-events:none}
 #main.ro .adds,#main.ro .wu,#main.ro [data-more],#main.ro [data-unskip],#main.ro .tplan,#main.ro .card.sess{display:none}
 .card.ledro b{display:block;font-size:16px}
-/* trening z trenerem u klienta (#main.ledc): serie trenera zablokowane (.set.lk, 🔒), swoje dopisuje; bez Zamień / Pomiń / zmian planu */
+/* trening z trenerem u klienta (#main.ledc): serie trenera zablokowane (.set.lk, kłódka ik('lock')), swoje dopisuje; bez Zamień / Pomiń / zmian planu */
 #main.ledc [data-more],#main.ledc .tplan,#main.ledd .card.sess{display:none}
 .set.lk{pointer-events:none}
-.set.lk .n::after{content:"🔒";font-size:11px;margin-left:2px;vertical-align:super}
+.set.lk .n .lkm{width:12px;height:12px;margin-left:2px;vertical-align:super}
 .set.lk + .efp{display:none}
 .row{display:flex;gap:0;overflow-x:auto;scrollbar-width:none}
 .row::-webkit-scrollbar{display:none}

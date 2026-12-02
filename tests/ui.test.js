@@ -1026,7 +1026,7 @@ test('CMJ z filmu: instrukcja, odbicie i lądowanie → czas lotu → wysokość
   await p.waitForFunction(() => { const v = document.querySelector('#cmj-v'); return v && isFinite(v.duration) && v.readyState >= 2; }, null, { timeout: 15000 });
   assert.match(await p.textContent('#cmj-stage .det'), /Nie odczytałem klatkażu/);           // webm bez moov
   assert.deepEqual(await p.$$eval('#cmj-fps option', o => o.map(x => x.value)), ['30', '60', '120', '200', '240']);
-  assert.deepEqual(await p.$$eval('#sheet [data-step]', b => b.map(x => x.textContent)), ['◀◀', '◀', '▶', '▶▶']);
+  assert.deepEqual(await p.$$eval('#sheet [data-step]', b => b.map(x => [x.getAttribute('aria-label'), !!x.querySelector('svg.ik')])), [['5 klatek wstecz', true], ['klatka wstecz', true], ['klatka dalej', true], ['5 klatek dalej', true]]);
   const seek = async f => { await p.evaluate(x => new Promise(res => { const v = document.querySelector('#cmj-v'), s = document.querySelector('#cmj-s'); v.addEventListener('seeked', res, { once: true }); s.value = x; s.dispatchEvent(new Event('input')); setTimeout(res, 2000); }), f); };
   assert.equal(await p.isDisabled('#cmj-save'), true);
   await seek(200); await p.click('#cmj-k');
@@ -1156,7 +1156,7 @@ for (const scheme of ['light', 'dark']) test(`Dodaj ćwiczenie ${scheme}: przegl
   await p.click('#ed-add'); await p.waitForSelector('#ed-q');
   await p.waitForSelector('#ed-res [data-pkr]');
   assert.deepEqual(await p.$$eval('#ed-res [data-pkr]', b => b.map(x => x.dataset.pkr)), ['nogi', 'plecy', 'brzuch', 'boje']);
-  assert.match(await p.textContent('#ed-res [data-pkr="plecy"]'), /4 ćwiczenia · ▶ 3/);
+  assert.match(await p.textContent('#ed-res [data-pkr="plecy"]'), /4 ćwiczenia ·\s+3/);
   assert.deepEqual(await p.$$eval('#ed-res .pk-ch [data-n]', b => b.map(x => x.dataset.n)), ['Wypychanie nóg na suwnicy', 'Przysiad ze sztangą']);   // z planu
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `partie-kafle-${scheme}.png`) }); }
   await p.click('#ed-res [data-pkr="plecy"]');
@@ -1669,7 +1669,7 @@ test('Ćwiczenia: „Jak wykonać” z linkiem z bazy, kompleks z filmem każdej
   const inf = () => p.$$eval('a.inf', a => a.map(x => [x.getAttribute('href'), x.target, x.rel, x.textContent.trim() || x.getAttribute('aria-label'), Math.round(x.getBoundingClientRect().height) >= 44]));
   assert.deepEqual(await inf(), [['https://example.test/przysiad', '_blank', 'noopener', 'Jak wykonać: Przysiad tylny', true]]);   // jeden film = ikona-link w nagłówku
   await p.click('[data-inf]');                                                    // kompleks: lista z filmem każdej części
-  assert.deepEqual((await inf()).slice(1), [['https://example.test/hs', '_blank', 'noopener', '▶Hang Snatch', true], ['https://example.test/ohs', '_blank', 'noopener', '▶Overhead Squat', true]]);
+  assert.deepEqual((await inf()).slice(1), [['https://example.test/hs', '_blank', 'noopener', 'Hang Snatch', true], ['https://example.test/ohs', '_blank', 'noopener', 'Overhead Squat', true]]);
   await p.click('#sheet [data-close]');
   // ikony nagłówka w tym samym miejscu w każdej karcie, niezależnie od długości nazwy i od tego, czy jest film
   const xs = await p.$$eval('.card[data-card] .more', b => b.map(x => Math.round(x.getBoundingClientRect().left)));
@@ -1828,8 +1828,8 @@ test('Film z komentarza trenera: ▶ Film i chwile otwierają odtwarzacz (filmPa
   const calls = [], api = b => b.fn === 'filmPart' ? { b64: FILMB.subarray(b.args[0].start, b.args[0].start + half).toString('base64'), start: b.args[0].start, size: FILMB.length, type: 'video/webm' } : null;
   const { ctx, p } = await page(calls, false, { data, api });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.cnote'); await notesOpen(p);
-  assert.equal(await p.textContent('.cnote .cn-fb'), '▶ Film');
-  assert.equal(await p.textContent('.cnote .cn-tb'), '▶ 0:01,5');
+  assert.equal((await p.textContent('.cnote .cn-fb')).trim(), 'Film');
+  assert.equal((await p.textContent('.cnote .cn-tb')).trim(), '0:01,5');
   await p.click('.cnote .cn-tb'); await p.waitForSelector('#fv-v:not([hidden])');
   const logId = data.logs[0].id;
   assert.deepEqual(calls.filter(c => c.fn === 'filmPart').map(c => c.args[0]), [{ id: logId, start: 0 }, { id: logId, start: half }]);
@@ -1864,10 +1864,10 @@ test('Ta sama uwaga trenera przy kilku seriach: jedna pozycja „serie 1–3”,
   await p.click('#nav [data-tab="trener"]'); await p.waitForSelector('#trener .cn-l');
   assert.deepEqual(await p.$$eval('#trener .cn-h', a => a.map(e => e.firstChild.textContent)), ['Hang Snatch · serie 1–3']);   // raz zamiast trzy razy
   assert.match(await p.textContent('#trener .sub'), /1 komentarz · 1 nowy/);
-  assert.deepEqual(await p.$$eval('#trener .cn-fb', a => a.map(b => [b.textContent, b.dataset.fv])), [1, 2, 3].map(n => ['▶ ' + n, 'L|robert|5|T2|1|' + n]));
-  assert.equal(await p.textContent('#trener .cn-tb'), '▶ s.2 · 0:01,2');
+  assert.deepEqual(await p.$$eval('#trener .cn-fb', a => a.map(b => [b.textContent.trim(), b.dataset.fv])), [1, 2, 3].map(n => ['' + n, 'L|robert|5|T2|1|' + n]));
+  assert.equal((await p.textContent('#trener .cn-tb')).trim(), 's.2 · 0:01,2');
   assert.equal(await p.getAttribute('#trener .cn-tb', 'data-fv'), 'L|robert|5|T2|1|2');   // chwila otwiera film swojej serii
-  assert.deepEqual(await p.$$eval('#trener .cn-l li p', a => a.map(e => e.textContent.trim())), ['▶ s.2 · 0:01,2 Za wcześnie ręce.', 'Łokcie wysoko.']);
+  assert.deepEqual(await p.$$eval('#trener .cn-l li p', a => a.map(e => e.textContent.trim())), ['s.2 · 0:01,2 Za wcześnie ręce.', 'Łokcie wysoko.']);
   assert.equal(await p.getAttribute('#trener .cn-rep', 'data-rk'), 'L|robert|5|T2|1|1');  // odpowiedź zapisze się przy serii 1
   await p.screenshot({ path: path.join(SCREENS, 'trener-uwaga-serie.png') });
   assert.deepEqual(p.errors, []);
@@ -1885,7 +1885,7 @@ test('Odpowiedź na komentarz trenera: pisanie, wysyłka (replyNote), zmiana, us
   const rep = id => '#trener .cn-rep[data-rk="' + id + '"]';
   // wcześniejsza odpowiedź jako tekst (nie HTML), z „Zmień”; komentarz bez odpowiedzi ma „↩ Odpowiedz”
   assert.match(await p.textContent(rep('S|' + sesId)), /Twoja odpowiedź · 01\.10\s*Dzięki <b>!<\/b>\s*Zmień/);
-  assert.equal(await p.textContent(rep('L|' + logId) + ' button'), '↩ Odpowiedz');
+  assert.equal((await p.textContent(rep('L|' + logId) + ' button')).trim(), 'Odpowiedz');
   await p.click(rep('L|' + logId) + ' [data-rep-ed]');
   assert.ok(await p.$eval(rep('L|' + logId) + ' textarea', t => t === document.activeElement));   // pole od razu gotowe do pisania
   await p.keyboard.type('Spróbuję z pauzą');
@@ -1903,7 +1903,7 @@ test('Odpowiedź na komentarz trenera: pisanie, wysyłka (replyNote), zmiana, us
   assert.equal(calls.filter(c => c.fn === 'replyNote').length, 1);
   await p.click(rep('S|' + sesId) + ' [data-rep-ed]'); await p.click(rep('S|' + sesId) + ' [data-rep-del]');
   assert.deepEqual(calls.filter(c => c.fn === 'replyNote').pop().args[0], { kind: 'S', id: sesId, text: '' });
-  assert.equal(await p.textContent(rep('S|' + sesId) + ' button'), '↩ Odpowiedz');
+  assert.equal((await p.textContent(rep('S|' + sesId) + ' button')).trim(), 'Odpowiedz');
   // pusta odpowiedź nic nie wysyła
   await p.click(rep('S|' + sesId) + ' [data-rep-ed]'); await p.click(rep('S|' + sesId) + ' [data-rep-go]');
   assert.equal(calls.filter(c => c.fn === 'replyNote').length, 2);
@@ -1980,7 +1980,7 @@ test('Karta ćwiczenia: wiersze „+”, kg → talerze, zmiana na kolejne serie
   await p.click('[data-all="1"]');
   assert.match(await p.textContent('#stats .clock'), /^00:0\d$/);                 // pierwsza zapisana seria liczy od teraz
   await p.waitForSelector('.card[data-card="1"].fold', { timeout: 3000 });        // ostatnia seria → ćwiczenie się zwija
-  assert.match(await p.textContent('.card[data-card="1"] .fsum'), /^3 z 3 serii · [\d ]+ kg · ✓ · ★ pierwszy wynik$/);
+  assert.match(await p.textContent('.card[data-card="1"] .fsum'), /^3 z 3 serii · [\d ]+ kg · ✓ · {2}pierwszy wynik$/);
   assert.equal(await p.getAttribute('.card[data-card="1"] .fold-b', 'aria-expanded'), 'false');
   assert.equal(await p.isVisible('.set[data-o="1"][data-s="1"]'), false);
   assert.deepEqual(await a11y(p), []);
@@ -2269,7 +2269,8 @@ test('Pominięcie: B bez powodu, A/K z powodem; „Skróć trening” wg ciecie 
   await p.goto(base + '?k=kabc'); await p.waitForSelector('[data-more="2"]');
   assert.equal(await p.$('.card [data-skip]'), null);                             // v4: rzadkie akcje pod „⋯”, nie w karcie
   await p.click('[data-more="2"]');
-  assert.equal(await p.textContent('#sheet [data-skip="2"]'), '✕Pomiń');
+  assert.equal(await p.textContent('#sheet [data-skip="2"]'), 'Pomiń');
+  assert.equal(await p.locator('#sheet [data-skip="2"] svg.ik').count(), 1, 'Pomiń = ikona skip');
   await p.click('#sheet [data-skip="2"]'); await p.waitForTimeout(80);
   assert.equal(await p.isHidden('#sheet'), true);
   assert.deepEqual((({ set, typ, done, note }) => ({ set, typ, done, note }))(lastSet(calls)), { set: 0, typ: 'SKIP', done: false, note: '' });
@@ -2628,7 +2629,7 @@ test('Rekord po zamknięciu ćwiczenia (nie między seriami): pasek pod najlepsz
   await p.fill(row(1, 1) + ' .reps', '8'); await light(p, row(1, 1), 'S');
   assert.equal(await p.$('.rec'), null);                                                          // między seriami bez paska
   await p.fill(row(2, 1) + ' .reps', '8'); await light(p, row(2, 1), 'S'); await p.waitForSelector('.rec');   // przejście do następnego ćwiczenia = zamknięte
-  assert.match((await p.textContent('.rec')).replace(/\s+/g, ' '), /★ Rekord.*szacowane maks\. 70 kg · było 66,7/);
+  assert.match((await p.textContent('.rec')).replace(/\s+/g, ' '), / Rekord.*szacowane maks\. 70 kg · było 66,7/);
   assert.ok(await p.$eval(row(1, 1), r => r.classList.contains('isrec') && r.nextElementSibling.classList.contains('rec')));
   const ls = calls.filter(c => c.fn === 'logSet' && c.args[0].order === 1).pop().args[0];
   assert.deepEqual([ls.kg, ls.reps, ls.rpe, ls.done, ls.typ], [52.5, 8, 8, true, '']);          // zapis serii bez zmian
@@ -2651,7 +2652,7 @@ test('Rekord po zamknięciu ćwiczenia (nie między seriami): pasek pod najlepsz
   assert.equal(calls.filter(c => c.fn === 'logSet').pop().args[0].rpe, '');                       // arkusz dalej dostaje puste RPE
   await p.click(row(1, 2) + ' .ok'); await p.click(row(1, 2) + ' .ok'); await p.click(row(1, 3) + ' .ok');   // seria 2 nieudana, 3 zrobiona
   await p.waitForSelector('.card[data-card="1"].fold');
-  assert.match(await p.textContent('.card[data-card="1"] .fsum'), /★ rekord$/);
+  assert.match(await p.textContent('.card[data-card="1"] .fsum'), / · {2}rekord$/);
   assert.doesNotMatch(await p.textContent('.card[data-card="2"] .fsum'), /rekord/);
   assert.deepEqual(p.errors, []);
   await ctx.close();
@@ -3369,12 +3370,12 @@ test(`„★ Pierwszy wynik” (${mode}, ${scheme}): ćwiczenie główne bez his
   await p.fill('.set[data-o="1"][data-s="2"] .kg', '100'); await p.click('.set[data-o="1"][data-s="2"] .lt'); await p.click('.rate [data-q="S"]');
   await p.waitForSelector('.rec.first');                                                       // ostatnia seria = ćwiczenie zamknięte
   const t = (await p.textContent('.rec.first')).replace(/\s+/g, ' ');
-  assert.match(t, simple ? /★ Pierwszy wynik.*Od niego liczymy rekordy/ : /★ Pierwszy wynik.*najlepsze zaliczone 100 kg/);
+  assert.match(t, simple ? / Pierwszy wynik.*Od niego liczymy rekordy/ : / Pierwszy wynik.*najlepsze zaliczone 100 kg/);
   assert.doesNotMatch(t, /było|Rekord/);
   assert.ok(await p.$eval('.set[data-o="1"][data-s="1"]', r => r.nextElementSibling.classList.contains('rec')));
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.$eval('.rec.first', e => e.scrollIntoView({ block: 'center' })); await p.screenshot({ path: path.join(SCREENS, `pierwszy-wynik-${mode}-${scheme}.png`) }); }
   await p.waitForSelector('.card[data-card="1"].fold');
-  assert.match(await p.textContent('.card[data-card="1"] .fsum'), /★ pierwszy wynik$/);
+  assert.match(await p.textContent('.card[data-card="1"] .fsum'), / · {2}pierwszy wynik$/);
   assert.deepEqual(await p.evaluate(() => doneSummary(30).records), []);           // pierwszy wynik to nie rekord
   assert.deepEqual(p.errors, []);
   await ctx.close();
@@ -3578,7 +3579,7 @@ for (const scheme of ['light', 'dark']) test(`Mój trening ${scheme}: link klien
   assert.equal(calls.find(c => c.fn === 'getData').key, 'kabc');
   assert.ok(await p.evaluate(() => document.body.classList.contains('view')));
   assert.match(await p.textContent('#eyebrow'), /Widok klienta · Robert/);
-  assert.equal(await p.textContent('#live-back'), '✕ Mój trening');
+  assert.equal((await p.textContent('#live-back')).trim(), 'Mój trening');
   assert.equal(await p.evaluate(() => localStorage.getItem('key')), 'k0123456789a', 'pamięć zostaje przy planie trenera');
   assert.match(p.url(), /\?k=kabc/, 'klucz klienta zostaje w adresie: przeładowanie = dalej widok klienta');
   await p.click('#nav [data-tab="trener"]');
@@ -3791,7 +3792,7 @@ test('Prowadź: ćwiczenie z masą ciała i na czas (+ Ćwiczenie, zmień plan),
     await p.goto(base + '?prowadz=ania&j=13%7CT1'); await p.waitForSelector('.set[data-o="2"]');
     // serie robocze: przysiad ma zapisane 3 z 3 → „− seria” zablokowane; plank (tryb skupienia zaczyna od niego) „+ seria” zmienia plan
     // wyraźne wyjście: „✕ Wyjdź” w pasku i w „⋯” jednostki, oba do karty klienta w panelu
-    assert.equal((await p.textContent('#live-back')).trim(), '✕ Wyjdź');
+    assert.equal((await p.textContent('#live-back')).trim(), 'Wyjdź');
     assert.match(await p.getAttribute('#live-back', 'href'), /trener\.html#k\/ania$/);
     assert.equal(await p.isHidden('#help-b'), true);                            // pomoc dla klienta, nie dla trenera w „Prowadź”
     if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `prowadz-wyjdz-${scheme}.png`), clip: { x: 0, y: 0, width: 390, height: 200 } }); }
@@ -4315,8 +4316,8 @@ for (const [simple, scheme] of [[false, 'light'], [true, 'dark']]) test(`Tempo $
   const data = Object.assign({}, simple ? DATA : PRO, TMP, { logs: [], sessions: [] });
   const { ctx, p } = await page(calls, false, { data, scheme });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.card[data-card="1"] .tmp');
-  assert.equal((await p.textContent('.card[data-card="1"] .tmp')).trim(), '⏱6-0-1-0');
-  assert.equal((await p.textContent('.card[data-card="2"] .tmp')).trim(), '⏱3-1-X-1');
+  assert.equal((await p.textContent('.card[data-card="1"] .tmp')).trim(), '6-0-1-0');
+  assert.equal((await p.textContent('.card[data-card="2"] .tmp')).trim(), '3-1-X-1');
   assert.equal(await p.$('.card[data-card="3"] .tmp'), null);                           // bez tempa = bez plakietki
   assert.equal(await p.isHidden('[data-tmpx="1"]'), true);
   await p.click('.card[data-card="1"] .tmp');
@@ -4372,7 +4373,8 @@ for (const scheme of ['light', 'dark']) test(`PROSTY bez żargonu ${scheme}: Si�
   const t = await p.textContent('#postep');
   assert.doesNotMatch(t, /e1RM/);
   assert.match(await p.textContent('.stat'), /Najcięższa seria\s*117,5\s*kg × 5/);
-  assert.match(t, /117,5 kg × 5 ★/);
+  assert.match(t, /117,5 kg × 5 /);
+  assert.ok(await p.locator('#postep td svg.ik').count() > 0, 'rekord w tabeli = gwiazdka');
   assert.match(t, /Przysiad tylny · \d\d\.\d\d\s*117,5 kg × 5/);
   assert.deepEqual(await a11y(p), []); await shot('sila');
   // Objętość: bez stref % 1RM, „Mocne serie”
@@ -4756,7 +4758,7 @@ test('Stoper: ▶ przy serii „45 s”, przygotowanie, odliczanie, dalej na plu
   await p.clock.install({ time: new Date('2026-10-06T16:00:00') });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"] .stw');
   assert.equal(await p.isHidden('.set[data-o="1"][data-s="1"] .reps'), true);              // niezapisana seria na czas: zamiast pola ▶ z celem
-  assert.equal((await p.textContent('.set[data-o="1"][data-s="1"] .stw')).trim(), '▶45');
+  assert.equal((await p.textContent('.set[data-o="1"][data-s="1"] .stw')).trim(), '45');
   assert.equal(await p.$('.set[data-o="3"] .stw'), null);                                  // powtórzenia: bez stopera
   await p.click('.set[data-o="1"][data-s="1"] .stw'); await p.waitForSelector('#stfs.prep');
   assert.match(await p.textContent('#stfs .sw-l'), /Przygotuj się/);
@@ -4956,6 +4958,36 @@ test('warstwy i pliki stylów: bez <style> w stronach aplikacji, z-index tylko z
     if (/zIndex/.test(src) && f !== 'app.js') bad.push(f + ': zIndex w skrypcie');
   }
   assert.deepEqual(bad, []);
+});
+
+// Jeden zestaw ikon (W4 przeglądu po #195): ikony tylko z web/ikony.js przez ik('nazwa'). Test pilnuje, żeby w szablonach
+// nie wracały znaki, które zestaw zastąpił, a każda użyta nazwa była w zestawie. rys.js (narzędzia rysowania) poza testem.
+test('ikony: jeden zestaw w web/ikony.js, bez dawnych znaków w szablonach', () => {
+  const ik = require(path.join(WEB, 'ikony.js'));
+  assert.ok(ik.names.length >= 40, 'zestaw ikon');
+  const svg = ik('edit');
+  assert.match(svg, /^<svg class="ik" viewBox="0 0 24 24" aria-hidden="true" focusable="false"/);
+  assert.match(ik('trash', 'x'), /class="ik x"/);
+  assert.throws(() => ik('nie-ma'), /nie ma ikony/);
+  const BAN = /[✎⏱＋⇣⛓🔒👁☰↺▦⧉⇄⛶↶↷↩↻⇅↗⇆▣⋮❚Ⅱ✦⚠⚙⇪⤢⟲⇩✉📂♪▴■★▭▥▶◀]/u, bad = [], miss = [];
+  for (const f of ['app.js', 'trener.js', 'para.js', 'index.html', 'trener.html', 'para.html', 'pomoc.json', 'pomoc-trener.json']) {
+    const src = fs.readFileSync(path.join(WEB, f), 'utf8');
+    src.split('\n').forEach((l, i) => {
+      const t = l.trim();
+      if (/^(\/\/|\/\*|\*|<!--)/.test(t)) return;
+      const c = l.replace(/\s\/\/\s.*$/, '').replace(/\/\*.*?\*\//g, '').replace(/<!--.*?-->/g, ''), m = c.match(BAN);
+      if (m) bad.push(f + ':' + (i + 1) + ' ' + m[0]);
+    });
+    for (const m of src.matchAll(/\bik\('([a-z0-9]+)'/g)) if (!ik.names.includes(m[1])) miss.push(f + ': ' + m[1]);
+    for (const m of src.matchAll(/<svg class="ik[^]*?<\/svg>/g)) if (!ik.names.some(n => ik(n) === m[0])) miss.push(f + ': ikona wpisana w HTML inna niż w ikony.js');   // kopie w index.html
+    if (/\.html$/.test(f)) assert.ok(src.indexOf('src="ikony.js"') > 0 && src.indexOf('src="ikony.js"') < src.indexOf('src="' + f.replace('index', 'app').replace('.html', '.js') + '"'), f + ': ikony.js przed skryptem strony');
+  }
+  assert.deepEqual(bad, [], 'dawne znaki zamiast ikon');
+  assert.deepEqual(miss, [], 'nazwy spoza zestawu');
+  assert.match(fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8'), /'ikony\.js'/, 'ikony.js w SHELL');
+  const styl = fs.readFileSync(path.join(WEB, 'styl.html'), 'utf8'), figs = [...styl.matchAll(/<figure>(<svg[^]*?<\/svg>)<figcaption>([a-z0-9]+)<\/figcaption>/g)];
+  assert.deepEqual(figs.map(m => m[2]), ik.names, 'styl.html: wszystkie ikony zestawu');
+  for (const m of figs) assert.equal(m[1], ik(m[2]), 'styl.html: ikona ' + m[2] + ' jak w ikony.js');
 });
 
 // Mail i karty w Claude nie wczytują tokens.css (mail nie zna zmiennych CSS, karta MCP jest w obcym oknie), więc mają wpisane wartości.

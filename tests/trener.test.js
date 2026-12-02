@@ -352,9 +352,9 @@ test('panel: logowanie przyciskiem Google → ekran Dziś (liczby, kto dziś tre
   assert.match(txt, /1\s*czerwony sygnał/);
   assert.match(txt, /2\s*filmy bez komentarza/);
   // „Dziś trenują”: w trakcie (pasek serii) i czeka → „▶ Prowadź” (aplikacja w trybie trenera, ta jednostka), zrobiony → sesja
-  assert.deepEqual(await p.$$eval('.dr', a => a.map(x => [x.querySelector('b').textContent, x.querySelector('small').textContent, x.querySelector('.sb').textContent, x.querySelector('.sb').getAttribute('href')])), [
-    ['Celina', 'Góra · w trakcie, 3 z 12 serii', '▶ Prowadź', './?prowadz=celina&j=8%7CT2'],
-    ['Ania', 'Góra · 5 ćwiczeń · czeka', '▶ Prowadź', './?prowadz=ania&j=12%7CT2'],
+  assert.deepEqual(await p.$$eval('.dr', a => a.map(x => [x.querySelector('b').textContent, x.querySelector('small').textContent, x.querySelector('.sb').textContent.trim(), x.querySelector('.sb').getAttribute('href')])), [
+    ['Celina', 'Góra · w trakcie, 3 z 12 serii', 'Prowadź', './?prowadz=celina&j=8%7CT2'],
+    ['Ania', 'Góra · 5 ćwiczeń · czeka', 'Prowadź', './?prowadz=ania&j=12%7CT2'],
     ['Bartek', 'FBW · zrobiony, 55 min, RPE 8', 'Sesja', '#k/bartek/sesje']]);
   assert.equal(await p.$$eval('.dr .dbar', a => a.length), 1);
   assert.deepEqual(await p.$$eval('.dr .sb', a => a.map(x => x.classList.contains('acc'))), [true, false, false]);   // jeden główny na ekranie: pierwszy do poprowadzenia
@@ -398,14 +398,14 @@ test('panel: karta klienta (przegląd, sesje, bloki, dyspozycja)', async () => {
   assert.match(txt, /Blok B2 · tydz\. 6 z 6 · PRO/);
   // nagłówek: sygnały z Przeglądu i dyspozycja jako pigułki, „Prowadź trening” z najbliższą niezrobioną jednostką
   assert.deepEqual(await p.$$eval('.kpl .pill', a => a.map(x => x.textContent)), ['ból 5/10 kolano', '2 serie FAIL', 'dyspozycja: uwaga']);
-  assert.equal((await p.textContent('.kgo')).trim(), '▶ Prowadź trening');
+  assert.equal((await p.textContent('.kgo')).trim(), 'Prowadź trening');
   assert.deepEqual(await p.$$eval('.tabs a', a => a.map(x => x.textContent)), ['Przegląd', 'Plan', 'Sesje', 'Bloki', 'Dyspozycja', 'Ustawienia', 'Filmy · 2']);
   assert.equal(await p.getAttribute('.tabs a[data-kf]', 'href'), '#filmy/ania');
   assert.deepEqual(await p.$$eval('.stats .st', a => a.map(x => x.textContent)), ['1/2ten tydzień', '5/10ból, kolano', '1140sRPE, za dużo', '1,6 ttonaż −28%', 'Uwagadyspozycja 17.11']);
   assert.match(await p.getAttribute('.stats .st:nth-child(3)', 'title'), /ACWR 1,3/);
   // ostatnie sesje w skrócie: ten sam ciężar = sama ocena, uwaga klienta pod spodem
   assert.equal(await p.$$eval('.sr', a => a.length), 5);
-  assert.match(await p.textContent('.sr'), /wt 17\.11 · T1 Nogi\s*55 min · RPE 8 · ból 5 kolano\s*Przysiad tylny 84×5 @7,5 ▶ · @8 · @8,5 ▶\s*Kolano po przysiadach/);
+  assert.match(await p.textContent('.sr'), /wt 17\.11 · T1 Nogi\s*55 min · RPE 8 · ból 5 kolano\s*Przysiad tylny 84×5 @7,5\s+· @8 · @8,5\s*Kolano po przysiadach/);
   assert.match(txt, /Wszystkie 22 ›/);
   assert.match(await p.textContent('.sg'), /Przysiad tylny\s*od 01\.09: \+27,5 kg\s*105 kg/);
   assert.equal(await p.$$eval('svg.ch', a => a.length), 2);      // tonaż i masa ciała (cfg.body); siła jako małe wykresy w wierszach
@@ -629,7 +629,7 @@ test('panel: komentarz do sesji ze szkicem AI (szkic, poprawka „Krócej”, za
   await s3.p.goto(base + 'trener.html#k/ania/sesje'); await s3.p.waitForSelector('details.ses[open] .kedit textarea');
   assert.ok(await s3.p.$('details.ses[open] .kedit button.ai'));
   assert.ok((await s3.p.$$('details.ses[open] .sets .nd')).length >= 3);
-  assert.match(await s3.p.textContent('details.ses[open]'), /s\. 1 ▶[\s\S]*klient nagrał albo wpisał serię, ale jej nie odhaczył/);
+  assert.match(await s3.p.textContent('details.ses[open]'), /s\. 1 ,[\s\S]*klient nagrał albo wpisał serię, ale jej nie odhaczył/);
   await s3.p.goto(base + 'trener.html#k/ania/przeglad'); await s3.p.waitForSelector('.sr .sx .nd');   // szare też w skrócie sesji w Przeglądzie
   assert.deepEqual(s3.p.errors, []);
   await s3.ctx.close();
@@ -1446,7 +1446,7 @@ test('panel: poranny mail (e-mail i przełącznik klienta, mail próbny, godzina
     // lista: „mail rano” i „mail po komentarzu” w skrócie ustawień, „otwarta …” pod imieniem, ⚠ przy 3 telefonach
     await p.goto(base + 'trener.html#klienci'); await p.waitForSelector('table.kl');
     assert.match(await p.textContent('table.kl'), /Bartek.*mail rano · mail po komentarzu/s);
-    assert.match(await p.textContent('table.kl'), /Ania.*otwarta 2 h temu · ⚠ 3 telefony/s);
+    assert.match(await p.textContent('table.kl'), /Ania.*otwarta 2 h temu ·\s+3 telefony/s);
     assert.equal(await p.locator('table.kl .seen b.warn').count(), 1, 'ostrzeżenie tylko u Ani');
     // Ustawienia: godzina i wynik dzisiejszej wysyłki
     await p.goto(base + 'trener.html#ustawienia/maile'); await p.waitForSelector('#mail-card');
@@ -1496,7 +1496,7 @@ test('panel: odpowiedzi klientów na komentarze (pulpit, sesja, film)', async ()
   // sesja: odpowiedź pod komentarzem trenera i znak w nagłówku sesji
   await p.goto(base + 'trener.html#k/ania/sesje'); await p.waitForSelector('details.ses');
   const box = 'details.ses:has-text("tydz. 10 · T1")';
-  assert.match(await p.textContent(box + ' summary'), /↩ odpowiedź klienta/);
+  assert.match(await p.textContent(box + ' summary'), / odpowiedź klienta/);
   assert.match(await p.textContent(box + ' .kedit .rep'), /Ania odpowiada · wt 17\.11\s*Dzięki! Kolano dziś <b>1\/10<\/b>\./);
   assert.equal(await p.$(box + ' .rep b'), null);                                     // tekst klienta nie jest HTML-em
   assert.deepEqual(p.errors, []);
@@ -1588,7 +1588,7 @@ test('panel: karta klienta → Plan, szybka zmiana kg / serii w niezrobionej jed
     assert.deepEqual(await p.$$eval('.pu', a => a.map(x => x.dataset.u)), ['12|T2']);
     assert.match(await p.textContent('.wkh'), /Tydzień 12\s*16\.11–22\.11 · blok B2 · 1 z 2 zrobione/);
     assert.match(await p.textContent('.pdn'), /✓T1 · Nogi\s*zrobiona wt 17\.11\s*Sesja ›/);           // zrobiona jednostka tygodnia: jedna linia do sesji
-    assert.match(await p.textContent('.pu'), /cz 19\.11\s*T2 · Góra▶ ProwadźEdytuj[\s\S]*Wyciskanie na ławce3 × 5 · 47 kg · RPE ≤ 8[\s\S]*Podciąganie3 × 5 · RPE ≤ 8/);
+    assert.match(await p.textContent('.pu'), /cz 19\.11\s*T2 · Góra Prowadź\s*Edytuj[\s\S]*Wyciskanie na ławce3 × 5 · 47 kg · RPE ≤ 8[\s\S]*Podciąganie3 × 5 · RPE ≤ 8/);
     assert.equal(await p.getAttribute('.pu a.sb', 'href'), './?prowadz=ania&j=12%7CT2');
     assert.equal(await p.$('.pu a.sb.acc'), null);                              // główny (akcent) jest w nagłówku karty: przy jednostkach zwykłe ▶ Prowadź
     await p.click('.pu [data-pe="edit"]');
