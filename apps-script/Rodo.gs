@@ -44,11 +44,15 @@ function rodoKlient_(id) {
   if (!k || !r) throw new Error('Nie ma klienta „' + k + '”.');
   return { id: k, name: String(r[2]).trim(), others: v.slice(1).filter(x => String(x[1]).trim().toLowerCase() !== k).map(x => String(x[2]).trim().toLowerCase()) };
 }
-/** folder z filmami klienta (po imieniu) albo null */
-function rodoFolder_(name) {
-  if (!name) return null;
-  const it = rootFolder_().getFoldersByName(name);
-  return it.hasNext() ? it.next() : null;
+/**
+ * Folder z filmami klienta (przypisany do klient_id, `clientFolder_`) albo null. Folder o samym imieniu, gdy inny klient
+ * ma to samo imię, jest wspólny (sprzed 3.12): wtedy null, żeby eksport nie oddał cudzych filmów, a usunięcie ich nie skasowało.
+ */
+function rodoFolder_(c) {
+  if (!c.name) return null;
+  const f = clientFolder_({ id: c.id, name: c.name }, false);
+  if (!f) return null;
+  return f.getName() === c.name && c.others.indexOf(c.name.toLowerCase()) >= 0 ? null : f;
 }
 function rodoFilmy_(folder, path, out) {
   if (!folder || out.length > 5000) return out;
@@ -72,7 +76,7 @@ function trKlientEksport(id) {
     tabs[name] = rows.length;
     blobs.push(Utilities.newBlob(csvOf_([head].concat(rows)), 'text/csv', rodoFile_(name)));
   });
-  const filmy = c.others.indexOf(c.name.toLowerCase()) < 0 ? rodoFilmy_(rodoFolder_(c.name), c.name, []) : [];
+  const fold = rodoFolder_(c), filmy = fold ? rodoFilmy_(fold, fold.getName(), []) : [];
   blobs.push(Utilities.newBlob(csvOf_([['folder', 'plik', 'link', 'MB', 'utworzono']].concat(filmy)), 'text/csv', 'filmy.csv'));
   blobs.push(Utilities.newBlob('Dane klienta ' + c.name + ' z aplikacji Siła z Ruchu, stan na ' + new Date().toISOString().slice(0, 10) + '.\r\n' +
     'Każdy plik CSV to wiersze tej osoby z jednej zakładki arkusza (średnik jako separator, UTF-8). filmy.csv to lista nagrań na Dysku Google trenera.\r\n', 'text/plain', 'opis.txt'));
@@ -97,10 +101,12 @@ function trKlientUsun(id, imie) {
       tabs[sh.getName()] = p.idx.length;
     });
     let folder = 'brak';
-    if (c.others.indexOf(c.name.toLowerCase()) >= 0) folder = 'wspólny';
-    else { const f = rodoFolder_(c.name); if (f) { f.setTrashed(true); folder = 'kosz'; } }
+    const f = rodoFolder_(c);
+    if (f) { f.setTrashed(true); folder = 'kosz'; }
+    else if (c.others.indexOf(c.name.toLowerCase()) >= 0) folder = 'wspólny';
     const pr = PropertiesService.getScriptProperties();
     pr.deleteProperty('MKS_' + c.id);
+    pr.deleteProperty(KF_PREFIX + c.id);
     try { const m = JSON.parse(pr.getProperty('MAIL_LOG') || '{}'); if (m[c.id]) { delete m[c.id]; pr.setProperty('MAIL_LOG', JSON.stringify(m)); } } catch (e) {}
     return { name: c.name, tabs: tabs, rows: Object.keys(tabs).reduce((a, k) => a + tabs[k], 0), folder: folder };
   } finally { lock.releaseLock(); }

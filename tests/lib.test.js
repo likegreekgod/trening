@@ -703,6 +703,22 @@ test('weekDays i pickUnit: pasek Pn–Nd ze stanami, domyślna jednostka', () =>
   assert.equal(L.keepUnit(null, list, '2026-10-21', at), null);
 });
 
+test('freeQueue: jednostki bez daty po jednej (rotacja A/B), pickUnit i homeInfo', () => {
+  const T = L.addDays(new Date().toISOString().slice(0, 10), 0), u = (week, day, o) => Object.assign({ week, day, title: day, date: '', done: false }, o);
+  const A = u(1, 'A'), B = u(1, 'B'), A2 = u(2, 'A');
+  assert.deepEqual(L.freeQueue([A2, B, A]).map(x => x.week + x.day), ['1A', '1B', '2A']);           // tydzień, potem kod
+  assert.deepEqual(L.freeQueue([A, B, u(1, 'W1', { own: true }), u(1, 'P1', { led: true }), u(1, 'C', { skip: 'x' }), u(1, 'D', { win: L.mondayOf(T) }), u(1, 'E', { date: T })]).map(x => x.day), ['A', 'B']);
+  assert.equal(L.pickUnit([B, A], T).day, 'A');                                                     // klient dostaje A
+  assert.equal(L.homeInfo([A, B], T), null);                                                        // A do zrobienia dziś (bez czerwonego: nie ma daty)
+  const Ad = u(1, 'A', { done: true, date: T });
+  assert.equal(L.pickUnit([Ad, B], T).day, 'B');                                                    // po A przychodzi B
+  assert.deepEqual(L.homeInfo([Ad, B], T), { done: Ad, next: B });                                  // ale nie na ten sam dzień: „Następny · dowolny termin”
+  const late = u(1, 'X', { date: L.addDays(T, -3) }), fut = u(1, 'Y', { date: L.addDays(T, 2) }), today = u(1, 'Z', { date: T });
+  assert.equal(L.pickUnit([A, today], T).day, 'Z');                                                 // jednostka z datą na dziś ma pierwszeństwo
+  assert.equal(L.pickUnit([A, fut], T).day, 'A');                                                   // bez daty przed przyszłą z datą
+  assert.equal(L.weekDays([A, late], L.mondayOf(T), T).flatMap(d => d.items).map(i => i.day).join(), late.date >= L.mondayOf(T) ? 'X' : '');   // bez daty nie ma w pasku dni (ani „zaległa”)
+});
+
 test('homeInfo: ekran „Dziś” tylko, gdy na dziś nie ma nic do zrobienia', () => {
   const T = '2026-11-30', u = (day, date, o) => Object.assign({ week: 8, day, title: day, date, done: false }, o);
   const list = [u('T1', T, { done: true }), u('T2', '2026-12-02'), u('T3', '2026-12-04')];

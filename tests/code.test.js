@@ -81,10 +81,10 @@ test('computeSummary_: ciężarowiec masters – spalone < 85% i VBT', () => {
   assert.equal(r.rows[0][C.SUM_HEADERS.indexOf('fail_%')], 0);              // spalone boje nie wchodzą do fail_%
 });
 
-test('fillDates_: plan bez dat → data z Sesji albo dzisiejsza', () => {
+test('fillDates_: plan bez dat → data z Sesji, niezrobiona zostaje bez daty (nie dziś)', () => {
   const rows = [{ week: 1, day: 'T1', date: '' }, { week: 1, day: 'T2', date: '' }, { week: 1, day: 'T3', date: '2026-10-08' }];
-  C.fillDates_(rows, [{ tydzien: 1, jednostka: 'T1', data: '2026-10-05' }], '2026-10-09');
-  assert.deepEqual(rows.map(r => r.date), ['2026-10-05', '2026-10-09', '2026-10-08']);
+  C.fillDates_(rows, [{ tydzien: 1, jednostka: 'T1', data: '2026-10-05' }]);
+  assert.deepEqual(rows.map(r => r.date), ['2026-10-05', '', '2026-10-08']);
   assert.equal(C.sesDay_(''), '');
 });
 
@@ -672,6 +672,33 @@ test('filmPart: kawałki filmu tylko dla serii klienta (v98)', () => {
   assert.deepEqual(plain(C.filmPartRange_(-5, 100)), { a: 0, b: 99 });
   assert.throws(() => C.filmPartRange_(100, 100), /Poza końcem/);
   assert.ok(C.API_FNS.filmPart); assert.ok(!C.LIVE_FNS.filmPart);
+
+  // punkt A przeglądu bezpieczeństwa 3.12: tylko film z folderu „<Imię>” tego klienta
+  const vid = { mimeType: 'video/mp4', name: '2026-11-20_A_Przysiad_s1.mp4' };
+  assert.equal(C.filmWlasny_(vid, ['ses', 'anna'], ['anna']), '');                                       // „Anna/2026-11-20_A/”
+  assert.equal(C.filmWlasny_(vid, ['dzien', 'dysp', 'anna'], ['anna']), '');                             // CMJ „Anna/Dyspozycja/<data>/”
+  assert.equal(C.filmWlasny_({ mimeType: 'application/octet-stream', name: 'IMG_1.MOV' }, ['ses', 'anna'], ['anna']), '');   // typ nieznany, rozszerzenie filmu
+  assert.match(C.filmWlasny_(vid, ['ses', 'bartek', 'root'], ['anna']), /nie ma w Twoim folderze/);    // cudzy film
+  assert.match(C.filmWlasny_(vid, ['a', 'b', 'c', 'anna'], ['anna']), /nie ma w Twoim folderze/);      // za głęboko: najwyżej 3 poziomy
+  assert.match(C.filmWlasny_(vid, ['ses', 'anna'], []), /nie ma w Twoim folderze/);                     // klient bez folderu
+  assert.match(C.filmWlasny_(vid, [], ['anna']), /nie ma w Twoim folderze/);                            // plik bez rodzica (np. „Udostępnione”)
+  assert.match(C.filmWlasny_({ mimeType: 'text/csv', name: 'klienci.csv' }, ['ses', 'anna'], ['anna']), /To nie jest film/);
+  assert.match(C.filmWlasny_({ mimeType: 'application/vnd.google-apps.spreadsheet', name: 'Trening' }, ['anna'], ['anna']), /To nie jest film/);
+  assert.equal(C.filmWlasny_(vid, ['ses', 'anna2'], ['anna1', 'anna2']), '');                          // dwa foldery o tym samym imieniu: oba
+  // folder klienta przypisany do klient_id (3.12): zmiana imienia nie gubi filmów, to samo imię = osobny folder
+  const ania = { id: 'ania', name: 'Anna' }, ania2 = { id: 'ania2', name: 'Anna' };
+  assert.deepEqual(plain(C.folderPick_(ania, [], {})), { create: 'Anna' });                                          // nowy klient
+  assert.deepEqual(plain(C.folderPick_(ania, [{ id: 'f1', name: 'Anna' }], {})), { id: 'f1' });                      // dawny folder po imieniu
+  assert.deepEqual(plain(C.folderPick_(ania2, [{ id: 'f1', name: 'Anna' }], { f1: 'ania' })), { create: 'Anna (ania2)' });   // imię zajęte
+  assert.deepEqual(plain(C.folderPick_(ania2, [{ id: 'f1', name: 'Anna' }, { id: 'f2', name: 'Anna (ania2)' }], { f1: 'ania' })), { id: 'f2' });
+  assert.deepEqual(plain(C.folderPick_(ania, [{ id: 'f1', name: 'Anna' }], { f1: 'ania' })), { id: 'f1' });          // już jej
+  // link do filmu przy serii: tylko kształt z wysyłki na Dysk
+  assert.ok(C.filmLink_('') && C.filmLink_(undefined));
+  assert.ok(C.filmLink_('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view?usp=drivesdk'));
+  assert.ok(C.filmLink_('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx'));
+  for (const bad of ['https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWx', 'https://drive.google.com/open?id=1AbCdEfGhIjKlMnOpQrStUvWx',
+    'https://drive.google.com.evil.pl/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view', 'http://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view', '=HYPERLINK("x")', 'https://drive.google.com/file/d/x/view'])
+    assert.ok(!C.filmLink_(bad), bad);
 });
 
 test('replyRow_: odpowiedź klienta tylko w jego wierszu, długość, pusty tekst = usunięcie', () => {
@@ -1692,11 +1719,13 @@ test('zapis do arkusza: zapisy klienta z tekstem jak formuła zostają tekstem (
   assert.equal(F.formulas().length, 1);
   F.sheets.Klienci.deleteRow(3);
 
-  S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 1, name: evil, kg: 100, reps: '8', rpe: 8, done: true, note: minus, typ: evil, ocena: 'L', swap: evil, date: evil, video: evil, vbt: plus, vbtPeak: evil, height: evil, path: evil });
+  S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 1, name: evil, kg: 100, reps: '8', rpe: 8, done: true, note: minus, typ: evil, ocena: 'L', swap: evil, date: evil, vbt: plus, vbtPeak: evil, height: evil, path: evil });
   S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 2, name: 'Przysiad', kg: '-2,5', reps: '6-8', rpe: '', done: true });
   S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 1, name: evil, kg: 102.5, reps: '8', rpe: 9, done: true, note: minus });          // poprawka tej samej serii = ten sam wiersz
   S.logNote(KEY, { week: 1, day: 'A', order: 1, note: evil });
-  S.logVideo(KEY, { week: 1, day: evil, order: 2, set: 1, name: plus, date: evil, link: 'https://drive.google.com/file/d/x/view' });
+  S.logVideo(KEY, { week: 1, day: evil, order: 2, set: 1, name: plus, date: evil, link: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view' });
+  assert.throws(() => S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 3, name: 'Przysiad', done: true, video: evil }), /Zły link do filmu/);   // link spoza Dysku nie trafia do Logu (punkt A, 3.12)
+  assert.throws(() => S.logVideo(KEY, { week: 1, day: 'A', order: 1, set: 1, link: 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWx' }), /Zły link do filmu/);
   S.logSession(KEY, { week: 1, day: 'A', date: evil, knee: evil, shoulder: evil, feel: 4, minutes: 55, note: evil, start: evil, end: evil, pain: evil, painMax: evil, rpeSession: plus });
   S.replyNote(KEY, { kind: 'L', id: 'anna|1|A|1|1', text: evil });
   S.replyNote(KEY, { kind: 'S', id: 'anna|1|A', text: minus });
@@ -1724,7 +1753,7 @@ test('zapis do arkusza: zapisy klienta z tekstem jak formuła zostają tekstem (
   // wartości, których aplikacja nie wysyła, ale ktoś mógłby: tablica albo obiekt w miejscu tekstu / liczby, „＝” pełnej szerokości, znak niewidoczny z przodu
   const wide = '\uff1dIMPORTRANGE("x";"Klienci!A:C")', hid = '\u200b' + evil;
   for (const x of [[evil], [[evil]], { a: evil }, wide, hid, [wide], '\uff0bSUM(Klienci!A:A)', '\u2212Klienci!A2']) {
-    S.logSet(KEY, { week: 1, day: 'A', order: 3, set: 1, name: x, kg: x, reps: x, rpe: x, vbt: x, done: true, video: x, note: x, typ: x, date: x, vbtPeak: x, height: x, swap: x });
+    S.logSet(KEY, { week: 1, day: 'A', order: 3, set: 1, name: x, kg: x, reps: x, rpe: x, vbt: x, done: true, note: x, typ: x, date: x, vbtPeak: x, height: x, swap: x });
     S.logSet(KEY, { week: x, day: x, order: x, set: x, name: 'Przysiad', kg: 100, reps: '8', done: true });
     S.logNote(KEY, { week: 1, day: 'A', order: 3, note: x });
     S.logSession(KEY, { week: 1, day: 'B', date: x, knee: x, shoulder: x, feel: x, minutes: x, note: x, start: x, end: x, pain: x, painMax: x, rpeSession: x });
@@ -3050,9 +3079,26 @@ test('sigFill_, trImportRows_, trImportReport_, mcpLogRow_ dla wczytania planu z
   assert.ok(C.trImportRows_([{ klient: 'ola' }]).errors.length > 0);
   const m = C.mergePlan_([], p.rows, [], []);
   const rep = C.trImportReport_(p.rows, m);
-  assert.deepEqual(JSON.parse(JSON.stringify(rep.jednostki)), [{ klient: 'ola', tydzien: 2, jednostka: 'A', tytul: '', data: '', blok: 'B1', cwiczen: 1 }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(rep.jednostki)), [{ klient: 'ola', tydzien: 2, jednostka: 'A', tytul: '', data: '', blok: 'B1', cwiczen: 1, bez_daty: true }]);
+  assert.match(rep.uwagi[0], /^ola: 1 jedn\. bez daty \(tydz\. 2 A\).*dowolnym terminie/);
+  const dated = C.trImportRows_([Object.assign(R(2, 'A', 1), { data: '2026-12-07' })]).rows;
+  const rd = C.trImportReport_(dated, C.mergePlan_([], dated, [], []));
+  assert.equal(rd.jednostki[0].bez_daty, undefined);
+  assert.ok(!rd.uwagi.some(x => /bez daty/.test(x)));
   assert.deepEqual(JSON.parse(JSON.stringify(C.mcpLogRow_({ src: 'mcp', fn: 'trWczytajPlan', args: [[R(2, 'A', 1), R(2, 'A', 2), R(2, 'A', 1, { klient: 'ewa' })]] }, true, ''))),
     ['ola, ewa', 'claude: trWczytajPlan', true, '3 wierszy planu']);
+});
+
+test('wczytaj_plan A/B bez daty: w Planie pusta data, getData bez dzisiejszej daty, plan_bloku „Bez daty”', () => {
+  const rows = ['A', 'B'].map(j => ({ klient: 'ola', tydzien: 1, jednostka: j, tytul: 'Trening ' + j, nr: 1, cwiczenie: 'Przysiad', prio: 'A', serie: 3, powt: '5', blok: 'B1' }));
+  const p = C.trImportRows_(rows);
+  assert.deepEqual(Array.from(p.errors), []);
+  const m = C.mergePlan_([], p.rows, [], []);
+  assert.equal(m.errors.length, 0);
+  assert.ok(m.rows.length === 2 && m.rows.every(r => !r.data));                    // import nie wpisuje daty
+  const view = rows.map(r => ({ week: 1, day: r.jednostka, date: '' }));
+  C.fillDates_(view, []);
+  assert.deepEqual(view.map(r => r.date), ['', '']);                                       // odczyt też nie (dawniej dziś)
 });
 
 test('trMove_ do innego tygodnia (tydzień z daty, potwierdzenie, A → A2, blok), trDelUnit_, freeDay_', () => {
@@ -3410,6 +3456,9 @@ test('pominięcie jednostki (trSkip_), dodanie / usunięcie ćwiczeń (trExOps_)
   o = ops({ week: 12, day: 'T1', add: [{ name: 'Hip Thrust', sets: 4, reps: '8', kg: '60', ceil: '+5 kg', easy: ' Glute Bridge ' }] });
   assert.deepEqual([o.add[0].sufit, o.add[0].latwiej], [5, 'Glute Bridge']);
   assert.equal(ops({ week: 12, day: 'T1', add: [{ name: 'Hip Thrust', sets: 4, reps: '8', ceil: '0' }] }).add[0].sufit, 'plan');
+  // za długa łatwiejsza wersja = błąd jak w zmien_plan, nie ciche ucięcie do 80 znaków (2.12.2026); 80 znaków i odstępy do ujednolicenia przechodzą
+  assert.match(ops({ week: 12, day: 'T1', add: [{ name: 'Hip Thrust', sets: 4, reps: '8', easy: 'x'.repeat(81) }] }).error, /^Hip Thrust: Łatwiejsza wersja: nazwa do 80 znaków/);
+  assert.equal(ops({ week: 12, day: 'T1', add: [{ name: 'Hip Thrust', sets: 4, reps: '8', easy: '  ' + 'x'.repeat(80) + '  ' }] }).add[0].latwiej, 'x'.repeat(80));
   assert.match(ops({ week: 12, day: 'T1', add: [{ name: 'X', sets: 1, reps: '5', ceil: '+5%' }] }).error, /sufit/);
   assert.match(ops({ week: 12, day: 'T1', add: [{ name: 'X', section: 'Finisz' }] }).error, /sekcja/);
   assert.match(ops({ week: 12, day: 'T1' }).error, /Nie ma czego zmienić/);
@@ -3742,6 +3791,10 @@ test('łatwiejsza wersja i guma (30.11.2026): Plan / Ćwiczenia „latwiej”, w
   assert.match(z.warn.join(' '), /nie ma w bazie/);
   assert.equal(C.cwZmien_(cw, { nazwa: 'Pompki', latwiej: '' }).set.latwiej, '');
   assert.throws(() => C.cwZmien_(cw, { nazwa: 'Push-Up', latwiej: 'pompki' }), /innym ćwiczeniem/);
+  assert.throws(() => C.cwZmien_(cw, { nazwa: 'Pompki', latwiej: 'x'.repeat(81) }), /do 80 znaków/);           // 2.12.2026: nie ucina po cichu
+  assert.throws(() => C.cwDodaj_(cw, { nazwa: 'Wznosy bioder', latwiej: 'x'.repeat(81) }), /do 80 znaków/);
+  assert.equal(C.latwiejErr_('x'.repeat(80)), '');
+  assert.equal(C.latwiejErr_(null), '');
   // panel / Claude zmien_plan: pole easy → kolumna latwiej
   assert.equal(C.TR_PLAN_F.easy, 'latwiej');
   assert.deepEqual(plain(C.trPlanVal_('easy', ' Pompki  na kolanach ')), { v: 'Pompki na kolanach', c: 'Pompki na kolanach' });
@@ -3799,4 +3852,25 @@ test('strony L/P („/str”): sidesNorm_, tonaż L + P, stare wpisy × 2, Claud
   const sr = C.trSerieRows_(pl, [{ nr: 1, seria: '1', strony: 'L10 P8', swiatlo: 'srednio' }, { nr: 2, seria: '1', strony: 'L32 P27' }], false, false);
   assert.deepEqual(sr.sets.map(x => [x.order, x.reps, x.timed, x.sides]), [[1, 8, false, 'L10 P8'], [2, 27, true, 'L32 P27']]);
   assert.match(C.trSerieRows_(pl, [{ nr: 1, seria: '1', strony: 'lewa 10' }], false, false).error, /L10 P8/);
+});
+
+// kontrakt API (3.12, przegląd testów): każda nazwa funkcji serwera wpisana w aplikacji, panelu i pośredniku MCP istnieje na liście,
+// przez którą doPost ją przepuści. Testy UI i MCP mają atrapy API, więc zmiana nazwy po stronie serwera przeszłaby w nich na zielono.
+test('kontrakt API: nazwy wywołań w app.js, trener.js i mcp/src/tools.js są na listach serwera', () => {
+  const fs = require('fs'), path = require('path');
+  const src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const names = (f, re) => [...new Set([...src(f).matchAll(re)].map(m => m[1]))];
+  // aplikacja klienta: call / send / qPush; w trybie „Prowadź” także funkcje trenera (trPlan, trNastepna)
+  const app = names('web/app.js', /\b(?:call|send|qPush)\(\s*'([A-Za-z]+)'/g);
+  assert.ok(app.length >= 20, 'za mało nazw w app.js: ' + app.length);
+  assert.deepEqual(app.filter(n => !C.API_FNS[n] && !C.LIVE_FNS[n] && !C.TR_FNS[n]), [], 'app.js');
+  assert.deepEqual(app.filter(n => /^tr[A-Z]/.test(n) && !C.TR_FNS[n]), [], 'app.js: funkcje trenera');
+  // panel trenera: api / send
+  const tr = names('web/trener.js', /\b(?:api|send|call)\(\s*'([A-Za-z]+)'/g);
+  assert.ok(tr.length >= 40, 'za mało nazw w trener.js: ' + tr.length);
+  assert.deepEqual(tr.filter(n => !C.TR_FNS[n]), [], 'trener.js');
+  // pośrednik MCP: każda funkcja trenera wołana przez narzędzia
+  const mcp = names('mcp/src/tools.js', /'(tr[A-Z][A-Za-z]+)'/g);
+  assert.ok(mcp.length >= 20, 'za mało nazw w tools.js: ' + mcp.length);
+  assert.deepEqual(mcp.filter(n => !C.TR_FNS[n]), [], 'mcp/src/tools.js');
 });

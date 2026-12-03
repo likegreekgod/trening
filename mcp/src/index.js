@@ -11,6 +11,7 @@
  */
 import OAuthProvider, { OAuthError, AuthorizationError, authorizationErrorRedirect } from '@cloudflare/workers-oauth-provider';
 import { handleBody, SERVER } from './mcp.js';
+import { powrotOk } from './powrot.js';
 
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
@@ -101,13 +102,16 @@ async function film(request, env, k) {
 
 /* ---------- strony logowania (zgoda → Google → powrót) ---------- */
 
-const page = (title, body, headers) => {
+const page = (title, body, headers, status) => {
   const h = new Headers(headers || {}); h.set('Content-Type', 'text/html; charset=utf-8');
   return new Response('<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title>' +
     '<style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 16px;color:#1f1b16;background:#f6f1ea}h1{font-size:1.4rem}' +
     'button{font:inherit;padding:.7rem 1.2rem;border-radius:10px;border:1px solid #a9542a;margin-right:.5rem;min-height:44px}.ok{background:#a9542a;color:#fff}.no{background:transparent;color:#a9542a}' +
-    '@media(prefers-color-scheme:dark){body{background:#1a1612;color:#efe7dc}}</style><body>' + body + '</body></html>', { status: 200, headers: h });
+    '@media(prefers-color-scheme:dark){body{background:#1a1612;color:#efe7dc}}</style><body>' + body + '</body></html>', { status: status || 200, headers: h });
 };
+
+/* Powrót logowania poza claude.ai / claude.com (powrot.js): strona z odmową, bez przekierowania pod obcy adres. */
+const obcy = () => page('Nieobsługiwany konektor', '<h1>Ten konektor nie jest obsługiwany</h1><p>Panel trenera Siła z Ruchu łączy się tylko z Claude (claude.ai). Jeśli ktoś przysłał Ci ten link, nie klikaj dalej.</p>', null, 400);
 
 const Default = {
   async fetch(request, env) {
@@ -115,11 +119,11 @@ const Default = {
     try {
       if (url.pathname === '/authorize' && request.method === 'GET') {
         const req = await oauth.parseAuthRequest(request);
+        if (!powrotOk(req.redirectUri)) return obcy();
         const d = await oauth.describeConsent(req), c = await oauth.beginConsent(req);
         return page('Połącz z panelem trenera', '<h1>Połączyć „' + esc(d.clientName) + '” z panelem trenera Siła z Ruchu?</h1>' +
           '<p>' + (d.clientDomain ? 'Aplikacja z domeny <strong>' + esc(d.clientDomain) + '</strong>.' : 'Aplikacja zarejestrowała się sama; nazwa nie jest potwierdzona.') +
           ' Dostęp trafi do <strong>' + esc(d.redirectHost) + '</strong>.</p>' +
-          (d.redirectIsLoopback ? '<p><strong>Dostęp trafi do programu na tym komputerze.</strong> Kontynuuj tylko, jeśli to Ty zaczynasz łączenie.</p>' : '') +
           '<p>Dostanie odczyt danych klientów i zapis zmian w planie, tak jak panel. Za chwilę zalogujesz się kontem Google trenera.</p>' +
           '<form method="post"><input type="hidden" name="handle" value="' + esc(c.handle) + '"><button class="ok" name="decision" value="approve">Połącz</button>' +
           '<button class="no" name="decision" value="deny">Anuluj</button></form>', c.headers);
@@ -128,6 +132,7 @@ const Default = {
         const form = await request.formData(), handle = String(form.get('handle') || '');
         if (form.get('decision') !== 'approve') { const no = await oauth.denyConsent(request, handle); return new Response(null, { status: 302, headers: no.headers }); }
         const ok = await oauth.approveConsent(request, handle);
+        if (!powrotOk(ok.request.redirectUri)) return obcy();
         const verifier = crypto.randomUUID() + crypto.randomUUID();
         const { state, headers } = await oauth.beginUpstream(ok.request, { data: { verifier }, headers: ok.headers });
         headers.set('Location', GOOGLE_AUTH + '?' + new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: url.origin + '/callback', response_type: 'code',

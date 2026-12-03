@@ -16,8 +16,22 @@ const SHELL = ['./', 'index.html', 'tokens.css', 'app.css', 'pomoc.json', 'confi
   'fonts/instrument-sans-latin-ext-wght-normal.woff2',
   'fonts/instrument-sans-latin-wght-normal.woff2'];
 
+// Skąd brać pliki (W1 przeglądu dostępności, 3.12): pliki z SHELL najpierw z pamięci telefonu, bo przy słabym zasięgu
+// „sieć najpierw” czekała na każdy plik (start 72 s). Świeżość daje VERSION: każda publikacja zmienia ten plik,
+// przeglądarka sama sprawdza sw.js przy otwarciu, nowa wersja pobiera komplet plików do nowej pamięci, a stara pamięć znika.
+// Bez publikacji (VERSION 'dev', npm run serve) plik z pamięci + odświeżenie w tle, więc zmiana widać po drugim wczytaniu.
+const DEV = VERSION === 'dev';
+const scopeUrl = f => new URL(f, self.registration.scope).href;
+const SHELL_SET = new Set(SHELL.map(scopeUrl).concat(scopeUrl('index.html')));
+const isShell = url => SHELL_SET.has(url.origin + url.pathname);
+const putOk = (req, r) => {   // do pamięci tylko pełna, udana odpowiedź (nie 404, nie kawałek filmu)
+  if (r && r.ok && r.status === 200) { const copy = r.clone(); return caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {}); }
+  return Promise.resolve();
+};
+
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' = z serwera, z pominięciem pamięci HTTP przeglądarki (GitHub Pages trzyma pliki do 10 min)
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
@@ -33,15 +47,25 @@ self.addEventListener('fetch', e => {
     e.respondWith(fetch('https://www.googleapis.com/drive/v3/files/' + url.pathname.split('/').pop() + '?alt=media', { headers: h }));
     return;
   }
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;   // API Google i Drive – zawsze sieć
-  // sieć najpierw (świeża wersja), pamięć gdy brak sieci
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;   // API Google i Drive – zawsze sieć (kolejka offline w app.js)
+  // panel trenera bierze z sieci i swoje pliki, i wspólne (tokens.css, ikony.js …): bez trybu offline, a świeży trener.js
+  // ze starymi wspólnymi plikami z pamięci (zanim nowa wersja sw.js się zainstaluje) mógłby się rozjechać
+  const panel = /\/trener\.html$/.test(e.request.referrer ? new URL(e.request.referrer).pathname : '');
+  if (isShell(url) && !panel) {
+    // pliki aplikacji: od razu z pamięci (adres bez ?k=… / ?prowadz=…), sieć tylko gdy pliku w pamięci nie ma
+    const key = url.origin + url.pathname, net = () => fetch(e.request).then(r => { putOk(new Request(key), r); return r; });
+    e.respondWith(caches.match(key).then(hit => {
+      if (!hit) return net().catch(() => caches.match(scopeUrl('index.html')));
+      if (DEV) e.waitUntil(net().catch(() => {}));   // bez publikacji: odśwież w tle na następne wczytanie
+      return hit;
+    }));
+    return;
+  }
+  // reszta (panel trenera z jego plikami, zdjęcia ćwiczeń cw/<id>/): sieć najpierw (świeża wersja), pamięć gdy brak sieci
   e.respondWith(
-    fetch(e.request).then(r => {
-      const copy = r.clone();
-      caches.open(CACHE).then(c => c.put(e.request, copy));
-      return r;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || (/trener\.html$/.test(url.pathname)   // panel trenera bez sieci nie działa: nie podsuwaj mu aplikacji klienta
-      ? new Response('Brak połączenia z siecią.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
-      : caches.match('index.html'))))
+    fetch(e.request).then(r => { if (!isShell(url)) putOk(e.request, r); return r; })   // pliki aplikacji w pamięci zmienia tylko nowa wersja
+      .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || (/trener\.html$/.test(url.pathname)   // panel trenera bez sieci nie działa: nie podsuwaj mu aplikacji klienta
+        ? new Response('Brak połączenia z siecią.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
+        : caches.match(scopeUrl('index.html')))))
   );
 });
