@@ -4,3 +4,7 @@ node_modules/
 *.log
 .DS_Store
 tests/screens/
+
+# MediaPipe Pose (szkielet w panelu): pobiera tools/mp-pobierz.js
+web/mp/*
+!web/mp/README.md
