@@ -1581,3 +1581,59 @@ test('grafiki w web/img: format, rozmiar ≤ 200 KB, SVG bez skryptów, animacja
     if (/@keyframes|<animate/i.test(s)) assert.match(s, /prefers-reduced-motion/, f + ': animacja bez prefers-reduced-motion');
   }
 });
+
+// ---------- frekwencja i tydzień bloku (3.12.2026, karta klienta w panelu) ----------
+const attD = () => {
+  // dziś = środa 18.11; tygodnie planu 1–3 od 2.11 (T1 pn, T2 czw), blok B1; zrobione: tyg. 1 T1, T2, tyg. 2 T1, tyg. 3 T1; tyg. 2 T2 opuszczona
+  const plan = [], logs = [], sessions = [];
+  ['2026-11-02', '2026-11-09', '2026-11-16'].forEach((mon, i) => [['T1', 0], ['T2', 3]].forEach(([day, off]) => {
+    const w = i + 1, date = L.addDays(mon, off);
+    plan.push({ week: w, day, order: 1, prio: 'A', date, block: 'B1', title: day });
+    if (date <= '2026-11-18' && !(w === 2 && day === 'T2')) { logs.push({ tydzien: w, jednostka: day, nr_cw: 1, seria: 1, wykonane: 'TAK', zapisano: date + 'T10:00:00Z' }); sessions.push({ tydzien: w, jednostka: day, start: date + 'T09:00:00Z' }); }
+  }));
+  return { plan, logs, sessions };
+};
+test('attendance: zrobione ÷ (zrobione + zaległe), jeszcze nie zaległa nie obniża', () => {
+  const a = L.attendance(attD(), '2026-11-18', 4);
+  assert.equal(a.weeks.length, 4); assert.equal(a.weeks[3].mon, '2026-11-16');
+  assert.deepEqual(a.weeks.map(w => [w.done, w.miss, w.wait]), [[0, 0, 0], [2, 0, 0], [1, 1, 0], [1, 0, 1]]);
+  assert.equal(a.done, 4); assert.equal(a.due, 5); assert.equal(a.pct, 80); assert.equal(L.attLv(a.pct), 'lv-ok');
+  assert.equal(L.attLv(59), 'lv-bad'); assert.equal(L.attLv(null), '');
+});
+test('attendance: zrobiona później liczy się w tygodniu zrobienia (Sesje.start, bez niej pierwsza seria)', () => {
+  const d = attD(); d.logs.push({ tydzien: 2, jednostka: 'T2', nr_cw: 1, seria: 1, wykonane: 'TAK', zapisano: '2026-11-17T10:00:00Z' });
+  const a = L.attendance(d, '2026-11-18', 4);
+  assert.deepEqual(a.weeks.map(w => [w.done, w.miss]), [[0, 0], [2, 0], [1, 0], [2, 0]]); assert.equal(a.pct, 100);
+});
+test('attendance: okno tygodnia zaległe dopiero po niedzieli; bez daty, pominięta i własne osobno', () => {
+  const d = attD();
+  d.plan.push({ week: 3, day: 'S1', order: 1, prio: 'A', date: '2026-11-16', win: true, block: 'B1' },
+    { week: 2, day: 'S1', order: 1, prio: 'A', date: '2026-11-09', win: true, block: 'B1' },
+    { week: 4, day: 'T1', order: 1, prio: 'A', date: '', block: 'B1' },
+    { week: 3, day: 'T3', order: 1, prio: 'A', date: '2026-11-17', uskip: 'regeneracja', block: 'B1' },
+    { week: 3, day: 'W1', order: 1, prio: 'A', date: '2026-11-17', own: true },
+    { week: 3, day: 'P1', order: 1, prio: 'A', date: '2026-11-18', led: true },
+    { week: 3, day: 'W2', order: 1, prio: 'A', date: '2026-11-18', own: true });          // niezrobiony własny = nic
+  d.logs.push({ tydzien: 3, jednostka: 'W1', nr_cw: 1, seria: 1, wykonane: 'TAK', zapisano: '2026-11-17T10:00:00Z' }, { tydzien: 3, jednostka: 'P1', nr_cw: 1, seria: 1, wykonane: 'TAK', zapisano: '2026-11-18T10:00:00Z' });
+  const a = L.attendance(d, '2026-11-18', 4), w = a.weeks[3];
+  assert.deepEqual([w.done, w.miss, w.wait, w.extra], [1, 0, 2, 2]);
+  assert.deepEqual([a.weeks[2].miss, a.undated, a.skip, a.due], [2, 1, 1, 6]);
+});
+test('attendance i blockWeek: dawne fillDates_ (niezrobione bez daty = dziś) liczą się jak bez daty poza najwcześniejszym tygodniem', () => {
+  const plan = [1, 2, 3].map(w => ({ week: w, day: 'A', order: 1, prio: 'A', date: '2026-11-18', block: 'B1' }));
+  const a = L.attendance({ plan, logs: [], sessions: [] }, '2026-11-18', 2);
+  assert.deepEqual([a.weeks[1].wait, a.undated, a.pct], [1, 2, null]);
+  assert.deepEqual(L.blockWeek({ plan, logs: [], sessions: [] }, '2026-11-18'), { block: 'B1', w: 1, n: 3, week: 1 });
+  plan.forEach(r => { r.date = ''; });                                                      // po poprawce fillDates_
+  assert.deepEqual(L.blockWeek({ plan, logs: [], sessions: [] }, '2026-11-18'), { block: 'B1', w: 1, n: 3, week: 1 });
+});
+test('blockWeek: bieżący tydzień, start następnego bloku, blok skończony', () => {
+  const d = attD();
+  assert.deepEqual(L.blockWeek(d, '2026-11-18'), { block: 'B1', w: 3, n: 3, week: 3 });
+  assert.deepEqual(L.blockWeek(d, '2026-11-25'), { block: 'B1', w: 3, n: 3, week: 3, ended: true });
+  d.plan.push({ week: 4, day: 'T1', order: 1, prio: 'A', date: '2026-12-01', block: 'B2' }, { week: 5, day: 'T1', order: 1, prio: 'A', date: '2026-12-08', block: 'B2' });
+  assert.deepEqual(L.blockWeek(d, '2026-11-25'), { block: 'B2', w: 1, n: 2, week: 4, start: '2026-12-01' });
+  assert.deepEqual(L.blockWeek(d, '2026-12-02'), { block: 'B2', w: 1, n: 2, week: 4 });
+  assert.deepEqual(L.blockWeek({ plan: d.plan.slice(-1), logs: [], sessions: [] }, '2026-11-18'), { block: 'B2', w: 1, n: 1, week: 5, start: '2026-12-08' });
+  assert.equal(L.blockWeek({ plan: [], logs: [], sessions: [] }, '2026-11-18'), null);
+});
