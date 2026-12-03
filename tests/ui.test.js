@@ -838,6 +838,43 @@ test('Film: kamera przy każdej serii (nie przy rozgrzewce), wgranie do wybranej
   await ctx.close();
 });
 
+test('Film: duży plik = karta z rozmiarem i „Jak przyciąć film” przed wysyłką, ponad 1 GB bez „Wyślij”', async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls, false, { data: PRO, api: DRIVE });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+  await p.evaluate(() => { TL.FILM_BIG = 1000; });                               // 2000 B = „duży” (prawdziwy próg: 300 MB)
+  await p.click('.set[data-o="1"][data-s="1"] .cam');
+  await p.setInputFiles('#cam-file', MP4);
+  await p.waitForSelector('#cam-big .bigf');
+  assert.match(await p.textContent('#cam-big .bt'), /^Duży film: 1 MB/);
+  assert.match(await p.textContent('#cam-big'), /bez Wi‑Fi zużyje ok\. 1 MB/);
+  assert.equal(await p.isVisible('#cam-rec'), false);
+  assert.equal(await p.$eval('#cam-rec', i => i.parentElement.hidden), true);   // „Nagraj film” schowane: jeden główny przycisk
+  assert.equal(await p.getAttribute('#cam-big label.btn', 'for'), 'cam-file');
+  assert.equal(await p.$eval('#cam-big details', d => d.open), false);
+  await p.click('#cam-big summary'); assert.match(await p.textContent('#cam-big ol'), /Zapisz jako nowy film/);
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'film-duzy.png') }); }
+  assert.equal(calls.filter(c => c.fn === 'startUpload').length, 0);            // nic nie poszło przed decyzją
+  await p.click('#bf-go'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  await callsOf(calls, 'startUpload', 1);
+  // ponad limit: czerwona karta, bez „Wyślij”, instrukcja otwarta, nic do kolejki
+  await p.evaluate(() => { TL.FILM_MAX = 1500; });
+  await p.click('.set[data-o="1"][data-s="2"] .cam');
+  await p.setInputFiles('#cam-file', MP4);
+  await p.waitForSelector('#cam-big .bigf.over');
+  assert.match(await p.textContent('#cam-big .bt'), /^Za duży film/);
+  assert.equal(await p.$('#bf-go'), null);
+  assert.equal(await p.$eval('#cam-big details', d => d.open), true);
+  assert.equal(await p.$eval('#cam-big label.btn', l => l.classList.contains('p')), true);
+  // mały film po dużym: karta znika, przyciski wracają, film idzie od razu
+  await p.evaluate(() => { TL.FILM_MAX = 1024 ** 3; TL.FILM_BIG = 300 * 1048576; });
+  await p.setInputFiles('#cam-file', MP4); await p.waitForSelector('#sheet', { state: 'hidden' });
+  await callsOf(calls, 'startUpload', 2);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 test('Film: bez sieci czytelny komunikat zamiast błędu; tryb PROSTY bez pola prędkości', async () => {
   const calls = [];
   const { ctx, p } = await page(calls, false, { data: DATA, api: DRIVE });
@@ -1072,6 +1109,7 @@ test('CMJ z filmu: instrukcja, odbicie i lądowanie → czas lotu → wysokość
   await p.click('#cmj-vid');
   assert.match(await p.textContent('.cmj-how'), /pierwsza klatka, na której oba palce są już nad podłożem/);
   assert.equal(await p.$$eval('svg.cmj-ex', e => e.length), 2);
+  await p.evaluate(() => { TL.FILM_BIG = 1000; });                               // film skoku „duży”: dopisek przy „Wyślij film trenerowi”
   await p.evaluate(async () => {                                                // krótki film nagrany w przeglądarce (treść bez znaczenia)
     const c = document.createElement('canvas'); c.width = 160; c.height = 120; const g = c.getContext('2d');
     const rec = new MediaRecorder(c.captureStream(30), { mimeType: 'video/webm;codecs=vp8' }), parts = [];
@@ -1093,6 +1131,8 @@ test('CMJ z filmu: instrukcja, odbicie i lądowanie → czas lotu → wysokość
   const t = await p.evaluate(() => { const v = document.querySelector('#cmj-v'); return v.currentTime; });
   const kv = await p.$$eval('#cmj-out .kv b', b => b.map(x => parseFloat(x.textContent.replace(',', '.'))));
   assert.ok(Math.abs(kv[1] - t) < 0.002 && kv[1] > kv[0]);
+  assert.match(await p.textContent('#cmj-big'), /^Film ma \d+ MB: bez Wi‑Fi wysyłka zużyje/);
+  assert.equal(await p.isDisabled('#cmj-send'), false);
   const flight = kv[1] - kv[0], h = 1.22625 * flight * flight * 100;
   assert.ok(Math.abs(parseFloat((await p.textContent('#cmj-h')).replace(',', '.')) - h) <= 0.3, 'wysokość ' + h.toFixed(1));   // czasy na ekranie zaokrąglone do 0,001 s
   assert.deepEqual(await a11y(p), []);
