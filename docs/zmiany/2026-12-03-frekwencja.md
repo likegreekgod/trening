@@ -14,7 +14,7 @@
 - Te same reguły co reszta systemu: zrobiona = `doneUnits` (= `unitsDone_`); dzień zrobionej = Sesje.start, bez niej pierwsza zaliczona seria, potem data z planu (jak Kalendarz, `trKalendarz_`). Zrobiona później liczy się w tygodniu zrobienia.
 - Procent = zrobione ÷ (zrobione + opuszczone). Opuszczona = niezrobiona, a jej dzień minął; okno tygodnia (Plan `okno`) dopiero po niedzieli. Zaplanowana na później w tym tygodniu nie obniża procentu.
 - Poza procentem: jednostki bez daty, pominięte przez trenera (`pominieta`), własne (W, H) i prowadzone (P); zrobione W / P są w kolumnie jako „+ poza planem”. Ćwiczenia dopisane przez klienta nie robią z jednostki jednostki planu.
-- Jednostki bez daty: serwer (`fillDates_`) wpisuje dziś niezrobionym bez daty. Osobny wątek to poprawia (data tylko z Sesji), więc tu nie ruszam serwera. Do tego czasu `attUnits` z kilku tygodni z niezrobionymi „na dziś” zostawia tylko najwcześniejszy, resztę liczy jak bez daty, więc procent i „tydz. X z Y” nie skaczą na koniec bloku. Po poprawce działa bez zmian (test obu wariantów).
+- Jednostki bez daty: do PR #221 serwer (`fillDates_`) wpisywał niezrobionym bez daty dzisiejszy dzień; od #221 zostają bez daty i karta liczy je jako „bez daty”. Zabezpieczenie w `attUnits` (z kilku tygodni z niezrobionymi „na dziś” zostaje tylko najwcześniejszy) zostaje na wypadek starej kopii danych; test sprawdza oba warianty.
 - Bez zmian na serwerze i w arkuszu: wszystko z danych `trKlient`, które panel już ma. Lista klientów i MCP (Claude) frekwencji jeszcze nie pokazują.
 
 ## Do nauki
