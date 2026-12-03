@@ -163,6 +163,9 @@ function getData(key, o) {
   let k = null; try { k = pkgOf_(c.id); } catch (e) { d.ms = Object.assign({}, d.ms, { pakietErr: String(e && e.message || e) }); }
   if (LIVE_) d.pkg = pkgShort_(k); else if (k && k.show) d.cfg.pkg = pkgShort_(k);
   if (!LIVE_ && o && o.dev) seen_(c, o.dev);       // „ostatnio otwarta” w panelu (trener prowadzący trening się nie liczy)
+  // „Mój trening” trenera (TRENER_KLIENT): aplikacja pokazuje „Panel trenera ›” także tam, gdzie pamięć telefonu nie ma tr_dev
+  // (aplikacja z ikony na iPhonie / iPadzie ma inną pamięć niż Safari, iOS potrafi ją wyczyścić; 3.12.2026)
+  if (!LIVE_) { try { if (c.id === String(PropertiesService.getScriptProperties().getProperty('TRENER_KLIENT') || '')) d.cfg.coach = true; } catch (e) {} }
   return liveView_(d, LIVE_);
 }
 

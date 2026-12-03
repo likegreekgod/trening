@@ -2617,8 +2617,10 @@ function renderTrener(){
   head(NAME ? 'Komentarze trenera · ' + NAME : 'Komentarze trenera', 'Trener', fresh ? `<span><b>${fresh}</b> ${fresh === 1 ? 'nowy' : 'nowe'}</span>` : '');
   const range = w => w.from ? ddmm(w.from) + (w.to && w.to !== w.from ? '–' + ddmm(w.to) : '') : '';
   const unitHead = (w, u) => esc((PLAN.find(r => String(r.week) === w.week && String(r.day) === u.unit && r.title) || {}).title || 'Trening ' + u.unit) + (u.date ? ' · ' + weekday(u.date) + ' ' + ddmm(u.date) : '');
-  // przejście do panelu: tylko na urządzeniu, na którym trener raz zalogował się do panelu (trener.html ustawia tr_dev)
-  let dev = false; try { dev = !!localStorage.getItem('tr_dev') && !VIEW; } catch (e) {}   // w widoku klienta bez przejścia do panelu: wraca „✕ Mój trening”
+  // przejście do panelu: na urządzeniu, na którym trener raz zalogował się do panelu (trener.html ustawia tr_dev),
+  // albo w „Moim treningu” trenera (cfg.coach z serwera: aplikacja z ikony ma osobną pamięć bez tr_dev, 3.12.2026)
+  let dev = !!(DATA && DATA.cfg && DATA.cfg.coach); try { dev = dev || !!localStorage.getItem('tr_dev'); } catch (e) {}
+  dev = dev && !VIEW;   // w widoku klienta bez przejścia do panelu: wraca „✕ Mój trening”
   $('#trener').innerHTML = (dev ? '<a class="btn trp" href="trener.html">Panel trenera ›</a>' : '') + pkgClient() + (!all.length
     ? emptyCard('note', 'Jeszcze bez komentarzy', 'Tu pojawią się komentarze trenera do Twoich filmów i treningów. Nagraj serię ikoną kamery, a trener ją obejrzy.', ['data-help="film"', 'Jak nagrać film'])
     : weeks.map((w, i) => {
