@@ -685,6 +685,13 @@ test('filmPart: kawałki filmu tylko dla serii klienta (v98)', () => {
   assert.match(C.filmWlasny_({ mimeType: 'text/csv', name: 'klienci.csv' }, ['ses', 'anna'], ['anna']), /To nie jest film/);
   assert.match(C.filmWlasny_({ mimeType: 'application/vnd.google-apps.spreadsheet', name: 'Trening' }, ['anna'], ['anna']), /To nie jest film/);
   assert.equal(C.filmWlasny_(vid, ['ses', 'anna2'], ['anna1', 'anna2']), '');                          // dwa foldery o tym samym imieniu: oba
+  // folder klienta przypisany do klient_id (3.12): zmiana imienia nie gubi filmów, to samo imię = osobny folder
+  const ania = { id: 'ania', name: 'Anna' }, ania2 = { id: 'ania2', name: 'Anna' };
+  assert.deepEqual(plain(C.folderPick_(ania, [], {})), { create: 'Anna' });                                          // nowy klient
+  assert.deepEqual(plain(C.folderPick_(ania, [{ id: 'f1', name: 'Anna' }], {})), { id: 'f1' });                      // dawny folder po imieniu
+  assert.deepEqual(plain(C.folderPick_(ania2, [{ id: 'f1', name: 'Anna' }], { f1: 'ania' })), { create: 'Anna (ania2)' });   // imię zajęte
+  assert.deepEqual(plain(C.folderPick_(ania2, [{ id: 'f1', name: 'Anna' }, { id: 'f2', name: 'Anna (ania2)' }], { f1: 'ania' })), { id: 'f2' });
+  assert.deepEqual(plain(C.folderPick_(ania, [{ id: 'f1', name: 'Anna' }], { f1: 'ania' })), { id: 'f1' });          // już jej
   // link do filmu przy serii: tylko kształt z wysyłki na Dysk
   assert.ok(C.filmLink_('') && C.filmLink_(undefined));
   assert.ok(C.filmLink_('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view?usp=drivesdk'));
