@@ -24,6 +24,8 @@ jobs:
           grep -q "^const VERSION = 'dev';" web/sw.js || { echo "web/sw.js: brak const VERSION = 'dev';"; exit 1; }
           sed -i "s/^const VERSION = 'dev';/const VERSION = 'v${{ github.run_number }}-${GITHUB_SHA::7}';/" web/sw.js
           grep "^const VERSION" web/sw.js
+      - name: MediaPipe Pose do web/mp/ (szkielet w panelu; pliki z przypiętym SHA-256, poza repo)
+        run: node tools/mp-pobierz.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
