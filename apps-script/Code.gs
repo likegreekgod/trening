@@ -264,6 +264,7 @@ function blockNotes_(rows, clientId) {
 /** Zapis jednej serii. Idempotentny po id (klient|tydz|jedn|nr|seria). */
 function logSet(key, s) {
   const client = mustClient_(key);
+  if (!filmLink_(s.video)) throw new Error('Zły link do filmu.');
   const who = ledSet_(client.id, s);   // trening z trenerem: klient dopisuje swoje serie, serii trenera nie zmienia
   const id = [client.id, s.week, s.day, s.order, s.set].join('|');
   const tmp = logTempo_(s.tempo), sd = sidesNorm_(s.sides);
@@ -401,7 +402,7 @@ function cmjExcl_(x) {
 /** Link do filmu skoku CMJ w zakładce Dyspozycja (kolumna film_link, kilka filmów rozdzielonych „ ; ”). Brak wpisu z tego dnia → nowy wiersz z samym linkiem. */
 function logReadyVideo(key, v) {
   const client = mustClient_(key);
-  if (!/^https:\/\/drive\.google\.com\//.test(String(v.link || ''))) throw new Error('Zły link do filmu.');
+  if (!v.link || !filmLink_(v.link)) throw new Error('Zły link do filmu.');
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(v.date || '')) ? v.date : today_();
   const id = [client.id, date].join('|'), col = DYS_HEADERS.indexOf('film_link') + 1;
   const lock = LockService.getScriptLock();
@@ -602,6 +603,43 @@ function filmPartRange_(start, size) {
   if (size && a >= size) throw new Error('Poza końcem filmu.');
   return { a: a, b: (size ? Math.min(size, a + FILM_PART) : a + FILM_PART) - 1 };
 }
+/**
+ * Czysta: czy plik z Dysku można oddać klientowi w „▶ Film” (punkt A przeglądu bezpieczeństwa 3.12.2026). Bez tego klient
+ * mógł zapisać przy swojej serii link do cudzego pliku z Dysku trenera i odczytać go przez filmPart.
+ * f = {mimeType, name} z Drive API, up = id folderów nad plikiem od najbliższego (najwyżej FILM_POZIOMY),
+ * own = id folderu klienta „Trening – Klienci/<Imię>” (`clientFolder_`, przypisany do klient_id). '' = wolno, inaczej powód po polsku.
+ * Film serii leży w „<Imię>/<data>_<jednostka>/” (up[1]), film CMJ w „<Imię>/Dyspozycja/<data>/” (up[2]).
+ */
+const FILM_POZIOMY = 3;
+function filmWlasny_(f, up, own) {
+  const t = String(f && f.mimeType || ''), n = String(f && f.name || '');
+  if (!/^video\//i.test(t) && !FILM_EXT.test(n)) return 'To nie jest film.';
+  const ids = [].concat(own || []).map(String).filter(Boolean);
+  if (!ids.length || ![].concat(up || []).slice(0, FILM_POZIOMY).some(id => ids.indexOf(String(id)) >= 0)) return 'Tego filmu nie ma w Twoim folderze na Dysku. Poproś trenera o ponowne wgranie.';
+  return '';
+}
+/** Id folderu klienta w „Trening – Klienci” (przypisany do klient_id, `clientFolder_`; bez tworzenia nowego). */
+function filmFoldery_(client) {
+  const f = clientFolder_(client, false);
+  return f ? [f.getId()] : [];
+}
+/** Id folderów nad plikiem: parents[0], jego rodzic … (najwyżej FILM_POZIOMY, przez Drive API z biletem skryptu). */
+function filmPrzodkowie_(parents, tok) {
+  const up = []; let p = (parents || [])[0];
+  while (p && up.length < FILM_POZIOMY) {
+    up.push(p);
+    if (up.length === FILM_POZIOMY) break;
+    const r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + p + '?fields=parents', { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) break;
+    p = (JSON.parse(r.getContentText()).parents || [])[0];
+  }
+  return up;
+}
+/** Czysta: link do filmu, jaki daje wysyłka na Dysk („https://drive.google.com/file/d/<id>/…”). Pusty = brak filmu. */
+function filmLink_(link) {
+  const s = String(link || '');
+  return !s || /^https:\/\/drive\.google\.com\/file\/d\/[\w-]{20,}(\/|\?|$)/.test(s);
+}
 function filmPart(key, r) {
   const client = mustClient_(key), id = String(r && r.id || '').trim();
   if (id.toLowerCase().indexOf(String(client.id).toLowerCase() + '|') !== 0) throw new Error('Brak dostępu.');
@@ -614,10 +652,12 @@ function filmPart(key, r) {
     if (!hit || hit.getRow() < 2) throw new Error('Nie ma już tej serii.');
     const file = fileIdOf_(sh.getRange(hit.getRow(), LOG_HEADERS.indexOf('film_link') + 1).getValue());
     if (!file) throw new Error('Ta seria nie ma filmu.');
-    const m = UrlFetchApp.fetch(api + file + '?fields=size,mimeType', { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
+    const m = UrlFetchApp.fetch(api + file + '?fields=size,mimeType,name,parents', { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
     if (m.getResponseCode() === 404) throw new Error('Filmu nie ma już na Dysku.');
     if (m.getResponseCode() !== 200) throw new Error('Dysk: ' + m.getResponseCode());
     const j = JSON.parse(m.getContentText());
+    const bad = filmWlasny_(j, filmPrzodkowie_(j.parents, tok), filmFoldery_(client));   // tylko film z folderu tego klienta (przegląd bezpieczeństwa 3.12, punkt A)
+    if (bad) throw new Error(bad);
     meta = { file: file, size: Number(j.size) || 0, type: String(j.mimeType || 'video/mp4') };
     cache.put(ck, JSON.stringify(meta), 3600);
   }
@@ -758,7 +798,7 @@ function uploadStatus(key, url, total) {
 /** Link do filmu przy serii (po wgraniu w tle). Zmienia tylko film_link, a gdy serii nie ma jeszcze w Logu – dopisuje wiersz. */
 function logVideo(key, v) {
   const client = mustClient_(key);
-  if (!/^https:\/\/drive\.google\.com\//.test(String(v.link || ''))) throw new Error('Zły link do filmu.');
+  if (!v.link || !filmLink_(v.link)) throw new Error('Zły link do filmu.');
   const id = [client.id, v.week, v.day, v.order, v.set].join('|');
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -1045,13 +1085,49 @@ function child_(parent, name) {
   return it.hasNext() ? it.next() : parent.createFolder(name);
 }
 
+/*
+ * Folder klienta „Trening – Klienci/<Imię>” przypisany do klient_id (właściwość skryptu KF_<klient_id> = id folderu, 3.12).
+ * Dawniej szukany po imieniu: po zmianie imienia w Klientach filmy trafiały do nowego folderu, a stare przestawały się
+ * otwierać w „▶ Film”; dwie osoby o tym samym imieniu dzieliły folder. Teraz pierwszy dostęp (wysyłka albo „▶ Film”)
+ * zapamiętuje folder, a nowy klient o zajętym imieniu dostaje własny „<Imię> (<klient_id>)”.
+ */
+const KF_PREFIX = 'KF_';
+/**
+ * Czysta: który folder przypisać klientowi bez zapamiętanego folderu. cands = [{id, name}] foldery w „Trening – Klienci”
+ * o nazwie „<Imię>” albo „<Imię> (<klient_id>)”, bound = {id folderu → klient_id} już przypisane.
+ * → {id} istniejący folder albo {create: nazwa} nowy.
+ */
+function folderPick_(client, cands, bound) {
+  const own = String(client.name) + ' (' + client.id + ')', free = c => !bound[c.id] || bound[c.id] === client.id;
+  const hit = (cands || []).find(c => c.name === own && free(c)) || (cands || []).find(c => c.name === client.name && free(c));
+  if (hit) return { id: hit.id };
+  return { create: (cands || []).some(c => c.name === client.name) ? own : String(client.name) };
+}
+/** Folder klienta (Folder z DriveApp); create = false → null, gdy go jeszcze nie ma. */
+function clientFolder_(client, create) {
+  const pr = PropertiesService.getScriptProperties(), key = KF_PREFIX + client.id, fid = pr.getProperty(key);
+  if (fid) { try { const f = DriveApp.getFolderById(fid); if (!f.isTrashed()) return f; } catch (e) { /* folder usunięty: szukamy od nowa */ } }
+  const root = rootFolder_(), cands = [];
+  [String(client.name), client.name + ' (' + client.id + ')'].forEach(n => {
+    const it = root.getFoldersByName(n);
+    while (it.hasNext()) { const f = it.next(); cands.push({ id: f.getId(), name: n, f: f }); }
+  });
+  const bound = {}, all = pr.getProperties();
+  Object.keys(all).forEach(k => { if (k.indexOf(KF_PREFIX) === 0) bound[all[k]] = k.slice(KF_PREFIX.length); });
+  const p = folderPick_(client, cands, bound);
+  if (!p.id && !create) return null;
+  const f = p.id ? cands.find(c => c.id === p.id).f : root.createFolder(p.create);
+  pr.setProperty(key, f.getId());
+  return f;
+}
+
 function sessionFolder_(client, date, day) {
-  return child_(child_(rootFolder_(), client.name), `${date}_${day}`);
+  return child_(clientFolder_(client, true), `${date}_${day}`);
 }
 
 /** Filmy testu CMJ: „Trening – Klienci/<Imię>/Dyspozycja/<RRRR-MM-DD>/”. */
 function readyFolder_(client, date) {
-  return child_(child_(child_(rootFolder_(), client.name), 'Dyspozycja'), String(date));
+  return child_(child_(clientFolder_(client, true), 'Dyspozycja'), String(date));
 }
 
 /** Uruchom raz ręcznie z edytora — nadaje uprawnienia i tworzy zakładki/folder. */
