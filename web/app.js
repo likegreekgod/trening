@@ -766,7 +766,7 @@ function load(){
   if (LIVE && !liveTok()) { liveLogin(); return; }
   let cached = null;
   try { cached = JSON.parse(localStorage.getItem(DK) || 'null'); } catch (e) {}
-  if (cached) { useData(cached); pickDefault(); render(); setSync('offline – ostatnie dane'); welMaybe(); }
+  if (cached) { useData(cached); pickDefault(); render(); setSync('wczytuję…'); welMaybe(); }   // dane z pamięci telefonu, serwer jeszcze nie odpowiedział (nie „offline”: 3.12)
   const t0 = Date.now();
   call('getData', ...dataArgs()).then(d => {
     try { localStorage.setItem(DK, JSON.stringify(d)); } catch (e) {} qsTrim(t0);
@@ -786,18 +786,52 @@ function load(){
       try { if (localStorage.getItem('key') === KEY) localStorage.removeItem('key'); if (localStorage.getItem('tr_own') === KEY) localStorage.removeItem('tr_own'); } catch (x) {}
       askKey(); setSync(''); $('#key-err').textContent = 'Ten link nie działa (niepełny albo nieaktualny). Skopiuj cały link od trenera jeszcze raz albo poproś o nowy.'; return; }
     if (!cached) { $('#main').innerHTML = '<div class="empty">Błąd: ' + esc(e.message) + '</div>'; setSync('błąd'); }
-    else setSync('offline – ostatnie dane');
+    else setSync(e instanceof TypeError ? 'offline – ostatnie dane' : 'błąd serwera – ostatnie dane');   // TypeError = brak sieci (fetch), reszta = odpowiedź z błędem
   });
 }
 /** świeże dane z serwera bez zmiany ekranu i bieżącej jednostki (najpierw wysyła kolejkę) */
-function refreshData(){
+function refreshData(skip){
   let t0;
   return flush().then(() => { t0 = Date.now(); return call('getData', ...dataArgs()); }).then(d => {
+    if (skip && skip()) return;                                  // samo odświeżanie: w międzyczasie zaczęło się wpisywanie → bez śladu, następnym razem
     try { localStorage.setItem(DK, JSON.stringify(d)); } catch (e) {} qsTrim(t0);
     const w = cur.week, dd = cur.day;
     useData(d); cur.week = w; cur.day = dd; render(); setSync('gotowe');
   }).catch(() => {});
 }
+// Samo odświeżanie (3.12.2026, docs/zmiany/2026-12-03-odswiezanie.md): „Prowadź” co 20 s, klient w trakcie treningu co 30 s,
+// każdy po powrocie z tła; tylko gdy nic nie robisz, bo render() przerysowuje Trening (niezapisane wiersze i wybory żyją tylko w DOM).
+const AR_LIVE = 20000, AR_CLIENT = 30000, AR_IDLE = 10000;
+let AR_TOUCH = 0, AR_AT = Date.now(), AR_RUN = false, AR_SESS = false;
+['pointerdown', 'keydown', 'input'].forEach(t => document.addEventListener(t, e => {
+  AR_TOUCH = Date.now(); if (e.target && e.target.closest && e.target.closest('.sess')) AR_SESS = true; }, true));
+/** powód, dla którego nie odświeżać teraz (pusty = można) */
+function arBusy(){
+  if (!DATA || AR_RUN || document.hidden || navigator.onLine === false) return 'stan';
+  if (Date.now() - AR_TOUCH < AR_IDLE) return 'dotyk';
+  const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return 'pole';
+  if (!$('#sheet').hidden || $('#emfs') || $('#stfs') || $('#wel:not([hidden])')) return 'okno';
+  if (document.querySelector('#main .efp:not(.auto), #main .rate, #main .del.arm')) return 'wybór';
+  if (AR_SESS) return 'podsumowanie';
+  for (const r of document.querySelectorAll('#main .set[data-st=""]')) {      // niezapisany wiersz: dodany (R / x / D) albo z wpisaną liczbą
+    if (r.dataset.k !== 'p') return 'wiersz';
+    for (const i of r.querySelectorAll('input')) if (i.value.trim() !== '') return 'wiersz';
+  }
+  return '';
+}
+/** czy w tym miejscu w ogóle odświeżać co chwilę (po powrocie z tła zawsze) */
+function arOn(){
+  if (TAB !== 'trening' || HOME || !cur.day) return false;
+  return !!LIVE || (unitEntries().length > 0 && !sessDone(cur.week, cur.day));
+}
+function arGo(){
+  if (arBusy()) return;
+  AR_RUN = true; AR_AT = Date.now(); const y = window.scrollY;
+  refreshData(() => { AR_RUN = false; const w = arBusy(); AR_RUN = true; return !!w; }).then(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }).finally(() => { AR_RUN = false; });
+}
+const AR_OFF = (() => { try { return localStorage.getItem('ar_off') === '1'; } catch (e) { return false; } })();   // tylko testy UI: atrapa API nie pamięta zapisów, więc odświeżanie cofałoby stare scenariusze
+if (!AR_OFF) setInterval(() => { if (arOn() && Date.now() - AR_AT >= (LIVE ? AR_LIVE : AR_CLIENT)) arGo(); }, 5000);
+document.addEventListener('visibilitychange', () => { if (!AR_OFF && document.visibilityState === 'visible' && Date.now() - AR_AT > 5000) { AR_TOUCH = 0; arGo(); } });
 /** brak klucza (np. iOS: aplikacja z ekranu głównego ma osobną pamięć i startuje bez ?k=) → wklejenie linku albo kodu */
 function askKey(){
   const paste = !!(navigator.clipboard && navigator.clipboard.readText);
@@ -1139,7 +1173,7 @@ function render(){
   if (TAB === 'plan') renderPlan(); else if (TAB === 'dysp') renderDysp(); else if (TAB === 'postep') renderPostep(); else if (TAB === 'trener') renderTrener(); else renderTrening();
   navDot();
   if (TAB !== 'trening') tipDraw();
-  curKeep();
+  curKeep(); AR_SESS = false;
 }
 /** pusty stan: karta z ikoną; btn = [id albo atrybut, napis] */
 const ES_ICON = {
@@ -3045,6 +3079,7 @@ function renderTrening(){
         ${EMB && document.body.classList.contains('pside') ? '<button type="button" class="opt" id="u-plan"><i aria-hidden="true">' + ik('cal') + '</i>Plan<small>tydzień i kolejne jednostki</small></button><button type="button" class="opt" id="u-post"><i aria-hidden="true">' + ik('chart') + '</i>Postęp<small>siła, objętość, bloki</small></button>' : ''}
         ${LIVE && !EMB ? `<a class="opt" id="u-para" href="para.html?a=${encodeURIComponent(LIVE)}&amp;ja=${encodeURIComponent(cur.week + '|' + cur.day)}"><i aria-hidden="true">${ik('pair')}</i>Prowadź parę<small>drugi klient obok, przełączasz zakładką</small></a>` : ''}
         ${LIVE && !EMB ? `<a class="opt" id="u-exit" href="${esc($('#live-back').href)}"><i aria-hidden="true">${ik('close')}</i>Wyjdź z prowadzenia<small>wracasz do panelu, zapisy zostają</small></a>` : ''}
+        <button type="button" class="opt" id="u-ref"><i aria-hidden="true">${ik('again')}</i>Odśwież dane<small>serie i plan z serwera</small></button>
         <button type="button" class="opt" id="fx-sw"><i aria-hidden="true">${ik(fx ? 'list' : 'focus')}</i>${fx ? 'Cała lista' : 'Tryb skupienia'}<small>${fx ? 'wszystkie ćwiczenia' : 'jedno ćwiczenie na ekranie'}</small></button>
         ${open && unitEntries().length ? '<button type="button" class="opt warnopt" id="u-reset"><i aria-hidden="true">' + ik('again') + '</i>Wyczyść trening<small>od zera</small></button>' : ''}
       </div>
@@ -3053,6 +3088,7 @@ function renderTrening(){
     const ct = $('#cut'); if (ct) ct.onclick = () => { closeSheet(); openCut(); };
     const fa = $('#fold-all'); if (fa) fa.onclick = () => { closeSheet(); foldAll(); };
     $('#fx-sw').onclick = () => { closeSheet(); fxSet(!fx); };
+    $('#u-ref').onclick = () => { closeSheet(); setSync('wczytuję…'); AR_AT = Date.now(); refreshData().then(() => { if ($('#sync').textContent === 'wczytuję…') { setSync('offline – ostatnie dane'); toast('Brak sieci. Spróbuj za chwilę.'); } }); };
     const uc = $('#u-cal'); if (uc) uc.onclick = () => { const l = unitList(), u = l.find(x => x.week === cur.week && x.day === cur.day), m = mondayOf(u.date);
       openCal(u, l.filter(x => calOk(x) && x.date >= m && x.date <= addDays(m, 6))); };
     const ur = $('#u-reset'); if (ur) ur.onclick = () => openReset(s0);
@@ -3355,7 +3391,7 @@ function tpApply(r){
   PLAN = DATA.plan; try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {}
 }
 /** tryb trenera: „− seria” / „+ seria” zmienia liczbę serii roboczych w planie (trPlan, tylko ta jednostka) */
-const liveSetsOk = ex => LIVE && !ex.own && !ex.skip && !isEmom(ex);
+const liveSetsOk = ex => LIVE && !ex.skip && !isEmom(ex);   // od 3.12 także własny trening klienta (trener prowadzi)
 const liveSetsMin = ex => Math.max(1, ...Object.keys(exLogs(ex)).filter(k => /^\d+$/.test(k) && +k > 0 && +k <= ex.sets).map(Number));
 const liveSetsBtns = ex => `<button type="button" class="ghost" data-tsets="${ex.order}" data-d="-1" ${ex.sets <= liveSetsMin(ex) ? 'disabled' : ''} aria-label="Usuń serię roboczą: ${esc(ex.name)}">− seria</button>` +
   `<button type="button" class="ghost" data-tsets="${ex.order}" data-d="1" ${ex.sets >= SETS_MAX ? 'disabled' : ''} aria-label="Dodaj serię roboczą: ${esc(ex.name)}">+ seria</button>`;
@@ -3372,6 +3408,7 @@ function liveSets(b){
 /** „✎ zmień plan”: serie, powt., kg i RPE max ćwiczenia w planie (trPlan z live: bieżąca jednostka może być zaczęta), opcjonalnie też kolejne tygodnie */
 const tpPrev = ex => { const a = curExs(), i = a.findIndex(x => x.order === ex.order); return i > 0 && !isEmom(a[i - 1]) && !isEmom(ex) ? a[i - 1] : null; };
 const tpLinked = ex => { const p = tpPrev(ex); return !!(p && ex.circuit && p.circuit === ex.circuit); };
+const tpNext = () => { const c = $('#tp-next'); return !!(c && c.checked); };   // własny trening: bez „kolejnych tygodni”
 function openTPlan(order){
   const ex = curExs().find(x => x.order === order); if (!ex) return;
   const v = x => x === null || x === undefined ? '' : esc(String(typeof x === 'number' ? fmtKg(x) : x));
@@ -3382,7 +3419,7 @@ function openTPlan(order){
     ${tpPrev(ex) ? linkBtn(tpPrev(ex), tpLinked(ex)) : ''}
     <label class="fl">RPE max (puste = bez)<input id="tp-rpe" inputmode="decimal" value="${v(ex.rpe)}"></label>
     <label class="fl">Tempo (np. 3-1-X-0, puste = bez)<input id="tp-tempo" autocomplete="off" maxlength="9" value="${ex.tempo ? esc(tempoTxt(ex.tempo)) : ''}"></label>
-    <label class="chk"><input type="checkbox" id="tp-next"> Także kolejne tygodnie tej jednostki (kg o tę samą różnicę)</label>
+    ${ex.own ? '' : '<label class="chk"><input type="checkbox" id="tp-next"> Także kolejne tygodnie tej jednostki (kg o tę samą różnicę)</label>'}
     <p class="hint" id="tp-err" role="alert" hidden></p>
     <button type="button" class="btn p" id="tp-ok">Zapisz w planie</button>
     <button type="button" class="btn" data-close>Anuluj</button>`);
@@ -3399,10 +3436,10 @@ function openTPlan(order){
     const lk = tpPrev(ex) && pri.link() !== tpLinked(ex) ? linkChanges(curExs(), ex.order, pri.link()) : [];
     const exs = [ch];
     lk.forEach(x => { const o = exs.find(y => y.order === x.order); if (o) o.circuit = x.circuit; else exs.push(x); });
-    if (Object.keys(ch).length < 2 && exs.length < 2 && !$('#tp-next').checked) { closeSheet(); return; }
+    if (Object.keys(ch).length < 2 && exs.length < 2 && !tpNext()) { closeSheet(); return; }
     if (navigator.onLine === false) return err('Bez sieci planu nie zmienisz. Serie zapisują się dalej.');
     const b = $('#tp-ok'); b.disabled = true; b.textContent = 'Zapisuję…';
-    call('trPlan', LIVE, { week: cur.week, day: cur.day, live: true, next: $('#tp-next').checked, ex: exs.filter(x => Object.keys(x).length > 1) }).then(r => {
+    call('trPlan', LIVE, { week: cur.week, day: cur.day, live: true, next: tpNext(), ex: exs.filter(x => Object.keys(x).length > 1) }).then(r => {
       tpApply(r); closeSheet(); renderTrening();
       const w = (r.weeks || []).length; toast(!r.n ? 'Bez zmian.' : 'Plan zmieniony' + (w > 1 ? ' (ten tydzień i ' + (w - 1) + ' ' + plural(w - 1, 'kolejny', 'kolejne', 'kolejnych') + ').' : '.'));
     }).catch(e => { b.disabled = false; b.textContent = 'Zapisz w planie'; err(e.message); });
@@ -3781,7 +3818,7 @@ function card(ex, tag){
     ${skipLine}`;
   if (gone) return top + noteBox + '</div></div>';
   return top + `
-    <div class="rx">${prioHide ? '' : `<span class="badge ${ex.prio} bp">${prioTxt}</span>`}${SIMPLE ? rxSimple(ex) : rxPro(ex)}${tempoBadge(ex)}${LIVE && !ex.own ? `<button type="button" class="tplan" data-tplan="${ex.order}" aria-label="Zmień plan: ${esc(ex.name)}">${ik('edit')} zmień plan</button>` : ''}</div>
+    <div class="rx">${prioHide ? '' : `<span class="badge ${ex.prio} bp">${prioTxt}</span>`}${SIMPLE ? rxSimple(ex) : rxPro(ex)}${tempoBadge(ex)}${LIVE ? `<button type="button" class="tplan" data-tplan="${ex.order}" aria-label="Zmień plan: ${esc(ex.name)}">${ik('edit')} zmień plan</button>` : ''}</div>
     ${tempoBox(ex)}
     ${lastLine(ex)}
     ${SIMPLE ? hintSimple(ex) : ''}

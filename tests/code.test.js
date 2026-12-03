@@ -3232,6 +3232,8 @@ test('superserie po fakcie (28.11): circuitLink_ = lib circuitLink, obwodEdit_ (
 
   // trPlanEdit_ (Claude „zmien_plan” z obwodem): własny trening i zrobiona jednostka = tylko obwód i uwagi
   assert.match(C.trPlanEdit_(own, [], [], 'marcin', { week: 2, day: 'W1', ex: [{ order: 3, kg: '40' }] }).error, /tylko obwód i uwagi/);
+  // „Prowadź” (live, 3.12): trener zmienia też serie i kg we własnym treningu klienta
+  { const lv = plain(C.trPlanEdit_(own, [], [], 'marcin', { week: 2, day: 'W1', live: true, ex: [{ order: 3, kg: '40' }] })); assert.equal(lv.error, undefined); assert.equal(lv.n, 1); }
   r = plain(C.trPlanEdit_(own, [], [], 'marcin', { week: 2, day: 'W1', ex: [{ order: 3, circuit: 'A' }, { order: 4, circuit: 'A', note: 'bez bujania' }] }));
   assert.deepEqual(r.set, [[2, { obwod: 'A' }], [3, { obwod: 'A', uwagi: 'bez bujania' }]]);
   const ses = [{ klient: 'marcin', tydzien: 2, jednostka: 'A' }];
