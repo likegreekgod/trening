@@ -44,7 +44,7 @@ Filmy: telefon → Drive bezpośrednio (sesja resumable otwierana przez startUpl
 
 ```bash
 npm test                         # testy Node (Code.gs w piaskownicy, web/lib.js, narzędzia MCP) + UI w Playwright z atrapą API; zrzuty w tests/screens/
-npm run test:code                # tylko logika serwera
+npm run test:code                # tylko logika serwera (code.test.js + arkusz.test.js)
 npm run test:mcp                 # tylko narzędzia pośrednika MCP (mcp/test/tools.test.js)
 node tools/validate-plan.js plans/x.json   # sprawdzenie planu przed wrzuceniem na Drive
 node tools/make-icons.js                   # ikony w web/icons/: talerz z nazwą marki na obwodzie
@@ -262,6 +262,7 @@ Przy zmianie reguł dopisz scenariusz testowy (syntetyczne tygodnie) i sprawdź,
 - Testy UI: wywołanie API po kliknięciu sprawdzaj przez `callsOf(calls, fn, n)` (czeka na zapytanie), nie po stałym `waitForTimeout`: pod obciążeniem (CI) zapytanie dochodzi później i test pada raz na kilka przebiegów (`docs/zmiany/2026-12-03-testy-zawodne.md`). Datę „dziś ± n” w testach UI licz przez `dayRel(n)` / `isoLocal(d)` (data lokalna), nie `toISOString().slice(0, 10)` (UTC: w Polsce po północy wczorajsza). Nazwy funkcji serwera w `app.js`, `trener.js` i `mcp/src/tools.js` pilnuje test „kontrakt API”.
 - Progi szerokości (od 1.12, PR 5 przeglądu): w aplikacji, panelu i parze tylko 768 px (tablet) i 1024 px (szeroki ekran), plus 399 px dla małych telefonów; pilnuje test „progi szerokości”. Kolory maila (`MAIL_C`) i kart w Claude (`mcp/src/ui.js`) = tokeny z `web/tokens.css` (test „kolory maila i kart w Claude”).
 - GitHub Actions (`.github/workflows/testy.yml`, od 1.12) uruchamia `npm test` (od 3.12 z testami narzędzi MCP `mcp/test/tools.test.js`; pełny łańcuch `mcp/test/e2e.sh` z wrangler zostaje w `mcp.yml`) przy każdym PR (bez filtra ścieżek, bo „testy” to wymagane sprawdzenie ochrony gałęzi `main`) i po scaleniu zmian w `web/`, `apps-script/`, `mcp/`, `tests/`, `tools/` albo zależnościach; czerwony = nie scalaj.
+- Testy „przez arkusz” (`tests/arkusz.test.js`, 3.12): funkcje API (`getData`, `logSet`, `deleteSet`, `logSession`, `editPlan`) na atrapie Arkuszy `fakeSheets` z `tests/fake-sheets.js` (`wire(S, F, props)` podłącza usługi Google); nakładanie serii z `qs_` / kolejki w `useData` musi dawać te same pola co Log (test czyta je z `app.js`). Nową ścieżkę zapisu sprawdzaj tam, `docs/zmiany/2026-12-03-testy-arkusza.md`.
 - Czytelność ekranów (`tests/a11y.js`: kontrast WCAG 1.4.3, czcionki ≥ 12 px, cele ≥ 44 px, poziome przewijanie) sprawdzają testy „Czytelność aplikacji” i „panel: czytelność”; znane wyjątki w `A11Y_KNOWN_APP` / `A11Y_KNOWN_PANEL` (obie od 1.12 puste; nowego wyjątku nie dopisuj bez zgody Damiana; panel na telefonie i iPadzie sprawdzany jako ekran dotykowy, `(pointer: coarse)`), pełna lista: `A11Y_DUMP=plik`.
 - Przy zmianach UI:
   - sprawdź oba tryby (PROSTY i PRO) i oba motywy;
