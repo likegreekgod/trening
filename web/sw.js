@@ -29,9 +29,20 @@ const putOk = (req, r) => {   // do pamięci tylko pełna, udana odpowiedź (nie
   return Promise.resolve();
 };
 
+// Nowa wersja czeka na „Odśwież” w aplikacji albo na następne otwarcie (3.12, U4 przeglądu UX: wzorzec „prompt for reload”
+// z Workbox). Znacznik PROMPT w pamięci = ta wersja aplikacji umie pokazać pasek „Jest nowa wersja”. Gdy działa starsza
+// wersja bez niego (przejście z cichej podmiany), nowa wchodzi od razu jak dawniej, inaczej telefon nie dostałby nowej wersji.
+const PROMPT = 'sw-prompt';
 self.addEventListener('install', e => {
   // cache: 'reload' = z serwera, z pominięciem pamięci HTTP przeglądarki (GitHub Pages trzyma pliki do 10 min)
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(f => new Request(f, { cache: 'reload' }))).then(() => c.put(PROMPT, new Response('1'))))
+    .then(() => caches.keys()).then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.open(k).then(c => c.match(PROMPT)))))
+    .then(old => { if (!old.some(Boolean)) return self.skipWaiting(); }));
+});
+self.addEventListener('message', e => {
+  const t = e.data && e.data.t;
+  if (t === 'skip') self.skipWaiting();                                           // „Odśwież” na pasku nowej wersji (app.js swApply)
+  else if (t === 'ver' && e.ports && e.ports[0]) e.ports[0].postMessage(VERSION);   // numer wersji w Pomocy i oknie „Połączenie”
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))

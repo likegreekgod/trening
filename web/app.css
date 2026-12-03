@@ -31,7 +31,30 @@ header .tag{border-color:var(--bar-muted);color:var(--bar-ink)}
 .eyebrow{font:600 12px/1.3 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 h1{margin:2px 0 0;font:800 25px/1.02 var(--f-display);text-transform:uppercase;letter-spacing:.01em;color:var(--ink-2);
    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#sync{font:600 12px/1.2 var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:right;flex:none}
+/* napis stanu (3.12, U2/U3 przeglądu UX): zwykły tekst z godziną, ostrzeżenie = pigułka; dotknięcie otwiera okno „Połączenie” */
+.sync{font:600 12px/1.2 var(--f-body);letter-spacing:.02em;color:var(--muted);text-align:right;flex:none;background:none;border:0;padding:0 2px;cursor:pointer;
+  min-height:44px;margin:-14px 0;display:inline-flex;align-items:center;justify-content:flex-end}
+.sync[hidden]{display:none}
+.sync .syl{display:none}
+.sync .ik{width:14px;height:14px;vertical-align:-2px}
+.sync.warn{font-size:13px;letter-spacing:0;color:var(--bar-ink)}
+.sync.warn .sp{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:0 10px;border:1px solid var(--warn);border-radius:999px;background:color-mix(in srgb,var(--warn) 22%,transparent)}
+header #sync.warn{color:var(--bar-ink)}
+@media (min-width:768px){ .sync .syl{display:inline} }
+/* „Prowadź”: seria, którą klient zapisał u siebie (U24) */
+.set.fresh{box-shadow:inset 0 0 0 2px var(--accent);border-radius:var(--r)}
+.fresh-n{margin:2px 0 6px 6px;font:600 var(--fs-1)/1.3 var(--f-body);color:var(--accent)}
+/* nowa wersja aplikacji (U4): pasek nad dolnym menu, pod oknami */
+#nv{position:fixed;left:12px;right:12px;bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:var(--z-menu);display:flex;gap:8px;align-items:center;
+  max-width:520px;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--rc);padding:6px 6px 6px 14px;
+  box-shadow:0 6px 24px rgba(0,0,0,.25);font:600 15px/1.3 var(--f-body);color:var(--ink)}
+#nv[hidden],body.resting #nv{display:none}   /* nie zasłania przerwy */
+#nv span{flex:1}
+#nv .btn{width:auto;flex:none;min-height:44px;padding:0 16px}
+#nv .ghost{width:44px;flex:none;min-height:44px;padding:0;display:inline-grid;place-items:center}
+.ver{margin:16px 0 12px;padding-top:12px;border-top:1px solid var(--line);font:500 14px/1.5 var(--f-body);color:var(--muted)}
+.ver b{color:var(--ink)}
+.sp8{height:8px}
 /* trening prowadzony przez trenera (?prowadz=): pasek w kolorze akcentu, „‹ Panel”, notatka trenera i „zmień plan” w karcie */
 .hr{display:flex;gap:10px;align-items:baseline;flex:none}
 #live-back{font:700 13px/1.2 var(--f-body);letter-spacing:.04em;text-transform:uppercase;color:var(--bar-ink);text-decoration:none;display:inline-flex;align-items:center;gap:6px;

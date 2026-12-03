@@ -175,8 +175,8 @@ test('błąd serwera przy kopii w pamięci: „wczytuję…”, potem „błąd 
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   fail = true;
   await p.goto(base); await p.waitForSelector('.set[data-o="1"]');
-  await p.waitForFunction(() => /błąd serwera/.test(document.querySelector('#sync').textContent));
-  assert.doesNotMatch(await p.textContent('#sync'), /offline/);
+  await p.waitForFunction(() => /Błąd serwera · dane z \d\d:\d\d/.test(document.querySelector('#sync').textContent));
+  assert.doesNotMatch(await p.textContent('#sync'), /Brak połączenia|Bez sieci/);
   await ctx.close();
 });
 test('offline: po wcześniejszym otwarciu plan z pamięci telefonu', async () => {
@@ -184,7 +184,7 @@ test('offline: po wcześniejszym otwarciu plan z pamięci telefonu', async () =>
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.goto(base); await p.waitForSelector('.set[data-o="1"]');          // bez ?k= – klucz z pamięci
-  await p.waitForFunction(() => /offline/.test(document.querySelector('#sync').textContent));   // najpierw „wczytuję…”, „offline” dopiero po nieudanym zapytaniu
+  await p.waitForFunction(() => /Brak połączenia · dane z \d\d:\d\d/.test(document.querySelector('#sync').textContent));   // najpierw „wczytuję…”, „offline” dopiero po nieudanym zapytaniu
   await ctx.close();
 });
 
@@ -509,7 +509,7 @@ test('Serie: zapisane z siecią zostają po odświeżeniu bez sieci; usunięcie 
   await p.evaluate(() => send('deleteSet', { week: 1, day: 'T1', order: 1, set: 2 }));             // np. „Wyczyść trening”: usunięcie też przetrwa
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.goto(base); await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
-  await p.waitForFunction(() => /offline/.test(document.querySelector('#sync').textContent));   // najpierw „wczytuję…”, „offline” dopiero po nieudanym zapytaniu
+  await p.waitForFunction(() => /Brak połączenia · dane z \d\d:\d\d/.test(document.querySelector('#sync').textContent));   // najpierw „wczytuję…”, „offline” dopiero po nieudanym zapytaniu
   assert.equal(await p.getAttribute('.set[data-o="1"][data-s="1"]', 'data-st'), 'ok');
   assert.equal(await p.$eval('.set[data-o="1"][data-s="1"] .ok', b => b.classList.contains('pend')), false);   // wysłana: nie żółta
   assert.notEqual(await p.getAttribute('.set[data-o="1"][data-s="2"]', 'data-st'), 'ok');
@@ -517,7 +517,7 @@ test('Serie: zapisane z siecią zostają po odświeżeniu bez sieci; usunięcie 
   await ctx.unroute('**/macros/**');
   await ctx.route('**/macros/**', async r => { const b = JSON.parse(r.request().postData() || '{}');
     await r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }, body: JSON.stringify({ ok: true, result: b.fn === 'getData' ? PRO : { ok: true } }) }); });
-  await p.goto(base); await p.waitForFunction(() => /gotowe|zsynchronizowano/.test(document.querySelector('#sync').textContent));
+  await p.goto(base); await p.waitForFunction(() => document.querySelector('#sync').dataset.st === 'ok');
   assert.equal(await p.evaluate(() => localStorage.getItem('qs_kabc')), null);
   assert.deepEqual(p.errors, []);
   await ctx.close();
@@ -1569,10 +1569,10 @@ test('kolejka offline: zapis w trakcie wysyłania zostaje, jedna wysyłka naraz,
   const r1 = await p.evaluate(async s4 => {
     const a = flush(); await new Promise(z => setTimeout(z, 50));
     const b = flush(), c = send('logSet', s4).then(() => 'ok', e => 'błąd: ' + e.message);
-    await Promise.all([a, b]); return { c: await c, q: JSON.parse(localStorage.getItem('q_kabc')), sync: document.querySelector('#sync').textContent };
+    await Promise.all([a, b]); return { c: await c, q: JSON.parse(localStorage.getItem('q_kabc')), sync: document.querySelector('#sync').dataset.st };
   }, set(4, 50));
   assert.deepEqual(sent, ['1:50', '2:50', '3:50', '4:50']);         // każda seria raz, w kolejności; seria 4 nie przepadła
-  assert.equal(r1.c, 'ok'); assert.deepEqual(r1.q, []); assert.equal(r1.sync, 'zsynchronizowano ✓');
+  assert.equal(r1.c, 'ok'); assert.deepEqual(r1.q, []); assert.equal(r1.sync, 'ok');
   // 2) sieć gaśnie przy serii 2: wysyłka staje, 2 i 3 zostają w kolejce w tej samej kolejności; poprawka serii 2 (85 kg) idzie za starszym 80 kg
   sent.length = 0; down = new Set([2]);
   await p.evaluate(q => localStorage.setItem('q_kabc', JSON.stringify(q)), [[1, 80], [2, 80], [3, 80]].map(([s, kg]) => ({ fn: 'logSet', payload: set(s, kg), t: Date.now() })));
@@ -1877,14 +1877,45 @@ test('nowa publikacja dociera: nowa VERSION w sw.js = komplet świeżych plików
     SRV.ovr['/index.html'] = SRV.ovr['/'] = html.replace('</body>', '<i id="nowa-wersja" hidden></i></body>');
     await p.reload(); await p.waitForSelector('.set[data-o="1"]');
     assert.equal(await p.$('#nowa-wersja'), null);
-    // publikacja: nowa VERSION → przy otwarciu przeglądarka pobiera nowy sw.js, a on komplet plików do nowej pamięci
+    // numer wersji w Pomocy (z service workera)
+    await p.click('#help-b'); await p.waitForFunction(() => /v1-test/.test((document.querySelector('#sheet [data-ver]') || {}).textContent || ''));
+    await p.evaluate(() => closeSheet());
+    // publikacja: nowa VERSION → przeglądarka pobiera nowy sw.js, on komplet plików do nowej pamięci i czeka (3.12, U4: bez cichej podmiany)
+    SRV.ovr['/sw.js'] = swPub('v2-test');
+    await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
+    await p.waitForSelector('#nv:not([hidden])');                                // pasek „Jest nowa wersja · Odśwież”
+    const keys = () => p.evaluate(async () => (await caches.keys()).sort().join());
+    assert.equal(await keys(), 'trening-v1-test,trening-v2-test', 'nowa wersja czeka, stara jeszcze działa');
+    assert.equal(await p.$('#nowa-wersja'), null);
+    // przy otwartej klawiaturze pasek znika (nie zasłania wpisywania)
+    await p.focus('.set[data-o="1"][data-s="1"] .kg'); assert.equal(await p.isVisible('#nv'), false);
+    await p.evaluate(() => document.activeElement.blur()); await p.waitForSelector('#nv:not([hidden])');
+    await Promise.all([p.waitForEvent('load'), p.click('#nv-go')]);
+    await p.waitForSelector('.set[data-o="1"]');
+    assert.ok(await p.$('#nowa-wersja'), 'nowa wersja po „Odśwież”');
+    for (let i = 0; i < 100 && (await keys()) !== 'trening-v2-test'; i++) await p.waitForTimeout(100);
+    assert.equal(await keys(), 'trening-v2-test', 'stara pamięć usunięta');
+    // bez dotknięcia paska: nowa wersja wchodzi sama przy następnym otwarciu
+    SRV.ovr['/index.html'] = SRV.ovr['/'] = html.replace('</body>', '<i id="wersja-3" hidden></i></body>');
+    SRV.ovr['/sw.js'] = swPub('v3-test');
+    await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
+    await p.waitForSelector('#nv:not([hidden])'); await p.click('#nv-x'); assert.equal(await p.isVisible('#nv'), false);
+    await p.reload(); await p.waitForSelector('#wersja-3', { state: 'attached', timeout: 15000 });
+    assert.deepEqual(p.errors, []);
+  } finally { SRV.ovr = {}; await ctx.close(); }
+});
+test('nowa publikacja po starym sw.js bez paska „Jest nowa wersja”: wchodzi od razu jak dawniej', async () => {
+  const old = swPub('v1-stary').replace('c.put(PROMPT, new Response(\'1\'))', 'Promise.resolve()');   // jak sw.js sprzed 3.12: bez znacznika PROMPT
+  assert.notEqual(old, swPub('v1-stary'));
+  SRV.ovr = { '/sw.js': old };
+  const { ctx, p } = await page([]);
+  try {
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]'); await swReady(p);
     SRV.ovr['/sw.js'] = swPub('v2-test');
     await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
     const keys = () => p.evaluate(async () => (await caches.keys()).join());
     for (let i = 0; i < 100 && (await keys()) !== 'trening-v2-test'; i++) await p.waitForTimeout(100);
-    assert.equal(await keys(), 'trening-v2-test', 'stara pamięć usunięta');
-    await p.reload(); await p.waitForSelector('.set[data-o="1"]');
-    assert.ok(await p.$('#nowa-wersja'), 'nowa wersja po ponownym otwarciu');
+    assert.equal(await keys(), 'trening-v2-test', 'bez czekania: stara wersja nie umie pokazać paska');
   } finally { SRV.ovr = {}; await ctx.close(); }
 });
 
@@ -4128,6 +4159,51 @@ test('Prowadź: „wstecz” telefonu zamyka okno (np. „⋯” ćwiczenia) i z
   await p.waitForTimeout(100);
   assert.equal(await live(), true);
   await p.goBack(); await p.waitForURL(/manifest\.json$/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('napis stanu (3.12, U2/U3/U24): godzina danych, brak połączenia z kolejką, okno „Połączenie”; w „Prowadź” seria zapisana przez klienta', async () => {
+  const day = n => dayRel(n);
+  const ex = (order, name, prio, kg) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
+  const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
+    plan: [ex(1, 'Przysiad tylny', 'A', 85), ex(2, 'Martwy ciąg rumuński', 'B', 70)], logs: [], sessions: [] };
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const JWT = b64({ alg: 'none' }) + '.' + b64({ exp: Math.floor(Date.now() / 1000) + 3600, email: 't@example.com' }) + '.sig';
+  const calls = []; let down = false;
+  const { ctx, p } = await page(calls, false, { data: () => JSON.parse(JSON.stringify(LD)) });
+  await ctx.addInitScript(j => { try { localStorage.setItem('tr_tok', j); } catch (e) {} }, JWT);
+  await ctx.route('**/macros/**', r => down ? r.abort() : r.fallback());
+  await p.goto(base + '?prowadz=ania&j=13%7CT1'); await p.waitForSelector('.set[data-o="1"]');
+  // na bieżąco: kropka i godzina, bez pigułki ostrzeżenia
+  await p.waitForFunction(() => document.querySelector('#sync').dataset.st === 'ok');
+  assert.match(await p.innerText('#sync'), /^● \d\d:\d\d$/);                 // telefon: bez „Na bieżąco · ”
+  assert.equal(await p.$eval('#sync', e => e.classList.contains('warn')), false);
+  // klient zapisał serię u siebie: po odświeżeniu obwódka i dopisek przy tej serii
+  LD.logs.push({ id: 'ania|13|T1|1|1', tydzien: 13, jednostka: 'T1', data: day(0), nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: 1, kg: 85, powt: 5, rpe: 8, wykonane: 'TAK', typ: '', autor: 'klient' });
+  await p.evaluate(() => refreshData());
+  await p.waitForSelector('.set.fresh[data-o="1"][data-s="1"] + .fresh-n');
+  assert.match(await p.textContent('.fresh-n'), /Ania · zapisane u siebie \d\d:\d\d/);
+  // brak połączenia: zapis idzie do kolejki, napis = pigułka z liczbą zapisów
+  down = true;
+  await p.click('.set[data-o="1"][data-s="2"] .ok');
+  await p.waitForFunction(() => document.querySelector('#sync').dataset.st === 'queue');
+  assert.match(await p.textContent('#sync'), /^ ?1 zapis czeka$/);
+  assert.equal(await p.$eval('#sync', e => e.classList.contains('warn')), true);
+  // dotknięcie: okno z wyjaśnieniem; „Spróbuj teraz” bez sieci = komunikat, zapis dalej w kolejce
+  await p.click('#sync'); await p.waitForSelector('#sheet:not([hidden]) #cn-try');
+  assert.match(await p.textContent('#sheet'), /Zapisy czekają[\s\S]*1 zapis jest w telefonie[\s\S]*Wersja aplikacji/);
+  await p.click('#cn-try'); await p.waitForFunction(() => /Spróbuj za chwilę/.test(document.querySelector('#toast').textContent));
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('q_L_ania')).length), 1);
+  // sieć wraca: kolejka wysłana, znowu kropka
+  down = false;
+  await p.click('#sync'); await p.click('#cn-try');
+  await p.waitForFunction(() => document.querySelector('#sync').dataset.st === 'ok');
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('q_L_ania') || '[]').length), 0);
+  // iPad: z podpisem
+  await p.setViewportSize({ width: 1180, height: 820 });
+  assert.match(await p.textContent('#sync'), /Na bieżąco · \d\d:\d\d/);
+  assert.ok(await p.isVisible('#sync .syl'));
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });

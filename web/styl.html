@@ -87,6 +87,11 @@
   .wk-u.st-done{background:var(--ok);color:var(--surface)}
   .wk-u.st-late{background:var(--bad);color:var(--surface)}
   .wk-u.st-today{background:var(--accent);color:var(--on-accent)}
+  .bar{background:var(--bar);color:var(--bar-muted);border-radius:var(--r);padding:10px 14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:8px 0}
+  .sy{font:600 12px/1.2 var(--f-body);letter-spacing:.02em}
+  .sy.warn{padding:7px 10px;border:1px solid var(--warn);border-radius:999px;background:color-mix(in srgb,var(--warn) 22%,transparent);font-size:13px;color:var(--bar-ink)}
+  .nvd{display:flex;gap:8px;align-items:center;max-width:520px;background:var(--surface);border:1px solid var(--line);border-radius:var(--rc);padding:6px 6px 6px 14px;box-shadow:0 6px 24px rgba(0,0,0,.25);font:600 15px/1.3 var(--f-body)}
+  .nvd span{flex:1}
 </style>
 </head>
 <body>
@@ -156,6 +161,15 @@
     <p class="lbl">Ponad 1 GB: kreska czerwona, bez „Wyślij”</p>
     <div class="bigf over"><b class="bt">Za duży film: 1,3 GB · 2:05 min</b><p>Limit to 1 GB. Przytnij film do samej serii albo nagraj w 1080p.</p></div>
     <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Duży film”.</p>
+  </section>
+
+  <section>
+    <h2>Napis stanu i nowa wersja</h2>
+    <p class="lbl">Górny pasek: na bieżąco = kropka i godzina (od 768 px z „Na bieżąco”), ostrzeżenie = pigułka; dotknięcie otwiera okno „Połączenie”</p>
+    <div class="bar"><span class="sy">● 18:42</span><span class="sy">● Na bieżąco · 18:42</span><span class="sy">wczytuję…</span><span class="sy warn">2 zapisy czekają</span><span class="sy warn">Bez sieci · dane z 18:40</span></div>
+    <p class="lbl">Pasek nowej wersji nad dolnym menu (nie przy otwartej klawiaturze)</p>
+    <div class="nvd"><span>Jest nowa wersja aplikacji</span><button class="btn p">Odśwież</button><button class="ghost" aria-label="Później">✕</button></div>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Napis stanu i nowa wersja”.</p>
   </section>
 
   <section>
