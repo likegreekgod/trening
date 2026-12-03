@@ -2161,11 +2161,12 @@ test('panel: autozapis szkiców w karcie przeglądarki (komentarz sesji, edytor 
   assert.ok(!(await p.$('details.ses[open] .rst')), 'details.ses[open] .rst');
   // komentarz do filmu: po odświeżeniu film ze szkicem ma znacznik „szkic”, a w polu wraca tekst
   await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('.vi');
-  await p.click('.vi'); await p.waitForSelector('#kf-txt');
+  // film wczytuje się w tle, a po wczytaniu okno komentarza rysuje się od nowa: pisanie przed tym trafiało w znikające pole (CI 3.12)
+  await p.click('.vi'); await p.waitForSelector('#kf-ins:not([disabled])');
   await p.fill('#kf-txt', 'Łokcie wyżej.');
   await p.waitForFunction(() => /Łokcie wyżej/.test(sessionStorage.getItem('tr_szkice') || ''));
   await p.reload(); await p.waitForSelector('.vi .drf');
-  await p.click('.vi:has(.drf)'); await p.waitForSelector('#kf-txt');
+  await p.click('.vi:has(.drf)'); await p.waitForSelector('#kf-ins:not([disabled])');
   assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wyżej.');
   assert.match(await p.textContent('#kfw .rst'), /Przywrócono niezapisany komentarz do filmu/);
   await p.keyboard.press('Escape');
