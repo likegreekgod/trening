@@ -2333,11 +2333,12 @@ function bindLen(){
   return () => v;
 }
 /** rodzaj ćwiczenia w oknie dodawania / zmiany planu: ciężar (kg albo masa ciała „BW”) i miara (powtórzenia albo sekundy „30 s”) */
-const secOf = reps => timeUnit(reps) === 's' ? String(reps).replace(/^\s*(\d+(?:[.,]\d+)?).*$/, '$1') : String(reps === undefined || reps === null ? '' : reps);
+const tmOf = reps => { const u = timeUnit(reps); return u === 's' || u === 'm' ? u : ''; };   // '' / 's' / 'm' dla przełączników
+const secOf = reps => timeUnit(reps) === 's' || timeUnit(reps) === 'm' ? String(reps).replace(/^\s*(\d+(?:[.,]\d+)?).*$/, '$1') : String(reps === undefined || reps === null ? '' : reps);
 /** rodzaj obciążenia (lib loadKind): Z ciężarem / Masa ciała (BW) / Guma (pomoc: kolor gumy jako tekst, bez tonażu) */
 const LOAD_SEG = [['kg', 'Z ciężarem'], ['bw', 'Masa ciała'], ['band', 'Guma (pomoc)']];
 const kindSeg = (lk, tm) => `<div class="ed-k"><div class="seg" role="group" aria-label="Ciężar">${LOAD_SEG.map(([k, t]) => `<button type="button" data-kbw="${k}" aria-pressed="${k === lk}">${t}</button>`).join('')}</div>
-    <div class="seg" role="group" aria-label="Powtórzenia czy czas"><button type="button" data-ktm="0" aria-pressed="${!tm}">Powtórzenia</button><button type="button" data-ktm="1" aria-pressed="${!!tm}">${ik('timer')} Na czas</button></div></div>`;
+    <div class="seg" role="group" aria-label="Powtórzenia czy czas"><button type="button" data-ktm="0" aria-pressed="${!tm}">Powtórzenia</button><button type="button" data-ktm="s" aria-pressed="${tm === 's' || tm === true}">${ik('timer')} Na czas</button><button type="button" data-ktm="m" aria-pressed="${tm === 'm'}">Dystans (m)</button></div></div>`;
 /** tryb trenera: priorytet ćwiczenia (A główne / B opcjonalne / K korekcja) i „⛓ Połącz z poprzednim” (obwód, serie łączone) */
 const PRIOS = [['A', 'Główne'], ['B', 'Opcjonalne'], ['K', 'Korekcja']];
 const prioSeg = pr => `<div class="lbl ed-q">Priorytet</div><div class="seg" role="group" aria-label="Priorytet">${PRIOS.map(([k, t]) => `<button type="button" data-kpr="${k}" aria-pressed="${k === pr}">${t}</button>`).join('')}</div>`;
@@ -2356,26 +2357,26 @@ const linkChanges = (exs, order, on) => circuitLink(exs, order, on);
 /** przełączniki z kindSeg w otwartym oknie; kg / reps = pola, rl = podpis pola powt.; zwraca {set(kind, tm), kg(), reps()} do zapisu.
  *  set(kind, tm, v): kind 'kg' | 'bw' | 'band' (true / false = bw / kg), v = kg z planu do pola (guma → sam kolor) */
 function bindKind(kg, reps, rl){
-  let lk = 'kg', tm = false;
+  let lk = 'kg', tm = '';                              // tm: '' powtórzenia, 's' sekundy, 'm' metry (dystans, 3.12)
   const mem = { kg: '', band: '' }, kl = kg.parentElement.querySelector('.kl');
   const draw = () => {
     document.querySelectorAll('#sheet [data-kbw]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.kbw === lk)));
-    document.querySelectorAll('#sheet [data-ktm]').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.ktm === '1') === tm)));
+    document.querySelectorAll('#sheet [data-ktm]').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.ktm === '0' ? '' : x.dataset.ktm) === tm)));
     kg.value = lk === 'bw' ? '' : mem[lk]; kg.disabled = lk === 'bw';
     kg.placeholder = lk === 'bw' ? 'BW' : lk === 'band' ? 'np. czerwona' : '—'; kg.inputMode = lk === 'band' ? 'text' : 'decimal';
     if (kl) kl.textContent = lk === 'band' ? 'Guma' : 'Kg';
-    rl.textContent = tm ? 'Sekundy' : 'Powt.'; reps.inputMode = tm ? 'numeric' : 'text';
+    rl.textContent = tm === 'm' ? 'Metry' : tm ? 'Sekundy' : 'Powt.'; reps.inputMode = tm ? 'numeric' : 'text';
   };
   const keep = () => { if (lk !== 'bw') mem[lk] = kg.value; };
-  const set = (k, t, v) => { keep(); if (k !== undefined) lk = k === true ? 'bw' : k === false ? 'kg' : k; if (t !== undefined) tm = !!t;
+  const set = (k, t, v) => { keep(); if (k !== undefined) lk = k === true ? 'bw' : k === false ? 'kg' : k; if (t !== undefined) tm = t === true ? 's' : t === 's' || t === 'm' ? t : '';
     if (v !== undefined) { const vk = loadKind(v); if (vk === 'band') mem.band = bandOf(v); else if (vk === 'kg') mem.kg = v === '' ? '' : String(fmtKg(v)); } draw(); };
   document.querySelectorAll('#sheet [data-kbw]').forEach(b => b.onclick = () => set(b.dataset.kbw));
-  document.querySelectorAll('#sheet [data-ktm]').forEach(b => b.onclick = () => set(undefined, b.dataset.ktm === '1'));
+  document.querySelectorAll('#sheet [data-ktm]').forEach(b => b.onclick = () => set(undefined, b.dataset.ktm === '0' ? '' : b.dataset.ktm));
   draw();
   return { set,
     kg: () => loadKg(lk, kg.value),
-    // na czas: sama liczba = sekundy („30 s”); wpisane z jednostką („1 min”) zostaje jak jest
-    reps: () => { const v = reps.value.trim(); return tm && /^\d+(?:[.,]\d+)?$/.test(v) ? v + ' s' : v; } };
+    // na czas / dystans: sama liczba = sekundy („30 s”) albo metry („20 m”); wpisane z jednostką („1 min”) zostaje jak jest
+    reps: () => { const v = reps.value.trim(); return tm && /^\d+(?:[.,]\d+)?$/.test(v) ? v + ' ' + tm : v; } };
 }
 /** ostatnie ćwiczenie jednostki, z którym „+ Ćwiczenie” może zrobić obwód (nie EMOM) */
 const addPrev = () => { const e = curExs().slice(-1)[0]; return e && !isEmom(e) ? e : null; };
@@ -2386,7 +2387,7 @@ function openAdd(){
     <div id="ed-res" class="ow-res"></div>
     <p class="sub" id="ed-sel" aria-live="polite"></p>
     <div class="ed-3"><label class="fl">Serie<input id="ed-sets" inputmode="numeric" value="3"></label><label class="fl"><span id="ed-rl">Powt.</span><input id="ed-reps" value="10"></label><label class="fl"><span class="kl">Kg</span><input id="ed-kg" inputmode="decimal" placeholder="—"></label></div>
-    ${kindSeg('kg', false)}
+    ${kindSeg('kg', '')}
     ${LIVE ? prioSeg('A') + linkBtn(addPrev(), false) : ''}
     ${lenSeg('Na stałe = także w kolejnych tygodniach tego treningu (' + esc(cur.day) + '), do końca obecnego planu.')}
     <p class="hint" id="ed-err" role="alert" hidden></p>
@@ -2395,7 +2396,7 @@ function openAdd(){
   const kind = bindKind($('#ed-kg'), $('#ed-reps'), $('#ed-rl')), pri = bindPrio('A', false);
   const q = $('#ed-q'), pick = n => {
     name = n; const last = PLAN.slice().reverse().find(r => r.name === n);
-    if (last) { $('#ed-sets').value = last.sets; $('#ed-reps').value = secOf(last.reps); kind.set(loadKind(last.kg), timeUnit(last.reps) === 's', last.kg); }
+    if (last) { $('#ed-sets').value = last.sets; $('#ed-reps').value = secOf(last.reps); kind.set(loadKind(last.kg), tmOf(last.reps), last.kg); }
     q.value = ''; Object.assign(PK, { reg: '', part: '', more: 0, pv: '' }); res(''); $('#ed-sel').textContent = 'Wybrane: ' + n; $('#ed-ok').disabled = false;
     $('#ed-sel').scrollIntoView({ block: 'center' });
   };
@@ -2829,7 +2830,7 @@ function ownRes(q){
   pkBind(PK, box, () => ownRes($('#ow-q').value));
   document.querySelectorAll('.ow-add').forEach(b => b.onclick = () => {
     const n = b.dataset.n, last = PLAN.slice().reverse().find(r => r.name === n);
-    const t = !!last && timeUnit(last.reps) === 's';                             // ostatnio na czas („30 s”) → od razu sekundy
+    const t = last ? tmOf(last.reps) : '';                                       // ostatnio na czas („30 s”) albo dystans („20 m”) → od razu ta jednostka
     OWN.list.push({ name: n, sets: last ? last.sets : 3, reps: last ? (t ? String(parseInt(last.reps)) : String(last.reps)) : '10', kg: last && last.kg !== '' ? String(fmtKg(last.kg)) : '', t });
     $('#ow-q').value = ''; ownRes(''); ownList(); toast('Dodano: ' + n + '.');
   });
@@ -2862,6 +2863,7 @@ function ordBind(box, st, redraw){
     const f = box.querySelector(sel + `[data-d="${d}"]:not([disabled])`) || box.querySelector(sel + ':not([disabled])'); if (f) f.focus();
   });
 }
+const OWN_TM = { '': 'powtórzenia', s: 'na czas', m: 'dystans (m)' };   // przełącznik w kreatorze: kolejne dotknięcia (dystans od 3.12)
 const OWN_LK = { kg: 'z ciężarem', bw: 'masa ciała', band: 'z gumą' };   // przełącznik ciężaru w kreatorze (kolejność = kolejne dotknięcia)
 function ownList(){
   const box = $('#ow-list'), L = OWN.list;
@@ -2882,14 +2884,14 @@ function ownList(){
     const link = canJoin(i) || canCirc(i);
     return `<div class="ow-it ${e.c ? 'in' : ''}">${OWN.ren === i ? ordNameIn(i, e.name) : `<div class="ow-nm"><b>${esc(nm)}</b>${ordRenBtn(i, e.name)}${ordMvBtns(mvL, i, false, e.name)}</div>`}
         <div class="ow-row">${cx ? `<span class="ow-tag">kompleks</span><button type="button" class="ow-tm" data-split="${i}" aria-label="Rozłącz kompleks ${esc(e.name)}">Rozłącz</button>`
-          : `<button type="button" class="ow-tm" data-tm="${i}" aria-pressed="${!!e.t}" aria-label="${esc(e.name)}: ćwiczenie na czas">${ik('timer')} na czas</button>`}
+          : `<button type="button" class="ow-tm" data-tm="${i}" aria-pressed="${!!e.t}" aria-label="${esc(e.name)}: ${OWN_TM[e.t || '']}, dotknij, aby zmienić">${e.t === 's' ? ik('timer') + ' ' : ''}${OWN_TM[e.t || '']}</button>`}
           <button type="button" class="ow-tm" data-lk="${i}" aria-label="${esc(e.name)}: ciężar ${OWN_LK[e.k || 'kg']}, dotknij, aby zmienić">${OWN_LK[e.k || 'kg']}</button>
           ${e.c && oldHead(i) ? `<button type="button" class="ow-tm" data-unlink="${i}" aria-label="Rozłącz ${esc(e.name)} z obwodu ${esc(e.c)}">Rozłącz</button>` : ''}
           ${link ? `<button type="button" class="ow-tm" data-link="${i}" aria-expanded="${OWN.pick === i}" aria-label="Połącz ${esc(e.name)} z poprzednim: ${esc(L[i - 1].name)}">${ik('link')} Połącz z poprzednim</button>` : ''}</div>
         ${link && OWN.pick === i ? `<div class="ow-ch">${canJoin(i) ? `<button type="button" class="opt" data-join="${i}"><b>Kompleks</b><small>Jedno po drugim bez odkładania ciężaru. Jedno ćwiczenie „A + B”, powt. „1+1”.</small></button>` : ''}
           ${canCirc(i) ? `<button type="button" class="opt" data-circ="${i}"><b>Obwód / superseria</b><small>Na zmianę: po serii jednego od razu następne, przerwa po całej rundzie.</small></button>` : ''}</div>` : ''}<span></span>
         ${e.c ? '' : `<label>serie<input inputmode="numeric" data-i="${i}" data-f="sets" value="${esc(String(e.sets))}"></label>`}
-        <label>${e.t ? 'sek.' : 'powt.'}<input ${e.t ? 'inputmode="numeric" ' : ''}${cx ? 'placeholder="1+1" ' : ''}data-i="${i}" data-f="reps" value="${esc(e.reps)}"></label>
+        <label>${e.t === 'm' ? 'metry' : e.t ? 'sek.' : 'powt.'}<input ${e.t ? 'inputmode="numeric" ' : ''}${cx ? 'placeholder="1+1" ' : ''}data-i="${i}" data-f="reps" value="${esc(e.reps)}"></label>
         ${e.k === 'bw' ? '<label>kg<input value="BW" disabled aria-label="masa ciała"></label>' : e.k === 'band' ? `<label>guma<input data-i="${i}" data-f="kg" value="${esc(e.kg)}" placeholder="kolor"></label>` : `<label>kg<input inputmode="decimal" data-i="${i}" data-f="kg" value="${esc(e.kg)}" placeholder="—"></label>`}
         <button type="button" class="ow-rm" data-rm="${i}" aria-label="Usuń ${esc(e.name)}">${ik('trash')}</button></div>`;
   };
@@ -2904,9 +2906,9 @@ function ownList(){
     const e = L[+b.dataset.lk], ks = Object.keys(OWN_LK), k = ks[(ks.indexOf(e.k || 'kg') + 1) % ks.length];
     if (e.k !== 'bw') e['kg_' + (e.k || 'kg')] = e.kg; e.k = k; e.kg = k === 'bw' ? '' : e['kg_' + k] || ''; ownList();
   });
-  box.querySelectorAll('[data-tm]').forEach(b => b.onclick = () => {             // powtórzenia ⇄ czas: domyślnie 30 s / 10 powt.
-    const e = L[+b.dataset.tm]; e.t = !e.t;
-    if (e.t && (e.reps === '10' || !/^\d+$/.test(String(e.reps).trim()))) e.reps = '30'; else if (!e.t && e.reps === '30') e.reps = '10';
+  box.querySelectorAll('[data-tm]').forEach(b => b.onclick = () => {             // powtórzenia → na czas → dystans → powtórzenia: domyślnie 10 powt. / 30 s / 20 m
+    const e = L[+b.dataset.tm], ks = Object.keys(OWN_TM), was = e.t || '', k = ks[(ks.indexOf(was) + 1) % ks.length], DEF = { '': '10', s: '30', m: '20' };
+    e.t = k; if (String(e.reps).trim() === DEF[was] || !/^\d+$/.test(String(e.reps).trim())) e.reps = DEF[k];
     ownList();
   });
   const redo = () => { OWN.pick = -1; OWN.list = circuitTidy(OWN.list); ownList(); };
@@ -2933,7 +2935,7 @@ function ownSave(){
   OWN.list.forEach(e => { if (!e.old) e.name = String(e.name).trim().replace(/\s+/g, ' ').slice(0, 80); });
   if (OWN.list.some(e => !e.name)) { OWN.ren = OWN.list.findIndex(e => !e.name); ownList(); return err('Wpisz nazwę ćwiczenia.'); }
   if (OWN.list.some(e => !(+e.sets >= 1 && +e.sets <= SETS_MAX) || !String(e.reps).trim())) return err('Przy każdym ćwiczeniu wpisz serie (1–' + SETS_MAX + ') i powtórzenia albo czas.');
-  if (OWN.list.some(e => e.t && !e.old && !(parseInt(e.reps) > 0))) return err('Przy ćwiczeniu na czas wpisz liczbę sekund.');
+  if (OWN.list.some(e => e.t && !e.old && !(parseInt(e.reps) > 0))) return err(OWN.list.some(e => e.t === 'm' && !e.old && !(parseInt(e.reps) > 0)) ? 'Przy dystansie wpisz liczbę metrów.' : 'Przy ćwiczeniu na czas wpisz liczbę sekund.');
   if (OWN.list.some(e => !e.old && !e.t && isComplex(e.name) && !complexRepsOk(e.name, e.reps))) return err('W kompleksie wpisz powtórzenia każdej części, np. 1+2.');
   if (!OWN.edit) {
     const d = $('#ow-date').value;
@@ -2941,7 +2943,7 @@ function ownSave(){
     OWN.date = d; OWN.title = $('#ow-title').value.trim(); OWN.week = ownWeek(PLAN, d); OWN.day = LIVE ? TL.liveNextDay(PLAN) : ownNextDay(PLAN, OWN.week);
   }
   const u = { week: OWN.week, day: OWN.day, date: OWN.date, title: OWN.title,
-    exercises: OWN.list.map(e => ({ name: e.name, sets: +e.sets, reps: e.t && !e.old ? parseInt(e.reps) + ' s' : String(e.reps).trim(), kg: e.old ? String(e.kg || '').trim() : loadKg(e.k, e.kg), ...(e.c ? { circuit: e.c } : {}), ...(e.tempo ? { tempo: e.tempo } : {}) })) };
+    exercises: OWN.list.map(e => ({ name: e.name, sets: +e.sets, reps: e.t && !e.old ? parseInt(e.reps) + (e.t === 'm' ? ' m' : ' s') : String(e.reps).trim(), kg: e.old ? String(e.kg || '').trim() : loadKg(e.k, e.kg), ...(e.c ? { circuit: e.c } : {}), ...(e.tempo ? { tempo: e.tempo } : {}) })) };
   applyOwn(u, true);
   send('addOwnUnit', u).catch(() => {});
   closeSheet();
@@ -3417,7 +3419,7 @@ function openTPlan(order){
   const v = x => x === null || x === undefined ? '' : esc(String(typeof x === 'number' ? fmtKg(x) : x));
   openSheet(`<h2 id="sheet-t">Zmień plan</h2><p class="sub">${esc(ex.name)} · ${esc(ex.title || cur.day)}</p>
     <div class="ed-3"><label class="fl">Serie<input id="tp-sets" inputmode="numeric" value="${v(ex.sets)}"></label><label class="fl"><span id="tp-rl">Powt.</span><input id="tp-reps" value="${v(secOf(ex.reps))}"></label><label class="fl"><span class="kl">Kg</span><input id="tp-kg" inputmode="decimal"></label></div>
-    ${kindSeg(loadKind(ex.kg), timeUnit(ex.reps) === 's')}
+    ${kindSeg(loadKind(ex.kg), tmOf(ex.reps))}
     ${prioSeg(ex.prio)}
     ${tpPrev(ex) ? linkBtn(tpPrev(ex), tpLinked(ex)) : ''}
     <label class="fl">RPE max (puste = bez)<input id="tp-rpe" inputmode="decimal" value="${v(ex.rpe)}"></label>
@@ -3427,7 +3429,7 @@ function openTPlan(order){
     <button type="button" class="btn p" id="tp-ok">Zapisz w planie</button>
     <button type="button" class="btn" data-close>Anuluj</button>`);
   const kind = bindKind($('#tp-kg'), $('#tp-reps'), $('#tp-rl'));
-  kind.set(loadKind(ex.kg), timeUnit(ex.reps) === 's', ex.kg);
+  kind.set(loadKind(ex.kg), tmOf(ex.reps), ex.kg);
   const pri = bindPrio(ex.prio, tpLinked(ex));
   $('#tp-ok').onclick = () => {
     const err = t => { const e = $('#tp-err'); e.textContent = t; e.hidden = false; };
