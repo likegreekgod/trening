@@ -1253,6 +1253,7 @@ test('panel: prywatne wnioski trenera przy filmie i „Twoje wnioski” w Blokac
   const calls = [], { ctx, p } = await page(calls, { loggedIn: true, wn: true, vp: { width: 1180, height: 820 } });
   await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('[data-vk="film1|3"]');
   await p.click('[data-vk="film1|3"]'); await p.waitForSelector('#kf-pn-txt');
+  await p.waitForSelector('#kf-ins:not([disabled])');                              // film wczytany: przerysowanie okna już było (jak w teście autozapisu)
   assert.match(await p.textContent('#kf-pn'), /klient tego nie widzi/);
   await p.fill('#kf-txt', 'Łokcie wysoko.');
   await p.fill('#kf-pn-txt', 'Kolana do środka w 3 seriach. Następny blok: przysiad z pauzą.');
