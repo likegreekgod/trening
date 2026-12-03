@@ -985,7 +985,6 @@ details.cw[open] > summary::after{transform:rotate(225deg);margin-top:4px}
 .cw .cn-l li.new{box-shadow:inset 3px 0 0 var(--accent)}
 .cw-new{font:600 12px/1 var(--f-mono);letter-spacing:.04em;background:var(--accent);color:var(--on-accent);border-radius:var(--r);padding:3px 6px;margin-left:6px;vertical-align:1px}
 .nav i.nd{position:absolute;top:6px;left:calc(50% + 12px);width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bar)}
-#cn-all{margin:12px 0 0}
 /* odpowiedź klienta na komentarz trenera: pod komentarzem, wcięta, z kreską w kolorze tekstu */
 .cn-rep{margin:8px 0 0}
 .cn-rb{min-height:44px;padding:8px 12px}

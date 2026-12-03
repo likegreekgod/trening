@@ -4561,6 +4561,34 @@ test('Prowadź na tablecie: lista ćwiczeń obok karty, światła od razu pod se
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
+// tryb skupienia (domyślny od 768 px): karta „Trener skomentował” widoczna na kroku, na którym klient wszedł, i na pierwszym kroku (jak „Od trenera"),
+// schowana po przejściu dalej; wcześniej fxDraw chowała ją zawsze, więc klient z iPada widział nowe komentarze tylko na ekranie „Dziś” i jako kropkę w menu
+test('iPad klienta: nowe komentarze trenera w trybie skupienia', async () => {
+  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
+  const D = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true },
+    plan: [ex(1, 'Przysiad tylny', 'A', 85, '5', 2), ex(2, 'Rumuński martwy ciąg', 'A', 70, '8'), ex(3, 'Plank', 'K', 'BW', '30 s')],
+    logs: [1, 2].map(s => ({ id: 'ania|13|T1|1|' + s, tydzien: 13, jednostka: 'T1', data: day(0), nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: s, kg: 85, powt: 5, rpe: 8, wykonane: 'TAK', typ: '',
+      zapisano: day(0) + 'T07:00:00.000Z', komentarz_trenera: s === 1 ? 'Kolana na zewnątrz w dole, reszta bardzo dobrze.' : '' })), sessions: [] };
+  for (const scheme of ['light', 'dark']) {
+    const { ctx, p } = await page([], false, { data: D, scheme, touch: true });
+    await p.setViewportSize({ width: 820, height: 1180 });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('#tl .tl-i');
+    const vis = () => p.$eval('#main > .cnote', e => !e.classList.contains('fx-off') && e.offsetParent !== null).catch(() => false);
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `ipad-komentarze-skupienie-${scheme}.png`) }); }
+    assert.match(await p.textContent('#fx-title'), /Ćwiczenie 2 z 3/);               // wejście: pierwszy niezrobiony krok
+    assert.ok(await vis(), 'krok, na którym klient wszedł: karta z komentarzem');
+    assert.match(await p.textContent('#main > .cnote'), /Kolana na zewnątrz/);
+    if (scheme === 'light') {
+      await p.evaluate(() => fxGo(2)); assert.equal(await vis(), false, 'klient przeszedł dalej: karta schowana');
+      await p.evaluate(() => fxGo(0)); assert.ok(await vis(), 'pierwszy krok: karta wraca (jak „Od trenera”)');
+      await p.click('#cn-ok'); assert.equal(await p.$('#main > .cnote'), null);
+    }
+    assert.deepEqual(await a11y(p), []);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
 test('iPad klienta (1.12, PR 6 przeglądu): tryb skupienia domyślnie, zrobiony krok z ✓, dwie kolumny kart od 1024 px, telefon bez zmian', async () => {
   const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
