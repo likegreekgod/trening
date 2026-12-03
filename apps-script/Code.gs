@@ -3047,6 +3047,8 @@ const LATWIEJ_MAX = 80;
 /** najdłuższy tekst w kolumnie kg (BW, „guma czerwona”; = lib KG_TXT) */
 const KG_TXT_MAX = 24;
 function latwiej_(v) { return exStr_(v).replace(/\s+/g, ' ').trim().slice(0, LATWIEJ_MAX); }
+/** Czysta (2.12.2026): za długa łatwiejsza wersja = komunikat błędu, inaczej ''. Każdy zapis sprawdza ją przed `latwiej_`, więc nic nie ucina się po cichu. */
+function latwiejErr_(v) { return exStr_(v).replace(/\s+/g, ' ').trim().length > LATWIEJ_MAX ? 'Łatwiejsza wersja: nazwa do ' + LATWIEJ_MAX + ' znaków albo puste.' : ''; }
 /**
  * Plan „sufit” (29.11.2026; = lib sufitNorm): '' = sufit klienta (sufit_kg albo sufit_oly), „plan” (albo 0) = podpowiedź bez dokładania ponad kg z planu
  * (np. lżejszy tydzień), liczba = plan + n kg tylko w tym ćwiczeniu. Dopuszcza „+5”, „5 kg”, „2,5”. → {v} albo {err}.
@@ -3289,7 +3291,7 @@ function validatePlan_(rows) {
     if (!blank_(r.sekcja) && !sekcja_(r.sekcja)) e.push(w + 'sekcja tylko R (rozgrzewka) / G (główne) / K (korekcyjne) albo puste');
     if (!blank_(r.tempo) && tempoNorm_(r.tempo).err) e.push(w + tempoNorm_(r.tempo).err + ' (jest „' + r.tempo + '”)');
     if (!blank_(r.sufit) && sufitPlan_(r.sufit).err) e.push(w + sufitPlan_(r.sufit).err + ' (jest „' + r.sufit + '”)');
-    if (!blank_(r.latwiej) && exStr_(r.latwiej).trim().length > LATWIEJ_MAX) e.push(w + 'latwiej: nazwa łatwiejszej wersji do ' + LATWIEJ_MAX + ' znaków');
+    if (!blank_(r.latwiej) && latwiejErr_(r.latwiej)) e.push(w + 'latwiej: nazwa łatwiejszej wersji do ' + LATWIEJ_MAX + ' znaków');
     if (!blank_(r.obwod) && !blank_(r.tryb)) e.push(w + 'obwod i tryb EMOM nie łączą się w jednym ćwiczeniu');
     PLAN_REQUIRED.forEach(k => { if (r[k] === undefined || r[k] === null || r[k] === '') e.push(w + 'brak „' + k + '”'); });
     if (r.data && !/^\d{4}-\d{2}-\d{2}$/.test(String(r.data))) e.push(w + 'data nie w formacie RRRR-MM-DD');
