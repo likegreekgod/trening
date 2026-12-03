@@ -2250,6 +2250,13 @@ test('Własny trening: Plan → wyszukiwarka z bazy, własna nazwa, zapis W1, tr
   await p.click('#ow-list [data-tm="3"]');
   assert.equal(await p.inputValue('#ow-list [data-i="3"][data-f="reps"]'), '30');
   assert.match(await p.textContent('#ow-list .ow-it:last-child'), /sek\./);
+  // kolejne dotknięcie: dystans (3.12, np. Carry) → „metry”, 20; następne wraca do powtórzeń; zostaje na czas
+  await p.click('#ow-list [data-tm="3"]');
+  assert.equal(await p.inputValue('#ow-list [data-i="3"][data-f="reps"]'), '20');
+  assert.match(await p.textContent('#ow-list .ow-it:last-child'), /metry/);
+  await p.click('#ow-list [data-tm="3"]');
+  assert.equal(await p.inputValue('#ow-list [data-i="3"][data-f="reps"]'), '10');
+  await p.click('#ow-list [data-tm="3"]');
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, 'wlasny-partie-czas.png') });
   await p.click('#ow-save'); await p.waitForSelector('#sheet', { state: 'hidden' });
@@ -3963,9 +3970,12 @@ test('Prowadź: ćwiczenie z masą ciała i na czas (+ Ćwiczenie, zmień plan),
     // zmień plan: Plank ma już BW i czas
     await p.click('[data-tplan="2"]');
     assert.equal(await p.getAttribute('[data-kbw="bw"]', 'aria-pressed'), 'true');
-    assert.equal(await p.getAttribute('[data-ktm="1"]', 'aria-pressed'), 'true');
+    assert.equal(await p.getAttribute('[data-ktm="s"]', 'aria-pressed'), 'true');
     assert.equal(await p.inputValue('#tp-reps'), '30'); assert.equal(await p.isDisabled('#tp-kg'), true);
     assert.equal(await p.textContent('#tp-rl'), 'Sekundy');
+    await p.click('[data-ktm="m"]'); assert.equal(await p.textContent('#tp-rl'), 'Metry');   // dystans (3.12)
+    assert.equal(await p.getAttribute('[data-ktm="s"]', 'aria-pressed'), 'false');
+    await p.click('[data-ktm="s"]');
     // priorytet i połączenie z poprzednim (obwód: oba ćwiczenia dostają tę samą literę)
     assert.equal(await p.getAttribute('[data-kpr="B"]', 'aria-pressed'), 'true');
     await p.click('[data-kpr="K"]'); await p.click('[data-klink]'); await p.click('#tp-ok');
@@ -3973,7 +3983,7 @@ test('Prowadź: ćwiczenie z masą ciała i na czas (+ Ćwiczenie, zmień plan),
     assert.deepEqual(calls.filter(c => c.fn === 'trPlan')[1].args[1].ex, [{ order: 2, prio: 'K', circuit: 'A' }, { order: 1, circuit: 'A' }]);
     // + Ćwiczenie: Squat Hold, masa ciała, na czas 3 × 20 s
     await p.click('#fx-add'); await p.fill('#ed-q', 'squat h'); await p.waitForSelector('#ed-res [data-n]'); await p.click('#ed-res [data-n]');
-    await p.click('[data-kbw="bw"]'); await p.click('[data-ktm="1"]'); await p.fill('#ed-reps', '20');
+    await p.click('[data-kbw="bw"]'); await p.click('[data-ktm="s"]'); await p.fill('#ed-reps', '20');
     assert.equal(await p.getAttribute('[data-kpr="A"]', 'aria-pressed'), 'true');
     await p.click('[data-klink]');
     assert.equal(await p.textContent('#ed-rl'), 'Sekundy');
@@ -4391,7 +4401,7 @@ test('Kolejność i nazwa ćwiczenia: strzałki i ✎ w kreatorze (obwód w cał
     assert.deepEqual(await p.evaluate(() => curExs().map(e => e.name)), ['Przysiad tylny z pauzą', 'Wiosłowanie hantlem', 'Pompki', 'Plank']);
     assert.match(await p.textContent('.card[data-card="1"]'), /Przysiad tylny z pauzą/);
     // pomyłka przy dodaniu: „✎ zmień plan” przełącza ćwiczenie z ciężarem na masę ciała i na czas
-    await p.click('[data-tplan="2"]'); await p.click('[data-kbw="bw"]'); await p.click('[data-ktm="1"]'); await p.fill('#tp-reps', '20');
+    await p.click('[data-tplan="2"]'); await p.click('[data-kbw="bw"]'); await p.click('[data-ktm="s"]'); await p.fill('#tp-reps', '20');
     await p.click('#tp-ok'); await p.waitForSelector('#sheet', { state: 'hidden' });
     const tp = calls.find(c => c.fn === 'trPlan').args[1];
     assert.deepEqual(tp.ex, [{ order: 2, reps: '20 s', kg: 'BW' }]);
