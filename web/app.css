@@ -666,6 +666,19 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .cam.pend{border:2px dashed var(--accent);color:var(--accent);background:transparent}
 .vq{border-left:4px solid var(--ink-2);padding:4px 0 4px 10px;margin:8px 0;font-size:15px}
 .vq .btn{margin:6px 6px 0 0}
+.bigf{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:var(--r);padding:10px 12px;margin:10px 0;font-size:15px}
+.bigf.over{border-left-color:var(--bad)}
+.bigf .bt{display:block;font-size:17px;margin-bottom:4px}
+.bigf p{margin:4px 0}
+.bigf details{margin:6px 0}
+.bigf summary{min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;list-style:none}
+.bigf summary::-webkit-details-marker{display:none}
+.bigf summary::after{content:"▾";color:var(--muted)}
+.bigf details[open] summary::after{content:"▴"}
+.bigf ol{margin:2px 0 0 18px;padding:0}
+.bigf li{margin:3px 0}
+.bigf .uact{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.bigf .uact .btn{flex:1 1 140px}
 .sh-in a.btn{text-decoration:none}
 /* analiza ścieżki i VBT */
 .vbox{background:var(--panel);display:grid;place-items:center;border-radius:var(--r);overflow:hidden}

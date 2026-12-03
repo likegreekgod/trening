@@ -60,7 +60,7 @@ let PT = PULPIT_MQ.matches ? 'pulpit' : 'tyd', PEX = '', PWK = null, PBL = null,
 let lastMove = null;   // ostatnie przesunięcie jednostki → propozycja „przesuń też kolejne”
 const $ = s => document.querySelector(s);
 // czyste funkcje z lib.js (testy: tests/lib.test.js)
-const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, localDate,
+const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, filmBig, filmSize, filmTime, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, localDate,
   addDays, dayDiff, ddmm, weekday, monthShort, units, lightWeeks, blockInfo, unitStats,
   RIR_OPTS, rirOfRpe, rpeOfRir, rirMin, plateZone, lastTop, exHistory, planEdit, restSec, fmtClock, plates,
   isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, loadKind, bandOf, loadKg, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
@@ -1505,7 +1505,7 @@ async function readMoov(file){
 }
 /** skok CMJ z filmu: pierwsza klatka w powietrzu i pierwsza klatka kontaktu → czas lotu → h = g·t²/8; film idzie do trenera (Dysk) */
 function openCMJ(rd, done){
-  let fileFps = NaN, realFps = 240, tk = null, tl = null, url = null, vid = null, file = null, send2 = true;
+  let fileFps = NaN, realFps = 240, tk = null, tl = null, url = null, vid = null, file = null, send2 = true, fb = '';
   // skok do zapisu: pierwszy pusty, inaczej najbardziej odstający (pomyłka do poprawienia), inaczej 1.; klient może zmienić
   const sp0 = cmjSpread(rd.cmj, rd.excl || []), far = i => Math.abs(num(rd.cmj[i]) - sp0.median);
   let slot = rd.cmj.findIndex(x => !isNum(num(x))); if (slot < 0) slot = sp0.out.length ? sp0.out.reduce((a, b) => far(b) > far(a) ? b : a) : 0;
@@ -1530,7 +1530,9 @@ function openCMJ(rd, done){
       <div class="metrics"><div class="metric"><span>Czas lotu</span><b id="cmj-t">${tF > 0 ? Math.round(tF * 1000) : '–'}</b><small>ms</small></div><div class="metric"><span>Wysokość</span><b id="cmj-h">${hh > 0 ? fmtKg(Math.round(hh * 10) / 10) : '–'}</b><small>cm</small></div><div class="metric"><span>Skok</span><b>${slot + 1}</b><small>z 3</small></div></div>
       ${hh > 90 ? '<p class="hint">Ponad 90 cm: film jest pewnie zwolniony. Sprawdź klatkaż nagrania powyżej.</p>' : ''}
       <div class="plbl">Zapisz jako</div><div class="seg" id="cmj-slot" role="group" aria-label="Zapisz jako">${[0, 1, 2].map(i => `<button type="button" data-slot="${i}" aria-pressed="${i === slot}">Skok ${i + 1}${isNum(num(rd.cmj[i])) ? ' · ' + fmtKg(num(rd.cmj[i])) : ''}</button>`).join('')}</div>
-      <button type="button" class="btn tg" id="cmj-send" aria-pressed="${send2}">Wyślij film trenerowi</button>
+      ${fb ? `<p class="hint" id="cmj-big">${fb === 'over' ? 'Film ma ' + filmSize(file.size) + ', a limit to 1 GB: do trenera nie pójdzie. Wysokość skoku zapiszesz normalnie.'
+        : 'Film ma ' + filmSize(file.size) + ': bez Wi‑Fi wysyłka zużyje tyle internetu w telefonie. Możesz ją wyłączyć albo przyciąć film do samego skoku.'}</p>` : ''}
+      <button type="button" class="btn tg" id="cmj-send" aria-pressed="${send2}"${fb === 'over' ? ' disabled' : ''}>Wyślij film trenerowi</button>
       <button type="button" class="btn p" id="cmj-save" ${ok ? '' : 'disabled'}>Zapisz jako skok ${slot + 1}</button>`;
     $('#cmj-send').onclick = () => { send2 = !send2; upd(); };
     document.querySelectorAll('#cmj-slot [data-slot]').forEach(b => b.onclick = () => { slot = +b.dataset.slot; upd(); });
@@ -1542,6 +1544,7 @@ function openCMJ(rd, done){
   $('#cmj-file').onchange = $('#cmj-rec').onchange = async e => {
     file = e.target.files[0]; if (!file) return;
     if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(file); tk = tl = null; fileFps = NaN;
+    fb = filmBig(file.size); send2 = fb !== 'over';                 // ponad 1 GB: film zostaje w telefonie, skok się zapisze
     let det = { fps: NaN, capture: NaN }; try { const m = await readMoov(file); if (m) det = mp4Fps(m); } catch (er) {}
     fileFps = det.fps; realFps = det.capture > 0 ? det.capture : det.fps > 0 ? det.fps : 240;
     const opts = [...new Set(CMJ_FPS.concat(isFinite(det.fps) ? [Math.round(det.fps)] : [], isFinite(det.capture) ? [Math.round(det.capture)] : []))].sort((a, b) => a - b);
@@ -4890,6 +4893,32 @@ function vbtStage(file, ex, row, s0){
     pg.style.display = 'none'; abort.busy = false; abort.done = true; $('#vgo').disabled = false;
   };
 }
+/**
+ * duży film (3.12.2026, lib filmBig, próg 300 MB): zanim film pójdzie do kolejki, karta z rozmiarem, długością i „Jak przyciąć film”;
+ * „Wyślij taki” = go(), „Wybierz inny film” = etykieta pola pliku `pick`. Ponad 1 GB bez „Wyślij”. Mały film = go() od razu.
+ * hide = przyciski nagrania / wyboru schowane na czas karty (jeden główny przycisk na ekranie).
+ */
+function bigFilm(file, box, pick, hide, go){
+  const k = filmBig(file && file.size), over = k === 'over';
+  hide.forEach(el => { if (el) el.hidden = !!k; });
+  if (!k || !box) { if (box) box.innerHTML = ''; go(); return; }
+  const mb = filmSize(file.size);
+  box.innerHTML = `<div class="bigf${over ? ' over' : ''}" role="${over ? 'alert' : 'status'}"><b class="bt">${over ? 'Za duży film' : 'Duży film'}: ${mb}<span class="bfd"></span></b>
+    <p>${over ? 'Limit to 1 GB. Przytnij film do samej serii albo nagraj w 1080p i wybierz go jeszcze raz.'
+      : 'Wysyłka potrwa dłużej, a bez Wi‑Fi zużyje ok. ' + mb + ' internetu w telefonie. Trenerowi wystarczy samo powtórzenie: przycięty film będzie kilka razy mniejszy.'}</p>
+    <details class="bfh"${over ? ' open' : ''}><summary>Jak przyciąć film</summary><ol>
+      <li><b>iPhone:</b> Zdjęcia → ten film → Edytuj → przeciągnij żółte krawędzie do samego powtórzenia → Gotowe → „Zapisz jako nowy film”.</li>
+      <li><b>Android:</b> Galeria → film → Edytuj (ołówek) → Przytnij → Zapisz kopię.</li>
+      <li>Następnym razem: ustawienia aparatu → nagrywanie 1080p, 30 kl./s zamiast 4K. Trenerowi to wystarczy.</li></ol></details>
+    <div class="uact">${over ? '' : '<button type="button" class="btn p" id="bf-go">Wyślij taki</button>'}<label class="btn${over ? ' p' : ''}" for="${pick}">Wybierz inny film</label></div></div>`;
+  const url = URL.createObjectURL(file), v = document.createElement('video');   // długość z nagłówka pliku, bez odtwarzania
+  v.preload = 'metadata'; v.muted = true;
+  v.onloadedmetadata = () => { const t = filmTime(v.duration), el = box.querySelector('.bfd'); if (el && t) el.textContent = ' · ' + t; URL.revokeObjectURL(url); };
+  v.onerror = () => URL.revokeObjectURL(url);
+  v.src = url;
+  const b = box.querySelector('#bf-go');
+  if (b) b.onclick = () => { box.innerHTML = ''; hide.forEach(el => { if (el) el.hidden = false; }); go(); };
+}
 /** okno kamery serii: film na Drive, (PRO) analiza ścieżki i VBT z filmu, prędkość wpisana z urządzenia, np. Enode */
 function openCam(ex, row, s0){
   const set = setKey(row.dataset.s), l = getLog(ex, set) || {};
@@ -4906,6 +4935,7 @@ function openCam(ex, row, s0){
     <p class="sub" id="cam-tip" hidden>Nagraj z boku, cały talerz w kadrze, telefon nieruchomo na wysokości bioder. Lekki skos jest w porządku: prędkość i wysokość liczą się z ruchu w pionie. Analiza działa w telefonie, także bez sieci.</p>`}
     <label class="btn p">${l.film_link ? 'Nagraj nowy film' : 'Nagraj film'}<input type="file" accept="video/*" capture="environment" hidden id="cam-rec"></label>
     <label class="btn">Wybierz film z telefonu<input type="file" accept="video/*" hidden id="cam-file"></label>
+    <div id="cam-big"></div>
     <div id="cam-stage"></div>
     <div class="bar" id="cam-bar"><i></i></div>
     <p class="hint" id="cam-msg" hidden></p>
@@ -4924,9 +4954,11 @@ function openCam(ex, row, s0){
   document.querySelectorAll('#sheet [data-m]').forEach(b => b.onclick = () => setMode(b.dataset.m));
   setMode(mode);
   $('#cam-file').onchange = $('#cam-rec').onchange = e => {
-    const file = e.target.files[0]; if (!file) return;
-    markStart();
-    if (mode === 'vbt') vbtStage(file, ex, row, s0); else queueVideo(ex, s0, file, row);
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;   // pusta wartość: ten sam plik wybrany drugi raz też da „change”
+    bigFilm(file, $('#cam-big'), 'cam-file', [$('#cam-rec').parentElement, $('#cam-file').parentElement], () => {
+      markStart();
+      if (mode === 'vbt') vbtStage(file, ex, row, s0); else queueVideo(ex, s0, file, row);
+    });
   };
   const vs = $('#cam-vsave');
   if (vs) vs.onclick = () => {

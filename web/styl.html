@@ -28,6 +28,10 @@
   th{font-weight:600;color:var(--ink-2)}
   code{font:500 var(--fs-2) var(--f-mono)}
   .dft{font-size:13px;color:var(--muted);margin:4px 0 8px}
+  .bigf{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:var(--r);padding:10px 12px;margin:10px 0;font-size:15px}
+  .bigf.over{border-left-color:var(--bad)}
+  .bigf .bt{display:block;font-size:17px;margin-bottom:4px}
+  .bigf p{margin:4px 0}
   .rst{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--surface-2);border-left:4px solid var(--accent);border-radius:var(--r);padding:10px 12px;margin:0 0 8px;font-size:14px}
   .rst .t{flex:1 1 220px}.rst b{display:block}
   .sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
@@ -131,6 +135,16 @@
     <p class="lbl">Klawisz w treści pomocy</p>
     <p style="margin:0"><kbd>Shift</kbd> + przeciągnięcie kopiuje, <kbd>Esc</kbd> zamyka.</p>
     <p class="tip">Pomoc trenera: <code>web/pomoc-trener.json</code>, zasady w <code>docs/wyglad.md</code>, „Pomoc trenera”.</p>
+  </section>
+
+  <section>
+    <h2>Duży film (okno kamery)</h2>
+    <p class="lbl">Film od 300 MB: karta z kreską ostrzeżenia, rozmiar i długość, „Jak przyciąć film”, jeden główny przycisk</p>
+    <div class="bigf"><b class="bt">Duży film: 640 MB · 1:12 min</b><p>Wysyłka potrwa dłużej, a bez Wi‑Fi zużyje ok. 640 MB internetu w telefonie.</p><p class="lbl">Jak przyciąć film ▸</p>
+      <div class="row"><button class="btn p" style="flex:1">Wyślij taki</button><button class="btn" style="flex:1">Wybierz inny film</button></div></div>
+    <p class="lbl">Ponad 1 GB: kreska czerwona, bez „Wyślij”</p>
+    <div class="bigf over"><b class="bt">Za duży film: 1,3 GB · 2:05 min</b><p>Limit to 1 GB. Przytnij film do samej serii albo nagraj w 1080p.</p></div>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Duży film”.</p>
   </section>
 
   <section>

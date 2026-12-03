@@ -131,6 +131,18 @@
     if (!type && name && !ext.test(name)) return 'To nie jest film (' + name + '). Wybierz nagranie wideo.';
     return '';
   };
+  /**
+   * duży film (3.12.2026, pomysł z przeglądu rynku): od L.FILM_BIG aplikacja pokazuje kartę z rozmiarem, długością i „Jak przyciąć film”
+   * przed wysyłką (wybór Damiana: 300 MB, karta decyzji 3.12). 'over' = ponad limit 1 GB (nie wyśle się), 'big' = można wysłać, '' = bez karty.
+   */
+  L.FILM_BIG = 300 * 1024 * 1024;
+  L.filmBig = size => { const n = Number(size); return !(n > 0) ? '' : n > L.FILM_MAX ? 'over' : n >= L.FILM_BIG ? 'big' : ''; };
+  /** rozmiar filmu po polsku: „640 MB”, „1,3 GB” (MB bez części ułamkowej, GB z jedną) */
+  L.filmSize = size => { const mb = Number(size) / 1048576; if (!(mb >= 0)) return '';
+    return mb >= 1024 ? String(Math.round(mb / 102.4) / 10).replace('.', ',') + ' GB' : Math.max(1, Math.round(mb)) + ' MB'; };
+  /** długość filmu „1:12 min”, „0:45 min”; brak / zero / nieskończoność = '' */
+  L.filmTime = sec => { const s = Math.round(Number(sec)); if (!(s > 0) || !isFinite(s)) return '';
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' min'; };
   /** podpis światła: przy skali RIR (PRO) liczba RIR na początku zamiast „zapas …” (23.11.2026); zapis bez zmian */
   L.EFF_RIR = { L: 'RIR ≥ 3 · szybko, czysto', S: 'RIR 2 · wolniej albo z poprawką', W: 'RIR 0–1 · walka', X: 'Seria nie wyszła' };
   /**
