@@ -1759,9 +1759,10 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
   const unitOf = w => mine.filter(x => Number(x.r.tydzien) === w && String(x.r.jednostka).trim() === day && !removed_(x.r));
   const cur = unitOf(week);
   if (!(week >= 1) || !day || !cur.length) return { error: 'Nie ma takiej jednostki w planie.' };
+  // live (3.12.2026) = trener w „Prowadź” zmienia też własny trening klienta (W…)
   // soft = same obwody i uwagi ćwiczeń (28.11.2026, Claude: superserie po fakcie): także we własnym treningu klienta i w jednostce zrobionej / w trakcie
   const soft = [].concat(e.ex || []).length > 0 && e.unote === undefined && [].concat(e.ex || []).every(ch => Object.keys(ch || {}).every(k => k === 'order' || k === 'circuit' || k === 'note'));
-  if (cur.some(x => own_(x.r)) && !soft) return { error: 'To własny trening klienta – trener zmienia w nim tylko obwód i uwagi.' };
+  if (cur.some(x => own_(x.r)) && !soft && !e.live) return { error: 'To własny trening klienta – trener zmienia w nim tylko obwód i uwagi.' };
   const done = {}, dk = unitsDone_(plan, ses, log);                                   // zrobiona: Sesje albo seria A/B (unitsDone_)
   Object.keys(dk).forEach(k => { const p = k.split('|'); if (p[0] === clientId) done[Number(p[1]) + '|' + p.slice(2).join('|')] = 1; });
   // live = zmiana z prowadzonego treningu (aplikacja w trybie trenera): bieżąca jednostka może być zaczęta

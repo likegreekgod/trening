@@ -2187,3 +2187,21 @@ test('panel: autozapis szkiców w karcie przeglądarki (komentarz sesji, edytor 
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
+
+test('panel: samo odświeżanie karty klienta co 60 s (bez „Przelicz”), nie przy wpisywaniu', async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls, { loggedIn: true });
+  await p.clock.install();
+  await p.goto(base + 'trener.html#k/ania'); await p.waitForSelector('.tabs');
+  const n = fn => calls.filter(c => c.fn === fn).length;
+  const k0 = n('trKlient'), p0 = n('trPulpit');
+  await p.clock.fastForward(66000); await p.clock.runFor(6000);
+  for (let i = 0; i < 100 && n('trKlient') === k0; i++) await new Promise(z => setTimeout(z, 30));
+  assert.equal(n('trKlient'), k0 + 1); assert.equal(n('trPulpit'), p0 + 1); assert.equal(n('trPrzelicz'), 0);
+  // kursor w polu (np. komentarz) → czeka
+  await p.click('.tabs a[href$="/sesje"]'); await p.waitForSelector('textarea');
+  const k1 = n('trKlient'); await p.focus('textarea');
+  await p.clock.fastForward(70000); await p.clock.runFor(6000);
+  assert.equal(n('trKlient'), k1);
+  await ctx.close();
+});

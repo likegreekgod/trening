@@ -129,6 +129,40 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-retry]')) start();
 });
 async function recalc(){ try { PUL = await guard(api('trPrzelicz')); if ('ja' in PUL) ownSync(PUL.ja); Object.keys(CK).forEach(k => delete CK[k]); Object.keys(KAL).forEach(k => delete KAL[k]); PKA = null; SZ = null; route(); } catch (e) { if (!e.auth) alertBox(e); } }
+// Samo odświeżanie (3.12.2026, docs/zmiany/2026-12-03-odswiezanie.md): Dziś, Klienci i karta klienta co 60 s i po powrocie do karty
+// przeglądarki, bez przeliczania podsumowań (to dalej „Przelicz”); tylko gdy nic nie robisz, bez nakładki #busy.
+const TR_AR = 60000, TR_AR_IDLE = 10000;
+let TR_TOUCH = 0, TR_AT = Date.now(), TR_RUN = false;
+['pointerdown', 'keydown', 'input'].forEach(t => document.addEventListener(t, () => { TR_TOUCH = Date.now(); }, true));
+/** widok, który da się przerysować bez straty (pusty = nie odświeżać): dzis | klienci | k */
+function trArView(){
+  const h = (location.hash || '#dzis').slice(1).split('/'), v = h[0] || 'dzis';
+  if (v === 'dzis' || v === 'pulpit') return 'dzis';
+  if (v === 'klienci' && !h[1]) return 'klienci';
+  if (v === 'k' && h[1] && (h[2] || 'przeglad') !== 'ustawienia') return 'k';
+  return '';
+}
+function trArBusy(){
+  if (!PUL || TR_RUN || document.hidden || navigator.onLine === false || !$('#busy').hidden) return true;
+  if (Date.now() - TR_TOUCH < TR_AR_IDLE) return true;
+  const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+  return !!($('#kw') || KE || document.querySelector('.pv, .vwin, [role="dialog"]:not([hidden])'));
+}
+async function trArGo(){
+  const v = trArView(); if (!v || trArBusy()) return;
+  TR_RUN = true; TR_AT = Date.now();
+  const hash = location.hash, kid = v === 'k' ? decodeURIComponent(hash.split('/')[1] || '') : '';
+  try {
+    const [p, k] = await Promise.all([api('trPulpit'), kid ? api('trKlient', kid) : null]);
+    TR_RUN = false;
+    if (location.hash !== hash || trArBusy()) return;           // w międzyczasie zmiana widoku albo wpisywanie: następnym razem
+    PUL = p; if (kid && k) CK[kid] = k;
+    const y = window.scrollY; route(); if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y);
+  } catch (e) { /* bez sieci albo wygasłe logowanie: zwykłe działania panelu to pokażą */ }
+  finally { TR_RUN = false; }
+}
+setInterval(() => { if (Date.now() - TR_AT >= TR_AR) trArGo(); }, 5000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - TR_AT > 5000) { TR_TOUCH = 0; trArGo(); } });
 function logout(){ drClear(); tokenSet(''); try { google.accounts.id.disableAutoSelect(); } catch (e) {} PUL = null; login('Wylogowano.'); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && VWIN && !document.querySelector('.pv.fs') && document.querySelector('.vids.open')) { const x = document.querySelector('.vwh [data-vx]'); if (x) x.click(); } });
 window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#filmy')) VWIN = false; });
