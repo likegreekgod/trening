@@ -1433,7 +1433,14 @@ function trImportReport_(rows, m) {
     const u = U[k] = U[k] || { klient: r.klient, tydzien: Number(r.tydzien), jednostka: String(r.jednostka), tytul: '', data: '', blok: '', cwiczen: 0 };
     u.cwiczen++; u.tytul = u.tytul || String(r.tytul || ''); u.data = u.data || String(r.data || ''); u.blok = u.blok || String(r.blok || ''); });
   const units = Object.keys(U).map(k => U[k]).sort((a, b) => a.klient.localeCompare(b.klient) || a.tydzien - b.tydzien || a.jednostka.localeCompare(b.jednostka));
-  return { klienci: m.clients, jednostki: units, bledy: m.errors, uwagi: m.warnings, notatki: m.notes, usunieto: (m.removed || []).map(g => g.text) };
+  units.forEach(u => { if (!u.data) u.bez_daty = true; });
+  return { klienci: m.clients, jednostki: units, bledy: m.errors, uwagi: trUndatedNote_(units).concat(m.warnings || []), notatki: m.notes, usunieto: (m.removed || []).map(g => g.text) };
+}
+/** Czysta: uwaga o jednostkach bez daty (3.12): klient widzi je po jednej, „w dowolnym terminie”, bez stanu „zaległa”. */
+function trUndatedNote_(units) {
+  const by = {};
+  units.filter(u => u.bez_daty).forEach(u => { (by[u.klient] = by[u.klient] || []).push('tydz. ' + u.tydzien + ' ' + u.jednostka); });
+  return Object.keys(by).map(k => k + ': ' + by[k].length + ' jedn. bez daty (' + by[k].join(', ') + '). Klient zobaczy je po jednej, w kolejności tygodni i kodów, „w dowolnym terminie”, bez stanu „zaległa”. Dzień nadasz później przez przesun albo kalendarz.');
 }
 function trImportClients_(rows) {
   const ks = rows.map(r => r.klient).filter((x, i, l) => x && l.indexOf(x) === i);

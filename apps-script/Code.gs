@@ -244,7 +244,7 @@ function clientData_(client, t0) {
   const sessions = readRows_('Sesje', SES_HEADERS, client.id), logs = readRows_('Log', LOG_HEADERS, client.id); lap('log');
   logs.forEach(l => dxOf(l.cwiczenie));
   rows.forEach(r => r.swaps.forEach(dxOf));
-  fillDates_(rows, sessions, today_());
+  fillDates_(rows, sessions);
   return { cfg: { name: client.name, pain: client.pain, simple: client.simple, extra: client.extra,
       swap: client.swap, scale: client.scale, olyCeil: client.olyCeil, ceilKg: client.ceilKg === undefined ? null : client.ceilKg, own: client.own, edit: client.edit, body: !!client.body, cnRead: client.read || [] },
     plan: rows, removed: removed, logs: logs, sessions: sessions,
@@ -1022,12 +1022,12 @@ function sesDay_(v) {
   return /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : '';
 }
 
-/** Plan bez dat: jednostka zamknięta → data z Sesji, niezamknięta → dziś. Wiersze z datą bez zmian. */
-function fillDates_(rows, sessions, today) {
+/** Plan bez dat: jednostka zamknięta → data z Sesji, niezamknięta zostaje bez daty (aplikacja: kolejka „w dowolnym terminie”, lib freeQueue). Wiersze z datą bez zmian. */
+function fillDates_(rows, sessions) {
   if (!rows.some(r => !r.date)) return;
   const done = {};
   sessions.forEach(s => { const d = sesDay_(s.data); if (d) done[s.tydzien + '|' + s.jednostka] = d; });
-  rows.forEach(r => { if (!r.date) r.date = done[r.week + '|' + r.day] || today; });
+  rows.forEach(r => { if (!r.date) r.date = done[r.week + '|' + r.day] || ''; });   // niezrobiona bez daty zostaje bez daty (3.12: dawniej dziś)
 }
 
 function rootFolder_() {
