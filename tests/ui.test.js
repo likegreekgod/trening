@@ -3708,6 +3708,13 @@ for (const scheme of ['light', 'dark']) test(`Trener ${scheme}: „Panel trenera
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }
+  // „Mój trening” trenera bez tr_dev (aplikacja z ikony na iPadzie ma osobną pamięć): przycisk z cfg.coach od serwera
+  const { ctx, p } = await page([], false, { scheme, data: Object.assign({}, DATA, { cfg: Object.assign({}, DATA.cfg, { coach: true }) }) });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.card');
+  await p.click('#nav [data-tab="trener"]');
+  assert.equal(await p.getAttribute('#trener .trp', 'href'), 'trener.html');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
 });
 
 // 30.11: urządzenie trenera z „Mój trening” (tr_own): link klienta = „Widok klienta” bez nadpisania klucza, bez linku = plan trenera
