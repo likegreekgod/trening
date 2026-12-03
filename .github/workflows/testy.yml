@@ -1,14 +1,14 @@
 name: Testy
-# Pełne `npm test` (serwer, lib, aplikacja klienta i panel trenera w Playwright z atrapą API) przy każdym PR
-# oraz po scaleniu do main zmian w stronie, skrypcie, testach albo zależnościach. Czerwony wynik = nie scalaj.
+# Pełne `npm test` (serwer, lib, aplikacja klienta i panel trenera w Playwright z atrapą API, narzędzia pośrednika MCP) przy każdym PR
+# oraz po scaleniu do main zmian w stronie, skrypcie, pośredniku MCP, testach albo zależnościach. Czerwony wynik = nie scalaj.
 # PR bez filtra ścieżek: „testy” jest wymaganym sprawdzeniem w ochronie gałęzi main, a PR bez przebiegu (np. tylko docs/ albo mcp/)
-# czekałby na nie bez końca.
+# czekałby na nie bez końca. Pełny łańcuch MCP z wrangler (test/e2e.sh) zostaje w mcp.yml.
 # Zrzuty ekranów z testów (tests/screens/) są w artefakcie „zrzuty” przy nieudanym przebiegu.
 on:
   pull_request:
   push:
     branches: [main]
-    paths: ['web/**', 'apps-script/**', 'tests/**', 'tools/**', 'package.json', 'package-lock.json', '.github/workflows/testy.yml']
+    paths: ['web/**', 'apps-script/**', 'tests/**', 'tools/**', 'mcp/**', 'package.json', 'package-lock.json', '.github/workflows/testy.yml']
   workflow_dispatch:
 permissions:
   contents: read
