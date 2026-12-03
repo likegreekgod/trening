@@ -27,6 +27,9 @@
   td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
   th{font-weight:600;color:var(--ink-2)}
   code{font:500 var(--fs-2) var(--f-mono)}
+  .cmpi{display:grid;grid-template-columns:1fr auto;gap:2px 10px;min-height:44px;padding:9px 11px;border:2px solid var(--accent);border-radius:var(--r);background:var(--surface);margin:0 0 8px;max-width:420px}
+  .cmpi b{font-size:14.5px}.cmpi span{grid-column:1;font-size:13px;color:var(--muted)}.cmpi em{grid-column:2;grid-row:1 / span 2;align-self:center;font:600 12px/1 var(--f-body);font-style:normal;padding:6px 9px;border-radius:999px;background:var(--surface-2)}
+  .cdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}.cdot.a{background:var(--k3)}.cdot.b{background:var(--k1)}
   .dft{font-size:13px;color:var(--muted);margin:4px 0 8px}
   .bigf{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:var(--r);padding:10px 12px;margin:10px 0;font-size:15px}
   .bigf.over{border-left-color:var(--bad)}
@@ -135,6 +138,14 @@
     <p class="lbl">Klawisz w treści pomocy</p>
     <p style="margin:0"><kbd>Shift</kbd> + przeciągnięcie kopiuje, <kbd>Esc</kbd> zamyka.</p>
     <p class="tip">Pomoc trenera: <code>web/pomoc-trener.json</code>, zasady w <code>docs/wyglad.md</code>, „Pomoc trenera”.</p>
+  </section>
+
+  <section>
+    <h2>Porównanie dwóch filmów (panel)</h2>
+    <p class="lbl">Wybór drugiego filmu: zaznaczony ma obwódkę akcentu, z prawej znacznik „poprzedni” / „ta jednostka”</p>
+    <div class="cmpi"><b>pn 23.11 · seria 3 · 90 kg × 5</b><span>🔴 ciężko · tydz. 12 T1</span><em>poprzedni</em></div>
+    <p class="lbl">Kolory filmów: lewy <span class="cdot a"></span>bursztyn (--k3), prawy <span class="cdot b"></span>niebieski (--k1), w pasku, plakietce i tabeli</p>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Porównanie filmów”.</p>
   </section>
 
   <section>

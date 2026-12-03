@@ -1996,6 +1996,61 @@ test('panel: rysowanie po filmie (✎ Rysuj: linia, kąt, cofnij, zapis do Log.r
   await ctx.close();
 });
 
+test('panel: porównanie dwóch filmów obok siebie (Porównaj → wybór → wspólny pasek, wyrównanie startu, zamiana; 3.12)', async () => {
+  for (const [scheme, vp] of [['light', { width: 1180, height: 820 }], ['dark', { width: 1180, height: 820 }], ['light', { width: 820, height: 1180 }]]) {
+    const calls = [], errs = [], { ctx, p } = await page(calls, { loggedIn: true, scheme, vp });
+    p.on('pageerror', e => errs.push(e.message));
+    const sfx = (vp.width > vp.height ? 'poziom-' : 'pion-') + (scheme === 'dark' ? 'ciemny' : 'jasny');
+    await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('[data-vk="film1|3"]');
+    // film bez drugiego filmu tego ćwiczenia: bez przycisku
+    await p.click('[data-vall="1"]'); await p.click('[data-vk="film3|2"]'); await p.waitForFunction(() => document.querySelector('#pvv') && document.querySelector('#pvv').duration > 1);
+    assert.equal(await p.$('[data-pv="cmp"]'), null);
+    await p.click('.vwh [data-vx]'); await p.click('[data-vk="film1|3"]'); await p.waitForFunction(() => document.querySelector('#pvv') && document.querySelector('#pvv').duration > 1);
+    await p.click('[data-pv="cmp"]'); await p.waitForSelector('#cmpk');
+    assert.equal(await p.getAttribute('[data-cmpb="film2|1"]', 'aria-checked'), 'true');          // jedyny kandydat zaznaczony od razu
+    assert.match(await p.textContent('[data-cmpb="film2|1"]'), /seria 1 · 80 kg × 5.*ta jednostka/s);
+    if (vp.width > vp.height) await shot(p, 'trener-porownanie-wybor-' + sfx + '.png');
+    await p.click('#cmp-go');
+    await p.waitForFunction(() => ['#cv0', '#cv1'].every(s => document.querySelector(s) && document.querySelector(s).duration > 1));
+    assert.match(await p.textContent('.vwh .t'), /Porównanie · obok siebie/);
+    assert.match(await p.textContent('.cmpt'), /Ciężar.*80 kg × 5.*80 kg × 5.*Wysiłek.*🟡 średnio.*🟢 lekko/s);
+    const t = () => p.evaluate(() => ['#cv0', '#cv1'].map(s => Math.round(document.querySelector(s).currentTime * 30)));
+    // klatka naprzód przesuwa oba
+    await p.click('[data-cm="fwd"]'); await p.waitForFunction(() => document.querySelector('#cv1').currentTime > 0.02);
+    assert.deepEqual(await t(), [1, 1]);
+    // mały pasek przesuwa tylko prawy film; „Wyrównaj start” = oba od tej chwili
+    await p.$eval('#cmr1', el => { el.value = 0.5; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.waitForFunction(() => Math.abs(document.querySelector('#cv1').currentTime - 0.5) < 0.02);
+    assert.deepEqual(await t(), [1, 15]);
+    await p.click('[data-cm="sync"]'); assert.match(await p.textContent('#cmm'), /Wyrównane/);
+    assert.equal(await p.isVisible('#cms1'), true);
+    await p.click('[data-cm="fwd"]'); await p.click('[data-cm="fwd"]');
+    await p.waitForFunction(() => Math.round(document.querySelector('#cv1').currentTime * 30) === 17);
+    assert.deepEqual(await t(), [3, 17]);
+    // wspólny pasek: chwila 0,5 s od startu w obu filmach
+    await p.$eval('#cmr', el => { el.value = 0.5; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.waitForFunction(() => Math.round(document.querySelector('#cv1').currentTime * 30) === 30);
+    assert.deepEqual(await t(), [16, 30]);
+    // odtwarzanie: oba grają, drugi trzyma się pierwszego
+    await p.click('[data-cm="play"]'); await p.waitForTimeout(500);
+    const d = await p.evaluate(() => { const a = document.querySelector('#cv0'), b = document.querySelector('#cv1'); return { pa: a.paused, pb: b.paused, drift: Math.abs((b.currentTime - 1 / 30 * 15) - a.currentTime) }; });
+    assert.equal(d.pa, false); assert.equal(d.pb, false); assert.ok(d.drift < 0.15, 'rozjazd ' + d.drift);
+    await p.click('[data-cm="play"]'); await p.waitForFunction(() => document.querySelector('#cv1').paused);
+    await p.$eval('#cmr', el => { el.value = 0.4; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.waitForTimeout(200);
+    await shot(p, 'trener-porownanie-' + sfx + '.png');
+    // zamiana stron i koniec porównania
+    const tag0 = await p.textContent('.cst.ca .ctag');
+    await p.click('[data-cm="swap"]'); await p.waitForFunction(() => document.querySelector('#cv0') && document.querySelector('#cv0').duration > 1);
+    assert.notEqual(await p.textContent('.cst.ca .ctag'), tag0);
+    await p.click('[data-cm="x"]'); await p.waitForSelector('#pvv');
+    assert.equal(await p.$('.pv.cmp'), null);
+    assert.equal(calls.filter(c => !/^tr(Pulpit|Film|Klienci|Cw)/.test(c.fn)).length, 0, 'porównanie nic nie zapisuje: ' + calls.map(c => c.fn).join(','));
+    assert.deepEqual(errs, []); assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
+
 // Czytelność głównych ekranów panelu (1.12, przegląd po #195, D6): kontrast tekstu wg WCAG 1.4.3, czcionki ≥ 12 px, bez poziomego przewijania,
 // a na telefonie i iPadzie (dotyk) także cele ≥ 44 px. KNOWN = problemy znane z przeglądu, do poprawy w PR „panel na wspólnych częściach”;
 // lista tylko maleje (nowy problem przerywa test). A11Y_DUMP=plik zapisuje pełną listę.

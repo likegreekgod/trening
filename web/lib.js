@@ -2280,6 +2280,26 @@
   /** szkic tekstu: niepusty tekst, który różni się od zapisanego */
   L.draftText = (text, saved) => text !== undefined && text !== null && String(text).trim() !== '' && String(text).trim() !== String(saved || '').trim() ? String(text) : null;
 
+  /** Porównanie dwóch filmów w panelu (3.12, docs/zmiany/2026-12-03-porownanie-filmow.md).
+   *  cmpCands: filmy tego samego klienta i ćwiczenia (nazwa bez wielkości liter) poza samym filmem v; najpierw wcześniejsze
+   *  treningi od najnowszego (pierwszy = „poprzedni”), potem inne serie tej jednostki („ta jednostka”), na końcu późniejsze.
+   *  Film = obiekt z trPulpit.videos ({id, ex, file, set, week, day, at}). */
+  L.cmpCands = (videos, v) => {
+    if (!v) return [];
+    const ex = s => String(s || '').trim().toLowerCase(), same = x => String(x.week) === String(v.week) && String(x.day) === String(v.day);
+    const sn = s => /^\d+$/.test(s) ? +s : 1e3;
+    const all = (videos || []).filter(x => x !== v && x.id === v.id && ex(x.ex) === ex(v.ex) && !(x.file === v.file && String(x.set) === String(v.set)));
+    const byNew = (a, b) => String(b.at).localeCompare(String(a.at)) || sn(a.set) - sn(b.set);
+    const before = all.filter(x => !same(x) && String(x.at) <= String(v.at)).sort(byNew);
+    const unit = all.filter(same).sort((a, b) => sn(a.set) - sn(b.set) || String(a.set).localeCompare(String(b.set)));
+    const after = all.filter(x => !same(x) && String(x.at) > String(v.at)).sort(byNew);
+    return before.map((x, i) => ({ v: x, tag: i ? '' : 'poprzedni' })).concat(unit.map(x => ({ v: x, tag: 'ta jednostka' })), after.map(x => ({ v: x, tag: 'później' })));
+  };
+  /** wspólna oś czasu: t = 0 w chwili startu obu filmów (sa, sb = start w sekundach filmu, da, db = długości) */
+  L.cmpRange = (sa, sb, da, db) => ({ lo: -Math.min(sa, sb), hi: Math.max(0, Math.min(da - sa, db - sb)) });
+  /** o ile drugi film odjechał od pierwszego (s): dodatnie = drugi jest dalej */
+  L.cmpDrift = (ta, tb, sa, sb) => tb - (sb + ta - sa);
+
   root.TL = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);
