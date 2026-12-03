@@ -3853,3 +3853,24 @@ test('strony L/P („/str”): sidesNorm_, tonaż L + P, stare wpisy × 2, Claud
   assert.deepEqual(sr.sets.map(x => [x.order, x.reps, x.timed, x.sides]), [[1, 8, false, 'L10 P8'], [2, 27, true, 'L32 P27']]);
   assert.match(C.trSerieRows_(pl, [{ nr: 1, seria: '1', strony: 'lewa 10' }], false, false).error, /L10 P8/);
 });
+
+// kontrakt API (3.12, przegląd testów): każda nazwa funkcji serwera wpisana w aplikacji, panelu i pośredniku MCP istnieje na liście,
+// przez którą doPost ją przepuści. Testy UI i MCP mają atrapy API, więc zmiana nazwy po stronie serwera przeszłaby w nich na zielono.
+test('kontrakt API: nazwy wywołań w app.js, trener.js i mcp/src/tools.js są na listach serwera', () => {
+  const fs = require('fs'), path = require('path');
+  const src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const names = (f, re) => [...new Set([...src(f).matchAll(re)].map(m => m[1]))];
+  // aplikacja klienta: call / send / qPush; w trybie „Prowadź” także funkcje trenera (trPlan, trNastepna)
+  const app = names('web/app.js', /\b(?:call|send|qPush)\(\s*'([A-Za-z]+)'/g);
+  assert.ok(app.length >= 20, 'za mało nazw w app.js: ' + app.length);
+  assert.deepEqual(app.filter(n => !C.API_FNS[n] && !C.LIVE_FNS[n] && !C.TR_FNS[n]), [], 'app.js');
+  assert.deepEqual(app.filter(n => /^tr[A-Z]/.test(n) && !C.TR_FNS[n]), [], 'app.js: funkcje trenera');
+  // panel trenera: api / send
+  const tr = names('web/trener.js', /\b(?:api|send|call)\(\s*'([A-Za-z]+)'/g);
+  assert.ok(tr.length >= 40, 'za mało nazw w trener.js: ' + tr.length);
+  assert.deepEqual(tr.filter(n => !C.TR_FNS[n]), [], 'trener.js');
+  // pośrednik MCP: każda funkcja trenera wołana przez narzędzia
+  const mcp = names('mcp/src/tools.js', /'(tr[A-Z][A-Za-z]+)'/g);
+  assert.ok(mcp.length >= 20, 'za mało nazw w tools.js: ' + mcp.length);
+  assert.deepEqual(mcp.filter(n => !C.TR_FNS[n]), [], 'mcp/src/tools.js');
+});

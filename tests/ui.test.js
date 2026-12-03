@@ -58,6 +58,19 @@ async function page(calls, offline, opt = {}) {
 }
 // start Treningu (1.12): nowe komentarze trenera są jedną linią „Trener skomentował · n nowe”; dotknięcie rozwija kartę w miejscu
 const notesOpen = async p => { const b = await p.$('#cn-open'); if (b) { await b.click(); await p.waitForSelector('.cnote .cn-l'); } };
+// data dnia w strefie czasowej komputera (tak liczy aplikacja), RRRR-MM-DD (3.12): toISOString() daje datę UTC, która w Polsce
+// między 0:00 a 1:00 (latem do 2:00) jest wczorajsza, więc testy z „dziś” padały u Damiana po północy, a w CI (UTC) nie
+const isoLocal = d => { const z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
+const dayRel = (n, from) => { const x = from ? new Date(from) : new Date(); x.setDate(x.getDate() + n); return isoLocal(x); };
+// czeka, aż atrapa API dostanie co najmniej n wywołań funkcji fn (3.12): okno i komunikat pokazują się przed odpowiedzią serwera,
+// a pod obciążeniem (CI, kilka przebiegów naraz) zapytanie dochodzi do atrapy później; stały waitForTimeout tego nie gwarantuje
+const callsOf = async (calls, fn, n = 1, ms = 5000) => {
+  for (const t0 = Date.now(); ;) {
+    const c = calls.filter(x => x.fn === fn); if (c.length >= n) return c.map(x => x.args[0]);
+    if (Date.now() - t0 > ms) assert.fail(fn + ': ' + c.length + ' z ' + n + ' wywołań po ' + ms + ' ms');
+    await new Promise(z => setTimeout(z, 20));
+  }
+};
 // pole serii: wartość wpisana albo propozycja (placeholder z planu / poprzedniej serii)
 const fval = (p, sel) => p.$eval(sel, i => i.value || i.dataset.ph || '');
 // telefon chowa aplikację (inna aplikacja, blokada ekranu) albo pokazuje ją z powrotem: przeglądarka testowa sama tego nie robi,
@@ -804,7 +817,8 @@ test('Film: kamera przy każdej serii (nie przy rozgrzewce), wgranie do wybranej
   assert.equal(calls.find(c => c.fn === 'startUpload').args[0].set, 2);
   assert.deepEqual(calls.find(c => c.fn === 'logVideo').args[0], { link: 'https://drive.google.com/file/d/f1/view', week: 1, day: 'T1', order: 1, set: 2, name: calls.find(c => c.fn === 'startUpload').args[0].name, date: calls.find(c => c.fn === 'startUpload').args[0].date });
   assert.deepEqual((({ set, vbt, done }) => ({ set, vbt, done }))(lastSet(calls)), { set: 2, vbt: 0.85, done: true });   // film nie kasuje prędkości ani ✓
-  assert.equal(await p.$eval('.set[data-o="1"][data-s="2"] .cam', b => b.className), 'cam has');
+  // „pend” (żółte) znika, gdy przyjdzie odpowiedź na logVideo: pod obciążeniem chwilę po komunikacie „Film wysłany”
+  await p.waitForFunction(() => document.querySelector('.set[data-o="1"][data-s="2"] .cam').className === 'cam has', null, { timeout: 5000 });
   await p.click('.set[data-o="1"][data-s="2"] .ok'); await p.waitForTimeout(80);         // ✓ → ✕ zachowuje film
   assert.equal(lastSet(calls).video, 'https://drive.google.com/file/d/f1/view');
   await p.click('.set[data-o="1"][data-s="2"] .cam');
@@ -907,8 +921,10 @@ test('Okno kamery: „Film + ścieżka + VBT” na nagranym pliku → wynik, zap
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'vbt.png'), fullPage: false }); }
   await p.click('#vsave'); await p.waitForSelector('#sheet', { state: 'hidden', timeout: 15000 });
+  for (const t0 = Date.now(); !calls.some(c => c.fn === 'logSet' && c.args[0].path) && Date.now() - t0 < 5000;) await new Promise(z => setTimeout(z, 20));   // zapis analizy dochodzi po zamknięciu okna
   const sets = calls.filter(c => c.fn === 'logSet').map(c => c.args[0]);
   const an = sets.find(s => s.path), last = sets[sets.length - 1];
+  assert.ok(an, 'brak zapisu analizy (logSet z path)');
   assert.ok(an.vbt > 1.2 && an.vbtPeak >= an.vbt && an.height > 80 && JSON.parse(an.path).length > 5);
   assert.deepEqual((({ ocena, rpe, done }) => ({ ocena, rpe, done }))(an), { ocena: 'S', rpe: 8, done: true });   // ocena boju zachowana
   await p.waitForFunction(() => /Film wysłany/.test(document.querySelector('#toast').textContent), null, { timeout: 15000 });
@@ -1172,7 +1188,7 @@ for (const scheme of ['light', 'dark']) test(`Postęp ${scheme}: siła z rekorda
 
 // plan z trzema tygodniami bloku B1 i jednym B2; flaga „edycja” włącza zmiany w jednostce trenera
 // data jednostki tygodnia n = dziś + (n − 1) dni: tydzień 1 jest zawsze „dzisiejszy” (stałe daty 1–4.12 psuły test od 2.12, bo aplikacja wybierała tydzień 2)
-const EDDAY = week => new Date(Date.now() + (week - 1) * 864e5).toISOString().slice(0, 10);
+const EDDAY = week => dayRel(week - 1);
 const EDROW = (week, order, name) => ({ week, day: 'T1', title: 'Siła – dół', date: EDDAY(week), order, name, prio: order === 1 ? 'A' : 'B', sets: 3, reps: '5', pct: null, kg: 100, rpe: 8, note: '', extra: null, drop: 0, block: week <= 3 ? 'B1' : 'B2', group: '', swaps: [], infos: [], parts: [] });
 const EDIT = Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { edit: true, swap: 'DOWOLNA' }), removed: [],
   plan: [].concat(...[1, 2, 3, 4].map(w => [EDROW(w, 1, 'Przysiad ze sztangą'), EDROW(w, 2, 'Wypychanie nóg na suwnicy')])) });
@@ -1234,7 +1250,6 @@ for (const scheme of ['light', 'dark']) test(`Zmiany w jednostce ${scheme}: doda
   const calls = [];
   const { ctx, p } = await page(calls, false, { data: EDIT, scheme, api: b => b.fn === 'getExNames' ? EXNAMES : null });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
-  const edits = () => calls.filter(c => c.fn === 'editPlan').map(c => c.args[0]);
   // 1. dodanie ćwiczenia z bazy, na stałe: ten trening i dwa kolejne tygodnie bloku B1 (tydz. 4 to już B2)
   await p.click('#ed-add'); await p.waitForSelector('#ed-q');
   assert.equal(await p.$eval('#ed-ok', b => b.disabled), true);
@@ -1250,14 +1265,14 @@ for (const scheme of ['light', 'dark']) test(`Zmiany w jednostce ${scheme}: doda
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `edycja-dodaj-${scheme}.png`) }); }
   await p.click('#ed-ok'); await p.waitForSelector('.card[data-card="51"]');
   assert.equal(await p.textContent('#toast'), 'Dodano: Wykroki z hantlami (ten trening i 2 kolejne).');
-  const add = edits()[0];
+  const add = (await callsOf(calls, 'editPlan', 1))[0];
   assert.deepEqual([add.op, add.week, add.day, add.name, add.sets, add.reps, add.kg, add.forever], ['add', 1, 'T1', 'Wykroki z hantlami', '2', '10', '12,5', true]);
   assert.deepEqual(await p.evaluate(() => PLAN.filter(r => r.added).map(r => [r.week, r.order, r.sets, r.kg])), [[1, 51, 2, 12.5], [2, 51, 2, 12.5], [3, 51, 2, 12.5]]);
   assert.ok(await p.$('.card[data-card="51"] .infb'));                              // film „Jak wykonać” z bazy od razu
   assert.equal(await p.textContent('#st-sets'), '0/8');                             // 3 + 3 + 2 serie
   // serię dodanego ćwiczenia zapisuje się jak każdą inną
-  await p.click('.set[data-o="51"][data-s="1"] .ok'); await p.waitForTimeout(100);
-  const ls = calls.filter(c => c.fn === 'logSet').pop().args[0];
+  await p.click('.set[data-o="51"][data-s="1"] .ok');
+  const ls = (await callsOf(calls, 'logSet', 1)).pop();
   assert.deepEqual([ls.order, ls.set, ls.name, ls.kg, ls.reps], [51, 1, 'Wykroki z hantlami', 12.5, 10]);
   await p.evaluate(() => stopRest());
   // 2. usunięcie ćwiczenia z planu, tylko ten trening: karta znika, na dole „Przywróć”
@@ -1266,21 +1281,21 @@ for (const scheme of ['light', 'dark']) test(`Zmiany w jednostce ${scheme}: doda
   if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, `edycja-usun-${scheme}.png`) });
   await p.click('#ed-del'); await p.waitForSelector('.ed-rm');
   assert.equal(await p.$('.card[data-card="2"]'), null);
-  assert.deepEqual(edits()[1], { op: 'del', week: 1, day: 'T1', order: 2, forever: false });
+  assert.deepEqual((await callsOf(calls, 'editPlan', 2))[1], { op: 'del', week: 1, day: 'T1', order: 2, forever: false });
   assert.match(await p.textContent('.ed-rm'), /Usunięte z tego treningu\s*Wypychanie nóg na suwnicy\s*Przywróć/);
   assert.equal(await p.evaluate(() => PLAN.filter(r => r.name === 'Wypychanie nóg na suwnicy').length), 3);   // w kolejnych tygodniach zostało
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') { await p.$eval('.ed-rm', e => { document.querySelector('#toast').style.display = 'none'; e.scrollIntoView({ block: 'center' }); }); await p.screenshot({ path: path.join(SCREENS, `edycja-usuniete-${scheme}.png`) }); }
   await p.click('[data-undel="2"]'); await p.waitForSelector('.card[data-card="2"]');
   assert.equal(await p.$('.ed-rm'), null);
-  assert.deepEqual(edits()[2], { op: 'undel', week: 1, day: 'T1', order: 2 });
+  assert.deepEqual((await callsOf(calls, 'editPlan', 3))[2], { op: 'undel', week: 1, day: 'T1', order: 2 });
   // 3. zamiana na stałe: dziś przez Log (jak dotąd), w kolejnych tygodniach bloku inna nazwa w planie
   await p.click('.card[data-card="1"] [data-more]'); await p.click('#sheet [data-swap]'); await p.waitForSelector('#sw-q');
   await p.fill('#sw-q', 'gob'); await p.dispatchEvent('#sw-q', 'input'); await p.click('#sw-res [data-to="Goblet squat"]');
   await p.click('#sheet [data-why]'); await p.click('#sheet [data-len="1"]'); await p.click('#sw-ok');
   await p.waitForSelector('#sheet', { state: 'hidden' });
   assert.match(await p.textContent('#toast'), /Zamieniono na: Goblet squat\. Także w kolejnych tygodniach: 2\./);
-  const sw = edits()[3];
+  const sw = (await callsOf(calls, 'editPlan', 4))[3];
   assert.deepEqual([sw.op, sw.week, sw.day, sw.order, sw.to, sw.forever], ['swap', 1, 'T1', 1, 'Goblet squat', true]);
   assert.deepEqual(await p.evaluate(() => PLAN.filter(r => r.order === 1).map(r => r.week + ':' + r.name)), ['1:Przysiad ze sztangą', '2:Goblet squat', '3:Goblet squat', '4:Przysiad ze sztangą']);
   assert.match(await p.textContent('.card[data-card="1"] .cn'), /Goblet squat/);    // bieżąca jednostka: zamiana jak dotąd
@@ -1704,7 +1719,7 @@ test('Czas treningu: przypadkowy start 2 h wcześniej → liczy od pierwszej zap
   await p.click('#t-reset'); await p.clock.fastForward(5 * 60000); await p.clock.runFor(1100);
   assert.match(await p.textContent('#stats .clock'), /^05:0\d$/);
   await p.click('#saveSess'); await p.waitForTimeout(0); await p.clock.runFor(300);
-  assert.equal(calls.find(c => c.fn === 'logSession').args[0].minutes, 5);
+  assert.equal((await callsOf(calls, 'logSession', 1))[0].minutes, 5);
   // po zapisaniu: poprawka minut ręcznie
   await p.click('#sheet [data-close]');                                          // okno „Trening zrobiony”
   await p.waitForSelector('#smin'); assert.equal(await p.inputValue('#smin'), '5');
@@ -2027,7 +2042,7 @@ test('Odpowiedź na komentarz trenera: pisanie, wysyłka (replyNote), zmiana, us
   await p.click(rep('S|' + sesId) + ' [data-rep-x]');
   assert.equal(calls.filter(c => c.fn === 'replyNote').length, 1);
   await p.click(rep('S|' + sesId) + ' [data-rep-ed]'); await p.click(rep('S|' + sesId) + ' [data-rep-del]');
-  assert.deepEqual(calls.filter(c => c.fn === 'replyNote').pop().args[0], { kind: 'S', id: sesId, text: '' });
+  assert.deepEqual((await callsOf(calls, 'replyNote', 2)).pop(), { kind: 'S', id: sesId, text: '' });
   assert.equal((await p.textContent(rep('S|' + sesId) + ' button')).trim(), 'Odpowiedz');
   // pusta odpowiedź nic nie wysyła
   await p.click(rep('S|' + sesId) + ' [data-rep-ed]'); await p.click(rep('S|' + sesId) + ' [data-rep-go]');
@@ -3485,7 +3500,7 @@ test('PROSTY bez żargonu: „Podniesione” zamiast „Tonaż”, zakładka „
 
 for (const [mode, simple, scheme] of [['pro', false, 'light'], ['prosty', true, 'dark']])
 test(`„★ Pierwszy wynik” (${mode}, ${scheme}): ćwiczenie główne bez historii, bez porównania; nie trafia do rekordów w „Trening zrobiony”`, async () => {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = isoLocal(new Date());
   const R = (o, name, x) => Object.assign({ week: 1, day: 'T1', title: 'Boje', date: today, order: o, name, prio: 'A', sets: 2, reps: '3', pct: null, kg: 90, rpe: '', note: '', extra: 0, drop: 0 }, x || {});
   const data = { cfg: { name: 'Robert', pain: false, simple, extra: 1 }, plan: [R(1, 'Hang Power Clean'), R(2, 'Wiosłowanie', { reps: '8', kg: 60 })], logs: [], sessions: [] };
   const { ctx, p } = await page([], false, { data, scheme });
@@ -3902,7 +3917,7 @@ for (const [mode, scheme] of [['PRO', 'light'], ['PROSTY', 'dark']]) test(`Rozgr
   await ctx.close();
 });
 test('Prowadź: ćwiczenie z masą ciała i na czas (+ Ćwiczenie, zmień plan), − / + seria robocza', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (order, name, prio, kg, reps) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets: 3, reps, pct: null, kg, rpe: '', note: '', extra: 1, drop: 0, block: 'B2' });
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
     plan: [ex(1, 'Przysiad tylny', 'A', 85, '5'), ex(2, 'Plank', 'B', 'BW', '30 s')],
@@ -3974,7 +3989,7 @@ test('Rozgrzewka: „+ rozgrzewka” podsuwa kolejny krok propozycji, potem pust
 });
 
 test('Prowadź trening (tryb trenera): bilet trenera zamiast klucza, notatka, zmiana planu, + Ćwiczenie; bez biletu logowanie', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (week, date, order, name, prio, kg) => ({ week, day: 'T1', title: 'Nogi', date, order, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
     plan: [ex(12, day(-7), 1, 'Przysiad tylny', 'A', 82.5), ex(12, day(-7), 2, 'Martwy ciąg rumuński', 'B', 70), ex(13, day(0), 1, 'Przysiad tylny', 'A', 85), ex(13, day(0), 2, 'Martwy ciąg rumuński', 'B', 70)],
@@ -4020,7 +4035,7 @@ test('Prowadź trening (tryb trenera): bilet trenera zamiast klucza, notatka, zm
 });
 
 test('Prowadź: „wstecz” telefonu zamyka okno (np. „⋯” ćwiczenia) i zostaje przy kliencie, a nie wraca do panelu', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (order, name, prio, kg) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
     plan: [ex(1, 'Przysiad tylny', 'A', 85), ex(2, 'Martwy ciąg rumuński', 'B', 70)], logs: [], sessions: [] };
@@ -4050,7 +4065,7 @@ test('Prowadź: „wstecz” telefonu zamyka okno (np. „⋯” ćwiczenia) i z
 });
 
 test('Prowadź, trening bez planu (P): „Zmień ćwiczenie” zmienia nazwę w jednostce (editUnit), także po dawnej zamianie, bez powodu', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const LD = { cfg: { name: 'Kasia', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
     plan: [{ week: 1, day: 'P2', title: 'Trening z trenerem', date: day(0), order: 1, name: '3/4 Sit-Up', prio: 'A', sets: 3, reps: '12', pct: null, kg: 12, rpe: '', note: '', extra: 1, drop: 0, block: '', led: true }],
     logs: [{ id: 'kasia|1|P2|1|1', tydzien: 1, jednostka: 'P2', nr_cw: 1, cwiczenie: 'Goblet Squat', seria: 1, kg: 12, powt: 12, rpe: 7, wykonane: 'TAK', typ: '', zamiana: '3/4 Sit-Up → Goblet Squat | Inny powód' }], sessions: [] };
@@ -4076,7 +4091,7 @@ test('Prowadź, trening bez planu (P): „Zmień ćwiczenie” zmienia nazwę w 
 });
 
 test('Pakiet treningów: „Zdejmij 1 trening z pakietu” w podsumowaniu prowadzonego treningu (logSession pkg), licznik u klienta tylko z cfg.pkg', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (order, name, prio, kg) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const PK = { n: 10, left: 3, used: 7, from: day(-30), to: day(20), show: false };
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
@@ -4132,7 +4147,7 @@ test('Pakiet treningów: „Zdejmij 1 trening z pakietu” w podsumowaniu prowad
 });
 
 test('Prowadź → „Zaplanuj następną”: po zakończeniu ta sama jednostka w tyg. + 1, +2,5 kg po samych 🟢, poprawka, zapis w planie', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (week, date, order, name, prio, kg) => ({ week, day: 'T1', title: 'Nogi', date, order, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const lg = (o, name, s, kg, rpe) => ({ id: 'ania|13|T1|' + o + '|' + s, tydzien: 13, jednostka: 'T1', data: day(0), nr_cw: o, cwiczenie: name, seria: s, kg, powt: 5, rpe, wykonane: 'TAK', typ: '', zapisano: day(0) + 'T17:00:00.000Z', notatka_trenera: '', komentarz_trenera: '' });
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
@@ -4176,7 +4191,7 @@ test('Prowadź → „Zaplanuj następną”: po zakończeniu ta sama jednostka 
 });
 
 test('Trening z trenerem (P…): serie trenera 🔒, klient dopisuje swoją, tag w Planie, nie wybiera go na start', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (d, date, order, name, kg, o) => Object.assign({ week: 1, day: d, title: 'Dół', date, order, name, prio: 'A', sets: 2, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B1' }, o);
   const D = { cfg: { name: 'Maciek', pain: false, simple: true, extra: 1, swap: false, scale: 'RPE', edit: true, own: true },
     plan: [ex('S1', day(1), 1, 'Przysiad tylny', 80), ex('P1', day(0), 1, 'Z-Press', 30, { title: 'Trening z trenerem', block: '', led: true, sets: 5, reps: '12,12,9,8' })],
@@ -4207,7 +4222,7 @@ test('Trening z trenerem (P…): serie trenera 🔒, klient dopisuje swoją, tag
 });
 
 test('Jednostka pominięta przez trenera: klient tylko ogląda, nie wybiera jej na start, ⊘ w pasku tygodnia i tag w Planie', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (d, date, order, name, kg, o) => Object.assign({ week: 1, day: d, title: 'Dół', date, order, name, prio: 'A', sets: 2, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B1' }, o);
   const why = 'regeneracja · przeniesiono do tyg. 1 T1';
   const D = { cfg: { name: 'Ania', pain: false, simple: false, extra: 1, swap: false, scale: 'RPE', edit: true, own: true },
@@ -4231,7 +4246,7 @@ test('Jednostka pominięta przez trenera: klient tylko ogląda, nie wybiera jej 
 });
 
 test('Prowadź bez planu na dziś: „Jak ostatnio”, szablon z kg z historii, pusty; „⋯ → Zapisz jako szablon”', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (week, d, date, order, name, kg, o) => Object.assign({ week, day: d, title: 'Dół', date, order, name, prio: 'A', sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' }, o);
   const lg = (o, name, s, kg) => ({ id: 'ania|7|T1|' + o + '|' + s, tydzien: 7, jednostka: 'T1', data: day(-3), nr_cw: o, cwiczenie: name, seria: s, kg, powt: 5, rpe: 8, wykonane: 'TAK', typ: '', zapisano: day(-3) + 'T17:00:00.000Z', notatka_trenera: '', komentarz_trenera: '' });
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
@@ -4328,7 +4343,7 @@ test('Kolejność i nazwa ćwiczenia: strzałki i ✎ w kreatorze (obwód w cał
     await ctx.close();
   }
   // 2) zapisana jednostka w trybie „Prowadź”: przysiad ma zapisane serie (stoi), plank przeskakuje superserię, nowa nazwa przysiadu
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (order, name, x) => Object.assign({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio: 'A', sets: 3, reps: '8', pct: null, kg: 40, rpe: '', note: '', extra: 1, drop: 0, block: 'B2', circuit: '' }, x || {});
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
     plan: [ex(1, 'Przysiad tylny'), ex(2, 'Plank', { kg: 'BW', reps: '30 s' }), ex(3, 'Wiosłowanie hantlem', { circuit: 'A' }), ex(4, 'Pompki', { circuit: 'A', kg: 'BW' })],
@@ -4543,7 +4558,7 @@ for (const scheme of ['light', 'dark']) test(`PRO kalkulator kg z RPE i PROSTY D
   await s.ctx.close();
 });
 test('Prowadź na tablecie: lista ćwiczeń obok karty, światła od razu pod serią, przerwa i historia w prawej kolumnie; telefon i klient bez zmian', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const log = (w, d, s, kg, rpe) => ({ id: 'ania|' + w + '|T1|1|' + s, tydzien: w, jednostka: 'T1', data: day(d), nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: s, kg, powt: 5, rpe, wykonane: 'TAK', typ: '', zapisano: day(d) + 'T07:00:00.000Z' });
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
@@ -4637,7 +4652,7 @@ test('iPad klienta: nowe komentarze trenera w trybie skupienia', async () => {
   }
 });
 test('iPad klienta (1.12, PR 6 przeglądu): tryb skupienia domyślnie, zrobiony krok z ✓, dwie kolumny kart od 1024 px, telefon bez zmian', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const D = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true },
     plan: [ex(1, 'Przysiad tylny', 'A', 85, '5', 2), ex(2, 'Rumuński martwy ciąg', 'A', 70, '8'), ex(3, 'Plank', 'K', 'BW', '30 s')],
@@ -4677,7 +4692,7 @@ test('iPad klienta (1.12, PR 6 przeglądu): tryb skupienia domyślnie, zrobiony 
 test('Postęp na tablecie w poziomie: Pulpit (kafle, siła, kalendarz, tonaż, wykonanie) domyślnie; telefon bez Pulpitu', async () => {
   // stała data w środku miesiąca: Pulpit pokazuje tylko bieżący miesiąc, a dzień sprzed 7 dni w dniach 1–7 leżałby w poprzednim
   const NOW = new Date('2026-11-19T12:00:00');
-  const day = n => { const x = new Date(NOW); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n, NOW);
   const ex = (w, d, order, name, prio, kg) => ({ week: w, day: 'T1', title: 'Nogi', date: day(d), order, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const plan = [], logs = [], sessions = [];
   [[10, -21, 77.5], [11, -14, 80], [12, -7, 82.5]].forEach(([w, d, kg]) => {
@@ -4715,7 +4730,7 @@ test('Postęp na tablecie w poziomie: Pulpit (kafle, siła, kalendarz, tonaż, w
   }
 });
 test('Klient na tablecie w trybie skupienia: trzy kolumny, wykres siły, „Od trenera”, postęp jednostki; bez sygnałów dla trenera', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2', infos: order === 1 ? [{ n: 'Przysiad', u: 'https://example.com/film' }] : [] });
   const log = (w, d, s, kg, x) => Object.assign({ id: 'kabc|' + w + '|T1|1|' + s, tydzien: w, jednostka: 'T1', data: day(d), nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: s, kg, powt: 5, rpe: 8, wykonane: 'TAK', typ: '', zapisano: day(d) + 'T07:00:00.000Z' }, x || {});
   const D = { cfg: { name: 'Ola', pain: true, simple: false, extra: 1 },
@@ -4774,7 +4789,7 @@ test('Klient na tablecie w trybie skupienia: trzy kolumny, wykres siły, „Od t
 });
 
 test('Prowadź parę: dwie zakładki z osobnymi ramkami, przerwa klienta w tle widoczna na pasku, koniec przerwy miga i „Przełącz”; zamykanie i druga osoba z listy', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const D = name => ({ cfg: { name, pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
     plan: name === 'Ania' ? [ex(1, 'Przysiad tylny', 'A', 85, '5', 4), ex(2, 'Plank', 'K', 'BW', '30 s')] : [ex(1, 'Wyciskanie leżąc', 'A', 60, '6'), ex(2, 'Wiosłowanie', 'B', 40, '10')],
@@ -5062,7 +5077,7 @@ test('Zakres powtórzeń i łatwiejsza wersja: „8–12” jako podpowiedź, �
 });
 
 test('„Dodaj ćwiczenie”: rodzaj obciążenia z ciężarem / masa ciała / guma (kolor gumy zamiast kg)', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const D = Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { edit: true, swap: 'DOWOLNA' }), logs: [], sessions: [],
     plan: [{ week: 1, day: 'T1', title: 'Góra', date: day(0), order: 1, name: 'Pompki', prio: 'B', sets: 3, reps: '10', pct: null, kg: 'BW', rpe: '', note: '', extra: 0, drop: 0 }] });
   const api = b => b.fn === 'getExNames' ? [['Podciąganie', '', 'plecy'], ['Pompki', '', 'klatka']] : null;
