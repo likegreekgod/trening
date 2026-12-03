@@ -4827,6 +4827,49 @@ test('okno tygodnia: karta „Ten tydzień”, kolejka w pasku, „Wolisz inny?�
   }
 });
 
+// --- 3.12: plan bez daty = kolejka „w dowolnym terminie” ---
+test('plan bez daty: jedna jednostka „Dowolny termin” (A), po zapisie A przychodzi B, bez „zaległa” (PRO i PROSTY)', async () => {
+  const plan = ['A', 'B'].flatMap(day => [['Przysiad tylny', 'A', 60], ['Dead bug', 'K', 'BW']].map(([name, prio, kg], i) => ({ week: 1, day, title: 'Trening ' + day, date: '', order: i + 1, name, prio, sets: 3, reps: '8', pct: null, kg, rpe: 8, note: '', extra: 0, drop: 0, block: 'B1', group: '', swaps: [], infos: [] })));
+  for (const [simple, scheme, sfx] of [[false, 'light', 'pro-jasny'], [true, 'dark', 'prosty-ciemny']]) {
+    const { ctx, p } = await page([], false, { data: { cfg: { name: 'Ola', pain: true, simple, extra: 0 }, plan, logs: [], sessions: [], readiness: [], stan: [] }, scheme });
+    await p.clock.install({ time: new Date('2026-12-09T10:00:00') });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('#today:not([hidden]) .td-e');
+    assert.match(await p.textContent('#today .td-e'), /^Dowolny termin$/);
+    assert.match(await p.textContent('#today .td-t'), /Trening A/);
+    assert.deepEqual(await p.$$eval('#main .wk-ok [data-wu]', a => a.map(e => e.dataset.wu)), ['1|A']);   // tylko następna, B czeka
+    assert.equal(await p.locator('#main .wk-u.st-late, #main .wk-u.st-today').count(), 0);                // żadnej w dniach paska
+    await p.screenshot({ path: path.join(SCREENS, 'bez-daty-' + sfx + '.png') });
+    await p.click('#nav [data-tab="plan"]'); await p.waitForSelector('#plan .unit');
+    assert.equal(await p.locator('#plan .unit').count(), 1);
+    assert.match(await p.textContent('#plan .unit .dd'), /dowolny termin/);
+    assert.match(await p.textContent('#plan .unit .ut small'), /w dowolnym terminie/);
+    assert.doesNotMatch(await p.textContent('#plan'), /zaległa/);
+    assert.equal(await p.locator('#plan .unit [data-mv], #plan .unit [data-cal]').count(), 0);         // dzień nadaje trener
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+  // A zrobiona w poniedziałek (Sesje.start): w środę klient dostaje B; w dniu A ekran „Dziś”: zrobiony A + „Następny · dowolny termin”
+  const logs = [1, 2, 3].map(s => ({ id: 'ola|1|A|1|' + s, tydzien: 1, jednostka: 'A', data: '2026-12-07', nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: String(s), kg: 60, powt: 8, rpe: 8, wykonane: 'TAK', typ: '', zapisano: '2026-12-07T17:30:00.000Z' }));
+  const sessions = [{ id: 'ola|1|A', tydzien: 1, jednostka: 'A', data: '2026-12-07', start: '2026-12-07T17:00:00.000Z', czas_min: 45, rpe_sesji: 6, samopoczucie: 4 }];
+  const data = { cfg: { name: 'Ola', pain: true, simple: false, extra: 0 }, plan: plan.map(r => r.day === 'A' ? Object.assign({}, r, { date: '2026-12-07' }) : r), logs, sessions, readiness: [], stan: [] };
+  let { ctx, p } = await page([], false, { data });
+  await p.clock.install({ time: new Date('2026-12-09T10:00:00') });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#today:not([hidden]) .td-e');
+  assert.match(await p.textContent('#today .td-t'), /Trening B/);
+  assert.match(await p.textContent('#today .td-e'), /^Dowolny termin$/);
+  assert.match(await p.textContent('#main .wk-d[data-date="2026-12-07"]'), /A/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+  ({ ctx, p } = await page([], false, { data, home: true }));
+  await p.clock.install({ time: new Date('2026-12-07T20:00:00') });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.dz-nx');
+  assert.match(await p.textContent('.dz-ok'), /Trening zrobiony/);
+  assert.match(await p.textContent('.dz-nx .td-e'), /Następny · dowolny termin/);
+  assert.match(await p.textContent('.dz-nx .td-t'), /Trening B/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 // --- 29.11: stoper serii na czas ---
 test('Stoper: ▶ przy serii „45 s”, przygotowanie, odliczanie, dalej na plusie, Stop → ±1 s i światło zapisuje sekundy; strony L/P = krótsza; „Wpiszę ręcznie”', async () => {
   const calls = [];

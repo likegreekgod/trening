@@ -1647,9 +1647,15 @@
   L.pickUnit = (list, today) => {
     const dk = u => u.date || u.win || '';
     const s = (list || []).slice().sort((a, b) => dk(a).localeCompare(dk(b)) || L.dayCmp(a, b)), a = s.filter(u => !u.skip);
-    const wq = L.winQueue(a, today);
-    return a.find(u => u.date === today && !u.done) || wq[0] || a.find(u => dk(u) >= today && !u.done) || a.find(u => dk(u) >= today) || a[a.length - 1] || s[s.length - 1] || null;
+    const wq = L.winQueue(a, today), fq = L.freeQueue(a);
+    return a.find(u => u.date === today && !u.done) || wq[0] || fq[0] || a.find(u => dk(u) >= today && !u.done) || a.find(u => dk(u) >= today) || a[a.length - 1] || s[s.length - 1] || null;
   };
+  /**
+   * Kolejka „w dowolnym terminie” (3.12.2026): niezrobione jednostki planu bez daty i bez okna tygodnia (bez własnych, prowadzonych
+   * i pominiętych) po kolei: tydzień, potem kod jednostki. Klient widzi tylko pierwszą (rotacja A/B: po zrobieniu A przychodzi B);
+   * bez daty nie ma stanu „zaległa” ani „dziś”. list jak w pickUnit (date = '' u niezrobionej bez daty).
+   */
+  L.freeQueue = list => (list || []).filter(u => !u.date && !u.win && !u.done && !u.skip && !u.own && !u.led).sort(L.dayCmp);
 
   /* ---------- okno tygodnia (29.11.2026, Plan.okno): treningi w dowolne dni tygodnia, klient bierze następny z kolejki ---------- */
   L.WIN_GAP_H = 48;          // krótka przerwa: < 48 h przy tych samych partiach (ACSM 2009, ta sama grupa mięśni)
@@ -1705,12 +1711,15 @@
    *   albo nie ma ani zrobionej dziś, ani następnej; inaczej {done, next}:
    *   done = ostatnia zrobiona dziś jednostka (każdego rodzaju) albo null (dzień wolny),
    *   next = najbliższa niezrobiona jednostka planu od jutra (bez treningu z trenerem, własnych i pominiętych) albo null.
+   * Kolejka bez daty (freeQueue, 3.12): bez zrobionego dziś = null (trening do zrobienia); po zrobionym dziś next = pierwsza z kolejki
+   * („Następny · dowolny termin”, nie wpycha drugiego treningu na ten sam dzień).
    */
   L.homeInfo = (list, today) => {
     const a = (list || []).filter(u => u.done || !u.skip), dk = u => u.date || u.win || '';
     if (a.some(u => !u.done && !u.led && u.date === today) || L.winQueue(a.filter(u => !u.led), today).length) return null;
-    const done = a.filter(u => u.done && u.date === today).sort(L.dayCmp).pop() || null;
-    const next = a.filter(u => !u.done && !u.led && !u.own && dk(u) > today).sort((x, y) => dk(x).localeCompare(dk(y)) || L.dayCmp(x, y))[0] || null;
+    const done = a.filter(u => u.done && u.date === today).sort(L.dayCmp).pop() || null, fq = L.freeQueue(a);
+    if (fq.length && !done) return null;                 // „w dowolnym terminie” czeka, a dziś jeszcze nic: zwykły trening
+    const next = fq[0] || a.filter(u => !u.done && !u.led && !u.own && dk(u) > today).sort((x, y) => dk(x).localeCompare(dk(y)) || L.dayCmp(x, y))[0] || null;
     return done || next ? { done, next } : null;
   };
 
