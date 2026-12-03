@@ -48,6 +48,7 @@ async function page(calls, offline, opt = {}) {
   if (!opt.wel) await ctx.addInitScript(() => { try { ['kabc', 'k0123456789a', 'kABCDEF01234'].forEach(k => localStorage.setItem('wel_' + k, '1')); } catch (e) {} });
   // ekran „Dziś” (zakładka Trening, gdy na dziś nie ma nic do zrobienia) zależy od prawdziwej daty: domyślnie wyłączony, opt.home go włącza
   if (!opt.home) await ctx.addInitScript(() => { try { localStorage.setItem('dz_off', '1'); } catch (e) {} });
+  if (!opt.ar) await ctx.addInitScript(() => { try { localStorage.setItem('ar_off', '1'); } catch (e) {} });   // samo odświeżanie: { ar: true }
   // animacja otwarcia zasłania ekran przez 3 s: domyślnie aplikacja „była na ekranie przed chwilą” (znacznik z roku 2100 działa też w testach z przestawionym zegarem),
   // opt.intro ją włącza (pokazuje się tylko z opt.motion)
   if (!opt.intro) await ctx.addInitScript(() => { try { localStorage.setItem('intro', '4102444800000'); } catch (e) {} });
@@ -168,12 +169,22 @@ test('Nagłówek: chowa się przy przewijaniu w dół, wraca przy przewijaniu w 
   await ctx.close();
 });
 
+test('błąd serwera przy kopii w pamięci: „wczytuję…”, potem „błąd serwera”, nie „offline”', async () => {
+  let fail = false;
+  const { ctx, p } = await page([], false, { deny: () => fail });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+  fail = true;
+  await p.goto(base); await p.waitForSelector('.set[data-o="1"]');
+  await p.waitForFunction(() => /błąd serwera/.test(document.querySelector('#sync').textContent));
+  assert.doesNotMatch(await p.textContent('#sync'), /offline/);
+  await ctx.close();
+});
 test('offline: po wcześniejszym otwarciu plan z pamięci telefonu', async () => {
   const { ctx, p } = await page([]);
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.goto(base); await p.waitForSelector('.set[data-o="1"]');          // bez ?k= – klucz z pamięci
-  assert.match(await p.textContent('#sync'), /offline/);
+  await p.waitForFunction(() => /offline/.test(document.querySelector('#sync').textContent));   // najpierw „wczytuję…”, „offline” dopiero po nieudanym zapytaniu
   await ctx.close();
 });
 
@@ -498,7 +509,7 @@ test('Serie: zapisane z siecią zostają po odświeżeniu bez sieci; usunięcie 
   await p.evaluate(() => send('deleteSet', { week: 1, day: 'T1', order: 1, set: 2 }));             // np. „Wyczyść trening”: usunięcie też przetrwa
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.goto(base); await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
-  assert.match(await p.textContent('#sync'), /offline/);
+  await p.waitForFunction(() => /offline/.test(document.querySelector('#sync').textContent));   // najpierw „wczytuję…”, „offline” dopiero po nieudanym zapytaniu
   assert.equal(await p.getAttribute('.set[data-o="1"][data-s="1"]', 'data-st'), 'ok');
   assert.equal(await p.$eval('.set[data-o="1"][data-s="1"] .ok', b => b.classList.contains('pend')), false);   // wysłana: nie żółta
   assert.notEqual(await p.getAttribute('.set[data-o="1"][data-s="2"]', 'data-st'), 'ok');
@@ -827,6 +838,43 @@ test('Film: kamera przy każdej serii (nie przy rozgrzewce), wgranie do wybranej
   await ctx.close();
 });
 
+test('Film: duży plik = karta z rozmiarem i „Jak przyciąć film” przed wysyłką, ponad 1 GB bez „Wyślij”', async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls, false, { data: PRO, api: DRIVE });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+  await p.evaluate(() => { TL.FILM_BIG = 1000; });                               // 2000 B = „duży” (prawdziwy próg: 300 MB)
+  await p.click('.set[data-o="1"][data-s="1"] .cam');
+  await p.setInputFiles('#cam-file', MP4);
+  await p.waitForSelector('#cam-big .bigf');
+  assert.match(await p.textContent('#cam-big .bt'), /^Duży film: 1 MB/);
+  assert.match(await p.textContent('#cam-big'), /bez Wi‑Fi zużyje ok\. 1 MB/);
+  assert.equal(await p.isVisible('#cam-rec'), false);
+  assert.equal(await p.$eval('#cam-rec', i => i.parentElement.hidden), true);   // „Nagraj film” schowane: jeden główny przycisk
+  assert.equal(await p.getAttribute('#cam-big label.btn', 'for'), 'cam-file');
+  assert.equal(await p.$eval('#cam-big details', d => d.open), false);
+  await p.click('#cam-big summary'); assert.match(await p.textContent('#cam-big ol'), /Zapisz jako nowy film/);
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'film-duzy.png') }); }
+  assert.equal(calls.filter(c => c.fn === 'startUpload').length, 0);            // nic nie poszło przed decyzją
+  await p.click('#bf-go'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  await callsOf(calls, 'startUpload', 1);
+  // ponad limit: czerwona karta, bez „Wyślij”, instrukcja otwarta, nic do kolejki
+  await p.evaluate(() => { TL.FILM_MAX = 1500; });
+  await p.click('.set[data-o="1"][data-s="2"] .cam');
+  await p.setInputFiles('#cam-file', MP4);
+  await p.waitForSelector('#cam-big .bigf.over');
+  assert.match(await p.textContent('#cam-big .bt'), /^Za duży film/);
+  assert.equal(await p.$('#bf-go'), null);
+  assert.equal(await p.$eval('#cam-big details', d => d.open), true);
+  assert.equal(await p.$eval('#cam-big label.btn', l => l.classList.contains('p')), true);
+  // mały film po dużym: karta znika, przyciski wracają, film idzie od razu
+  await p.evaluate(() => { TL.FILM_MAX = 1024 ** 3; TL.FILM_BIG = 300 * 1048576; });
+  await p.setInputFiles('#cam-file', MP4); await p.waitForSelector('#sheet', { state: 'hidden' });
+  await callsOf(calls, 'startUpload', 2);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 test('Film: bez sieci czytelny komunikat zamiast błędu; tryb PROSTY bez pola prędkości', async () => {
   const calls = [];
   const { ctx, p } = await page(calls, false, { data: DATA, api: DRIVE });
@@ -1061,6 +1109,7 @@ test('CMJ z filmu: instrukcja, odbicie i lądowanie → czas lotu → wysokość
   await p.click('#cmj-vid');
   assert.match(await p.textContent('.cmj-how'), /pierwsza klatka, na której oba palce są już nad podłożem/);
   assert.equal(await p.$$eval('svg.cmj-ex', e => e.length), 2);
+  await p.evaluate(() => { TL.FILM_BIG = 1000; });                               // film skoku „duży”: dopisek przy „Wyślij film trenerowi”
   await p.evaluate(async () => {                                                // krótki film nagrany w przeglądarce (treść bez znaczenia)
     const c = document.createElement('canvas'); c.width = 160; c.height = 120; const g = c.getContext('2d');
     const rec = new MediaRecorder(c.captureStream(30), { mimeType: 'video/webm;codecs=vp8' }), parts = [];
@@ -1082,6 +1131,8 @@ test('CMJ z filmu: instrukcja, odbicie i lądowanie → czas lotu → wysokość
   const t = await p.evaluate(() => { const v = document.querySelector('#cmj-v'); return v.currentTime; });
   const kv = await p.$$eval('#cmj-out .kv b', b => b.map(x => parseFloat(x.textContent.replace(',', '.'))));
   assert.ok(Math.abs(kv[1] - t) < 0.002 && kv[1] > kv[0]);
+  assert.match(await p.textContent('#cmj-big'), /^Film ma \d+ MB: bez Wi‑Fi wysyłka zużyje/);
+  assert.equal(await p.isDisabled('#cmj-send'), false);
   const flight = kv[1] - kv[0], h = 1.22625 * flight * flight * 100;
   assert.ok(Math.abs(parseFloat((await p.textContent('#cmj-h')).replace(',', '.')) - h) <= 0.3, 'wysokość ' + h.toFixed(1));   // czasy na ekranie zaokrąglone do 0,001 s
   assert.deepEqual(await a11y(p), []);
@@ -5266,4 +5317,40 @@ test('Czytelność aplikacji: Trening, Dyspozycja, Plan, Postęp, Trener (PROSTY
   }
   if (process.env.A11Y_DUMP) fs.writeFileSync(process.env.A11Y_DUMP, [...new Set(bad)].join('\n'));   // pełna lista do przejrzenia
   assert.deepEqual([...new Set(bad)], []);
+});
+
+test('samo odświeżanie: „Prowadź” co 20 s (nie przy wpisywaniu), własny trening klienta z „zmień plan”, „⋯ → Odśwież dane”', async () => {
+  const day = n => dayRel(n);
+  const ex = (order, name, kg, reps) => ({ week: 1, day: 'W2', title: 'Własny', date: day(0), order, name, prio: 'A', sets: 4, reps, pct: null, kg, rpe: '', note: '', extra: 0, drop: 0, block: '', own: true });
+  const LD = { cfg: { name: 'Hania', pain: false, simple: false, extra: 0, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
+    plan: [ex(1, 'Lunge', '', '26'), ex(2, 'Step-up', 12, '20')],
+    logs: [{ id: 'hania|1|W2|1|1', tydzien: 1, jednostka: 'W2', data: day(0), nr_cw: 1, cwiczenie: 'Lunge', seria: 1, kg: '', powt: 26, rpe: 7, wykonane: 'TAK', typ: '', zapisano: day(0) + 'T07:00:00.000Z' }],
+    sessions: [] };
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const JWT = b64({ alg: 'none' }) + '.' + b64({ exp: Math.floor(Date.now() / 1000) + 3600, email: 't@example.com' }) + '.sig';
+  const calls = []; const { ctx, p } = await page(calls, false, { data: LD, ar: true });
+  await ctx.addInitScript(j => { try { localStorage.setItem('tr_tok', j); localStorage.setItem('fx_L_hania', '0'); } catch (e) {} }, JWT);   // cała lista
+  await p.clock.install();
+  await p.goto(base + '?prowadz=hania&j=1%7CW2'); await p.waitForSelector('.set[data-o="2"]');
+  const gd = () => calls.filter(c => c.fn === 'getData').length;
+  // własny trening klienta: trener w „Prowadź” zmienia plan (bez „kolejnych tygodni”)
+  assert.ok(await p.$('[data-tplan="2"]'), 'zmień plan we własnym treningu');
+  await p.click('[data-tplan="2"]'); await p.waitForSelector('#tp-ok');
+  assert.equal(await p.$('#tp-next'), null);
+  await p.click('#sheet [data-close]');
+  // nic nie robisz → po 20 s świeże dane
+  const n0 = gd();
+  await p.clock.fastForward(26000); await p.clock.runFor(6000);
+  await callsOf(calls, 'getData', n0 + 1);
+  // wpisana, a niezapisana liczba w serii → bez przerysowania (wpis zostaje)
+  const n1 = gd();
+  await p.fill('.set[data-o="2"][data-s="2"] .kg', '14'); await p.evaluate(() => document.activeElement.blur());
+  await p.clock.fastForward(40000); await p.clock.runFor(6000);
+  assert.equal(gd(), n1);
+  assert.equal(await p.inputValue('.set[data-o="2"][data-s="2"] .kg'), '14');
+  // ręcznie: „⋯ → Odśwież dane”
+  await p.fill('.set[data-o="2"][data-s="2"] .kg', '');
+  await p.click('#umore'); await p.click('#u-ref');
+  await callsOf(calls, 'getData', n1 + 1);
+  await ctx.close();
 });

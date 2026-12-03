@@ -2161,11 +2161,12 @@ test('panel: autozapis szkiców w karcie przeglądarki (komentarz sesji, edytor 
   assert.ok(!(await p.$('details.ses[open] .rst')), 'details.ses[open] .rst');
   // komentarz do filmu: po odświeżeniu film ze szkicem ma znacznik „szkic”, a w polu wraca tekst
   await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('.vi');
-  await p.click('.vi'); await p.waitForSelector('#kf-txt');
+  // film wczytuje się w tle, a po wczytaniu okno komentarza rysuje się od nowa: pisanie przed tym trafiało w znikające pole (CI 3.12)
+  await p.click('.vi'); await p.waitForSelector('#kf-ins:not([disabled])');
   await p.fill('#kf-txt', 'Łokcie wyżej.');
   await p.waitForFunction(() => /Łokcie wyżej/.test(sessionStorage.getItem('tr_szkice') || ''));
   await p.reload(); await p.waitForSelector('.vi .drf');
-  await p.click('.vi:has(.drf)'); await p.waitForSelector('#kf-txt');
+  await p.click('.vi:has(.drf)'); await p.waitForSelector('#kf-ins:not([disabled])');
   assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wyżej.');
   assert.match(await p.textContent('#kfw .rst'), /Przywrócono niezapisany komentarz do filmu/);
   await p.keyboard.press('Escape');
@@ -2185,5 +2186,23 @@ test('panel: autozapis szkiców w karcie przeglądarki (komentarz sesji, edytor 
   await p.evaluate(() => logout());
   assert.equal(await p.evaluate(() => sessionStorage.getItem('tr_szkice')), null);
   assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('panel: samo odświeżanie karty klienta co 60 s (bez „Przelicz”), nie przy wpisywaniu', async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls, { loggedIn: true });
+  await p.clock.install();
+  await p.goto(base + 'trener.html#k/ania'); await p.waitForSelector('.tabs');
+  const n = fn => calls.filter(c => c.fn === fn).length;
+  const k0 = n('trKlient'), p0 = n('trPulpit');
+  await p.clock.fastForward(66000); await p.clock.runFor(6000);
+  for (let i = 0; i < 100 && n('trKlient') === k0; i++) await new Promise(z => setTimeout(z, 30));
+  assert.equal(n('trKlient'), k0 + 1); assert.equal(n('trPulpit'), p0 + 1); assert.equal(n('trPrzelicz'), 0);
+  // kursor w polu (np. komentarz) → czeka
+  await p.click('.tabs a[href$="/sesje"]'); await p.waitForSelector('textarea');
+  const k1 = n('trKlient'); await p.focus('textarea');
+  await p.clock.fastForward(70000); await p.clock.runFor(6000);
+  assert.equal(n('trKlient'), k1);
   await ctx.close();
 });
