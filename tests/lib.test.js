@@ -1654,3 +1654,18 @@ test('draftMerge, draftPrune, draftText: autozapis szkiców w panelu', () => {
   assert.equal(L.draftText('Nowe', 'Stare'), 'Nowe');
   assert.equal(L.draftText(undefined, 'x'), null);
 });
+
+test('cmpCands, cmpRange, cmpDrift: porównanie dwóch filmów w panelu', () => {
+  const V = (o) => Object.assign({ id: 'ania', ex: 'Przysiad tylny', file: 'f', set: '1', week: 13, day: 'T1', at: '2026-11-30' }, o);
+  const cur = V({ file: 'c', set: '3' });
+  const vids = [cur, V({ file: 'u1', set: '1' }), V({ file: 'p1', set: '3', week: 12, at: '2026-11-23' }), V({ file: 'p2', set: '2', week: 11, at: '2026-11-16' }),
+    V({ file: 'x', ex: 'Martwy ciąg', week: 12, at: '2026-11-23' }), V({ file: 'o', id: 'ola', week: 12, at: '2026-11-23' }), V({ file: 'n', set: '1', week: 14, at: '2026-12-02' }),
+    V({ file: 'c', set: '3' })];
+  const r = L.cmpCands(vids, cur);
+  assert.deepStrictEqual(r.map(x => x.v.file + ':' + x.tag), ['p1:poprzedni', 'p2:', 'u1:ta jednostka', 'n:później']);   // bez innego ćwiczenia, klienta i tego samego filmu
+  assert.deepStrictEqual(L.cmpCands(vids, V({ ex: ' przysiad TYLNY ', file: 'z' })).length, 6);
+  assert.deepStrictEqual(L.cmpCands([], cur), []); assert.deepStrictEqual(L.cmpCands(vids, null), []);
+  assert.deepStrictEqual(L.cmpRange(1.2, 0.4, 5, 3), { lo: -0.4, hi: 2.6 });
+  assert.deepStrictEqual(L.cmpRange(0, 0, 4, 6), { lo: -0, hi: 4 });
+  assert.ok(Math.abs(L.cmpDrift(2, 1.3, 1, 0.4) - (-0.1)) < 1e-9);
+});

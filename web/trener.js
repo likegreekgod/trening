@@ -426,12 +426,110 @@ async function filmLoad(file, redraw, blob){
   } catch (e) { if (e.auth) { delete FB[file]; return; } FB[file] = { st: 'err', err: e instanceof TypeError ? 'Nie udało się połączyć z Dyskiem (' + e.message + '). Sprawdź internet i spróbuj ponownie.' : e.message || 'Nie udało się połączyć z Dyskiem.', size: FB[file] && FB[file].size }; }
   redraw();
 }
+/* Porównanie dwóch filmów obok siebie (3.12.2026, docs/zmiany/2026-12-03-porownanie-filmow.md): „Porównaj” w odtwarzaczu → wybór
+ * innego filmu tego klienta i ćwiczenia (TL.cmpCands: domyślnie poprzedni trening) → dwa filmy obok siebie (iPad w pionie: jeden nad
+ * drugim). Wspólna oś czasu liczona od startu każdego filmu (CMP.s, „Wyrównaj start”); mały pasek pod każdym filmem przesuwa tylko ten
+ * film. Lewy film prowadzi, prawy jest poprawiany co klatkę (requestVideoFrameCallback), bo Safari rozjeżdża dwa filmy puszczone razem.
+ * Nic nie zapisuje; stan tylko w pamięci strony. */
+const CMP = { on: false, pick: false, a: '', b: '', flip: false, t: 0, s: {} };
+const cmpLight = v => ({ L: '🟢 lekko', S: '🟡 średnio', W: '🔴 ciężko', X: '✖ nieudana' })[v.ocena && /^[LSWX]$/.test(v.ocena) ? v.ocena : TL.lightOf(v.rpe, v.typ)] || '–';
+const cmpWhat = v => (v.kg !== '' ? pl(v.kg) + ' kg × ' : '') + esc(v.reps);
+function cmpPickHtml(v){
+  const c = TL.cmpCands(PUL.videos, v);
+  return '<div class="cmpk" id="cmpk"><div class="row2"><h3>Porównaj z…</h3><span class="sp"></span><button class="b q" type="button" data-cmpx>Anuluj</button></div>' +
+    '<div class="cmpl" role="radiogroup" aria-label="Drugi film">' + c.map(x => '<button class="cmpi" type="button" role="radio" data-cmpb="' + esc(vKey(x.v)) + '" aria-checked="' + (vKey(x.v) === CMP.b) + '"><b>' + esc(dowDm(x.v.at)) + ' · seria ' + esc(x.v.set) + ' · ' + cmpWhat(x.v) + '</b>' +
+      '<span>' + cmpLight(x.v) + ' · tydz. ' + esc(x.v.week) + ' ' + esc(x.v.day) + (x.v.komT ? ' · Twoja uwaga: „' + esc(TL.komShared(x.v.komT).split('\n')[0].slice(0, 40)) + '”' : '') + '</span>' + (x.tag ? '<em>' + esc(x.tag) + '</em>' : '') + '</button>').join('') + '</div>' +
+    '<p class="hint">Filmy tego klienta i ćwiczenia z ostatnich 14 dni.</p><p class="row2"><button class="b p" type="button" id="cmp-go"' + (CMP.b ? '' : ' disabled') + '>' + ik('side') + ' Porównaj obok siebie</button></p></div>';
+}
+function cmpPickBind(v, redraw){
+  const k = $('#cmpk'); if (!k) return;
+  k.querySelectorAll('[data-cmpb]').forEach(b => b.onclick = () => { CMP.b = b.dataset.cmpb; k.querySelectorAll('[data-cmpb]').forEach(x => x.setAttribute('aria-checked', x === b)); $('#cmp-go').disabled = false; });
+  k.querySelector('[data-cmpx]').onclick = () => { CMP.pick = false; redraw(); };
+  $('#cmp-go').onclick = () => { CMP.on = true; CMP.pick = false; CMP.t = 0; CMP.flip = false; RYSON = false; redraw(); };
+}
+function cmpHtml(a, b){
+  const L = CMP.flip ? [b, a] : [a, b];
+  const stage = (v, i) => { const f = FB[v.file] || { st: 'load' }, c = i ? 'cb' : 'ca';
+    return '<div class="stage cst ' + c + '">' + (f.st === 'ok' ? '<video id="cv' + i + '" src="' + esc(filmUrl(v.file)) + '" playsinline muted preload="auto"></video>'
+      : f.st === 'err' ? '<div class="pmsg"><b>' + esc(f.err) + '</b></div>' : '<div class="pmsg"><b>' + (f.pct ? 'Pobieram film…' : 'Łączę z Dyskiem…') + '</b><span class="ld"><b style="width:' + (f.pct || 0) + '%"></b></span></div>') +
+      '<span class="ctag"><i class="' + c + '"></i>' + esc(dm(v.at)) + ' · seria ' + esc(v.set) + ' · ' + cmpWhat(v) + '</span></div>'; };
+  const ok = L.every(v => FB[v.file] && FB[v.file].st === 'ok'), dis = ok ? '' : ' disabled';
+  const small = (v, i) => '<div class="tl sm"><span class="cl"><i class="' + (i ? 'cb' : 'ca') + '"></i>' + esc(dm(v.at)) + '</span><div class="bar"><input type="range" id="cmr' + i + '" min="0" max="1" step="0.01" value="0" aria-label="Przesuń tylko film z ' + esc(dm(v.at)) + '"' + dis + '><span class="cst0" id="cms' + i + '"></span></div><span id="cmt' + i + '">–</span></div>';
+  const row = (t, f) => '<tr><th scope="row">' + t + '</th>' + L.map(f).map(x => '<td>' + x + '</td>').join('') + '</tr>';
+  const vbt = L.some(v => v.vbt !== undefined && v.vbt !== '');
+  return '<div class="card cmpv"><div class="pv cmp"><div class="cmps">' + L.map(stage).join('') + '</div><div class="ctl">' +
+    '<div class="tl"><span id="cmt">0:00,0</span><div class="bar"><input type="range" id="cmr" min="0" max="1" step="0.01" value="0" aria-label="Chwila obu filmów"' + dis + '></div><span id="cmd">–</span></div>' +
+    L.map(small).join('') +
+    '<div class="btns"><button class="ib" type="button" data-cm="back" aria-label="Klatka wstecz"' + dis + '>‹ klatka</button><button class="ib big" type="button" data-cm="play" aria-label="Odtwarzaj oba"' + dis + '>' + ik('play') + '</button><button class="ib" type="button" data-cm="fwd" aria-label="Klatka naprzód"' + dis + '>klatka ›</button>' +
+    '<div class="spd" role="group" aria-label="Prędkość">' + [[0.25, '¼×'], [0.5, '½×'], [1, '1×']].map(x => '<button class="ib" type="button" data-spd="' + x[0] + '" aria-pressed="' + (VSPD === x[0]) + '"' + dis + '>' + x[1] + '</button>').join('') + '</div>' +
+    '<button class="ib" type="button" data-cm="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>' + ik('again') + '</button><span class="sp"></span>' +
+    '<button class="ib" type="button" data-cm="sync" title="Ustaw oba filmy małymi paskami na początku powtórzenia"' + dis + '>' + ik('prev2') + ' Wyrównaj start</button><button class="ib" type="button" data-cm="swap">' + ik('swap') + ' Zamień</button><button class="ib" type="button" data-cm="x">' + ik('close') + ' Zakończ</button></div>' +
+    '<p class="hint" id="cmm" role="status">Ustaw oba filmy małymi paskami (albo klatkami) na początku powtórzenia i naciśnij „Wyrównaj start”. Wspólny pasek przesuwa wtedy oba filmy.</p></div></div>' +
+    '<div class="cmpt"><table><thead><tr><th></th>' + L.map((v, i) => '<th scope="col"><i class="' + (i ? 'cb' : 'ca') + '"></i>' + esc(dowDm(v.at)) + '</th>').join('') + '</tr></thead><tbody>' +
+    row('Seria', v => esc(v.set) + ' · tydz. ' + esc(v.week) + ' ' + esc(v.day)) + row('Ciężar', cmpWhat) + row('Wysiłek', cmpLight) +
+    (vbt ? row('Prędkość', v => v.vbt !== undefined && v.vbt !== '' ? pl(v.vbt) + ' m/s' : '–') : '') +
+    row('Twoja uwaga', v => v.komT ? esc(TL.komShared(v.komT).split('\n')[0].slice(0, 80)) : '–') + '</tbody></table></div></div>';
+}
+function cmpLoad(a, b, redraw){
+  const L = CMP.flip ? [b, a] : [a, b];
+  L.forEach(v => { if (!FB[v.file]) filmLoad(v.file, redraw); });
+  if (L.every(v => FB[v.file] && FB[v.file].st === 'ok')) cmpBind(L, redraw);
+  const box = document.querySelector('.pv.cmp');
+  box.querySelector('[data-cm="x"]').onclick = () => { CMP.on = false; redraw(); };
+  box.querySelector('[data-cm="swap"]').onclick = () => { CMP.flip = !CMP.flip; redraw(); };
+}
+function cmpBind(L, redraw){
+  const box = document.querySelector('.pv.cmp'), V = [$('#cv0'), $('#cv1')], K = L.map(vKey), r = $('#cmr'), R = [$('#cmr0'), $('#cmr1')];
+  const st = i => CMP.s[K[i]] || 0, dur = i => V[i].duration || 0;
+  const rng = () => TL.cmpRange(st(0), st(1), dur(0), dur(1));
+  const pct = (el, x, lo, hi) => el.style.setProperty('--p', ((x - lo) / ((hi - lo) || 1) * 100) + '%');
+  const draw = () => { if (!V[0].isConnected) return; const g = rng();
+    if (!V[0].paused) CMP.t = V[0].currentTime - st(0);
+    $('#cmt').textContent = (CMP.t < -0.05 ? '−' : '') + tFmt(Math.abs(CMP.t), true); $('#cmd').textContent = tFmt(g.hi, true);
+    r.min = g.lo; r.max = g.hi; r.value = CMP.t; pct(r, CMP.t, g.lo, g.hi);
+    V.forEach((x, i) => { const d = dur(i); R[i].max = d; R[i].value = x.currentTime; pct(R[i], x.currentTime, 0, d); $('#cmt' + i).textContent = tFmt(x.currentTime, true);
+      const m = $('#cms' + i); m.hidden = !st(i); if (d) m.style.left = 'calc(11px + (100% - 22px) * ' + (st(i) / d) + ')'; });
+    const p = box.querySelector('[data-cm="play"]'); p.innerHTML = ik(V[0].paused ? 'play' : 'pause'); p.setAttribute('aria-label', V[0].paused ? 'Odtwarzaj oba' : 'Pauza'); };
+  const seek = t => { const g = rng(); CMP.t = Math.min(g.hi, Math.max(g.lo, t)); V.forEach((x, i) => { x.currentTime = st(i) + CMP.t; }); draw(); };
+  // lewy film prowadzi; prawy poprawiany, gdy odjedzie o więcej niż ok. 2 klatki
+  let on = false;
+  const frame = () => { if (!on || !V[0].isConnected) return; const g = rng(); CMP.t = V[0].currentTime - st(0);
+    if (CMP.t >= g.hi - 0.03 || V[0].ended) { if (VLOOP) { seek(g.lo); V[1].play().catch(() => {}); } else { V[0].pause(); return; } }
+    else if (Math.abs(TL.cmpDrift(V[0].currentTime, V[1].currentTime, st(0), st(1))) > 0.07) V[1].currentTime = st(1) + CMP.t;
+    draw(); next(); };
+  const next = () => V[0].requestVideoFrameCallback ? V[0].requestVideoFrameCallback(frame) : requestAnimationFrame(frame);
+  // rozmiar obrazu wpisany w piksele jak w playerBind (fit): Edge i Chromium potrafią rozciągnąć film mimo object-fit
+  const fit = x => { const sg = x.parentElement, vw = x.videoWidth, vh = x.videoHeight, sw = sg.clientWidth, sh = sg.clientHeight; if (!vw || !vh || !sw || !sh) return;
+    let w = sw, h = sw * vh / vw; if (h > sh) { h = sh; w = sh * vw / vh; } x.style.width = Math.round(w) + 'px'; x.style.height = Math.round(h) + 'px'; };
+  // dwa filmy pionowe (zwykle z telefonu) zawsze obok siebie, także na iPadzie w pionie
+  const tall = () => box.querySelector('.cmps').classList.toggle('tall', V.every(y => y.videoHeight > y.videoWidth));
+  V.forEach(x => { x.playbackRate = VSPD; if (window.ResizeObserver) new ResizeObserver(() => fit(x)).observe(x.parentElement);
+    x.addEventListener('loadedmetadata', () => { fit(x); tall(); if (V.every(y => y.duration > 0)) seek(CMP.t); }); x.addEventListener('seeked', draw); });
+  V[0].addEventListener('play', () => { on = true; const g = rng(); if (CMP.t >= g.hi - 0.03) seek(g.lo); V[1].currentTime = st(1) + CMP.t; V[1].play().catch(() => {}); next(); draw(); });
+  V[0].addEventListener('pause', () => { on = false; V[1].pause(); seek(V[0].currentTime - st(0)); });
+  V.forEach((x, i) => x.addEventListener('error', () => { const f = FB[L[i].file] || {}; if (f.mode === 'sw') filmLoad(L[i].file, redraw, true); }));
+  const step = n => { V[0].pause(); seek(CMP.t + n / FPS); };
+  r.oninput = () => { V[0].pause(); seek(Number(r.value)); };
+  // mały pasek: przesuwa tylko ten film, czyli zmienia jego start względem wspólnej osi
+  R.forEach((el, i) => el.oninput = () => { V[0].pause(); V[i].currentTime = Number(el.value); CMP.s[K[i]] = Math.max(0, Number(el.value) - CMP.t); draw(); });
+  box.querySelectorAll('[data-cm]').forEach(b => { const k = b.dataset.cm; if (k === 'x' || k === 'swap') return; b.onclick = () => {
+    if (k === 'play') V[0].paused ? V[0].play().catch(() => {}) : V[0].pause();
+    if (k === 'back') step(-1); if (k === 'fwd') step(1);
+    if (k === 'loop') { VLOOP = !VLOOP; b.setAttribute('aria-pressed', VLOOP); }
+    if (k === 'sync') { V[0].pause(); V.forEach((x, i) => { CMP.s[K[i]] = x.currentTime; }); CMP.t = 0; draw();
+      $('#cmm').textContent = 'Wyrównane: oba filmy startują razem (' + tFmt(st(0), true) + ' i ' + tFmt(st(1), true) + '). Klatki i wspólny pasek przesuwają teraz oba.'; } }; });
+  box.querySelectorAll('[data-spd]').forEach(b => b.onclick = () => { VSPD = Number(b.dataset.spd); V.forEach(x => { x.playbackRate = VSPD; }); box.querySelectorAll('[data-spd]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+  PVK.v = V[0]; PVK.step = step; PVK.fs = () => {};
+  if (V.every(y => y.duration > 0)) seek(CMP.t); else draw();
+}
 function renderFilmy(who){
   document.body.classList.remove('pvfs'); PVK.v = null;
   const all = PUL.videos.filter(v => !who || v.id === who), list = VALL ? all : all.filter(v => !v.kom || KEEP[vKey(v)]);
   const hasDr = v => DR['kf|' + vKey(v)] || DR['pn|' + vKey(v)];
   if (!list.some(v => vKey(v) === VSEL)) VSEL = list.length ? vKey(list.find(hasDr) || list[0]) : '';   // po odświeżeniu najpierw film z niezapisanym szkicem
   const ix = list.findIndex(v => vKey(v) === VSEL), cur = list[ix];
+  if (!cur || CMP.a !== vKey(cur)) CMP.on = CMP.pick = false;
+  const cmpB = CMP.on ? PUL.videos.find(x => vKey(x) === CMP.b) : null; if (!cmpB) CMP.on = false;
   const what = v => (v.kg !== '' ? pl(v.kg) + ' kg × ' : '') + esc(v.reps) + (v.ocena ? ' · ocena ' + esc(v.ocena) : v.rpe !== '' ? ' · RPE ' + pl(v.rpe) : '') + (/FAIL/.test(v.typ) ? ' · nieudana' : '');
   const badge = v => (v.kom ? (KEEP[vKey(v)] ? '<span class="new done">✓ skomentowany</span>' : '') : '<span class="new">bez komentarza</span>') + (hasDr(v) ? '<span class="new drf">' + ik('edit') + ' szkic</span>' : '');
   const items = list.map(v => '<button class="vi" type="button" data-vk="' + esc(vKey(v)) + '" aria-current="' + (vKey(v) === VSEL) + '"><b>' + esc(v.name) + ' · ' + esc(v.ex) + badge(v) + '</b>' +
@@ -439,7 +537,7 @@ function renderFilmy(who){
   const win = WIN_MQ.matches && !!items;
   const who1 = who ? (PUL.clients.find(c => c.id === who) || {}).name || who : '';
   const sw = cur && list.length > 1 ? '<div class="vsw"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t"><b>Film ' + (ix + 1) + ' z ' + list.length + (cur.kom ? '' : ' · bez komentarza') + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span></div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button></div>' : '';
-  const view = cur ? '<div class="card">' + playerHtml(cur) +
+  const view = cmpB ? cmpHtml(cur, cmpB) : cur ? '<div class="card">' + playerHtml(cur) + (CMP.pick ? cmpPickHtml(cur) : '') +
     (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="wgtor" id="pv-tor"><summary>Tor sztangi i prędkość</summary><div id="pv-torb"></div><p class="row2" id="pv-tors" hidden><button class="b p" type="button" id="pv-torsave">Zapisz tor przy serii</button><span class="hint" id="pv-torm" role="status"></span></p></details>' : '') +
     '<h2 class="mt14">' + esc(cur.name) + ' · ' + esc(cur.ex) + '</h2><p class="muted">' + esc(dowDm(cur.at)) + ' · tydz. ' + esc(cur.week) + ' · ' + esc(cur.day) + ' · seria ' + esc(cur.set) + ' · ' + what(cur) + (FB[cur.file] && FB[cur.file].size ? ' · plik ' + pl((FB[cur.file].size / 1048576).toFixed(FB[cur.file].size < 10485760 ? 1 : 0)) + ' MB' : '') + '</p>' +
     (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="pvh" id="pvh"><summary>Czarny obraz, a słychać dźwięk?</summary><div id="pvh-b" class="hint">Sprawdzam plik…</div></details>' : '') +
@@ -452,13 +550,15 @@ function renderFilmy(who){
     : '<div class="card es"><b>' + (all.length ? 'Wszystkie filmy skomentowane' : 'Brak filmów z 14 dni') + '</b>' + (all.length ? 'Przełącz na „Wszystkie”, żeby obejrzeć skomentowane.' : '') + '</div>';
   $('#main').innerHTML = head('Ostatnie 14 dni' + (who1 ? ' · ' + esc(who1) : ''), 'Filmy', '<div class="chips"><button class="chip" type="button" data-vall="0" aria-pressed="' + !VALL + '">Bez komentarza</button><button class="chip" type="button" data-vall="1" aria-pressed="' + VALL + '">Wszystkie</button>' + (who ? '<a class="chip" href="#filmy">Wszyscy klienci</a>' : '') + '<a class="chip wgb" href="#filmy/wgraj' + (who ? '/' + encodeURIComponent(who) : '') + '">' + ik('upload') + ' Wgraj z komputera</a>' + '</div>') +
     '<div class="pg">' + (win ? '' : sw) + '<div class="vids' + (items ? '' : ' one') + (win ? ' win' + (VWIN && cur ? ' open' : '') : '') + '">' + (items ? '<div class="vlist">' + items + '</div>' : '') +
-    (win && cur && !VWIN ? '' : win && cur ? '<div class="vbk" data-vx></div><div class="vwin" role="dialog" aria-modal="true" aria-label="Film"><div class="vwh"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t"><b>Film ' + (ix + 1) + ' z ' + list.length + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span></div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button><button class="ib vxb" type="button" data-vx aria-label="Zamknij film">' + ik('close') + '</button></div>' + view + '</div>' : view) + '</div></div>';
+    (win && cur && !VWIN ? '' : win && cur ? '<div class="vbk" data-vx></div><div class="vwin" role="dialog" aria-modal="true" aria-label="Film"><div class="vwh"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t">' + (cmpB ? '<b>Porównanie · obok siebie</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + '</span>' : '<b>Film ' + (ix + 1) + ' z ' + list.length + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span>') + '</div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button><button class="ib vxb" type="button" data-vx aria-label="Zamknij film">' + ik('close') + '</button></div>' + view + '</div>' : view) + '</div></div>';
   const redraw = () => { if (location.hash.startsWith('#filmy')) renderFilmy(who); };
-  document.querySelectorAll('[data-vk]').forEach(b => b.onclick = () => { VSEL = b.dataset.vk; VWIN = true; redraw(); });
-  document.querySelectorAll('[data-vx]').forEach(b => b.onclick = () => { VWIN = false; redraw(); const c = document.querySelector('.vi[aria-current="true"]'); if (c) c.focus(); });
-  document.querySelectorAll('[data-vgo]').forEach(b => b.onclick = () => { const n = list[ix + Number(b.dataset.vgo)]; if (n) { VSEL = vKey(n); redraw(); if (!win) window.scrollTo(0, 0); } });
+  document.querySelectorAll('[data-vk]').forEach(b => b.onclick = () => { VSEL = b.dataset.vk; VWIN = true; CMP.on = CMP.pick = false; redraw(); });
+  document.querySelectorAll('[data-vx]').forEach(b => b.onclick = () => { VWIN = false; CMP.on = CMP.pick = false; redraw(); const c = document.querySelector('.vi[aria-current="true"]'); if (c) c.focus(); });
+  document.querySelectorAll('[data-vgo]').forEach(b => b.onclick = () => { const n = list[ix + Number(b.dataset.vgo)]; if (n) { VSEL = vKey(n); CMP.on = CMP.pick = false; redraw(); if (!win) window.scrollTo(0, 0); } });
   document.querySelectorAll('[data-vall]').forEach(b => b.onclick = () => { VALL = b.dataset.vall === '1'; redraw(); });
   if (!cur || (win && !VWIN)) return;               // zamknięte okno: filmu nie pobieramy
+  if (cmpB) return cmpLoad(cur, cmpB, redraw);
+  cmpPickBind(cur, redraw);
   const f = FB[cur.file];
   if (!f) filmLoad(cur.file, redraw);
   else if (f.st === 'ok') playerBind(cur, redraw);
@@ -527,7 +627,7 @@ function playerHtml(v){
     '<div class="fst" id="pvf" hidden></div><div class="tl"><span id="pvt">0:00,0</span><div class="bar"><input type="range" id="pvr" min="0" max="1" step="0.01" value="0" aria-label="Chwila filmu"' + dis + '><span class="mk" id="pvm"></span></div><span id="pvd">–</span></div>' +
     '<div class="btns"><button class="ib" type="button" data-pv="back" aria-label="Klatka wstecz"' + dis + '>‹ klatka</button><button class="ib big" type="button" data-pv="play" aria-label="Odtwarzaj"' + dis + '>' + ik('play') + '</button><button class="ib" type="button" data-pv="fwd" aria-label="Klatka naprzód"' + dis + '>klatka ›</button><span class="sp"></span>' +
     '<div class="spd" role="group" aria-label="Prędkość">' + [[0.25, '¼×'], [0.5, '½×'], [1, '1×']].map(x => '<button class="ib" type="button" data-spd="' + x[0] + '" aria-pressed="' + (VSPD === x[0]) + '"' + dis + '>' + x[1] + '</button>').join('') + '</div>' +
-    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>' + ik('again') + '</button><button class="ib rysb" type="button" data-pv="draw" aria-pressed="' + (RYSON && f.st === 'ok') + '" title="Rysuj po filmie: linie, kąty, napisy"' + dis + '>' + ik('edit') + ' Rysuj</button>' + hq('filmy', 'klawisze i gesty w odtwarzaczu') + '<button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">' + ik('close') + '</button></div>' +
+    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>' + ik('again') + '</button><button class="ib rysb" type="button" data-pv="draw" aria-pressed="' + (RYSON && f.st === 'ok') + '" title="Rysuj po filmie: linie, kąty, napisy"' + dis + '>' + ik('edit') + ' Rysuj</button>' + (TL.cmpCands(PUL.videos, v).length ? '<button class="ib cmpb" type="button" data-pv="cmp" aria-pressed="' + (CMP.pick && CMP.a === vKey(v)) + '" title="Porównaj z innym filmem tego ćwiczenia"' + dis + '>' + ik('side') + ' Porównaj</button>' : '') + hq('filmy', 'klawisze i gesty w odtwarzaczu') + '<button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">' + ik('close') + '</button></div>' +
     '<div class="rtb" id="pvrt" hidden></div>' +
     '<div class="hint tch">Powiększ dwoma palcami, przesuń jednym. Dwa dotknięcia = z powrotem 1×.</div></div></div>';
 }
@@ -587,7 +687,8 @@ function playerBind(v, redraw){
     if (k === 'back') step(-1); if (k === 'fwd') step(1);
     if (k === 'loop') { VLOOP = !VLOOP; vid.loop = VLOOP; b.setAttribute('aria-pressed', VLOOP); }
     if (k === 'fs') fs();
-    if (k === 'draw' && rb) rb.toggle(); });
+    if (k === 'draw' && rb) rb.toggle();
+    if (k === 'cmp') { CMP.pick = !(CMP.pick && CMP.a === vKey(v)); CMP.a = vKey(v); const c = TL.cmpCands(PUL.videos, v); if (!c.some(x => vKey(x.v) === CMP.b)) CMP.b = c.length ? vKey(c[0].v) : ''; redraw(); } });
   pv.querySelectorAll('[data-spd]').forEach(b => b.onclick = () => { VSPD = Number(b.dataset.spd); vid.playbackRate = VSPD; pv.querySelectorAll('[data-spd]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
   // powiększanie: dwa palce = skala, jeden palec przy powiększeniu = przesunięcie, dwa dotknięcia = 1×; na komputerze kółko myszy
   const P = new Map(); let g = null, lastTap = 0;

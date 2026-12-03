@@ -116,6 +116,12 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Znak ? (`hq(id, co)`, `.hq`): tylko przy karcie, w której coś działa bez widocznego przycisku (przeciąganie, Shift, klawisze, gesty rysika). Widoczne kółko 24 px, cel dotyku 44 px, `aria-label` „Pomoc: …”. Nowy ukryty gest = temat w pliku + znak ? przy jego karcie.
 - „Pierwsze kroki” (`web/pierwsze-kroki.html`): zwykła strona dla nowego klienta, bez skryptów i bez klucza, na tokenach; zrzuty w `web/pk/` rysuje `tools/pk-zrzuty.js` (dane przykładowe, 2×). Zmiana wyglądu karty ćwiczenia, świateł, podsumowania albo ekranu powitalnego = uruchom narzędzie ponownie.
 
+## Porównanie filmów (panel)
+
+- W odtwarzaczu Filmów przycisk zwykły „Porównaj” (ikona `side`), tylko gdy klient ma inny film tego ćwiczenia z 14 dni. Wybór drugiego filmu w karcie `.cmpk` w prawej kolumnie okna: lista `.cmpi` (zaznaczony = obwódka akcentu), jeden przycisk główny „Porównaj obok siebie”.
+- Widok porównania zajmuje całą szerokość okna: dwa filmy obok siebie, na iPadzie w pionie jeden nad drugim, ale dwa filmy pionowe zawsze obok siebie (`.cmps.tall`). Lewy film = `--k3`, prawy = `--k1` (te same tokeny co kolory klientów w kalendarzu): kropka w plakietce `.ctag`, kolor małego paska i kropka w tabeli. Wspólny pasek w kolorze akcentu, jak w zwykłym odtwarzaczu; kreska `.cst0` na małym pasku = start filmu po „Wyrównaj start”.
+- Pod filmami tabela `.cmpt` (seria, ciężar, wysiłek słowem ze światłem, prędkość, gdy jest, Twoja uwaga). Bez rysowania i pełnego ekranu w porównaniu.
+
 ## Autozapis szkiców (panel)
 
 - Pole panelu, w którym trener pisze dłuższy tekst albo zmienia plan (komentarz sesji i filmu, wnioski, blok, „Edytuj” w Planie, następny blok, edytor jednostki), zapisuje szkic sam w `sessionStorage` karty (`DR_KINDS` w `web/trener.js`). Nowe takie pole = wpis w `DR_KINDS` + `drMark(id)` pod polem + `drBan(id, st, 'niezapisany …')` nad nim.
