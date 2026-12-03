@@ -1685,6 +1685,90 @@
     } else if (left > 1 && left >= days) note = { k: 'few', left, days };
     return { from: r.from, to: r.to, n, done, left, days, queue, next, items, note };
   };
+  /* ---------- frekwencja i tydzień bloku (3.12.2026, karta klienta w panelu) ----------
+   * Jednostka planu = wiersze Planu trenera (bez własnych W / historii H, prowadzonych P i samych dopisanych przez klienta).
+   * Zrobiona = doneUnits (ta sama reguła co unitsDone_). Dzień zrobionej = Sesje.start, bez niego pierwsza zaliczona seria, potem data z planu
+   * (tak jak Kalendarz w panelu, trKalendarz_). Niezrobiona: data z planu; okno tygodnia (Plan „okno”) jest zaległe dopiero po niedzieli.
+   * Bez daty = nie liczy się do frekwencji (osobny licznik). Pominięta przez trenera (Plan „pominieta”) = poza frekwencją.
+   * Serwer (fillDates_) wpisywał niezrobionym jednostkom bez daty dzisiejszy dzień: z kilku tygodni z niezrobionymi jednostkami „na dziś”
+   * zostaje tylko najwcześniejszy, reszta liczy się jak bez daty.
+   */
+  L.ATT_WEEKS = 8;
+  L.ATT_OK = 80;            // frekwencja ≥ 80% = zielona, ≥ 60% = uwaga, niżej = czerwona [do ustalenia z trenerem]
+  L.ATT_WARN = 60;
+  /** jednostki planu klienta z datą i stanem: [{week, day, title, block, date, st: done | miss | wait | undated | skip, kind: plan | extra, win}] */
+  L.attUnits = (d, today) => {
+    const t = v => String(v === undefined || v === null ? '' : v).trim(), key = (w, j) => Number(w) + '|' + t(j);
+    const U = {}, order = [];
+    (d.plan || []).forEach(r => {
+      const k = key(r.week, r.day); if (!t(r.day)) return;
+      const u = U[k] || (U[k] = { week: Number(r.week), day: t(r.day), title: '', block: '', date: '', own: false, led: false, rows: 0, skip: false, win: false });
+      if (!order.includes(k)) order.push(k);
+      if (r.own) u.own = true; if (r.led) u.led = true; if (r.uskip) u.skip = true; if (r.win) u.win = true;
+      if (r.added && !r.coach) return;               // ćwiczenie dopisane przez klienta nie robi z jednostki planu
+      u.rows++; u.title = u.title || t(r.title); u.block = u.block || t(r.block);
+      const dt = t(r.date).slice(0, 10); if (/^\d{4}-\d{2}-\d{2}$/.test(dt) && (!u.date || dt < u.date)) u.date = dt;
+    });
+    const done = L.doneUnits(d.plan, d.sessions, d.logs), real = {};
+    (d.logs || []).forEach(l => { const se = t(l.seria); if (!se || se === '0' || /^R/i.test(se)) return;
+      if (t(l.wykonane).toUpperCase() !== 'TAK' && !/FAIL/i.test(t(l.typ))) return;
+      const k = key(l.tydzien, l.jednostka), dy = l.zapisano ? L.stanDay(l.zapisano) : ''; if (dy && (!real[k] || dy < real[k])) real[k] = dy; });
+    (d.sessions || []).forEach(s => { if (/T/.test(t(s.start))) real[key(s.tydzien, s.jednostka)] = L.stanDay(s.start); });
+    const out = order.map(k => { const u = U[k], extra = u.own || u.led;
+      if (!u.rows && !extra) return null;
+      const o = { week: u.week, day: u.day, title: u.title, block: u.block, date: u.date, win: u.win, kind: extra ? 'extra' : 'plan', st: '' };
+      if (done[k]) { o.st = 'done'; o.date = real[k] || u.date; }
+      else if (extra) return null;                   // niezrobiony własny / prowadzony nie jest zaległością
+      else if (u.skip) o.st = 'skip';
+      else if (!u.date) o.st = 'undated';
+      return o; }).filter(Boolean);
+    // dawne fillDates_: niezrobione „na dziś” z kilku tygodni = jednostki bez daty, poza najwcześniejszym tygodniem
+    const tw = out.filter(o => !o.st && !o.win && o.kind === 'plan' && o.date === today).map(o => o.week), low = tw.length ? Math.min(...tw) : null;
+    out.forEach(o => { if (o.st) return; if (low !== null && !o.win && o.date === today && o.week !== low) { o.st = 'undated'; o.date = ''; return; }
+      o.st = (o.win ? L.winRange(o.date).to : o.date) < today ? 'miss' : 'wait'; });
+    return out;
+  };
+  /**
+   * Frekwencja z ostatnich n tygodni (pn–nd, z bieżącym): d = {plan, sessions, logs} jak w getData / trKlient.
+   * → {weeks: [{mon, done, miss, wait, extra, units}], done, due, pct, w4: {done, due, pct}, undated, skip}; pct = zrobione ÷ (zrobione + zaległe), null bez zaległych i zrobionych.
+   * Zrobiona liczy się w tygodniu, w którym ją zrobiono; jeszcze nie zaległa (wait) nie obniża frekwencji.
+   */
+  L.attendance = (d, today, n) => {
+    n = n || L.ATT_WEEKS;
+    const all = L.attUnits(d, today), mon = L.mondayOf(today), from = L.addDays(mon, -7 * (n - 1)), to = L.addDays(mon, 6);
+    const weeks = Array.from({ length: n }, (_, i) => ({ mon: L.addDays(from, 7 * i), done: 0, miss: 0, wait: 0, extra: 0, units: [] }));
+    all.forEach(u => { if (!u.date || u.date < from || u.date > to || u.st === 'undated' || u.st === 'skip') return;
+      const w = weeks[Math.floor(L.dayDiff(from, u.date) / 7)];
+      w.units.push(u); if (u.kind === 'extra') w.extra++; else w[u.st]++; });
+    weeks.forEach(w => w.units.sort((a, b) => a.date.localeCompare(b.date) || L.dayCmp(a, b)));
+    const pc = (a, b) => b ? Math.round(a / b * 100) : null, sum = (ws, f) => ws.reduce((s, w) => s + w[f], 0);
+    const W4 = weeks.slice(-4), done = sum(weeks, 'done'), due = done + sum(weeks, 'miss'), d4 = sum(W4, 'done'), u4 = d4 + sum(W4, 'miss');
+    return { weeks, done, due, pct: pc(done, due), w4: { done: d4, due: u4, pct: pc(d4, u4) },
+      undated: all.filter(u => u.st === 'undated').length, skip: all.filter(u => u.st === 'skip' && u.date >= from && u.date <= to).length };
+  };
+  /** poziom frekwencji: lv-ok / lv-warn / lv-bad, '' bez danych */
+  L.attLv = p => p === null || p === undefined ? '' : p >= L.ATT_OK ? 'lv-ok' : p >= L.ATT_WARN ? 'lv-warn' : 'lv-bad';
+  /**
+   * Bieżący tydzień bloku: ostatni (najwyższy) tydzień planu z jednostką zrobioną albo z datą do dziś; tydzień bloku = miejsce wśród tygodni tego bloku.
+   * → {block, w, n, week} | + ended: true (blok skończony, dalej nic) | + start: dzień (ten tydzień bloku zacznie się później, np. nowy blok) | null bez planu
+   * Plan bez dat (sam „undated”): pierwszy tydzień z niezrobioną jednostką.
+   */
+  L.blockWeek = (d, today) => {
+    const all = L.attUnits(d, today).filter(u => u.kind === 'plan' && u.st !== 'skip');
+    if (!all.length) return null;
+    const at = all.filter(u => u.st === 'done' || (u.date && u.date <= today)).sort((a, b) => a.week - b.week).pop()
+      || all.filter(u => u.st === 'undated').sort((a, b) => a.week - b.week)[0];
+    if (!at) { const nx = all.filter(u => u.date).sort((a, b) => a.date.localeCompare(b.date))[0]; return { block: nx.block, w: 1, n: [...new Set(all.filter(x => x.block === nx.block).map(x => x.week))].length, week: nx.week, start: nx.date }; }
+    const pos = u => { const ws = [...new Set(all.filter(x => x.block === u.block).map(x => x.week))].sort((a, b) => a - b); return { block: u.block, w: ws.indexOf(u.week) + 1, n: ws.length, week: u.week }; };
+    const mon = L.mondayOf(today), endOf = u => u.win ? L.winRange(u.date).to : u.date;
+    const last = all.filter(u => u.week === at.week && u.date).map(endOf).sort().pop();
+    if (!last || L.mondayOf(last) >= mon || all.some(u => u.week === at.week && u.st === 'wait')) return pos(at);
+    // tydzień planu już za nami: następny z datą (w tym tygodniu = bieżący, później = start), bez daty = bieżący, nic = blok skończony
+    const nx = all.filter(u => u.week > at.week && u.date).sort((a, b) => a.date.localeCompare(b.date))[0];
+    if (nx) return L.mondayOf(nx.date) <= mon ? pos(nx) : Object.assign(pos(nx), { start: nx.date });
+    const un = all.filter(u => u.week > at.week && u.st === 'undated').sort((a, b) => a.week - b.week)[0];
+    return un ? pos(un) : Object.assign(pos(at), { ended: true });
+  };
   /**
    * Ostatnio otwarta jednostka po ponownym uruchomieniu aplikacji (system zamknął ją w tle).
    * saved = {w, d, t (dzień RRRR-MM-DD), at (ms)} z pamięci telefonu; wraca do niej tego samego dnia albo do KEEP_UNIT_H godzin

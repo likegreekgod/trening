@@ -2048,15 +2048,39 @@ async function kDel(u){
 /* ---------- karta klienta (v87: nagłówek z sygnałami i „Prowadź trening”, przegląd jak na telefonie) ---------- */
 /** faktyczny dzień jednostki z Sesje.start (klucz tydzień|jednostka) */
 function sesDates(d){ const o = {}; (d.sessions || []).forEach(s => { if (/T/.test(String(s.start || ''))) o[uKey(s.tydzien, s.jednostka)] = TL.localDate(new Date(s.start)); }); return o; }
+/** tydzień bloku w nagłówku i w karcie Frekwencja (lib blockWeek: jednostki bez daty i okno tygodnia liczone jak w Kalendarzu) */
+function bwTxt(b){
+  if (!b) return 'Bez planu';
+  const nm = b.block ? 'Blok ' + esc(b.block) : 'Plan';
+  return b.start ? nm + ' od ' + esc(dm(b.start)) : b.ended ? nm + ' zakończony' : nm + ' · tydz. ' + b.w + ' z ' + b.n;
+}
+/** Frekwencja (3.12.2026): zrobione z zaplanowanych w 8 tygodniach, tydzień po tygodniu (lib attendance) */
+const ATT_ST = { done: ['d', 'zrobiony'], miss: ['m', 'opuszczony'], wait: ['w', 'zaplanowany'], extra: ['x', 'poza planem'] };
+function attCard(d, today){
+  const a = TL.attendance(d, today), lv = TL.attLv(a.pct), b = TL.blockWeek(d, today), now = TL.mondayOf(today);
+  const any = a.weeks.some(w => w.units.length);
+  const cols = a.weeks.map(w => {
+    const plan = w.done + w.miss + w.wait, cur = w.mon === now;
+    const dots = w.units.map(u => { const k = u.kind === 'extra' ? 'extra' : u.st, t = ATT_ST[k];
+      return '<i class="' + t[0] + '" title="' + esc(u.day + (u.title && u.title !== u.day ? ' ' + u.title : '') + ' · ' + t[1] + (u.date ? ' ' + dm(u.date) : '')) + '">' + (k === 'miss' ? '×' : k === 'extra' ? '+' : '') + '</i>'; }).join('');
+    const lbl = (cur ? 'ten tydzień' : 'tydzień od ' + dm(w.mon)) + ': ' + (plan ? w.done + ' z ' + plan + ' z planu' : 'bez planu') + (w.miss ? ', ' + w.miss + ' opuszczone' : '') + (w.extra ? ', ' + w.extra + ' poza planem' : '');
+    return '<li class="' + (cur ? 'now' : '') + '" aria-label="' + esc(lbl) + '"><span class="atd">' + dots + '</span><b class="mono">' + (plan ? w.done + '/' + plan : '–') + '</b><small>' + (cur ? 'teraz' : esc(dm(w.mon))) + '</small></li>'; }).join('');
+  const sub = a.due ? a.done + ' z ' + a.due + ' ' + plN(a.due, 'treningu', 'treningów', 'treningów') + ' z planu · ' + a.weeks.length + ' tyg.' : 'Brak treningów z planu do dziś w ' + a.weeks.length + ' tyg.';
+  const w4 = a.w4.due ? 'ostatnie 4 tyg.: ' + a.w4.pct + '% (' + a.w4.done + ' z ' + a.w4.due + ')' : '';
+  const notes = [a.undated ? a.undated + ' ' + plN(a.undated, 'trening', 'treningi', 'treningów') + ' bez daty ' + plN(a.undated, 'nie liczy', 'nie liczą', 'nie liczy') + ' się do frekwencji.' : '',
+    a.skip ? a.skip + ' ' + plN(a.skip, 'pominięty', 'pominięte', 'pominiętych') + ' przez Ciebie poza frekwencją.' : ''].filter(Boolean).join(' ');
+  return '<div class="card att ' + lv + '" id="att"><div class="hrow"><h2>Frekwencja</h2><span class="atb">' + bwTxt(b) + '</span></div>' +
+    '<div class="atn"><b>' + (a.pct === null ? '–' : a.pct + '%') + '</b><span>' + esc(sub) + (w4 ? '<br>' + esc(w4) : '') + '</span></div>' +
+    (any ? '<ol class="atw" aria-label="Treningi tydzień po tygodniu">' + cols + '</ol>' +
+      '<p class="legend atl"><i class="d"></i> zrobiony <i class="m">×</i> opuszczony <i class="w"></i> zaplanowany <i class="x">+</i> poza planem (własny, z Tobą)</p>' : '') +
+    (notes ? '<p class="legend">' + esc(notes) + '</p>' : '') + '</div>';
+}
 /** nagłówek karty klienta z zakładkami; pełny po trKlient (CK), lekki z listy klientów (ustawienia bez wczytywania karty, też nieaktywny klient) */
 function khHtml(id, tab){
   const c = PUL.clients.find(x => x.id === id), d = CK[id], k = KL && KL.find(x => x.id === id), today = PUL.today;
   let eb = '', pills = '', name = (d && d.cfg.name) || (k && k.name) || (c && c.name) || id;
   if (d) {
-    const dates = sesDates(d);
-    const cur = (d.plan || []).filter(r => !r.own && !r.led).map(r => ({ r, dt: dates[uKey(r.week, r.day)] || r.date })).filter(x => x.dt && x.dt <= today).sort((a, b) => a.dt.localeCompare(b.dt)).pop();
-    const blk = cur && cur.r.block, bw = blk ? [...new Set((d.plan || []).filter(r => r.block === blk && !r.own && !r.led).map(r => r.week))].sort((a, b) => a - b) : [];
-    eb = [blk ? 'Blok ' + esc(blk) + ' · tydz. ' + (bw.indexOf(cur.r.week) + 1) + ' z ' + bw.length : 'Bez bloku', d.cfg.simple ? 'Prosty' : 'PRO']
+    eb = [bwTxt(TL.blockWeek(d, today)), d.cfg.simple ? 'Prosty' : 'PRO']
       .concat(!d.cfg.simple && d.cfg.scale === 'RIR' ? ['RIR'] : []).concat(d.cfg.masters ? ['masters'] : []).concat(d.cfg.active === false ? ['nieaktywny'] : []).join(' · ');
     // sygnały z Przeglądu + dyspozycja z ostatnich 3 dni, gdy nie „OK”
     const rd = (d.readiness || []).slice().sort((a, b) => String(a.data).localeCompare(String(b.data))).pop();
@@ -2223,7 +2247,7 @@ function przeglad(d, c, sets, dates, today, rd){
     return '<div class="sg"><div><b>' + esc(r.name) + '</b><small>' + (ser.length > 1 ? 'od ' + esc(dm(f.date)) + ': ' + (dv >= 0 ? '+' : '−') + esc(fmt1(Math.abs(dv))) + ' kg' : 'jeden wynik') + (r.oly ? ' · najlepsze kg' : '') + '</small></div>' +
       spark(ser.map(p => p.v), 110, 32) + '<span class="mono">' + esc(fmt1(l.v)) + ' kg</span></div>'; }).join('') : '<p class="muted">Brak wyników ćwiczeń głównych (prio A).</p>') + '</div>';
   const tonC = '<div class="card"><h2>Tonaż tygodniowy</h2>' + bars(ton.map(x => ({ week: x.week, v: x.ton })), 'Tonaż w 12 tygodniach') + '</div>';
-  return stats + '<div class="kov"><div class="stack">' + pkgCard(d) + sesH + '</div><div class="stack">' + sila + tonC + cialoCard(d, today) + '</div></div>';
+  return stats + '<div class="kov"><div class="stack">' + attCard(d, today) + pkgCard(d) + sesH + '</div><div class="stack">' + sila + tonC + cialoCard(d, today) + '</div></div>';
 }
 /** Ciało (punkt 15 przeglądu v80): masa z wykresem i obwody ze zmianą w 12 tygodniach; tylko klient z Klienci W „cialo” = TAK */
 function cialoCard(d, today){

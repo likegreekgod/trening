@@ -57,7 +57,11 @@
               "Rozliczenia: miesiąc prowadzonych treningów z **Pobierz CSV** i lista wszystkich pakietów, najmniej zostało na górze."] },
       { "id": "bloki", "h": "Zamknięcie bloku i następny blok", "k": "blok zamknij wnioski dla klienta szkic ai następny blok",
         "t": ["Karta klienta → **Bloki**: **Wnioski (tylko Ty)** i **Dla klienta**. Klient widzi tylko drugie pole, w raporcie po bloku.",
-              "**Szkic AI** pisze propozycję z danych bloku (bez imienia); zapisujesz dopiero Ty. **Następny blok** szkicuje plan, który po **Wczytaj do planu** trafia do planu klienta."] }
+              "**Szkic AI** pisze propozycję z danych bloku (bez imienia); zapisujesz dopiero Ty. **Następny blok** szkicuje plan, który po **Wczytaj do planu** trafia do planu klienta."] },
+      { "id": "frekwencja", "h": "Frekwencja i tydzień bloku", "k": "frekwencja obecność opuszczone zaległe tydzień bloku okno bez daty",
+        "t": ["Karta klienta → **Przegląd** → **Frekwencja**: zrobione treningi z planu z ostatnich 8 tygodni, procent i osobno ostatnie 4 tygodnie. Kwadrat = jednostka: pełny zrobiony, **×** opuszczony, przerywany zaplanowany, **+** poza planem (własny albo z Tobą, nie wchodzi do procentu).",
+              "Opuszczony = niezrobiony, a jego dzień już minął; okno tygodnia dopiero po niedzieli. Zrobiony później liczy się w tygodniu, w którym go zrobiono. Jednostki bez daty i pominięte przez Ciebie nie liczą się wcale.",
+              "**Blok · tydz. X z Y** nad imieniem i w karcie to ostatni tydzień planu, który już się zaczął. Gdy następny blok dopiero ruszy, widać „od” i datę."] }
     ] },
     { "h": "Claude", "tematy": [
       { "id": "claude", "h": "Panel w Claude", "k": "claude mcp konektor narzędzia karta polecenie",
