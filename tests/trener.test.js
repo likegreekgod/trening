@@ -2135,3 +2135,55 @@ test('panel: czytelność Dziś, Kalendarz, Klienci, karta klienta, link klienta
   if (process.env.A11Y_DUMP) fs.writeFileSync(process.env.A11Y_DUMP, [...new Set(bad)].join('\n'));
   assert.deepEqual([...new Set(bad)], []);
 });
+
+test('panel: autozapis szkiców w karcie przeglądarki (komentarz sesji, edytor jednostki)', async () => {
+  const calls = [], { ctx, p } = await page(calls, { loggedIn: true });
+  const T = 'details.ses[open] .kedit textarea';
+  // komentarz do sesji: pisanie → dopisek „Szkic zachowany”, tekst tylko w sessionStorage (localStorage bez danych klientów)
+  await p.goto(base + 'trener.html#k/ania/sesje'); await p.waitForSelector(T);
+  await p.fill(T, 'Kolano: w czwartek lżej.');
+  await p.waitForFunction(() => /Szkic zachowany/.test((document.querySelector('details.ses[open] .dft') || {}).textContent));
+  assert.match(await p.evaluate(() => sessionStorage.getItem('tr_szkice')), /Kolano: w czwartek lżej/);
+  assert.ok(!/Kolano/.test(await p.evaluate(() => JSON.stringify(localStorage))));
+  // odświeżenie: tekst wraca z paskiem „Przywrócono…”; „Odrzuć szkic” czyści pole i pamięć karty
+  await p.reload(); await p.waitForSelector(T);
+  assert.equal(await p.inputValue(T), 'Kolano: w czwartek lżej.');
+  assert.match(await p.textContent('details.ses[open] .rst'), /Przywrócono niezapisany komentarz/);
+  await p.click('details.ses[open] [data-drx]'); await p.waitForSelector('details.ses[open] .rst', { state: 'detached' });
+  assert.equal(await p.inputValue(T), '');
+  assert.equal(await p.evaluate(() => sessionStorage.getItem('tr_szkice')), null);
+  // zapis = szkic znika (po odświeżeniu bez paska)
+  await p.fill(T, 'Równe serie.');
+  await p.waitForFunction(() => /Równe serie/.test(sessionStorage.getItem('tr_szkice') || ''));
+  await p.click('details.ses[open] .kedit [data-k="save"]'); await p.waitForSelector('details.ses[open] .kedit .saved');
+  await p.waitForFunction(() => sessionStorage.getItem('tr_szkice') === null);
+  await p.reload(); await p.waitForSelector('details.ses[open] .kedit');
+  assert.ok(!(await p.$('details.ses[open] .rst')), 'details.ses[open] .rst');
+  // komentarz do filmu: po odświeżeniu film ze szkicem ma znacznik „szkic”, a w polu wraca tekst
+  await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('.vi');
+  await p.click('.vi'); await p.waitForSelector('#kf-txt');
+  await p.fill('#kf-txt', 'Łokcie wyżej.');
+  await p.waitForFunction(() => /Łokcie wyżej/.test(sessionStorage.getItem('tr_szkice') || ''));
+  await p.reload(); await p.waitForSelector('.vi .drf');
+  await p.click('.vi:has(.drf)'); await p.waitForSelector('#kf-txt');
+  assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wyżej.');
+  assert.match(await p.textContent('#kfw .rst'), /Przywrócono niezapisany komentarz do filmu/);
+  await p.keyboard.press('Escape');
+  // edytor jednostki: okno zamyka się przy odświeżeniu → w Kalendarzu „Wróć do edycji” z tymi samymi zmianami
+  await p.goto(base + 'trener.html#kalendarz'); await p.waitForSelector('.kal');
+  await p.click('.ku:has-text("Ania"):has-text("Góra")'); await p.click('#kw [data-kwedit]'); await p.waitForSelector('#kw .ke[data-ke]');
+  await p.fill('#kw [data-ke="0"] [data-kef="sets"]', '5');
+  await p.waitForFunction(() => /"ke\|ania/.test(sessionStorage.getItem('tr_szkice') || ''));
+  await p.reload(); await p.waitForSelector('.kal');
+  assert.ok(!(await p.$('#kw')), '#kw');
+  assert.match(await p.textContent('.drk'), /Niezapisane zmiany jednostki.*Ania/);
+  await p.click('.drk [data-drke]'); await p.waitForSelector('#kw .ke[data-ke]');
+  assert.equal(await p.inputValue('#kw [data-ke="0"] [data-kef="sets"]'), '5');
+  assert.equal(await p.isDisabled('#kw [data-kesave]'), false);
+  assert.ok(!(await p.$('.drk')), '.drk');
+  // wylogowanie czyści szkice tej karty
+  await p.evaluate(() => logout());
+  assert.equal(await p.evaluate(() => sessionStorage.getItem('tr_szkice')), null);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});

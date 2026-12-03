@@ -1637,3 +1637,20 @@ test('blockWeek: bieżący tydzień, start następnego bloku, blok skończony', 
   assert.deepEqual(L.blockWeek({ plan: d.plan.slice(-1), logs: [], sessions: [] }, '2026-11-18'), { block: 'B2', w: 1, n: 1, week: 5, start: '2026-12-08' });
   assert.equal(L.blockWeek({ plan: [], logs: [], sessions: [] }, '2026-11-18'), null);
 });
+
+test('draftMerge, draftPrune, draftText: autozapis szkiców w panelu', () => {
+  const s1 = L.draftMerge({}, { 'kd|a': { text: 'x' }, 'kf|f': null }, 100);
+  assert.deepEqual(s1, { 'kd|a': { v: { text: 'x' }, at: 100 } });                     // null = brak szkicu
+  const s2 = L.draftMerge(s1, { 'kd|a': { text: 'x' }, 'pn|g': { text: 'y' } }, 200);
+  assert.equal(s2['kd|a'].at, 100);                                                      // bez zmian: chwila zostaje
+  assert.equal(s2['pn|g'].at, 200);
+  assert.equal(L.draftMerge(s2, { 'kd|a': { text: 'xy' } }, 300)['kd|a'].at, 300);       // zmiana: nowa chwila
+  assert.deepEqual(L.draftMerge(s2, {}, 300), {});                                       // zapisane / anulowane znika
+  const h = 36e5;
+  assert.deepEqual(Object.keys(L.draftPrune({ a: { v: 1, at: 0 }, b: { v: 1, at: 20 * h }, c: 'zły', d: { at: 'x', v: 1 } }, 25 * h, 24)), ['b']);
+  assert.deepEqual(L.draftPrune(null, 0, 24), {});
+  assert.equal(L.draftText('  ', ''), null);
+  assert.equal(L.draftText('Dobrze ', 'Dobrze'), null);                                   // to samo co zapisane
+  assert.equal(L.draftText('Nowe', 'Stare'), 'Nowe');
+  assert.equal(L.draftText(undefined, 'x'), null);
+});

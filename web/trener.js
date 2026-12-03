@@ -61,6 +61,7 @@ async function start(){
   try { PUL = await guard(api('trPulpit')); } catch (e) { if (!e.auth) $('#main').innerHTML = errBox(e); return; }
   try { localStorage.setItem('tr_dev', '1'); } catch (e) {}   // to urządzenie trenera: aplikacja pokaże „Panel trenera” (zostaje po wylogowaniu)
   ownSync(PUL.ja);
+  drLoad();
   route();
 }
 /** „Mój trening”: klucz własnego planu trenera na jego urządzeniu (tr_own; aplikacja wraca do niego zamiast do ostatnio otwartego linku klienta) */
@@ -128,7 +129,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-retry]')) start();
 });
 async function recalc(){ try { PUL = await guard(api('trPrzelicz')); if ('ja' in PUL) ownSync(PUL.ja); Object.keys(CK).forEach(k => delete CK[k]); Object.keys(KAL).forEach(k => delete KAL[k]); PKA = null; SZ = null; route(); } catch (e) { if (!e.auth) alertBox(e); } }
-function logout(){ tokenSet(''); try { google.accounts.id.disableAutoSelect(); } catch (e) {} PUL = null; login('Wylogowano.'); }
+function logout(){ drClear(); tokenSet(''); try { google.accounts.id.disableAutoSelect(); } catch (e) {} PUL = null; login('Wylogowano.'); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && VWIN && !document.querySelector('.pv.fs') && document.querySelector('.vids.open')) { const x = document.querySelector('.vwh [data-vx]'); if (x) x.click(); } });
 window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#filmy')) VWIN = false; });
 WIN_MQ.addEventListener('change', () => { if (location.hash.startsWith('#filmy')) route(); });
@@ -394,10 +395,11 @@ async function filmLoad(file, redraw, blob){
 function renderFilmy(who){
   document.body.classList.remove('pvfs'); PVK.v = null;
   const all = PUL.videos.filter(v => !who || v.id === who), list = VALL ? all : all.filter(v => !v.kom || KEEP[vKey(v)]);
-  if (!list.some(v => vKey(v) === VSEL)) VSEL = list.length ? vKey(list[0]) : '';
+  const hasDr = v => DR['kf|' + vKey(v)] || DR['pn|' + vKey(v)];
+  if (!list.some(v => vKey(v) === VSEL)) VSEL = list.length ? vKey(list.find(hasDr) || list[0]) : '';   // po odświeżeniu najpierw film z niezapisanym szkicem
   const ix = list.findIndex(v => vKey(v) === VSEL), cur = list[ix];
   const what = v => (v.kg !== '' ? pl(v.kg) + ' kg × ' : '') + esc(v.reps) + (v.ocena ? ' · ocena ' + esc(v.ocena) : v.rpe !== '' ? ' · RPE ' + pl(v.rpe) : '') + (/FAIL/.test(v.typ) ? ' · nieudana' : '');
-  const badge = v => v.kom ? (KEEP[vKey(v)] ? '<span class="new done">✓ skomentowany</span>' : '') : '<span class="new">bez komentarza</span>';
+  const badge = v => (v.kom ? (KEEP[vKey(v)] ? '<span class="new done">✓ skomentowany</span>' : '') : '<span class="new">bez komentarza</span>') + (hasDr(v) ? '<span class="new drf">' + ik('edit') + ' szkic</span>' : '');
   const items = list.map(v => '<button class="vi" type="button" data-vk="' + esc(vKey(v)) + '" aria-current="' + (vKey(v) === VSEL) + '"><b>' + esc(v.name) + ' · ' + esc(v.ex) + badge(v) + '</b>' +
     '<span class="d">' + esc(dowDm(v.at)) + ' · ' + esc(v.day) + ' · seria ' + esc(v.set) + ' · ' + what(v) + '</span></button>').join('');
   const win = WIN_MQ.matches && !!items;
@@ -675,7 +677,8 @@ const komRecent = (v, text) => { const have = new Set(String(text || '').split('
     .forEach(x => TL.komShared(x.komT).split('\n').map(l => l.trim()).filter(Boolean).forEach(l => { if (!have.has(l) && out.indexOf(l) < 0) out.push(l); }));
   return out.slice(0, 6); };
 function komFilmDraw(v, who){
-  const k = vKey(v), st = KF[k] = KF[k] || {}, w = $('#kfw'); if (!w) return;
+  const k = vKey(v); drSame(KF, k, x => x.text, v.komT);
+  const st = KF[k] = KF[k] || {}, w = $('#kfw'); if (!w) return;
   const text = (st.text !== undefined ? st.text : v.komT) || '', dis = st.busy ? ' disabled' : '';
   const sibs = komSibs(v), like = komLike(v, sibs), recent = komRecent(v, text);
   if (!st.also) st.also = [];                                                     // nic z góry: zwykle kolejnych filmów jeszcze nie widziałeś
@@ -687,7 +690,7 @@ function komFilmDraw(v, who){
     '<p class="hint">' + (!sel.length ? 'Gdy już obejrzałeś inne serie i błąd jest ten sam, zaznacz je: jeden zapis trafi do wszystkich. Inaczej przy następnym filmie wystarczy „Jak w serii …”.' : !shared && text.trim() ? 'Zostały same linie z chwilą filmu, więc zapiszą się tylko przy tym filmie.' : 'Linie z chwilą (np. „0:01,2 …”) zostają tylko przy tym filmie, bo w innym filmie ta chwila wypada gdzie indziej. Reszta trafi do zaznaczonych serii, a klient zobaczy ją raz, jako „serie ' + esc(TL.setsRange(setSort([v.set].concat(sel.map(x => x.set))))) + '”.') + '</p></div>' : '';
   const likeBig = like && !text.trim();
   w.innerHTML = (likeBig ? '<div class="like" id="kf-likebox"><div class="t">Seria ' + esc(like.set) + ' ma już uwagę</div><p>' + esc(TL.komShared(like.komT) || like.komT) + '</p><button class="b p" type="button" id="kf-like"' + dis + '>' + ik('again') + ' Ten sam błąd: wstaw tę uwagę</button></div>' : '') +
-    '<div class="eb" style="margin:14px 0 6px">Twój komentarz</div><textarea id="kf-txt" aria-label="Twój komentarz do filmu" placeholder="Np. 0:03,5 Łokcie wyżej przy wejściu pod sztangę."' + dis + '>' + esc(text) + '</textarea>' +
+    '<div class="eb" style="margin:14px 0 6px">Twój komentarz</div>' + drBan('kf|' + k, st, 'niezapisany komentarz do filmu') + '<textarea id="kf-txt" aria-label="Twój komentarz do filmu" placeholder="Np. 0:03,5 Łokcie wyżej przy wejściu pod sztangę."' + dis + '>' + esc(text) + '</textarea>' + drMark('kf|' + k) +
     (recent.length ? '<div class="kq" role="group" aria-label="Twoje ostatnie uwagi"><div class="eb">Twoje ostatnie uwagi do ' + esc(v.ex) + ' · dotknij, żeby dopisać</div>' + recent.map((t, i) => '<button type="button" data-kfq="' + i + '"' + dis + '>+ ' + esc(t) + '</button>').join('') + '</div>' : '') +
     sameBox +
     '<div class="row2"><button class="b" type="button" id="kf-ins"' + (FB[v.file] && FB[v.file].st === 'ok' ? '' : ' disabled') + '>' + ik('timer') + ' Wstaw chwilę 0:00,0</button>' +
@@ -731,9 +734,10 @@ const pnRecent = (v, text) => { const have = new Set(String(text || '').split('\
     .forEach(x => String(x.pn).split('\n').map(l => l.trim()).filter(Boolean).forEach(l => { if (!have.has(l) && out.indexOf(l) < 0) out.push(l); }));
   return out.slice(0, 4); };
 function pnBox(v){
+  drSame(PN, vKey(v), x => x.text, v.pn);
   const st = PN[vKey(v)] = PN[vKey(v)] || {}, text = (st.text !== undefined ? st.text : v.pn) || '', dis = st.busy ? ' disabled' : '', rec = pnRecent(v, text);
-  return '<div class="pn" id="kf-pn"><div class="t">' + ik('lock') + ' Twoje wnioski<small>tylko Ty · klient tego nie widzi</small></div>' +
-    '<textarea id="kf-pn-txt" aria-label="Twoje wnioski, niewidoczne dla klienta" placeholder="Np. Łokcie opóźnione w 3 seriach z rzędu. W następnym bloku: high pull i tall snatch."' + dis + '>' + esc(text) + '</textarea>' +
+  return '<div class="pn" id="kf-pn"><div class="t">' + ik('lock') + ' Twoje wnioski<small>tylko Ty · klient tego nie widzi</small></div>' + drBan('pn|' + vKey(v), st, 'niezapisane wnioski') +
+    '<textarea id="kf-pn-txt" aria-label="Twoje wnioski, niewidoczne dla klienta" placeholder="Np. Łokcie opóźnione w 3 seriach z rzędu. W następnym bloku: high pull i tall snatch."' + dis + '>' + esc(text) + '</textarea>' + drMark('pn|' + vKey(v)) +
     (rec.length ? '<div class="kq" role="group" aria-label="Twoje wcześniejsze wnioski"><div class="eb">Wcześniej u ' + esc(v.name) + ' · ' + esc(v.ex) + '</div>' + rec.map((t, i) => '<button type="button" data-pnq="' + i + '"' + dis + '>+ ' + esc(t) + '</button>').join('') + '</div>' : '') +
     '<div class="row2"><span class="sp"></span>' + (st.ok ? '<span class="saved" role="status">✓ Zapisano wnioski</span>' : '') +
     '<button class="b" type="button" id="kf-pn-save"' + dis + '>' + (st.busy ? 'Zapisuję…' : 'Zapisz wnioski') + '</button></div>' +
@@ -1715,7 +1719,7 @@ async function renderKalendarz(a, b){
   const leg = '<p class="kleg hint"><span><i class="ok">✓</i> zrobiona</span><span><i class="lv">●</i> w trakcie</span><span><i class="la">!</i> zaległa</span><span><i class="sk">⊘</i> pominięta</span><span>kolor paska = klient</span></p>';
   const empty = !inM.length && !und.length && !okn.length ? '<div class="card es"><b>Pusto</b>' + (month ? 'W tym miesiącu' : 'W tym tygodniu') + ' nie ma jednostek z datą.</div>' : '';
   const dnd = !month || units.some(kMovable) ? '<span class="hide-m">przeciągnij niezrobioną jednostkę na inny dzień (inny tydzień: z potwierdzeniem)</span>' : '';
-  $('#main').innerHTML = head(eb, 'Kalendarz', seg + hq('kalendarz', 'przeciąganie w kalendarzu')) + '<div class="pg kpg">' + bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + okH + grid + empty + undH + leg.replace('</p>', dnd + '</p>') + '</div>';
+  $('#main').innerHTML = head(eb, 'Kalendarz', seg + hq('kalendarz', 'przeciąganie w kalendarzu')) + '<div class="pg kpg">' + bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + drKeHtml() + okH + grid + empty + undH + leg.replace('</p>', dnd + '</p>') + '</div>';
   document.querySelectorAll('[data-kf]').forEach(c => c.onclick = () => { KFI = c.dataset.kf; renderKalendarz(a, b); });
   if (KW) { const j = KW.k ? KLIST.findIndex(u => kKey(u) === KW.k) : KW.i; if (KLIST[j]) kwOpen(j); else kwClose(); }
 }
@@ -2264,7 +2268,7 @@ function sesList(d, dates){
   if (!ss.length) return '<div class="card es"><b>Brak sesji</b>Klient nie zakończył jeszcze żadnej jednostki.</div>';
   return '<div class="card"><h2>Sesje (' + ss.length + ')</h2>' + ss.map((x, i) => {
     const p = painOf(x.s), ex = setsOf(d, x.u);
-    return '<details class="ses"' + (i === 0 || TN[x.u] ? ' open' : '') + '><summary>' + sesHead(x) +
+    return '<details class="ses"' + (i === 0 || TN[x.u] || DR['kd|' + CID + '|' + x.u] ? ' open' : '') + '><summary>' + sesHead(x) +
       '<span class="muted">' + [x.s.czas_min ? x.s.czas_min + ' min' : '', nf(x.s.rpe_sesji) >= 0 ? 'RPE ' + pl(x.s.rpe_sesji) : '', nf(x.s.samopoczucie) > 0 ? 'samopoczucie ' + x.s.samopoczucie + '/5' : '', isFinite(p[1]) && p[1] > 0 ? 'ból ' + pl(p[1]) + (p[0] ? ' ' + p[0] : '') : '', sv(x.s.odpowiedz_klienta) ? { ik: 'reply', t: 'odpowiedź klienta' } : ''].filter(Boolean).map(escI).join(' · ') + '</span></summary>' +
       snBox(x) +
       '<div class="tw"><table><tbody>' + ex.map(e => '<tr><td><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + '</td><td class="sets">' + e.sets.map(setTxt).join(', ') + '</td><td>' + esc(e.note) + '</td></tr>').join('') + '</tbody></table></div>' + ndNote(ex) +
@@ -2333,6 +2337,7 @@ const SPARK = ik('ai');
 const kdKey = s => CID + '|' + s.tydzien + '|' + s.jednostka;
 function komBox(s, nSets){
   if (nSets === undefined) nSets = setsOf(CUR, uKey(s.tydzien, s.jednostka)).length;
+  drSame(KD, kdKey(s), x => x.text, s.komentarz_trenera);
   const u = s.tydzien + '|' + s.jednostka, st = KD[kdKey(s)] || {}, saved = String(s.komentarz_trenera || '');
   const box = inner => '<div class="kedit" data-u="' + esc(u) + '"><div class="eb mb6">Twój komentarz do sesji</div>' + inner + (st.err ? '<p class="err" role="alert">' + esc(st.err) + (/Ustawienia/.test(st.err) ? ' <a href="#ustawienia">Otwórz Ustawienia</a>' : '') + '</p>' : '') + '</div>';
   const nm = (PUL && (PUL.clients.find(c => c.id === CID) || {}).name) || (CUR && CUR.cfg && CUR.cfg.name) || '', rp = repBox(s.odpowiedz_klienta, s.odpowiedz_at, nm);
@@ -2343,7 +2348,7 @@ function komBox(s, nSets){
   const chips = st.ai ? '<div class="row"><span class="hint">Popraw szkic:</span><div class="chips">' +
     [['krocej', 'Krócej'], ['cieplej', 'Cieplej'], ['technicznie', 'Bardziej technicznie'], ['inny', 'Inny szkic']].map(c => '<button class="chip" type="button" data-k="ai" data-t="' + c[0] + '"' + dis + '>' + c[1] + '</button>').join('') + '</div></div>' : '';
   const hint = st.busy ? 'AI pisze szkic, to trwa kilka–kilkanaście sekund…' : st.ai && st.cost !== undefined ? 'koszt szkicu ' + pl(st.cost.toFixed(3)) + ' $ · dziś ' + st.n + ' z ' + st.limit : !nSets ? 'Brak zapisanych serii, więc bez szkicu AI. Klient zobaczy komentarz w zakładce Trener.' : 'Klient zobaczy komentarz w aplikacji, w zakładce Trener.';
-  return box(rp + flag + '<textarea aria-label="Komentarz do sesji ' + esc(u.replace('|', ' ')) + '" placeholder="Napisz klientowi, jak poszło…" data-k="txt"' + dis + '>' + esc(text) + '</textarea>' + chips +
+  return box(rp + drBan('kd|' + kdKey(s), st, 'niezapisany komentarz') + flag + '<textarea aria-label="Komentarz do sesji ' + esc(u.replace('|', ' ')) + '" placeholder="Napisz klientowi, jak poszło…" data-k="txt"' + dis + '>' + esc(text) + '</textarea>' + drMark('kd|' + kdKey(s)) + chips +
     '<div class="row">' + (st.ai || !nSets ? '' : '<button class="b ai" type="button" data-k="ai"' + dis + '>' + SPARK + (st.busy ? 'Piszę szkic…' : 'Szkic AI') + '</button>') +
     '<span class="hint">' + hint + '</span><span class="sp"></span>' + (saved ? '<button class="b" type="button" data-k="cancel"' + dis + '>Anuluj</button>' : '') +
     '<button class="b p" type="button" data-k="save"' + dis + '>Zapisz</button></div>' +
@@ -2492,7 +2497,7 @@ function nbCard(d, b){
     '<div class="row"><button class="b p ai" type="button" data-nb="go"' + dis + '>' + SPARK + (st.busy ? 'Układam blok…' : 'Szkic następnego bloku') + '</button><span class="hint">' + (st.busy ? 'to trwa do minuty…' : 'ok. 0,10–0,20 $ za szkic') + '</span></div>' +
     '<details class="ctx"><summary>Co dostaje AI (bez imienia klienta)</summary><ul><li>plan bloku ' + esc(b.blok) + ' tydzień po tygodniu i wykonanie: najlepsza seria, światła, nieudane, pominięte</li><li>ból z miejscem, dyspozycja, RPE sesji, komentarze klienta</li>' +
     '<li>Twoje wnioski po bloku i Twoje zasady: kg w dół do 2,5, po samych 🟢 +2,5 kg (małe ciężary: najpierw powtórzenia), rpe_max to sufit, K = korekcyjne, boje bez serii dodatkowych</li><li>tryb (Prosty / PRO), skala, masters, sufit w bojach</li></ul></details>';
-  return '<div class="card nb" id="nb"><h2>Następny blok</h2><div class="kedit nbk bare">' + inner + err + '</div></div>';
+  return '<div class="card nb" id="nb"><h2>Następny blok</h2><div class="kedit nbk bare">' + drBan('nb|' + CID, st, st.draft ? 'niezapisany szkic bloku' : 'niezapisane wskazówki') + inner + drMark('nb|' + CID) + err + '</div></div>';
 }
 function nextBlok(b){ const m = /^(.*?)(\d+)$/.exec(String(b || '')); return m ? m[1] + (Number(m[2]) + 1) : String(b || 'B') + '2'; }
 function nbDraw(){ const el = document.getElementById('nb'); if (!el || !CUR) return; const b = blokLast(CUR); if (b) el.outerHTML = nbCard(CUR, b); }
@@ -2532,6 +2537,7 @@ document.addEventListener('click', async e => {
 const BD = {};                                   // klient|blok → {w, k, ai, busy, err, ok, edit, cost, n, limit}; tylko w pamięci strony
 const bdKey = b => CID + '|' + b.blok;
 function blokBox(b){
+  drSame(BD, bdKey(b), x => [x.w, x.k], [b.wnioski, b.dla_klienta]);
   const st = BD[bdKey(b)] || {}, sw = String(b.wnioski || '').trim(), sk = String(b.dla_klienta || '').trim(), dis = st.busy ? ' disabled' : '';
   const box = inner => '<div class="kedit bedit" data-b="' + esc(b.blok) + '">' + inner + (st.err ? '<p class="err" role="alert">' + esc(st.err) + (/Ustawienia/.test(st.err) ? ' <a href="#ustawienia">Otwórz Ustawienia</a>' : '') + '</p>' : '') + '</div>';
   if ((sw || sk) && !st.edit) return box('<div class="eb">Wnioski (tylko Ty)</div>' + (sw ? '<p class="kom">' + esc(sw) + '</p>' : '<p class="muted">Brak.</p>') +
@@ -2542,8 +2548,8 @@ function blokBox(b){
   const chips = st.ai ? '<div class="row"><span class="hint">Popraw szkic:</span><div class="chips">' +
     [['krocej', 'Krócej'], ['cieplej', 'Cieplej (dla klienta)'], ['inny', 'Inny szkic']].map(c => '<button class="chip" type="button" data-k="ai" data-t="' + c[0] + '"' + dis + '>' + c[1] + '</button>').join('') + '</div></div>' : '';
   const hint = st.busy ? 'AI pisze szkic, to trwa kilka–kilkanaście sekund…' : st.ai && st.cost !== undefined ? 'koszt szkicu ' + pl(st.cost.toFixed(3)) + ' $ · dziś ' + st.n + ' z ' + st.limit : 'Jeden szkic pisze oba pola.';
-  return box(flag + '<div class="eb mb6">Wnioski (tylko Ty)</div><textarea data-k="w" aria-label="Wnioski z bloku ' + esc(b.blok) + '" placeholder="Co zadziałało, co nie, co zmieniasz w następnym bloku…"' + dis + '>' + esc(w) + '</textarea>' +
-    '<div class="eb" style="margin:10px 0 6px">Dla klienta <span class="muted plain">· zobaczy w aplikacji: Postęp → Blok</span></div><textarea data-k="k" aria-label="Notatka dla klienta do bloku ' + esc(b.blok) + '" placeholder="Kilka zdań do klienta o tym bloku…"' + dis + '>' + esc(k) + '</textarea>' + chips +
+  return box(drBan('bd|' + bdKey(b), st, 'niezapisane wnioski do bloku') + flag + '<div class="eb mb6">Wnioski (tylko Ty)</div><textarea data-k="w" aria-label="Wnioski z bloku ' + esc(b.blok) + '" placeholder="Co zadziałało, co nie, co zmieniasz w następnym bloku…"' + dis + '>' + esc(w) + '</textarea>' +
+    '<div class="eb" style="margin:10px 0 6px">Dla klienta <span class="muted plain">· zobaczy w aplikacji: Postęp → Blok</span></div><textarea data-k="k" aria-label="Notatka dla klienta do bloku ' + esc(b.blok) + '" placeholder="Kilka zdań do klienta o tym bloku…"' + dis + '>' + esc(k) + '</textarea>' + drMark('bd|' + bdKey(b)) + chips +
     '<div class="row">' + (st.ai ? '' : '<button class="b ai" type="button" data-k="ai"' + dis + '>' + SPARK + (st.busy ? 'Piszę szkic…' : 'Szkic AI') + '</button>') +
     '<span class="hint">' + hint + '</span><span class="sp"></span>' + (sw || sk ? '<button class="b" type="button" data-k="cancel"' + dis + '>Anuluj</button>' : '') +
     '<button class="b p" type="button" data-k="save"' + dis + '>Zapisz</button></div>' +
@@ -2671,7 +2677,7 @@ function planView(d, dates, today){
       DN.map((x, k) => cell(k, mon ? TL.addDays(mon, k) : '')).join('') + (hasUnd ? cell(7, '') : '') + '</div>';
   }).join('');
   const head = '<div class="pgw pgh"><span></span>' + DN.map(x => '<span>' + x + '</span>').join('') + (hasUnd ? '<span>bez dnia</span>' : '') + '</div>';
-  return bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + form + '<div class="card pgg' + (hasUnd ? ' und' : '') + '" style="--c:' + kColor(id) + '">' + head + rows + '</div>' +
+  return bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + drKeHtml() + form + '<div class="card pgg' + (hasUnd ? ' und' : '') + '" style="--c:' + kColor(id) + '">' + head + rows + '</div>' +
     '<p class="legend">Klik = okno jednostki (podgląd i „Edytuj”). Przeciągnij niezrobioną jednostkę na inny dzień tego tygodnia; z Shift = kopia, także do innego tygodnia. Zrobione jednostki stoją.</p>';
 }
 const pgCard = (u, i) => '<button type="button" class="ku st-' + u.st + '" data-ku="' + i + '" draggable="true"><span class="kt"><b>' + esc(pgDay(u.day)) + (u.title ? ' · ' + esc(u.title) : '') + '</b>' + kBadge(u) + '</span><small>' + esc(kMeta(u)) + '</small></button>';
@@ -2747,7 +2753,7 @@ function puInner(x, units, today){
         '<small class="was">' + (chg ? 'było ' + esc(old || '–') : '') + '</small></label>'; };
     return '<div class="per"><span class="pp pp-' + esc(String(r.prio || '').toUpperCase()) + '">' + esc(r.prio || '') + '</span><b class="pn">' + esc(r.name) + (r.appended ? ' <span class="muted">· dopisane przez Ciebie · poza planem</span>' : r.added ? ' <span class="muted">· dodane przez klienta</span>' : '') + '</b>' + PE_F.map(cell).join('') + '</div>';
   }).join('');
-  return hd + un + '<div class="pet' + (ed ? ' ed' : '') + '">' + head + rows + '</div>' + puFoot(x, units, st);
+  return hd + drBan('pd|' + pdKey(x.u), st, 'niezapisane zmiany planu') + un + '<div class="pet' + (ed ? ' ed' : '') + '">' + head + rows + '</div>' + drMark('pd|' + pdKey(x.u)) + puFoot(x, units, st);
 }
 function puFoot(x, units, st){
   const ed = !!st.edit, dis = st.busy ? ' disabled' : '';
@@ -3071,3 +3077,93 @@ function pathsSVG(list){
     '<text class="axis" x="' + (X(0) + 4).toFixed(1) + '" y="' + (H - 6) + '">pion startu · poziom ×2</text></svg>' +
     '<p class="hint wgleg">' + list.map((q, i) => (i === list.length - 1 ? '<b>' : '') + esc(dm(q.date)) + (q.kg !== null ? ' ' + pl(q.kg) + ' kg' : '') + (i === list.length - 1 ? '</b>' : '')).join(' · ') + '</p>';
 }
+
+/* ---------- autozapis szkiców (3.12.2026, docs/zmiany/2026-12-03-autozapis-szkicow.md) ----------
+ * Niezapisany tekst z pól panelu (komentarz sesji i filmu, wnioski, blok, „Edytuj” w Planie, następny blok, edytor jednostki)
+ * leży w sessionStorage tej karty: przetrwa odświeżenie i wyrzucenie karty z pamięci iPada, znika po zamknięciu karty,
+ * po zapisie, po „Anuluj” / „Odrzuć szkic” i przy wylogowaniu. localStorage zostaje bez danych klientów.
+ * Stan pól dalej w obiektach w pamięci strony (KD, KF, PN, BD, PD, NB, KE); DR_KINDS mówi, co z nich zachować.
+ * Zapis przy każdym wpisaniu (Safari na iPhonie i iPadzie nie zna pytania przed zamknięciem strony) i co 1,5 s (przyciski). */
+const DR_KEY = 'tr_szkice', DR_H = 24;
+let DR = {}, DRKE = null, DR_ON = false;
+try { DR = TL.draftPrune(JSON.parse(sessionStorage.getItem(DR_KEY) || '{}'), Date.now(), DR_H); } catch (e) { DR = {}; }
+const DR_KINDS = {
+  kd: { o: KD, pick: st => !st.ok && TL.draftText(st.text, '') !== null ? { text: st.text } : null, put: v => ({ text: v.text, edit: true }) },
+  kf: { o: KF, pick: st => !st.busy && TL.draftText(st.text, '') !== null ? { text: st.text } : null, put: v => ({ text: v.text }) },
+  pn: { o: PN, pick: st => !st.busy && TL.draftText(st.text, '') !== null ? { text: st.text } : null, put: v => ({ text: v.text }) },
+  bd: { o: BD, pick: st => !st.ok && (TL.draftText(st.w, '') !== null || TL.draftText(st.k, '') !== null) ? { w: st.w, k: st.k, ai: !!st.ai } : null, put: v => Object.assign({ edit: true }, v) },
+  pd: { o: PD, pick: st => st.edit && (Object.keys(st.v || {}).some(n => Object.keys(st.v[n]).length) || st.unote !== undefined) ? { v: st.v, unote: st.unote, next: !!st.next } : null,
+    put: v => Object.assign({ edit: true }, v) },
+  nb: { o: NB, pick: st => !st.done && (st.draft || TL.draftText(st.hint, '') !== null) ? { weeks: st.weeks, start: st.start, hint: st.hint, draft: st.draft, fix: st.fix } : null, put: v => Object.assign({}, v) }
+};
+const drHm = at => { const d = new Date(at); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
+/** szkic przywrócony po odświeżeniu, a jest już taki sam jak zapisany (np. zapis doszedł tuż przed odświeżeniem) = bez szkicu */
+function drSame(o, k, txt, saved){
+  const st = o[k]; if (!st || !st.rs) return;
+  const a = [].concat(txt(st)), b = [].concat(saved);
+  if (a.every((t, i) => t === undefined || TL.draftText(t, b[i]) === null)) delete o[k];
+}
+const drMark = id => '<p class="dft" data-dr="' + esc(id) + '">' + (DR[id] ? '✓ Szkic zachowany w tej karcie · ' + drHm(DR[id].at) : '') + '</p>';
+const drBan = (id, st, what) => !st || !st.rs ? '' : '<div class="rst" role="status"><span class="t"><b>Przywrócono ' + esc(what) + '</b>z ' + drHm(st.rs) +
+  ', sprzed odświeżenia strony. Klient nic nie widzi, dopóki nie zapiszesz.</span><button class="b q" type="button" data-drx="' + esc(id) + '">' + ik('trash') + ' Odrzuć szkic</button></div>';
+function drCur(){
+  const cur = {};
+  Object.keys(DR_KINDS).forEach(n => { const d = DR_KINDS[n]; Object.keys(d.o).forEach(k => { const v = d.o[k] && d.pick(d.o[k]); if (v) cur[n + '|' + k] = v; }); });
+  if (KE && keChanges()) cur['ke|' + KE.k] = Object.assign({}, KE, { busy: false, err: '', sel: {}, q: '' });
+  else if (!KE && DRKE) cur[DRKE.id] = DRKE.v;
+  return cur;
+}
+function drSync(){
+  if (!DR_ON) return;
+  const nx = TL.draftMerge(DR, drCur(), Date.now()), j = JSON.stringify(nx);
+  if (j === JSON.stringify(DR)) return;
+  DR = nx;
+  try { if (Object.keys(DR).length) sessionStorage.setItem(DR_KEY, j); else sessionStorage.removeItem(DR_KEY); } catch (e) {}
+  document.querySelectorAll('.dft[data-dr]').forEach(p => { const e = DR[p.dataset.dr], t = e ? '✓ Szkic zachowany w tej karcie · ' + drHm(e.at) : ''; if (p.textContent !== t) p.textContent = t; });
+}
+/** po zalogowaniu (raz na kartę): szkice z sessionStorage wracają do stanu pól, z oznaczeniem rs = chwila zapisu */
+function drLoad(){
+  if (DR_ON) return; DR_ON = true;
+  Object.keys(DR).forEach(id => { const i = id.indexOf('|'), n = id.slice(0, i), k = id.slice(i + 1), e = DR[id];
+    if (n === 'ke') { if (!DRKE || e.at > DRKE.at) DRKE = { id, k, v: e.v, at: e.at }; return; }
+    const d = DR_KINDS[n]; if (d && !d.o[k]) d.o[k] = Object.assign(d.put(e.v), { rs: e.at }); });
+}
+function drClear(){
+  Object.keys(DR_KINDS).forEach(n => { const o = DR_KINDS[n].o; Object.keys(o).forEach(k => delete o[k]); });
+  KE = null; DRKE = null; DR = {};
+  try { sessionStorage.removeItem(DR_KEY); } catch (e) {}
+}
+/** edytor jednostki: okno zamyka się przy odświeżeniu, więc w Kalendarzu i siatce Planu pasek „Wróć do edycji” */
+function drKeHtml(){
+  if (KE || !DRKE) return '';
+  const j = KLIST.findIndex(u => kKey(u) === DRKE.k), u = KLIST[j]; if (!u) return '';
+  return '<div class="kmsg ask drk" role="status"><span><b>Niezapisane zmiany jednostki</b> ' + esc(u.name + ' · ' + u.day + (u.title ? ' ' + u.title : '') + (u.date ? ' (' + dowDm(u.date) + ')' : '')) +
+    ' z ' + drHm(DRKE.at) + ', sprzed odświeżenia strony.</span><button type="button" class="b p" data-drke="' + j + '">Wróć do edycji</button><button type="button" class="b q" data-drx="' + esc(DRKE.id) + '">Odrzuć</button></div>';
+}
+const drBare = items => JSON.stringify((items || []).map(x => { const o = Object.assign({}, x); delete o.uid; return o; }));
+document.addEventListener('click', async e => {
+  const x = e.target.closest('[data-drx]');
+  if (x) {
+    const id = x.dataset.drx, i = id.indexOf('|'), n = id.slice(0, i), k = id.slice(i + 1);
+    if (n === 'ke') DRKE = null; else if (DR_KINDS[n]) delete DR_KINDS[n].o[k];
+    drSync(); const y = window.scrollY; route(); window.scrollTo(0, y); return;
+  }
+  const g = e.target.closest('[data-drke]'); if (!g || !DRKE) return;
+  const u = KLIST[+g.dataset.drke], d = DRKE; if (!u) return;
+  await kwOpen(+g.dataset.drke); if (!KW || KW.k !== kKey(u) || !CK[u.id]) return;
+  keStart(u);                                                     // plan zmienił się od szkicu (inne urządzenie, Claude) = szkicu nie wstawiamy
+  if (drBare(KE.orig) !== drBare(d.v.orig) || KE.date0 !== d.v.date0 || KE.unote0 !== d.v.unote0) {
+    DRKE = null; KMSG = { err: 'Plan tej jednostki zmienił się od szkicu, więc szkic odrzucony. Poniżej aktualny plan.' };
+  } else {
+    KE = Object.assign({}, d.v, { busy: false, err: '', sel: {}, q: '' }); DRKE = null;
+    KE_UID = Math.max(KE_UID, ...KE.items.concat(KE.orig).map(it => it.uid || 0));
+  }
+  document.querySelectorAll('.drk').forEach(x => x.remove());
+  keDraw(); kMsgDraw(); drSync();
+});
+document.addEventListener('input', () => drSync());
+document.addEventListener('change', () => drSync());
+document.addEventListener('click', () => setTimeout(drSync, 0));
+document.addEventListener('visibilitychange', () => drSync());
+window.addEventListener('pagehide', () => drSync());
+setInterval(drSync, 1500);
