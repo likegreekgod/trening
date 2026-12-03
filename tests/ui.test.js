@@ -16,10 +16,16 @@ const DATA = {
 };
 
 let server, base, browser;
+// atrapa sieci dla testów service workera: SRV.slow = opóźnienie każdego pliku (ms, „słaby zasięg”), SRV.ovr = podmieniona treść
+// pliku (np. sw.js z inną VERSION = nowa publikacja), SRV.hits = pobrane ścieżki
+const SRV = { slow: 0, ovr: {}, hits: [] };
 test.before(async () => {
   server = http.createServer((req, res) => {
-    const p = path.join(WEB, decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html'));
-    fs.readFile(p, (e, b) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[path.extname(p)] || 'text/plain' }); res.end(b); });
+    const u = decodeURIComponent(req.url.split('?')[0]), p = path.join(WEB, u.replace(/\/$/, '/index.html'));
+    SRV.hits.push(u);
+    const send = (e, b) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[path.extname(p)] || 'text/plain' }); res.end(b); };
+    const go = () => SRV.ovr[u] != null ? send(null, SRV.ovr[u]) : fs.readFile(p, send);
+    SRV.slow ? setTimeout(go, SRV.slow) : go();
   }).listen(0);
   base = 'http://localhost:' + server.address().port + '/';
   browser = await chromium.launch();
@@ -1773,6 +1779,47 @@ test('offline: czcionki i lib.js z pamięci service workera', async () => {
   for (const f of ['/lib.js', '/fonts/big-shoulders-display-latin-wght-normal.woff2', '/fonts/instrument-sans-latin-ext-wght-normal.woff2'])
     assert.ok(cached.includes(f), 'w pamięci: ' + f);
   await ctx.close();
+});
+
+// W1 przeglądu dostępności (3.12): przy słabym zasięgu „sieć najpierw” czekała na każdy plik (start 72 s)
+const swPub = v => fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8').replace("const VERSION = 'dev';", "const VERSION = '" + v + "';");   // jak pages.yml
+const swReady = async p => { await p.evaluate(() => navigator.serviceWorker.ready); if (!(await p.evaluate(() => !!navigator.serviceWorker.controller))) await p.reload(); await p.waitForFunction(() => !!navigator.serviceWorker.controller); };
+test('słaby zasięg: aplikacja startuje z pamięci telefonu, sieć nie blokuje plików', async () => {
+  SRV.ovr = { '/sw.js': swPub('v1-test') };
+  const { ctx, p } = await page([]);
+  try {
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]'); await swReady(p);
+    SRV.slow = 8000; SRV.hits = [];   // każdy plik ze strony odpowiada po 8 s
+    const t0 = Date.now();
+    await p.reload({ waitUntil: 'commit' }); await p.waitForSelector('.set[data-o="1"]', { timeout: 4000 });
+    const ms = Date.now() - t0;
+    assert.ok(ms < 3000, 'start ' + ms + ' ms (dawniej 8 s × każdy plik)');
+    assert.deepEqual(SRV.hits.filter(h => h !== '/sw.js'), [], 'pliki aplikacji bez sieci (sprawdzana tylko nowa wersja sw.js)');
+    // adres z kluczem nie trafia do pamięci telefonu jako osobny wpis
+    const keys = await p.evaluate(async () => { const c = await caches.open((await caches.keys())[0]); return (await c.keys()).map(r => r.url); });
+    assert.deepEqual(keys.filter(u => /[?&]k=/.test(u)), []);
+  } finally { SRV.slow = 0; SRV.ovr = {}; await ctx.close(); }
+});
+
+test('nowa publikacja dociera: nowa VERSION w sw.js = komplet świeżych plików, stara pamięć usunięta', async () => {
+  SRV.ovr = { '/sw.js': swPub('v1-test') };
+  const { ctx, p } = await page([]);
+  try {
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]'); await swReady(p);
+    // bez publikacji ta sama wersja z pamięci, nawet gdy plik na serwerze się zmienił
+    const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
+    SRV.ovr['/index.html'] = SRV.ovr['/'] = html.replace('</body>', '<i id="nowa-wersja" hidden></i></body>');
+    await p.reload(); await p.waitForSelector('.set[data-o="1"]');
+    assert.equal(await p.$('#nowa-wersja'), null);
+    // publikacja: nowa VERSION → przy otwarciu przeglądarka pobiera nowy sw.js, a on komplet plików do nowej pamięci
+    SRV.ovr['/sw.js'] = swPub('v2-test');
+    await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
+    const keys = () => p.evaluate(async () => (await caches.keys()).join());
+    for (let i = 0; i < 100 && (await keys()) !== 'trening-v2-test'; i++) await p.waitForTimeout(100);
+    assert.equal(await keys(), 'trening-v2-test', 'stara pamięć usunięta');
+    await p.reload(); await p.waitForSelector('.set[data-o="1"]');
+    assert.ok(await p.$('#nowa-wersja'), 'nowa wersja po ponownym otwarciu');
+  } finally { SRV.ovr = {}; await ctx.close(); }
 });
 
 test('blokada obcych skryptów (CSP, punkt 14 przeglądu v80): bez skryptów w HTML, wstrzyknięty kod i obcy adres zablokowane', async () => {

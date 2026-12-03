@@ -6,7 +6,9 @@
 
 /* funkcja wykonywana w przeglądarce: nie może korzystać z niczego spoza siebie */
 const PROBE = o => {
-  const rgb = s => { const m = String(s).match(/rgba?\(([^)]+)\)/); if (!m) return null; const v = m[1].split(/[ ,/]+/).map(Number); return { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 }; };
+  // kolor z getComputedStyle: „rgb(…)” / „rgba(…)”, a color-mix(in srgb, …) Chromium podaje jako „color(srgb 0.55 0.29 0.15 / 0.5)” (0–1)
+  const rgb = s => { s = String(s); let m = s.match(/rgba?\(([^)]+)\)/), k = 1; if (!m) { m = s.match(/color\(srgb ([^)]+)\)/); k = 255; } if (!m) return null;
+    const v = m[1].trim().split(/[ ,/]+/).map(Number); return { r: v[0] * k, g: v[1] * k, b: v[2] * k, a: v.length > 3 ? v[3] : 1 }; };
   const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
   const over = (a, b) => ({ r: a.r * a.a + b.r * (1 - a.a), g: a.g * a.a + b.g * (1 - a.a), b: a.b * a.a + b.b * (1 - a.a), a: 1 });
   // tło: nałożone półprzezroczyste tła przodków aż do pierwszego pełnego (obrazki i gradienty pomijane)

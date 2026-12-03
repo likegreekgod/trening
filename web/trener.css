@@ -562,9 +562,9 @@ aside #nav2{margin-top:0}
 .ku:hover{filter:brightness(.97)}.ku:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .ku .kt{display:flex;gap:6px;align-items:baseline}.ku .kt b{font-size:13.5px}.ku .kt i{margin-left:auto;font-style:normal;font-weight:700;font-size:12px;white-space:nowrap}
 .ku .kn{color:var(--ink-2)}.ku small{color:var(--muted);font-size:12px}
-.ku.st-done{background:color-mix(in srgb,var(--surface-2) 45%,var(--surface))}.ku.st-late{background:color-mix(in srgb,var(--bad) 9%,var(--surface-2))}.ku.st-skip{opacity:.62;background:transparent;outline:1px dashed var(--line);outline-offset:-1px}.ku.st-skip .kn{text-decoration:line-through}
+.ku.st-done{background:color-mix(in srgb,var(--surface-2) 45%,var(--surface))}.ku.st-late{background:color-mix(in srgb,var(--bad) 5%,var(--surface-2))}.ku.st-skip{opacity:.62;background:transparent;outline:1px dashed var(--line);outline-offset:-1px}.ku.st-skip .kn{text-decoration:line-through}
 i.sk{color:var(--muted);font-style:normal}.kwskf{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:10px}.kwskf .pc{flex:1 1 240px}.kwskf input{min-height:44px;width:100%}.kwskf[hidden]{display:none}.pskip{opacity:.75}
-i.ok{color:var(--ok);font-style:normal}i.lv{color:color-mix(in srgb,var(--accent) 80%,var(--ink));font-style:normal}i.la{color:var(--bad);font-style:normal}i.td{color:var(--ink);font-style:normal}
+i.ok{color:var(--ok);font-style:normal}i.lv{color:color-mix(in srgb,var(--accent) 80%,var(--ink));font-style:normal}i.la{color:color-mix(in srgb,var(--bad) 80%,var(--ink));font-style:normal}i.td{color:var(--ink);font-style:normal}
 /* okno tygodnia (Plan.okno): treningi bez stałego dnia, klient × tydzień */
 .okc{margin-bottom:var(--gap)}.okc h2{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.okc h2 small{font:500 13px/1.3 var(--f-body);color:var(--muted);text-transform:none;letter-spacing:0}
 .okr{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.okr:first-of-type{border-top:0}
