@@ -2249,6 +2249,25 @@
       'Jak zacząć (2 minuty): dodaj aplikację na ekran główny, zapisz pierwszą serię i nagraj film.', pk].join('\n');
   };
 
+  /** Autozapis szkiców w panelu (3.12, docs/zmiany/2026-12-03-autozapis-szkicow.md): magazyn {id: {v, at}} w sessionStorage karty.
+   *  draftMerge: bieżące szkice {id: v} (null / brak = usunięty) → nowy magazyn; niezmieniony szkic zachowuje chwilę zapisu `at`.
+   *  draftPrune: bez wpisów starszych niż maxH godzin i bez uszkodzonych. */
+  L.draftMerge = (store, cur, now) => {
+    const out = {};
+    Object.keys(cur || {}).forEach(id => { const v = cur[id]; if (v === null || v === undefined) return;
+      const old = (store || {})[id], j = JSON.stringify(v);
+      out[id] = old && JSON.stringify(old.v) === j ? old : { v: JSON.parse(j), at: now }; });
+    return out;
+  };
+  L.draftPrune = (store, now, maxH) => {
+    const out = {};
+    Object.keys(store && typeof store === 'object' ? store : {}).forEach(id => { const e = store[id];
+      if (e && typeof e === 'object' && typeof e.at === 'number' && e.v !== undefined && now - e.at <= maxH * 36e5) out[id] = e; });
+    return out;
+  };
+  /** szkic tekstu: niepusty tekst, który różni się od zapisanego */
+  L.draftText = (text, saved) => text !== undefined && text !== null && String(text).trim() !== '' && String(text).trim() !== String(saved || '').trim() ? String(text) : null;
+
   root.TL = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -116,6 +116,12 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Znak ? (`hq(id, co)`, `.hq`): tylko przy karcie, w której coś działa bez widocznego przycisku (przeciąganie, Shift, klawisze, gesty rysika). Widoczne kółko 24 px, cel dotyku 44 px, `aria-label` „Pomoc: …”. Nowy ukryty gest = temat w pliku + znak ? przy jego karcie.
 - „Pierwsze kroki” (`web/pierwsze-kroki.html`): zwykła strona dla nowego klienta, bez skryptów i bez klucza, na tokenach; zrzuty w `web/pk/` rysuje `tools/pk-zrzuty.js` (dane przykładowe, 2×). Zmiana wyglądu karty ćwiczenia, świateł, podsumowania albo ekranu powitalnego = uruchom narzędzie ponownie.
 
+## Autozapis szkiców (panel)
+
+- Pole panelu, w którym trener pisze dłuższy tekst albo zmienia plan (komentarz sesji i filmu, wnioski, blok, „Edytuj” w Planie, następny blok, edytor jednostki), zapisuje szkic sam w `sessionStorage` karty (`DR_KINDS` w `web/trener.js`). Nowe takie pole = wpis w `DR_KINDS` + `drMark(id)` pod polem + `drBan(id, st, 'niezapisany …')` nad nim.
+- Pod polem dopisek `.dft` „✓ Szkic zachowany w tej karcie · 15:52” (13 px, `--muted`, pusty = schowany). Po odświeżeniu nad polem pasek `.rst` (tło `--surface-2`, kreska akcentu z lewej jak `.aiflag`) „Przywrócono …” z cichym przyciskiem „Odrzuć szkic”. Okno, które znika przy odświeżeniu (edytor jednostki), ma zamiast tego pasek `.drk` nad kalendarzem z „Wróć do edycji” (główny) i „Odrzuć”.
+- Bez okienek „Czy na pewno?”: Safari na iPhonie i iPadzie ich nie pokazuje, więc zapis idzie w czasie pisania.
+
 ## Szerokości
 
 Dwa progi wspólne dla aplikacji, panelu i pary (od 1.12, PR 5 przeglądu): **768 px** i **1024 px**.

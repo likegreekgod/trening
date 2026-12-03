@@ -27,6 +27,9 @@
   td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
   th{font-weight:600;color:var(--ink-2)}
   code{font:500 var(--fs-2) var(--f-mono)}
+  .dft{font-size:13px;color:var(--muted);margin:4px 0 8px}
+  .rst{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--surface-2);border-left:4px solid var(--accent);border-radius:var(--r);padding:10px 12px;margin:0 0 8px;font-size:14px}
+  .rst .t{flex:1 1 220px}.rst b{display:block}
   .sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
   .sw div{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;font-size:var(--fs-2)}
   .sw i{display:block;height:44px}
@@ -128,6 +131,15 @@
     <p class="lbl">Klawisz w treści pomocy</p>
     <p style="margin:0"><kbd>Shift</kbd> + przeciągnięcie kopiuje, <kbd>Esc</kbd> zamyka.</p>
     <p class="tip">Pomoc trenera: <code>web/pomoc-trener.json</code>, zasady w <code>docs/wyglad.md</code>, „Pomoc trenera”.</p>
+  </section>
+
+  <section>
+    <h2>Autozapis szkiców (panel)</h2>
+    <p class="lbl">Pod polem: dopisek, że szkic leży w tej karcie przeglądarki</p>
+    <p class="dft">✓ Szkic zachowany w tej karcie · 15:52</p>
+    <p class="lbl">Nad polem po odświeżeniu strony: pasek z kreską akcentu i cichym „Odrzuć szkic”</p>
+    <div class="rst"><span class="t"><b>Przywrócono niezapisany komentarz</b>z 15:52, sprzed odświeżenia strony. Klient nic nie widzi, dopóki nie zapiszesz.</span><span class="lbl">Odrzuć szkic</span></div>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Autozapis szkiców”.</p>
   </section>
 
   <section>
