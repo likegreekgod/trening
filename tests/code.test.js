@@ -81,10 +81,10 @@ test('computeSummary_: ciężarowiec masters – spalone < 85% i VBT', () => {
   assert.equal(r.rows[0][C.SUM_HEADERS.indexOf('fail_%')], 0);              // spalone boje nie wchodzą do fail_%
 });
 
-test('fillDates_: plan bez dat → data z Sesji albo dzisiejsza', () => {
+test('fillDates_: plan bez dat → data z Sesji, niezrobiona zostaje bez daty (nie dziś)', () => {
   const rows = [{ week: 1, day: 'T1', date: '' }, { week: 1, day: 'T2', date: '' }, { week: 1, day: 'T3', date: '2026-10-08' }];
-  C.fillDates_(rows, [{ tydzien: 1, jednostka: 'T1', data: '2026-10-05' }], '2026-10-09');
-  assert.deepEqual(rows.map(r => r.date), ['2026-10-05', '2026-10-09', '2026-10-08']);
+  C.fillDates_(rows, [{ tydzien: 1, jednostka: 'T1', data: '2026-10-05' }]);
+  assert.deepEqual(rows.map(r => r.date), ['2026-10-05', '', '2026-10-08']);
   assert.equal(C.sesDay_(''), '');
 });
 
@@ -3072,9 +3072,26 @@ test('sigFill_, trImportRows_, trImportReport_, mcpLogRow_ dla wczytania planu z
   assert.ok(C.trImportRows_([{ klient: 'ola' }]).errors.length > 0);
   const m = C.mergePlan_([], p.rows, [], []);
   const rep = C.trImportReport_(p.rows, m);
-  assert.deepEqual(JSON.parse(JSON.stringify(rep.jednostki)), [{ klient: 'ola', tydzien: 2, jednostka: 'A', tytul: '', data: '', blok: 'B1', cwiczen: 1 }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(rep.jednostki)), [{ klient: 'ola', tydzien: 2, jednostka: 'A', tytul: '', data: '', blok: 'B1', cwiczen: 1, bez_daty: true }]);
+  assert.match(rep.uwagi[0], /^ola: 1 jedn\. bez daty \(tydz\. 2 A\).*dowolnym terminie/);
+  const dated = C.trImportRows_([Object.assign(R(2, 'A', 1), { data: '2026-12-07' })]).rows;
+  const rd = C.trImportReport_(dated, C.mergePlan_([], dated, [], []));
+  assert.equal(rd.jednostki[0].bez_daty, undefined);
+  assert.ok(!rd.uwagi.some(x => /bez daty/.test(x)));
   assert.deepEqual(JSON.parse(JSON.stringify(C.mcpLogRow_({ src: 'mcp', fn: 'trWczytajPlan', args: [[R(2, 'A', 1), R(2, 'A', 2), R(2, 'A', 1, { klient: 'ewa' })]] }, true, ''))),
     ['ola, ewa', 'claude: trWczytajPlan', true, '3 wierszy planu']);
+});
+
+test('wczytaj_plan A/B bez daty: w Planie pusta data, getData bez dzisiejszej daty, plan_bloku „Bez daty”', () => {
+  const rows = ['A', 'B'].map(j => ({ klient: 'ola', tydzien: 1, jednostka: j, tytul: 'Trening ' + j, nr: 1, cwiczenie: 'Przysiad', prio: 'A', serie: 3, powt: '5', blok: 'B1' }));
+  const p = C.trImportRows_(rows);
+  assert.deepEqual(Array.from(p.errors), []);
+  const m = C.mergePlan_([], p.rows, [], []);
+  assert.equal(m.errors.length, 0);
+  assert.ok(m.rows.length === 2 && m.rows.every(r => !r.data));                    // import nie wpisuje daty
+  const view = rows.map(r => ({ week: 1, day: r.jednostka, date: '' }));
+  C.fillDates_(view, []);
+  assert.deepEqual(view.map(r => r.date), ['', '']);                                       // odczyt też nie (dawniej dziś)
 });
 
 test('trMove_ do innego tygodnia (tydzień z daty, potwierdzenie, A → A2, blok), trDelUnit_, freeDay_', () => {
@@ -3432,6 +3449,9 @@ test('pominięcie jednostki (trSkip_), dodanie / usunięcie ćwiczeń (trExOps_)
   o = ops({ week: 12, day: 'T1', add: [{ name: 'Hip Thrust', sets: 4, reps: '8', kg: '60', ceil: '+5 kg', easy: ' Glute Bridge ' }] });
   assert.deepEqual([o.add[0].sufit, o.add[0].latwiej], [5, 'Glute Bridge']);
   assert.equal(ops({ week: 12, day: 'T1', add: [{ name: 'Hip Thrust', sets: 4, reps: '8', ceil: '0' }] }).add[0].sufit, 'plan');
+  // za długa łatwiejsza wersja = błąd jak w zmien_plan, nie ciche ucięcie do 80 znaków (2.12.2026); 80 znaków i odstępy do ujednolicenia przechodzą
+  assert.match(ops({ week: 12, day: 'T1', add: [{ name: 'Hip Thrust', sets: 4, reps: '8', easy: 'x'.repeat(81) }] }).error, /^Hip Thrust: Łatwiejsza wersja: nazwa do 80 znaków/);
+  assert.equal(ops({ week: 12, day: 'T1', add: [{ name: 'Hip Thrust', sets: 4, reps: '8', easy: '  ' + 'x'.repeat(80) + '  ' }] }).add[0].latwiej, 'x'.repeat(80));
   assert.match(ops({ week: 12, day: 'T1', add: [{ name: 'X', sets: 1, reps: '5', ceil: '+5%' }] }).error, /sufit/);
   assert.match(ops({ week: 12, day: 'T1', add: [{ name: 'X', section: 'Finisz' }] }).error, /sekcja/);
   assert.match(ops({ week: 12, day: 'T1' }).error, /Nie ma czego zmienić/);
@@ -3764,6 +3784,10 @@ test('łatwiejsza wersja i guma (30.11.2026): Plan / Ćwiczenia „latwiej”, w
   assert.match(z.warn.join(' '), /nie ma w bazie/);
   assert.equal(C.cwZmien_(cw, { nazwa: 'Pompki', latwiej: '' }).set.latwiej, '');
   assert.throws(() => C.cwZmien_(cw, { nazwa: 'Push-Up', latwiej: 'pompki' }), /innym ćwiczeniem/);
+  assert.throws(() => C.cwZmien_(cw, { nazwa: 'Pompki', latwiej: 'x'.repeat(81) }), /do 80 znaków/);           // 2.12.2026: nie ucina po cichu
+  assert.throws(() => C.cwDodaj_(cw, { nazwa: 'Wznosy bioder', latwiej: 'x'.repeat(81) }), /do 80 znaków/);
+  assert.equal(C.latwiejErr_('x'.repeat(80)), '');
+  assert.equal(C.latwiejErr_(null), '');
   // panel / Claude zmien_plan: pole easy → kolumna latwiej
   assert.equal(C.TR_PLAN_F.easy, 'latwiej');
   assert.deepEqual(plain(C.trPlanVal_('easy', ' Pompki  na kolanach ')), { v: 'Pompki na kolanach', c: 'Pompki na kolanach' });

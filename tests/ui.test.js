@@ -4561,6 +4561,34 @@ test('Prowadź na tablecie: lista ćwiczeń obok karty, światła od razu pod se
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
+// tryb skupienia (domyślny od 768 px): karta „Trener skomentował” widoczna na kroku, na którym klient wszedł, i na pierwszym kroku (jak „Od trenera"),
+// schowana po przejściu dalej; wcześniej fxDraw chowała ją zawsze, więc klient z iPada widział nowe komentarze tylko na ekranie „Dziś” i jako kropkę w menu
+test('iPad klienta: nowe komentarze trenera w trybie skupienia', async () => {
+  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
+  const D = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true },
+    plan: [ex(1, 'Przysiad tylny', 'A', 85, '5', 2), ex(2, 'Rumuński martwy ciąg', 'A', 70, '8'), ex(3, 'Plank', 'K', 'BW', '30 s')],
+    logs: [1, 2].map(s => ({ id: 'ania|13|T1|1|' + s, tydzien: 13, jednostka: 'T1', data: day(0), nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: s, kg: 85, powt: 5, rpe: 8, wykonane: 'TAK', typ: '',
+      zapisano: day(0) + 'T07:00:00.000Z', komentarz_trenera: s === 1 ? 'Kolana na zewnątrz w dole, reszta bardzo dobrze.' : '' })), sessions: [] };
+  for (const scheme of ['light', 'dark']) {
+    const { ctx, p } = await page([], false, { data: D, scheme, touch: true });
+    await p.setViewportSize({ width: 820, height: 1180 });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('#tl .tl-i');
+    const vis = () => p.$eval('#main > .cnote', e => !e.classList.contains('fx-off') && e.offsetParent !== null).catch(() => false);
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `ipad-komentarze-skupienie-${scheme}.png`) }); }
+    assert.match(await p.textContent('#fx-title'), /Ćwiczenie 2 z 3/);               // wejście: pierwszy niezrobiony krok
+    assert.ok(await vis(), 'krok, na którym klient wszedł: karta z komentarzem');
+    assert.match(await p.textContent('#main > .cnote'), /Kolana na zewnątrz/);
+    if (scheme === 'light') {
+      await p.evaluate(() => fxGo(2)); assert.equal(await vis(), false, 'klient przeszedł dalej: karta schowana');
+      await p.evaluate(() => fxGo(0)); assert.ok(await vis(), 'pierwszy krok: karta wraca (jak „Od trenera”)');
+      await p.click('#cn-ok'); assert.equal(await p.$('#main > .cnote'), null);
+    }
+    assert.deepEqual(await a11y(p), []);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
 test('iPad klienta (1.12, PR 6 przeglądu): tryb skupienia domyślnie, zrobiony krok z ✓, dwie kolumny kart od 1024 px, telefon bez zmian', async () => {
   const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
@@ -4825,6 +4853,49 @@ test('okno tygodnia: karta „Ten tydzień”, kolejka w pasku, „Wolisz inny?�
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }
+});
+
+// --- 3.12: plan bez daty = kolejka „w dowolnym terminie” ---
+test('plan bez daty: jedna jednostka „Dowolny termin” (A), po zapisie A przychodzi B, bez „zaległa” (PRO i PROSTY)', async () => {
+  const plan = ['A', 'B'].flatMap(day => [['Przysiad tylny', 'A', 60], ['Dead bug', 'K', 'BW']].map(([name, prio, kg], i) => ({ week: 1, day, title: 'Trening ' + day, date: '', order: i + 1, name, prio, sets: 3, reps: '8', pct: null, kg, rpe: 8, note: '', extra: 0, drop: 0, block: 'B1', group: '', swaps: [], infos: [] })));
+  for (const [simple, scheme, sfx] of [[false, 'light', 'pro-jasny'], [true, 'dark', 'prosty-ciemny']]) {
+    const { ctx, p } = await page([], false, { data: { cfg: { name: 'Ola', pain: true, simple, extra: 0 }, plan, logs: [], sessions: [], readiness: [], stan: [] }, scheme });
+    await p.clock.install({ time: new Date('2026-12-09T10:00:00') });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('#today:not([hidden]) .td-e');
+    assert.match(await p.textContent('#today .td-e'), /^Dowolny termin$/);
+    assert.match(await p.textContent('#today .td-t'), /Trening A/);
+    assert.deepEqual(await p.$$eval('#main .wk-ok [data-wu]', a => a.map(e => e.dataset.wu)), ['1|A']);   // tylko następna, B czeka
+    assert.equal(await p.locator('#main .wk-u.st-late, #main .wk-u.st-today').count(), 0);                // żadnej w dniach paska
+    await p.screenshot({ path: path.join(SCREENS, 'bez-daty-' + sfx + '.png') });
+    await p.click('#nav [data-tab="plan"]'); await p.waitForSelector('#plan .unit');
+    assert.equal(await p.locator('#plan .unit').count(), 1);
+    assert.match(await p.textContent('#plan .unit .dd'), /dowolny termin/);
+    assert.match(await p.textContent('#plan .unit .ut small'), /w dowolnym terminie/);
+    assert.doesNotMatch(await p.textContent('#plan'), /zaległa/);
+    assert.equal(await p.locator('#plan .unit [data-mv], #plan .unit [data-cal]').count(), 0);         // dzień nadaje trener
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+  // A zrobiona w poniedziałek (Sesje.start): w środę klient dostaje B; w dniu A ekran „Dziś”: zrobiony A + „Następny · dowolny termin”
+  const logs = [1, 2, 3].map(s => ({ id: 'ola|1|A|1|' + s, tydzien: 1, jednostka: 'A', data: '2026-12-07', nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: String(s), kg: 60, powt: 8, rpe: 8, wykonane: 'TAK', typ: '', zapisano: '2026-12-07T17:30:00.000Z' }));
+  const sessions = [{ id: 'ola|1|A', tydzien: 1, jednostka: 'A', data: '2026-12-07', start: '2026-12-07T17:00:00.000Z', czas_min: 45, rpe_sesji: 6, samopoczucie: 4 }];
+  const data = { cfg: { name: 'Ola', pain: true, simple: false, extra: 0 }, plan: plan.map(r => r.day === 'A' ? Object.assign({}, r, { date: '2026-12-07' }) : r), logs, sessions, readiness: [], stan: [] };
+  let { ctx, p } = await page([], false, { data });
+  await p.clock.install({ time: new Date('2026-12-09T10:00:00') });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#today:not([hidden]) .td-e');
+  assert.match(await p.textContent('#today .td-t'), /Trening B/);
+  assert.match(await p.textContent('#today .td-e'), /^Dowolny termin$/);
+  assert.match(await p.textContent('#main .wk-d[data-date="2026-12-07"]'), /A/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+  ({ ctx, p } = await page([], false, { data, home: true }));
+  await p.clock.install({ time: new Date('2026-12-07T20:00:00') });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.dz-nx');
+  assert.match(await p.textContent('.dz-ok'), /Trening zrobiony/);
+  assert.match(await p.textContent('.dz-nx .td-e'), /Następny · dowolny termin/);
+  assert.match(await p.textContent('.dz-nx .td-t'), /Trening B/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
 });
 
 // --- 29.11: stoper serii na czas ---
