@@ -168,12 +168,22 @@ test('Nagłówek: chowa się przy przewijaniu w dół, wraca przy przewijaniu w 
   await ctx.close();
 });
 
+test('błąd serwera przy kopii w pamięci: „wczytuję…”, potem „błąd serwera”, nie „offline”', async () => {
+  let fail = false;
+  const { ctx, p } = await page([], false, { deny: () => fail });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+  fail = true;
+  await p.goto(base); await p.waitForSelector('.set[data-o="1"]');
+  await p.waitForFunction(() => /błąd serwera/.test(document.querySelector('#sync').textContent));
+  assert.doesNotMatch(await p.textContent('#sync'), /offline/);
+  await ctx.close();
+});
 test('offline: po wcześniejszym otwarciu plan z pamięci telefonu', async () => {
   const { ctx, p } = await page([]);
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.goto(base); await p.waitForSelector('.set[data-o="1"]');          // bez ?k= – klucz z pamięci
-  assert.match(await p.textContent('#sync'), /offline/);
+  await p.waitForFunction(() => /offline/.test(document.querySelector('#sync').textContent));   // najpierw „wczytuję…”, „offline” dopiero po nieudanym zapytaniu
   await ctx.close();
 });
 
@@ -498,7 +508,7 @@ test('Serie: zapisane z siecią zostają po odświeżeniu bez sieci; usunięcie 
   await p.evaluate(() => send('deleteSet', { week: 1, day: 'T1', order: 1, set: 2 }));             // np. „Wyczyść trening”: usunięcie też przetrwa
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.goto(base); await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
-  assert.match(await p.textContent('#sync'), /offline/);
+  await p.waitForFunction(() => /offline/.test(document.querySelector('#sync').textContent));   // najpierw „wczytuję…”, „offline” dopiero po nieudanym zapytaniu
   assert.equal(await p.getAttribute('.set[data-o="1"][data-s="1"]', 'data-st'), 'ok');
   assert.equal(await p.$eval('.set[data-o="1"][data-s="1"] .ok', b => b.classList.contains('pend')), false);   // wysłana: nie żółta
   assert.notEqual(await p.getAttribute('.set[data-o="1"][data-s="2"]', 'data-st'), 'ok');

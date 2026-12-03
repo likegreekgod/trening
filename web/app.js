@@ -766,7 +766,7 @@ function load(){
   if (LIVE && !liveTok()) { liveLogin(); return; }
   let cached = null;
   try { cached = JSON.parse(localStorage.getItem(DK) || 'null'); } catch (e) {}
-  if (cached) { useData(cached); pickDefault(); render(); setSync('offline – ostatnie dane'); welMaybe(); }
+  if (cached) { useData(cached); pickDefault(); render(); setSync('wczytuję…'); welMaybe(); }   // dane z pamięci telefonu, serwer jeszcze nie odpowiedział (nie „offline”: 3.12)
   const t0 = Date.now();
   call('getData', ...dataArgs()).then(d => {
     try { localStorage.setItem(DK, JSON.stringify(d)); } catch (e) {} qsTrim(t0);
@@ -786,7 +786,7 @@ function load(){
       try { if (localStorage.getItem('key') === KEY) localStorage.removeItem('key'); if (localStorage.getItem('tr_own') === KEY) localStorage.removeItem('tr_own'); } catch (x) {}
       askKey(); setSync(''); $('#key-err').textContent = 'Ten link nie działa (niepełny albo nieaktualny). Skopiuj cały link od trenera jeszcze raz albo poproś o nowy.'; return; }
     if (!cached) { $('#main').innerHTML = '<div class="empty">Błąd: ' + esc(e.message) + '</div>'; setSync('błąd'); }
-    else setSync('offline – ostatnie dane');
+    else setSync(e instanceof TypeError ? 'offline – ostatnie dane' : 'błąd serwera – ostatnie dane');   // TypeError = brak sieci (fetch), reszta = odpowiedź z błędem
   });
 }
 /** świeże dane z serwera bez zmiany ekranu i bieżącej jednostki (najpierw wysyła kolejkę) */
