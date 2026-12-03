@@ -1189,6 +1189,18 @@ test('filmOk: telefon odrzuca film > 1 GB i plik, który nie jest filmem, tak sa
   assert.equal(L.FILM_MAX, 1024 ** 3);
 });
 
+test('filmBig / filmSize / filmTime: karta przy dużym filmie (od 300 MB), ponad 1 GB = nie wyśle się', () => {
+  const MB = 1048576;
+  assert.equal(L.FILM_BIG, 300 * MB);
+  assert.deepEqual([0, -1, NaN, undefined, 50 * MB, 300 * MB - 1].map(L.filmBig), ['', '', '', '', '', '']);
+  assert.equal(L.filmBig(300 * MB), 'big');
+  assert.equal(L.filmBig(1024 ** 3), 'big');                                        // dokładnie 1 GB jeszcze przechodzi (jak filmOk)
+  assert.equal(L.filmBig(1024 ** 3 + 1), 'over');
+  for (const n of [1024 ** 3, 1024 ** 3 + 1]) assert.equal(L.filmBig(n) === 'over', L.filmOk({ size: n, mimeType: 'video/mp4' }) !== '');   // ta sama granica
+  assert.deepEqual([0.3 * MB, 640 * MB, 1023.4 * MB, 1.3 * 1024 ** 3].map(L.filmSize), ['1 MB', '640 MB', '1023 MB', '1,3 GB']);
+  assert.deepEqual([72, 45, 125.4, 0, NaN, Infinity].map(L.filmTime), ['1:12 min', '0:45 min', '2:05 min', '', '', '']);
+});
+
 test('nextUnit: „Zaplanuj następną” po prowadzonym treningu (same 🟢 = +2,5 kg dla A i B, inaczej plan)', () => {
   const src = [{ order: 1, name: 'Back Squat', sets: 4, reps: '5', kg: 100, rpe: 8, prio: 'A' }, { order: 2, name: 'RDL', sets: 3, reps: '8', kg: 80, rpe: null, prio: 'B' },
     { order: 3, name: 'Plank', sets: 2, reps: '30 s', kg: 'BW', prio: 'K' }, { order: 4, name: 'Row', sets: 4, reps: '8', kg: 61, prio: 'B' }, { order: 5, name: 'Dip', sets: 3, reps: '8', kg: 'BW', prio: 'B' }];

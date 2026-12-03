@@ -122,6 +122,11 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Widok porównania zajmuje całą szerokość okna: dwa filmy obok siebie, na iPadzie w pionie jeden nad drugim, ale dwa filmy pionowe zawsze obok siebie (`.cmps.tall`). Lewy film = `--k3`, prawy = `--k1` (te same tokeny co kolory klientów w kalendarzu): kropka w plakietce `.ctag`, kolor małego paska i kropka w tabeli. Wspólny pasek w kolorze akcentu, jak w zwykłym odtwarzaczu; kreska `.cst0` na małym pasku = start filmu po „Wyrównaj start”.
 - Pod filmami tabela `.cmpt` (seria, ciężar, wysiłek słowem ze światłem, prędkość, gdy jest, Twoja uwaga). Bez rysowania i pełnego ekranu w porównaniu.
 
+## Duży film
+
+- Okno kamery (`openCam`) przed wysyłką filmu ≥ 300 MB (lib `FILM_BIG`, `filmBig`) pokazuje kartę `.bigf` w `#cam-big`: tło `--surface-2`, kreska z lewej `--warn` (ponad 1 GB `.over` = `--bad`), nagłówek „Duży film: 640 MB · 1:12 min” (lib `filmSize`, `filmTime`; długość z nagłówka pliku), jedno zdanie, rozwijane „Jak przyciąć film” (iPhone, Android, 1080p zamiast 4K; ponad 1 GB otwarte od razu) i przyciski „Wyślij taki” (główny) + „Wybierz inny film” (zwykły, etykieta pola pliku). Na czas karty „Nagraj film” i „Wybierz film z telefonu” są schowane, żeby na ekranie był jeden główny przycisk. Ponad 1 GB bez „Wyślij”, „Wybierz inny film” staje się główny.
+- Film skoku CMJ: zamiast karty jedno zdanie `.hint` `#cmj-big` nad „Wyślij film trenerowi” (analiza skoku działa z każdym plikiem); ponad 1 GB przycisk wysyłki wyłączony. `docs/zmiany/2026-12-03-duzy-film.md`.
+
 ## Autozapis szkiców (panel)
 
 - Pole panelu, w którym trener pisze dłuższy tekst albo zmienia plan (komentarz sesji i filmu, wnioski, blok, „Edytuj” w Planie, następny blok, edytor jednostki), zapisuje szkic sam w `sessionStorage` karty (`DR_KINDS` w `web/trener.js`). Nowe takie pole = wpis w `DR_KINDS` + `drMark(id)` pod polem + `drBan(id, st, 'niezapisany …')` nad nim.
