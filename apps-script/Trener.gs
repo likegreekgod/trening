@@ -73,6 +73,7 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trRysunki,
   trSerie,
   trSzablon,
+  trSzablonWstaw,
   trSzablony,
   trSzkic,
   trTytul,
@@ -2471,5 +2472,73 @@ function trKopiuj(id, e) {
     PLAN_HEADERS.forEach(k => { if (h.indexOf(k) < 0) { sh.getRange(1, h.length + 1).setValue(plain_(k)); h.push(k); } });
     planAppend_(sh, h, res.rows);
     return { made: res.made, n: res.rows.length };
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------- Plan z szablonu (4.12.2026, docs/zmiany/2026-12-04-szablony-do-planu.md) ----------
+ * Biblioteka → Szablony → „＋ Do planu klienta”: szablon (zakładka Szablony, tplList_) = nowa jednostka planu trenera T<n> w dniu,
+ * który wybiera trener. Tydzień planu z daty (weekForDate_, jak przesuwanie w Kalendarzu), blok z tego tygodnia, zrodlo = trener
+ * (import pliku jej nie usunie, unitChanged_). kg = najcięższa zaliczona seria robocza z ostatniego treningu klienta z tym ćwiczeniem
+ * (bez rozgrzewki, dropów i nieudanych), bez historii puste. Log i Sesje bez zmian. */
+
+/** Czysta: kg z historii klienta dla ćwiczenia → {kg, date} albo null (logs = wiersze Logu klienta) */
+function tplHistKg_(logs, name) {
+  const nm = String(name || '').trim().toLowerCase(), by = {};
+  (logs || []).forEach(l => {
+    if (String(l.cwiczenie || '').trim().toLowerCase() !== nm || String(l.wykonane || '').trim().toUpperCase() !== 'TAK') return;
+    if (!/^\d+$/.test(String(l.seria).trim()) || Number(l.seria) < 1 || /DROP|FAIL/i.test(String(l.typ || ''))) return;
+    const kg = n_(l.kg); if (!(kg > 0)) return;
+    const u = Number(l.tydzien) + '|' + String(l.jednostka).trim(), at = String(l.zapisano instanceof Date ? l.zapisano.toISOString() : l.zapisano || '');
+    const x = by[u] = by[u] || { kg: 0, at: '', date: '' };
+    x.kg = Math.max(x.kg, kg); if (at > x.at) x.at = at;
+    x.date = x.date || isoDay_(l.data) || at.slice(0, 10);
+  });
+  const last = Object.keys(by).map(k => by[k]).sort((a, b) => b.at.localeCompare(a.at))[0];
+  return last ? { kg: last.kg, date: last.date } : null;
+}
+
+/** Czysta: tpl = {name, ex} (z tplList_), e = {date: RRRR-MM-DD} → {error} albo {week, day, block, date, title, ex: [{name, sets, reps, kg, kgDate, prio}], rows} */
+function tplPlan_(plan, logs, clientId, tpl, e) {
+  e = e || {};
+  const date = String(e.date || '').trim();
+  if (!tpl || !tpl.name || !(tpl.ex || []).length) return { error: 'Nie ma takiego szablonu.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date + 'T12:00:00Z'))) return { error: 'Wybierz dzień.' };
+  const lc = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase();
+  const mine = (plan || []).filter(r => lc(r.klient) === clientId);
+  let week = weekForDate_(mine, date, null);
+  if (week === null) { const ws = mine.map(r => Number(r.tydzien)).filter(w => w > 0); week = ws.length ? Math.max.apply(null, ws) + 1 : 1; }
+  if (!(Number.isInteger(week) && week >= 1 && week <= 200)) return { error: 'Ten dzień wypada przed początkiem planu klienta (tydzień ' + week + '). Wybierz późniejszy.' };
+  const taken = {}; mine.filter(r => Number(r.tydzien) === week).forEach(r => { taken[String(r.jednostka).trim()] = 1; });
+  const day = freeDay_(taken, 'T1');
+  const block = String((mine.filter(x => Number(x.tydzien) === week && !offPlan_(x))[0] || mine.filter(x => !offPlan_(x) && Number(x.tydzien) > 0).pop() || {}).blok || '');
+  const ex = [], rows = [];
+  tpl.ex.forEach((x, i) => {
+    const h = tplHistKg_(logs, x.name), prio = x.prio || (x.section === 'K' ? 'K' : 'B');
+    ex.push({ name: x.name, sets: x.sets, reps: x.reps, kg: h ? h.kg : '', kgDate: h ? h.date : '', prio });
+    rows.push({ klient: clientId, tydzien: week, jednostka: day, tytul: String(tpl.name).slice(0, TR_TITLE_MAX), data: date, nr: i + 1, cwiczenie: x.name, prio,
+      serie: x.sets, powt: x.reps, kg: h ? h.kg : '', rpe_max: x.rpe === undefined ? '' : x.rpe, uwagi: x.note || '', blok: block, zrodlo: 'trener',
+      obwod: x.circuit || '', sekcja: x.section || '', tempo: x.tempo || '' });
+  });
+  return { week, day, block, date, title: rows[0].tytul, ex, rows };
+}
+
+/** Panel → Biblioteka → Szablony: e = {name, date, preview} → podgląd (bez zapisu) albo nowa jednostka w Planie (tplPlan_). */
+function trSzablonWstaw(id, e) {
+  id = String(id || '').trim().toLowerCase();
+  trRow_(id);
+  e = e || {};
+  const nm = String(e.name || '').trim().toLowerCase(), tpl = templates_().find(t => t.name.toLowerCase() === nm);
+  const run = () => tplPlan_(tableOf_('Plan'), readRows_('Log', LOG_HEADERS, id), id, tpl, e);
+  if (e.preview) { const r = run(); if (r.error) throw new Error(r.error); delete r.rows; return r; }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const res = run();
+    if (res.error) throw new Error(res.error);
+    const sh = SpreadsheetApp.getActive().getSheetByName('Plan'), h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(x => String(x).trim());
+    PLAN_HEADERS.forEach(k => { if (h.indexOf(k) < 0) { sh.getRange(1, h.length + 1).setValue(plain_(k)); h.push(k); } });
+    planAppend_(sh, h, res.rows);
+    delete res.rows;
+    return res;
   } finally { lock.releaseLock(); }
 }
