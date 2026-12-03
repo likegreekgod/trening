@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TOOLS, run, d10, dzis, klient, jednostka, tutS, kalendarz, kalZakres, kalWidok, planBloku, cwLine, setTxt, light, ZAPIS, klientNowy, karta, e1rm, filmy, filmRef, refParse, tor, przesunTxt, wnioski } from '../src/tools.js';
 import { handle, handleBody, VERSIONS, rec } from '../src/mcp.js';
+import { powrotOk, POWROT_HOSTY } from '../src/powrot.js';
 import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, UI_KAL, UI_PLAN, KLIENT_HTML, FILM_HTML, TOR_HTML, KAL_HTML, PLAN_HTML } from '../src/ui.js';
 
 const PULPIT = {
@@ -648,4 +649,14 @@ test('wnioski trenera: od początku bloku, „wszystko”, zapis przy filmie (pr
   assert.ok(ZAPIS.includes('trWnioskiFilm') && !ZAPIS.includes('trWnioski'));
   // „filmy” pokazuje wniosek przy filmie
   assert.equal(filmy({ videos: [{ id: 'ola', name: 'Ola', at: '2026-11-22', week: 5, day: 'D4', order: 1, ex: 'Rwanie', set: '2', kom: 'x', pn: 'Podrzut.' }] }, '', true).filmy[0].wnioski_trenera, 'Podrzut.');
+});
+
+test('powrót logowania tylko do claude.ai i claude.com (punkt B przeglądu bezpieczeństwa 3.12)', () => {
+  assert.deepEqual(POWROT_HOSTY, ['claude.ai', 'claude.com']);
+  for (const ok of ['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback', 'https://CLAUDE.AI/api/mcp/auth_callback?x=1'])
+    assert.ok(powrotOk(ok), ok);
+  for (const no of ['', undefined, 'nie-adres', 'http://claude.ai/api/mcp/auth_callback', 'https://evil.example/cb', 'https://claude.ai.evil.example/cb',
+    'https://evilclaude.ai/cb', 'https://www.claude.ai/cb', 'https://claude.ai:8443/cb', 'https://x@claude.ai/cb', 'https://claude.ai@evil.example/cb',
+    'http://localhost:3000/callback', 'http://127.0.0.1/cb', 'javascript:alert(1)', 'claude.ai/cb'])
+    assert.ok(!powrotOk(no), String(no));
 });

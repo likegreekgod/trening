@@ -672,6 +672,26 @@ test('filmPart: kawałki filmu tylko dla serii klienta (v98)', () => {
   assert.deepEqual(plain(C.filmPartRange_(-5, 100)), { a: 0, b: 99 });
   assert.throws(() => C.filmPartRange_(100, 100), /Poza końcem/);
   assert.ok(C.API_FNS.filmPart); assert.ok(!C.LIVE_FNS.filmPart);
+
+  // punkt A przeglądu bezpieczeństwa 3.12: tylko film z folderu „<Imię>” tego klienta
+  const vid = { mimeType: 'video/mp4', name: '2026-11-20_A_Przysiad_s1.mp4' };
+  assert.equal(C.filmWlasny_(vid, ['ses', 'anna'], ['anna']), '');                                       // „Anna/2026-11-20_A/”
+  assert.equal(C.filmWlasny_(vid, ['dzien', 'dysp', 'anna'], ['anna']), '');                             // CMJ „Anna/Dyspozycja/<data>/”
+  assert.equal(C.filmWlasny_({ mimeType: 'application/octet-stream', name: 'IMG_1.MOV' }, ['ses', 'anna'], ['anna']), '');   // typ nieznany, rozszerzenie filmu
+  assert.match(C.filmWlasny_(vid, ['ses', 'bartek', 'root'], ['anna']), /nie ma w Twoim folderze/);    // cudzy film
+  assert.match(C.filmWlasny_(vid, ['a', 'b', 'c', 'anna'], ['anna']), /nie ma w Twoim folderze/);      // za głęboko: najwyżej 3 poziomy
+  assert.match(C.filmWlasny_(vid, ['ses', 'anna'], []), /nie ma w Twoim folderze/);                     // klient bez folderu
+  assert.match(C.filmWlasny_(vid, [], ['anna']), /nie ma w Twoim folderze/);                            // plik bez rodzica (np. „Udostępnione”)
+  assert.match(C.filmWlasny_({ mimeType: 'text/csv', name: 'klienci.csv' }, ['ses', 'anna'], ['anna']), /To nie jest film/);
+  assert.match(C.filmWlasny_({ mimeType: 'application/vnd.google-apps.spreadsheet', name: 'Trening' }, ['anna'], ['anna']), /To nie jest film/);
+  assert.equal(C.filmWlasny_(vid, ['ses', 'anna2'], ['anna1', 'anna2']), '');                          // dwa foldery o tym samym imieniu: oba
+  // link do filmu przy serii: tylko kształt z wysyłki na Dysk
+  assert.ok(C.filmLink_('') && C.filmLink_(undefined));
+  assert.ok(C.filmLink_('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view?usp=drivesdk'));
+  assert.ok(C.filmLink_('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx'));
+  for (const bad of ['https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWx', 'https://drive.google.com/open?id=1AbCdEfGhIjKlMnOpQrStUvWx',
+    'https://drive.google.com.evil.pl/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view', 'http://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view', '=HYPERLINK("x")', 'https://drive.google.com/file/d/x/view'])
+    assert.ok(!C.filmLink_(bad), bad);
 });
 
 test('replyRow_: odpowiedź klienta tylko w jego wierszu, długość, pusty tekst = usunięcie', () => {
@@ -1692,11 +1712,13 @@ test('zapis do arkusza: zapisy klienta z tekstem jak formuła zostają tekstem (
   assert.equal(F.formulas().length, 1);
   F.sheets.Klienci.deleteRow(3);
 
-  S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 1, name: evil, kg: 100, reps: '8', rpe: 8, done: true, note: minus, typ: evil, ocena: 'L', swap: evil, date: evil, video: evil, vbt: plus, vbtPeak: evil, height: evil, path: evil });
+  S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 1, name: evil, kg: 100, reps: '8', rpe: 8, done: true, note: minus, typ: evil, ocena: 'L', swap: evil, date: evil, vbt: plus, vbtPeak: evil, height: evil, path: evil });
   S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 2, name: 'Przysiad', kg: '-2,5', reps: '6-8', rpe: '', done: true });
   S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 1, name: evil, kg: 102.5, reps: '8', rpe: 9, done: true, note: minus });          // poprawka tej samej serii = ten sam wiersz
   S.logNote(KEY, { week: 1, day: 'A', order: 1, note: evil });
-  S.logVideo(KEY, { week: 1, day: evil, order: 2, set: 1, name: plus, date: evil, link: 'https://drive.google.com/file/d/x/view' });
+  S.logVideo(KEY, { week: 1, day: evil, order: 2, set: 1, name: plus, date: evil, link: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view' });
+  assert.throws(() => S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 3, name: 'Przysiad', done: true, video: evil }), /Zły link do filmu/);   // link spoza Dysku nie trafia do Logu (punkt A, 3.12)
+  assert.throws(() => S.logVideo(KEY, { week: 1, day: 'A', order: 1, set: 1, link: 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWx' }), /Zły link do filmu/);
   S.logSession(KEY, { week: 1, day: 'A', date: evil, knee: evil, shoulder: evil, feel: 4, minutes: 55, note: evil, start: evil, end: evil, pain: evil, painMax: evil, rpeSession: plus });
   S.replyNote(KEY, { kind: 'L', id: 'anna|1|A|1|1', text: evil });
   S.replyNote(KEY, { kind: 'S', id: 'anna|1|A', text: minus });
@@ -1724,7 +1746,7 @@ test('zapis do arkusza: zapisy klienta z tekstem jak formuła zostają tekstem (
   // wartości, których aplikacja nie wysyła, ale ktoś mógłby: tablica albo obiekt w miejscu tekstu / liczby, „＝” pełnej szerokości, znak niewidoczny z przodu
   const wide = '\uff1dIMPORTRANGE("x";"Klienci!A:C")', hid = '\u200b' + evil;
   for (const x of [[evil], [[evil]], { a: evil }, wide, hid, [wide], '\uff0bSUM(Klienci!A:A)', '\u2212Klienci!A2']) {
-    S.logSet(KEY, { week: 1, day: 'A', order: 3, set: 1, name: x, kg: x, reps: x, rpe: x, vbt: x, done: true, video: x, note: x, typ: x, date: x, vbtPeak: x, height: x, swap: x });
+    S.logSet(KEY, { week: 1, day: 'A', order: 3, set: 1, name: x, kg: x, reps: x, rpe: x, vbt: x, done: true, note: x, typ: x, date: x, vbtPeak: x, height: x, swap: x });
     S.logSet(KEY, { week: x, day: x, order: x, set: x, name: 'Przysiad', kg: 100, reps: '8', done: true });
     S.logNote(KEY, { week: 1, day: 'A', order: 3, note: x });
     S.logSession(KEY, { week: 1, day: 'B', date: x, knee: x, shoulder: x, feel: x, minutes: x, note: x, start: x, end: x, pain: x, painMax: x, rpeSession: x });
