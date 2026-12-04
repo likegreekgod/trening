@@ -43,7 +43,7 @@ async function page(calls, offline, opt = {}) {
         : { ok: true, result: b.fn === 'getData' ? (typeof data === 'function' ? data(b) : data) : (opt.api && opt.api(b)) || { ok: true } }) });
   });
   // podpowiedzi przy pierwszym użyciu zasłaniają część karty: domyślnie obejrzane, opt.tips je włącza
-  if (!opt.tips) await ctx.addInitScript(() => { try { ['kabc', 'k0123456789a', 'kABCDEF01234'].forEach(k => { localStorage.setItem('tip_' + k, '["seria","wiecej","kamera","dzien","pomoc","stoper","latwiej","skupienie","odpowiedz"]'); localStorage.setItem('nw_' + k, '["*"]'); }); } catch (e) {} });
+  if (!opt.tips) await ctx.addInitScript(() => { try { ['kabc', 'k0123456789a', 'kABCDEF01234'].forEach(k => { localStorage.setItem('tip_' + k, '["seria","boj","wiecej","kamera","dzien","pomoc","stoper","latwiej","skupienie","odpowiedz"]'); localStorage.setItem('nw_' + k, '["*"]'); }); } catch (e) {} });
   // ekran powitalny przy wejściu z linku (?k=) zasłania aplikację: domyślnie obejrzany, opt.wel go włącza
   if (!opt.wel) await ctx.addInitScript(() => { try { ['kabc', 'k0123456789a', 'kABCDEF01234'].forEach(k => localStorage.setItem('wel_' + k, '1')); } catch (e) {} });
   // ekran „Dziś” (zakładka Trening, gdy na dziś nie ma nic do zrobienia) zależy od prawdziwej daty: domyślnie wyłączony, opt.home go włącza
@@ -72,6 +72,8 @@ const callsOf = async (calls, fn, n = 1, ms = 5000) => {
     await new Promise(z => setTimeout(z, 20));
   }
 };
+// „Zakończ i zapisz”: przy niezapisanych seriach pierwsze dotknięcie tylko ostrzega (4.12, U20), drugie zapisuje
+const endSess = async p => { await p.click('#saveSess'); if (await p.$('.s-warn')) await p.click('#saveSess'); };
 // pole serii: wartość wpisana albo propozycja (placeholder z planu / poprzedniej serii)
 const fval = (p, sel) => p.$eval(sel, i => i.value || i.dataset.ph || '');
 // telefon chowa aplikację (inna aplikacja, blokada ekranu) albo pokazuje ją z powrotem: przeglądarka testowa sama tego nie robi,
@@ -569,7 +571,7 @@ test('Wake Lock: ekran nie gaśnie od pierwszego wpisu do „Zakończ”', async
   assert.deepEqual(await p.evaluate(() => window.__wl), []);
   await p.click('.set[data-o="1"][data-s="1"] .ok'); await p.click('.set[data-o="1"][data-s="2"] .ok'); await p.waitForTimeout(100);
   assert.deepEqual(await p.evaluate(() => window.__wl), ['request:screen']);
-  await p.click('#saveSess'); await p.waitForTimeout(200);
+  await endSess(p); await p.waitForTimeout(200);
   assert.deepEqual(await p.evaluate(() => window.__wl), ['request:screen', 'release']);
   await ctx.close();
 });
@@ -1483,7 +1485,7 @@ for (const scheme of ['light', 'dark']) test(`Ekran Dziś ${scheme}: po zapisie 
   assert.equal(await p.$('#main .dz'), null);                                        // dziś jest trening do zrobienia: zwykły widok
   await light(p, '.set[data-o="1"][data-s="1"]', 'S');
   await p.evaluate(() => stopRest());
-  await p.click('#saveSess'); await p.waitForSelector('#sheet .dn-t');
+  await endSess(p); await p.waitForSelector('#sheet .dn-t');
   assert.match(await p.textContent('#sheet'), /Nic więcej nie musisz robić/);
   assert.equal((await p.textContent('#sheet [data-close]')).trim(), 'Gotowe');
   await p.click('#sheet [data-close]'); await p.waitForSelector('#main .dz-ok');
@@ -1526,7 +1528,7 @@ for (const scheme of ['light', 'dark']) test(`Trening zrobiony ${scheme}: okno p
   assert.match(await p.textContent('#eyebrow'), /tydz\. 4 · T1/);                    // tydz. 8 = 4. tydzień bloku B2
   for (const n of [1, 2, 3]) await light(p, `.set[data-o="1"][data-s="${n}"]`, 'S');
   await p.evaluate(() => stopRest());
-  await p.click('#saveSess'); await p.waitForSelector('#sheet .dn-t');
+  await endSess(p); await p.waitForSelector('#sheet .dn-t');
   assert.equal(calls.filter(c => c.fn === 'logSession').length, 1);
   assert.match(await p.textContent('#sheet-t'), /Trening zrobiony/);
   const tiles = await p.$$eval('#sheet .dn-t div', d => d.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
@@ -1544,7 +1546,7 @@ for (const scheme of ['light', 'dark']) test(`Trening zrobiony ${scheme}: okno p
   assert.equal(await p.$eval('#sheet', e => e.hidden), true);
   assert.equal(await p.$eval('[data-pt="tyd"]', b => b.getAttribute('aria-selected')), 'true');
   // poprawka zapisanej jednostki: bez okna, sam komunikat
-  await p.click('#nav [data-tab="trening"]'); await p.fill('#smin', '62'); await p.click('#saveSess'); await p.waitForTimeout(200);
+  await p.click('#nav [data-tab="trening"]'); await p.fill('#smin', '62'); await endSess(p); await p.waitForTimeout(200);
   assert.equal(await p.$eval('#sheet', e => e.hidden), true);
   assert.equal(await p.textContent('#toast'), 'Zmiany zapisane.');
   assert.deepEqual(p.errors, []);
@@ -1611,7 +1613,7 @@ test('Trening zrobiony bez sieci: okno z dopiskiem, zapis w kolejce; pierwsza je
   await p.click('.set[data-o="1"][data-s="1"] .ok'); await p.waitForTimeout(100);
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.evaluate(() => stopRest());
-  await p.click('#saveSess'); await p.waitForSelector('#sheet .dn-t');
+  await endSess(p); await p.waitForSelector('#sheet .dn-t');
   assert.match(await p.textContent('#sheet'), /Brak sieci: zapiszę, gdy wróci połączenie\./);
   assert.equal(await p.$('#sheet .kv'), null);
   assert.equal(await p.$$eval('#sheet .dn-t small', x => x.length), 0);
@@ -1769,13 +1771,13 @@ test('Czas treningu: przypadkowy start 2 h wcześniej → liczy od pierwszej zap
   await p.click('#t-reset'); assert.match(await p.textContent('#t-reset'), /Na pewno/);
   await p.click('#t-reset'); await p.clock.fastForward(5 * 60000); await p.clock.runFor(1100);
   assert.match(await p.textContent('#stats .clock'), /^05:0\d$/);
-  await p.click('#saveSess'); await p.waitForTimeout(0); await p.clock.runFor(300);
+  await endSess(p); await p.waitForTimeout(0); await p.clock.runFor(300);
   assert.equal((await callsOf(calls, 'logSession', 1))[0].minutes, 5);
   // po zapisaniu: poprawka minut ręcznie
   await p.click('#sheet [data-close]');                                          // okno „Trening zrobiony”
   await p.waitForSelector('#smin'); assert.equal(await p.inputValue('#smin'), '5');
   assert.equal(await p.$('#t-reset'), null);
-  await p.fill('#smin', '62'); await p.click('#saveSess'); await p.clock.runFor(300);
+  await p.fill('#smin', '62'); await endSess(p); await p.clock.runFor(300);
   assert.equal(calls.filter(c => c.fn === 'logSession').pop().args[0].minutes, 62);
   assert.deepEqual(await a11y(p), []);
   assert.deepEqual(p.errors, []);
@@ -4208,6 +4210,84 @@ test('napis stanu (3.12, U2/U3/U24): godzina danych, brak połączenia z kolejk�
   await ctx.close();
 });
 
+test('PR 2 przeglądu UX (4.12): „⋯ → Popraw zapisane serie” i „Zmień plan…”, „seria w planie”, notatka przed 1. serią, „Zakończ” z niezapisanymi', async () => {
+  const day = n => dayRel(n);
+  const ex = (order, name, prio, kg, reps) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets: 3, reps, pct: null, kg, rpe: '', note: '', extra: 1, drop: 0, block: 'B2' });
+  const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
+    plan: [ex(1, 'Przysiad tylny', 'A', 85, '5'), ex(2, 'Wykroki', 'B', 20, '8')],
+    logs: [1, 2, 3].map(s => ({ id: 'ania|13|T1|1|' + s, tydzien: 13, jednostka: 'T1', data: day(0), nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: s, kg: 85, powt: 5, rpe: 8, wykonane: 'TAK', typ: '', zapisano: day(0) + 'T07:00:00.000Z' })),
+    sessions: [] };
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const JWT = b64({ alg: 'none' }) + '.' + b64({ exp: Math.floor(Date.now() / 1000) + 3600, email: 't@example.com' }) + '.sig';
+  const calls = []; const { ctx, p } = await page(calls, false, { data: LD });
+  await ctx.addInitScript(j => { try { localStorage.setItem('tr_tok', j); } catch (e) {} }, JWT);
+  await p.goto(base + '?prowadz=ania&j=13%7CT1'); await p.waitForSelector('.set[data-o="2"]');
+  if (await p.$('#fx')) { await p.click('#umore'); await p.click('#fx-sw'); }               // cała lista
+  assert.match(await p.textContent('[data-tsets="2"][data-d="1"]'), /\+ seria w planie/);   // U7: zmiana planu, nie seria klienta
+  // U1: przysiad ma zapisane serie → „Popraw zapisane serie” na górze „⋯”; wykroki bez zapisanych serii → tylko „Zmień plan…”
+  await p.click('[data-more="1"]');
+  assert.deepEqual(await p.$$eval('#sheet .opts .opt', a => a.slice(0, 2).map(b => b.dataset.mfix ? 'fix' : b.dataset.mplan ? 'plan' : b.textContent)), ['fix', 'plan']);
+  await p.click('[data-mfix]');
+  await p.waitForSelector('.card.fix[data-card="1"] .fixb');
+  assert.equal(await p.$$eval('.card.fix .set:not([data-st=""]) input', a => a.filter(i => getComputedStyle(i).outlineStyle === 'dashed').length > 0), true);
+  await p.click('[data-fixok]'); assert.equal(await p.$('.card.fix, .fixb'), null);
+  await p.click('[data-more="2"]'); assert.equal(await p.$('[data-mfix]'), null);
+  await p.click('[data-mplan]'); await p.waitForSelector('#tp-ok'); await p.click('#sheet [data-close]');
+  // UX-07: notatka przed pierwszą serią czeka i idzie sama po zapisie serii (za logSet)
+  await p.fill('.tnote[data-tn="2"] textarea', 'kolano do środka');
+  assert.equal(await p.textContent('.tnote[data-tn="2"] .tn-s'), 'Zapisze się razem z pierwszą serią.');
+  await p.click('.tnote[data-tn="2"] [data-tns]');
+  assert.match(await p.textContent('.tnote[data-tn="2"] .tn-s'), /Czeka/);
+  assert.equal(calls.some(c => c.fn === 'liveNote'), false);
+  await p.click('.set[data-o="2"][data-s="1"] .ok');
+  const ln = (await callsOf(calls, 'liveNote', 1))[0];
+  assert.deepEqual([ln.order, ln.text, ln.pub], [2, 'kolano do środka', false]);
+  assert.ok(calls.findIndex(c => c.fn === 'logSet') < calls.findIndex(c => c.fn === 'liveNote'));
+  // U20: „Zakończ” przy niezapisanych seriach: najpierw co zostało i „Wróć do”, drugie dotknięcie zapisuje
+  await p.click('#saveSess');
+  await p.waitForSelector('.s-warn');
+  assert.match(await p.textContent('.s-warn'), /Wykroki: 2 z 3 serii/);
+  assert.equal(await p.textContent('#saveSess'), 'Zakończ mimo to');
+  assert.equal(calls.some(c => c.fn === 'logSession'), false);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'zakoncz-ostrzezenie-light.png') }); }
+  await p.click('#sw-back'); assert.equal(await p.$('.s-warn'), null);
+  assert.match(await p.textContent('#saveSess'), /^Zakończ i zapisz/);
+  await p.click('#saveSess'); await p.click('#saveSess');
+  await callsOf(calls, 'logSession', 1);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('PR 2 przeglądu UX (4.12): dystans w zwiniętej karcie, „Panel trenera” w „⋯”, „wstecz” przy zmianach w oknie', async () => {
+  const day = n => dayRel(n);
+  const D = { cfg: { name: 'Ola', pain: true, simple: false, extra: 1, scale: 'RPE', coach: true },
+    plan: [{ week: 13, day: 'T1', title: 'Nogi', date: day(0), order: 1, name: 'Sanki', prio: 'B', sets: 2, reps: '20 m', pct: null, kg: 60, rpe: '', note: '', extra: 0, drop: 0, block: 'B2' },
+      { week: 13, day: 'T1', title: 'Nogi', date: day(0), order: 2, name: 'Przysiad tylny', prio: 'A', sets: 3, reps: '5', pct: null, kg: 80, rpe: '', note: '', extra: 0, drop: 0, block: 'B2' }],
+    logs: [1, 2].map(s => ({ id: 'ola|13|T1|1|' + s, tydzien: 13, jednostka: 'T1', data: day(0), nr_cw: 1, cwiczenie: 'Sanki', seria: s, kg: 60, powt: 20, rpe: 8, wykonane: 'TAK', typ: '', zapisano: day(0) + 'T07:00:00.000Z' })),
+    sessions: [] };
+  const calls = []; const { ctx, p } = await page(calls, false, { data: D });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="2"]');
+  // UX-02: 2 × 20 m = 40 m, nie 60 kg × metry
+  assert.match(await p.textContent('.card[data-card="1"] .fsum'), /2 z 2 serii · 40 m/);
+  assert.doesNotMatch(await p.textContent('.card[data-card="1"] .fsum'), /kg/);
+  assert.equal(await p.getAttribute('.set[data-o="1"][data-s="1"] .reps', 'aria-label'), 'metry');
+  // U14: trener w swoim treningu ma „Panel trenera” także w „⋯”
+  await p.click('#umore'); assert.equal(await p.getAttribute('#u-panel', 'href'), 'trener.html'); await p.click('#sheet [data-close]');
+  // U22: „wstecz” przy wpisanym tekście nie zamyka okna od razu
+  await p.click('[data-more="2"]'); await p.click('[data-mnote]'); await p.fill('#nt', 'bolało kolano');
+  await p.evaluate(() => history.back());
+  await p.waitForFunction(() => /„Wstecz” jeszcze raz/.test(document.querySelector('#toast').textContent));
+  assert.equal(await p.isVisible('#nt'), true);
+  await p.evaluate(() => history.back());
+  await p.waitForFunction(() => document.querySelector('#sheet').hidden);
+  assert.equal(calls.some(c => c.fn === 'logNote'), false);
+  // bez zmian „wstecz” zamyka od razu
+  await p.click('[data-more="2"]'); await p.evaluate(() => history.back());
+  await p.waitForFunction(() => document.querySelector('#sheet').hidden);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 test('Prowadź, trening bez planu (P): „Zmień ćwiczenie” zmienia nazwę w jednostce (editUnit), także po dawnej zamianie, bez powodu', async () => {
   const day = n => dayRel(n);
   const LD = { cfg: { name: 'Kasia', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
@@ -4251,7 +4331,7 @@ test('Pakiet treningów: „Zdejmij 1 trening z pakietu” w podsumowaniu prowad
     assert.match(await p.textContent('#pk-on'), /Zdejmij 1 trening z pakietu\s*zostanie 2 z 10 · ważny do/);
     if (!on) { await p.click('#pk-on'); assert.match(await p.textContent('#pk-on'), /nie zdejmuję/); assert.equal(await p.getAttribute('#pk-on', 'aria-pressed'), 'false'); }
     if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.locator('#pk-on').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(SCREENS, `pakiet-prowadz-${scheme}.png`) }); }
-    await p.click('#saveSess'); await p.waitForTimeout(300);
+    await endSess(p); await p.waitForTimeout(300);
     const s = calls.filter(c => c.fn === 'logSession').pop().args[0];
     assert.equal(s.pkg, on ? 1 : 0); assert.equal(s.title, 'Nogi');
     assert.deepEqual(p.errors, []);
@@ -4264,7 +4344,7 @@ test('Pakiet treningów: „Zdejmij 1 trening z pakietu” w podsumowaniu prowad
     await p.goto(base + '?prowadz=ania&j=13%7CT1'); await p.waitForSelector('.set[data-o="1"]');
     await p.click('.set[data-o="1"][data-s="1"] .ok'); await p.evaluate(() => stopRest());
     assert.match(await p.textContent('.pkt-no'), /nie ma pakietu/);
-    await p.click('#saveSess'); await p.waitForTimeout(300);
+    await endSess(p); await p.waitForTimeout(300);
     assert.equal(calls.filter(c => c.fn === 'logSession').pop().args[0].pkg, undefined);
     await ctx.close();
   }
@@ -4303,7 +4383,7 @@ test('Prowadź → „Zaplanuj następną”: po zakończeniu ta sama jednostka 
     const calls = []; const { ctx, p } = await page(calls, false, { data: LD, scheme, api: b => b.fn === 'trNastepna' ? { mode: 'new', week: 14, n: 3 } : null });
     await ctx.addInitScript(j => { try { localStorage.setItem('tr_tok', j); } catch (e) {} }, JWT);
     await p.goto(base + '?prowadz=ania&j=13%7CT1'); await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
-    await p.evaluate(() => document.querySelector('#saveSess').click());
+    await p.evaluate(() => { const b = document.querySelector('#saveSess'); b.click(); if (document.querySelector('.s-warn')) b.click(); });
     await p.waitForSelector('#sheet .nu');
     assert.match(await p.textContent('#sheet-t'), /Zaplanuj następną/);
     assert.match(await p.textContent('#sheet .sub'), /tydz\. 14/);
@@ -4329,7 +4409,7 @@ test('Prowadź → „Zaplanuj następną”: po zakończeniu ta sama jednostka 
   // klient (bez trybu trenera) tego okna nie widzi
   const calls = []; const { ctx, p } = await page(calls, false, { data: Object.assign({}, LD, { cfg: Object.assign({}, LD.cfg, { live: false }) }) });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
-  await p.evaluate(() => document.querySelector('#saveSess').click()); await p.waitForSelector('#sheet .dn-t');
+  await p.evaluate(() => { const b = document.querySelector('#saveSess'); b.click(); if (document.querySelector('.s-warn')) b.click(); }); await p.waitForSelector('#sheet .dn-t');
   assert.equal(await p.$('#sheet .nu'), null);
   await ctx.close();
 });

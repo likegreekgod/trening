@@ -760,36 +760,39 @@ scrollLockWatch('#sheet:not([hidden]), #emfs, #stfs, #wel:not([hidden])');   // 
 /* Okno ma własny wpis w historii: „wstecz” telefonu (gest, przycisk) zamyka okno zamiast wychodzić z aplikacji
    (w trybie „Prowadź” wychodziło do panelu trenera). SH_HIST = nasz wpis jest na wierzchu; SH_SKIP = ile zdarzeń popstate
    z własnego history.back() (zamknięcie przyciskiem) zignorować; okno otwarte w międzyczasie dostaje wpis po tym zdarzeniu. */
-let SH_HIST = false, SH_SKIP = 0;
+let SH_HIST = false, SH_SKIP = 0, SH_BACK = false;   // SH_BACK: „wstecz” przy zmianach już raz ostrzegło (4.12, U22)
 function shPush(){ if (SH_HIST || SH_SKIP) return; try { history.pushState({ sh: 1 }, ''); SH_HIST = true; } catch (e) {} }
 function openSheet(html){
   const t0 = $("#sheet").hidden ? null : ($("#sheet-t") || {}).textContent;
   $("#sheet-in").innerHTML = html; $("#sheet").hidden = false; shPush(); scrollLockSync();
-  if (t0 !== ($("#sheet-t") || {}).textContent) SH_DIRTY = false;   // nowe okno; to samo przerysowane (kolejny krok, wybór) trzyma zmiany
+  if (t0 !== ($("#sheet-t") || {}).textContent) SH_DIRTY = SH_BACK = false;   // nowe okno; to samo przerysowane (kolejny krok, wybór) trzyma zmiany
   const f = $("#sheet-in input, #sheet-in button"); if (f) f.focus();
 }
 let SHEET_ON_CLOSE = null;
 function closeSheet(pop){
-  SH_DIRTY = false;
+  SH_DIRTY = SH_BACK = false;
   const f = SHEET_ON_CLOSE; SHEET_ON_CLOSE = null; if (f) f(); $("#sheet").hidden = true; $("#sheet-in").innerHTML = ""; scrollLockSync();
   if (SH_HIST) { SH_HIST = false; if (!pop) { SH_SKIP++; history.back(); } }
 }
 addEventListener("popstate", () => {
   if (SH_SKIP) { SH_SKIP--; if (!$("#sheet").hidden) shPush(); return; }
-  if (!$("#sheet").hidden) closeSheet(true);
+  if ($("#sheet").hidden) return;
+  // okno ze zmianami (Android „wstecz”, 4.12, U22): pierwsze „wstecz” zostawia okno i ostrzega, drugie zamyka bez zapisu
+  if (SH_DIRTY && !SH_BACK && !$("#sheet-in [data-free]")) { SH_HIST = false; shPush(); SH_BACK = true; sheetNudge("Masz zmiany w tym oknie. „Wstecz” jeszcze raz zamknie je bez zapisu."); return; }
+  closeSheet(true);
 });
 /* Okno z wpisanym albo wybranym czymś (30.11, wybór Damiana) nie zamyka się od dotknięcia obok ani Esc: zamyka je tylko
-   jego przycisk (Zapisz / Anuluj / ✕ = [data-close] albo własny), „wstecz” telefonu dalej zamyka. Zmiana = zdarzenie input / change
+   jego przycisk (Zapisz / Anuluj / ✕ = [data-close] albo własny); „wstecz” telefonu najpierw ostrzega, drugie zamyka (4.12). Zmiana = zdarzenie input / change
    albo dotknięcie przełącznika (aria-pressed, radio, checkbox) w oknie; okno z [data-free] (np. Talerze: ustawienia zapisują się od razu)
    zamyka się zawsze. Tak samo działa okno jednostki w panelu (szkic KE). */
 let SH_DIRTY = false;
 const shMark = () => { SH_DIRTY = true; };
 $("#sheet-in").addEventListener("input", shMark); $("#sheet-in").addEventListener("change", shMark);
 $("#sheet-in").addEventListener("click", e => { if (e.target.closest('[aria-pressed], [role="radio"], [role="checkbox"], [aria-checked]')) shMark(); });
+function sheetNudge(msg){ const i = $("#sheet-in"); i.classList.remove("nudge"); void i.offsetWidth; i.classList.add("nudge"); toast(msg); }
 function sheetSoftClose(){
   if (!SH_DIRTY || $("#sheet-in [data-free]")) return closeSheet();
-  const i = $("#sheet-in"); i.classList.remove("nudge"); void i.offsetWidth; i.classList.add("nudge");
-  toast("Masz zmiany w tym oknie: zapisz albo zamknij przyciskiem.");
+  sheetNudge("Masz zmiany w tym oknie: zapisz albo zamknij przyciskiem.");
 }
 $("#sheet").addEventListener("click", e => { if (e.target.closest("[data-close]")) closeSheet(); else if (e.target.id === "sheet") sheetSoftClose(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#sheet").hidden) sheetSoftClose(); else if (e.key === "Escape" && WEL) welClose(); });
@@ -908,7 +911,7 @@ function arBusy(){
   if (Date.now() - AR_TOUCH < AR_IDLE) return 'dotyk';
   const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return 'pole';
   if (!$('#sheet').hidden || $('#emfs') || $('#stfs') || $('#wel:not([hidden])')) return 'okno';
-  if (document.querySelector('#main .efp:not(.auto), #main .rate, #main .del.arm')) return 'wybór';
+  if (document.querySelector('#main .efp:not(.auto), #main .rate, #main .del.arm, #main .card.fix, #main .s-warn')) return 'wybór';
   if (AR_SESS) return 'podsumowanie';
   for (const r of document.querySelectorAll('#main .set[data-st=""]')) {      // niezapisany wiersz: dodany (R / x / D) albo z wpisaną liczbą
     if (r.dataset.k !== 'p') return 'wiersz';
@@ -1097,7 +1100,7 @@ function welDraw(){
   } else {
     body = `<h2 id="wel-t">Jak wygląda trening</h2>
       ${ol(['Aplikacja sama otwiera <b>dzisiejszy trening</b>. Inny dzień wybierzesz w pasku tygodnia na górze.',
-            'Szare liczby w polach to <b>plan</b>. Zrobione tak samo? Dotknij <b>✓</b>. Inaczej? Wpisz swoją liczbę.',
+            'Szare liczby w polach to <b>plan</b>. Zrobione tak samo? Dotknij <b>✓</b>. Inaczej? Wpisz swoją liczbę. W bojach zamiast ✓ dotknij <b>„oceń”</b>.',
             `Oceń, jak było: <span class="nw"><span class="wl-lt g"></span>Lekko</span> <span class="nw"><span class="wl-lt y"></span>Średnio</span> <span class="nw"><span class="wl-lt r"></span>Ciężko</span>.${SIMPLE ? '' : ' Dokładniej: RPE albo RIR.'}`,
             'Na koniec <b>„Zakończ i zapisz trening”</b>. Trener widzi wszystko u siebie.'])}
       <p class="wl-note">Przy pierwszym treningu podpowiedzi pokażą resztę. Ten ekran otworzysz ponownie w zakładce <b>Trener</b>.</p>`;
@@ -1129,6 +1132,9 @@ const TIPK = 'tip_' + KEY;
 const TIPS = [
   { id: 'seria', up: true, sel: '.card[data-card]:not(.fold) .set[data-k="p"][data-st=""] .ok', h: 'Zrobione? Dotknij ✓',
     t: 'Szare liczby to plan. Zrobiłeś tak samo, dotknij ✓. Inaczej, wpisz swoją liczbę. Drugie dotknięcie ✓ = seria nieudana (✕).' },
+  // boje nie mają ✓ (UX-08): osobna podpowiedź, gdy trening zaczyna się od boju (pierwsza karta jednostki)
+  { id: 'boj', up: true, when: () => !!document.querySelector('#main .card[data-card] .set.oly') && document.querySelector('#main .card[data-card]') === document.querySelector('#main .card[data-card] .set.oly').closest('.card'), sel: '.card[data-card]:not(.fold) .set.oly[data-k="p"][data-st=""] .lt', h: 'Podejście? Oceń je',
+    t: 'W bojach nie ma ✓: dotknij „oceń” i wybierz Łatwo, Średnio, Walka albo Spalone. Ocena zapisuje podejście.' },
   { id: 'wiecej', sel: '.card[data-card]:not(.fold) [data-more]', h: 'Więcej pod „⋯”', t: 'Komentarz do ćwiczenia, zamiana na inne i „Pomiń”.' },
   { id: 'kamera', up: true, sel: '.card[data-card]:not(.fold) .set button.cam', h: 'Nagraj serię', t: 'Film trafi do trenera razem z tą serią. Najlepiej krótki, w 720p. Potrzebny zasięg.' },
   { id: 'dzien', sel: '.wk[data-wk="t"] .wk-d.cur, .wk[data-wk="t"] .wk-d:not(.free)', h: 'Inny dzień?', t: 'Przytrzymaj dzień w pasku, żeby przenieść trening. Dotknięcie otwiera trening z tego dnia.' },
@@ -1147,7 +1153,7 @@ const tipEl = t => [...document.querySelectorAll(t.sel)].find(e => e.offsetParen
 function tipDraw(go){
   let box = $('#tip');
   if (TIP) { TIP.el.classList.remove('tipring'); TIP = null; }
-  const avail = !LIVE && !EMB ? TIPS.filter(t => (t.tab || 'trening') === TAB && tipEl(t)).map(t => t.id) : [];
+  const avail = !LIVE && !EMB ? TIPS.filter(t => (t.tab || 'trening') === TAB && (!t.when || t.when()) && tipEl(t)).map(t => t.id) : [];
   const id = nextTip(TIPS.map(t => t.id), tipSeen(), avail);
   if (!id) { if (box) box.hidden = true; return; }
   const tip = TIPS.find(t => t.id === id), el = tipEl(tip);
@@ -2756,8 +2762,7 @@ function renderTrener(){
   const unitHead = (w, u) => esc((PLAN.find(r => String(r.week) === w.week && String(r.day) === u.unit && r.title) || {}).title || 'Trening ' + u.unit) + (u.date ? ' · ' + weekday(u.date) + ' ' + ddmm(u.date) : '');
   // przejście do panelu: na urządzeniu, na którym trener raz zalogował się do panelu (trener.html ustawia tr_dev),
   // albo w „Moim treningu” trenera (cfg.coach z serwera: aplikacja z ikony ma osobną pamięć bez tr_dev, 3.12.2026)
-  let dev = !!(DATA && DATA.cfg && DATA.cfg.coach); try { dev = dev || !!localStorage.getItem('tr_dev'); } catch (e) {}
-  dev = dev && !VIEW;   // w widoku klienta bez przejścia do panelu: wraca „✕ Mój trening”
+  const dev = coachDev();
   $('#trener').innerHTML = (dev ? '<a class="btn trp" href="trener.html">Panel trenera ›</a>' : '') + pkgClient() + (!all.length
     ? emptyCard('note', 'Jeszcze bez komentarzy', 'Tu pojawią się komentarze trenera do Twoich filmów i treningów. Nagraj serię ikoną kamery, a trener ją obejrzy.', ['data-help="film"', 'Jak nagrać film'])
     : weeks.map((w, i) => {
@@ -2768,6 +2773,12 @@ function renderTrener(){
       }).join('') + '<p class="cn-s" style="margin-top:12px">Dotknij „Film” albo chwili przy komentarzu, żeby obejrzeć swój film od tej chwili.</p>') +
     '<button type="button" class="ghost wl-again" id="help-open" data-help=""><i aria-hidden="true">?</i>Pomoc i słowniczek</button>';
   cnMark(all.filter(n => seen.indexOf(n.key) < 0).map(n => n.key));
+}
+/** urządzenie trenera (tr_dev z panelu) albo jego „Mój trening” (cfg.coach): przycisk „Panel trenera”; nigdy w „Prowadź” i „Widoku klienta” */
+function coachDev(){
+  if (LIVE || VIEW) return false;
+  let dev = !!(DATA && DATA.cfg && DATA.cfg.coach); try { dev = dev || !!localStorage.getItem('tr_dev'); } catch (e) {}
+  return dev;
 }
 /* ---------- własny trening klienta: składanie z ćwiczeń z bazy, zapis do Planu jako W1, W2… ---------- */
 const ownOn = () => !!(DATA && DATA.cfg && DATA.cfg.own !== false);
@@ -3183,6 +3194,7 @@ function renderTrening(){
         ${EMB && document.body.classList.contains('pside') ? '<button type="button" class="opt" id="u-plan"><i aria-hidden="true">' + ik('cal') + '</i>Plan<small>tydzień i kolejne jednostki</small></button><button type="button" class="opt" id="u-post"><i aria-hidden="true">' + ik('chart') + '</i>Postęp<small>siła, objętość, bloki</small></button>' : ''}
         ${LIVE && !EMB ? `<a class="opt" id="u-para" href="para.html?a=${encodeURIComponent(LIVE)}&amp;ja=${encodeURIComponent(cur.week + '|' + cur.day)}"><i aria-hidden="true">${ik('pair')}</i>Prowadź parę<small>drugi klient obok, przełączasz zakładką</small></a>` : ''}
         ${LIVE && !EMB ? `<a class="opt" id="u-exit" href="${esc($('#live-back').href)}"><i aria-hidden="true">${ik('close')}</i>Wyjdź z prowadzenia<small>wracasz do panelu, zapisy zostają</small></a>` : ''}
+        ${coachDev() ? `<a class="opt" id="u-panel" href="trener.html"><i aria-hidden="true">${ik('next')}</i>Panel trenera<small>klienci, plan, filmy</small></a>` : ''}
         <button type="button" class="opt" id="u-ref"><i aria-hidden="true">${ik('again')}</i>Odśwież dane<small>serie i plan z serwera</small></button>
         <button type="button" class="opt" id="fx-sw"><i aria-hidden="true">${ik(fx ? 'list' : 'focus')}</i>${fx ? 'Cała lista' : 'Tryb skupienia'}<small>${fx ? 'wszystkie ćwiczenia' : 'jedno ćwiczenie na ekranie'}</small></button>
         ${open && unitEntries().length ? '<button type="button" class="opt warnopt" id="u-reset"><i aria-hidden="true">' + ik('again') + '</i>Wyczyść trening<small>od zera</small></button>' : ''}
@@ -3478,15 +3490,27 @@ function liveNoteBox(ex){
   return `<div class="tnote" data-tn="${ex.order}"><div class="tn-h"><b>Notatka trenera</b><span class="seg2" role="group" aria-label="Kto widzi notatkę">` +
     `<button type="button" data-tnp="0" aria-pressed="${!n.pub}">${ik('lock')} tylko ja</button><button type="button" data-tnp="1" aria-pressed="${!!n.pub}">${ik('eye')} dla klienta</button></span></div>` +
     `<textarea rows="2" maxlength="600" aria-label="Notatka trenera: ${esc(ex.name)}" placeholder="np. kolana uciekają w 5. powt.">${esc(n.text)}</textarea>` +
-    `<div class="tn-f"><small class="tn-s" aria-live="polite">${n.pub ? 'Klient zobaczy ją w zakładce Trener.' : 'Widzisz ją tylko Ty (arkusz i ten tryb).'}</small><button type="button" class="btn sm" data-tns>Zapisz</button></div></div>`;
+    `<div class="tn-f"><small class="tn-s" aria-live="polite">${TNP[lnKey(ex)] ? TN_WAIT : !lnHasSet(ex) ? 'Zapisze się razem z pierwszą serią.' : n.pub ? 'Klient zobaczy ją w zakładce Trener.' : 'Widzisz ją tylko Ty (arkusz i ten tryb).'}</small><button type="button" class="btn sm" data-tns>Zapisz</button></div></div>`;
 }
 function liveNoteSave(box){
   const ex = curExs().find(x => x.order === +box.dataset.tn); if (!ex) return;
   const k = lnKey(ex), text = box.querySelector('textarea').value.trim(), pub = box.querySelector('[data-tnp="1"]').getAttribute('aria-pressed') === 'true';
-  if (!Object.values(exLogs(ex)).some(l => l && !l.deleted && String(l.id).split('|')[4] !== '0')) { toast('Zapisz najpierw jedną serię – notatka trafi do niej.'); return; }
-  LN[k] = { text, pub }; delete TND[k];
+  // przed pierwszą serią (UX-07 Antigravity, 4.12): notatka czeka (TNP) i wysyła się sama przy zapisie pierwszej serii (tnFlush)
+  if (!lnHasSet(ex)) { if (text) TNP[k] = { text, pub }; else delete TNP[k]; box.querySelector('.tn-s').textContent = text ? TN_WAIT : 'Zapisze się razem z pierwszą serią.'; return; }
+  lnSend(ex, k, text, pub, box);
+}
+const TN_WAIT = 'Czeka ✓ · zapisze się przy pierwszej serii.';
+const TNP = {};                                                   // notatki czekające na pierwszą serię (tylko w pamięci strony)
+const lnHasSet = ex => Object.values(exLogs(ex)).some(l => l && !l.deleted && String(l.id).split('|')[4] !== '0');
+function lnSend(ex, k, text, pub, box){
+  LN[k] = { text, pub }; delete TND[k]; delete TNP[k];
   send('liveNote', { week: cur.week, day: cur.day, order: ex.order, text, pub }).catch(() => {});
-  box.querySelector('.tn-s').textContent = !text ? 'Notatka usunięta.' : pub ? 'Zapisano ✓ · klient zobaczy ją w zakładce Trener.' : 'Zapisano ✓ · tylko dla Ciebie.';
+  if (box) box.querySelector('.tn-s').textContent = !text ? 'Notatka usunięta.' : pub ? 'Zapisano ✓ · klient zobaczy ją w zakładce Trener.' : 'Zapisano ✓ · tylko dla Ciebie.';
+}
+/** po zapisie serii: czekająca notatka idzie do serwera (kolejka zachowuje kolejność: najpierw seria, potem notatka) */
+function tnFlush(ex){
+  const k = lnKey(ex), n = TNP[k]; if (!n || !lnHasSet(ex)) return;
+  lnSend(ex, k, n.text, n.pub, document.querySelector(`.tnote[data-tn="${ex.order}"]`));
 }
 /** odpowiedź trPlan → wiersze planu w danych aplikacji i pamięci telefonu */
 function tpApply(r){
@@ -3497,8 +3521,8 @@ function tpApply(r){
 /** tryb trenera: „− seria” / „+ seria” zmienia liczbę serii roboczych w planie (trPlan, tylko ta jednostka) */
 const liveSetsOk = ex => LIVE && !ex.skip && !isEmom(ex);   // od 3.12 także własny trening klienta (trener prowadzi)
 const liveSetsMin = ex => Math.max(1, ...Object.keys(exLogs(ex)).filter(k => /^\d+$/.test(k) && +k > 0 && +k <= ex.sets).map(Number));
-const liveSetsBtns = ex => `<button type="button" class="ghost" data-tsets="${ex.order}" data-d="-1" ${ex.sets <= liveSetsMin(ex) ? 'disabled' : ''} aria-label="Usuń serię roboczą: ${esc(ex.name)}">− seria</button>` +
-  `<button type="button" class="ghost" data-tsets="${ex.order}" data-d="1" ${ex.sets >= SETS_MAX ? 'disabled' : ''} aria-label="Dodaj serię roboczą: ${esc(ex.name)}">+ seria</button>`;
+const liveSetsBtns = ex => `<button type="button" class="ghost" data-tsets="${ex.order}" data-d="-1" ${ex.sets <= liveSetsMin(ex) ? 'disabled' : ''} aria-label="Usuń serię roboczą: ${esc(ex.name)}">− seria w planie</button>` +
+  `<button type="button" class="ghost" data-tsets="${ex.order}" data-d="1" ${ex.sets >= SETS_MAX ? 'disabled' : ''} aria-label="Dodaj serię roboczą: ${esc(ex.name)}">+ seria w planie</button>`;
 function liveSets(b){
   const ex = curExs().find(x => x.order === +b.dataset.tsets); if (!ex) return;
   const n = ex.sets + Number(b.dataset.d);
@@ -3589,6 +3613,7 @@ function ordApply(r){
     const pre = cur.week + '|' + cur.day + '|', remap = m => { const out = {}; Object.keys(m).forEach(k => { const o = k.indexOf(pre) === 0 ? Number(k.slice(pre.length)) : NaN; out[o in mp ? pre + mp[o] : k] = m[k]; }); return out; };
     [[SWK, swGet], [ENK, enGet], [FK, foldGet]].forEach(([k, get]) => { try { localStorage.setItem(k, JSON.stringify(remap(get()))); } catch (e) {} });
     const t = remap(TND); Object.keys(TND).forEach(k => delete TND[k]); Object.assign(TND, t); LN = remap(LN);
+    const tp = remap(TNP); Object.keys(TNP).forEach(k => delete TNP[k]); Object.assign(TNP, tp);
   }
   PLAN = DATA.plan; try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {}
 }
@@ -3729,7 +3754,7 @@ function rowHtml(ex, set, kind, def){
   const kgIn = `<input inputmode="decimal" class="kg${blank(kgP) ? '' : ' ph'}" value="${esc(fmtKg(kg))}"${phAttr(kgP, 'kg')} aria-label="kg">`;
   const rl = repsLabel(ex.reps);                                               // ćwiczenie na czas („30 s”): w polu sekundy zamiast powtórzeń
   const sd = sidesRow(ex, kind);                                               // „/str” (1.12): lewa i prawa osobno, Log.strony; ukryte pole .reps = słabsza strona
-  const repsIn = `<input inputmode="decimal" class="reps${blank(repsP) ? '' : ' ph'}${sd ? ' sdh' : ''}" value="${esc(fmtKg(reps))}"${phAttr(repsP, rr && blank(repsP) ? rr.lo + '–' + rr.hi : rl)}${sd ? ' tabindex="-1" aria-hidden="true"' : ''} data-u="${rl}"${rr ? ` data-rr="${rr.lo}–${rr.hi}"` : ''} aria-label="${rl === 'powt.' ? 'powtórzenia' : rl === 'min' ? 'minuty' : 'sekundy'}">`;
+  const repsIn = `<input inputmode="decimal" class="reps${blank(repsP) ? '' : ' ph'}${sd ? ' sdh' : ''}" value="${esc(fmtKg(reps))}"${phAttr(repsP, rr && blank(repsP) ? rr.lo + '–' + rr.hi : rl)}${sd ? ' tabindex="-1" aria-hidden="true"' : ''} data-u="${rl}"${rr ? ` data-rr="${rr.lo}–${rr.hi}"` : ''} aria-label="${rl === 'powt.' ? 'powtórzenia' : rl === 'min' ? 'minuty' : rl === 'metry' ? 'metry' : 'sekundy'}">`;
   // seria na czas („45 s”): niezapisana = przycisk stopera ▶ (pole sekund schowane, „Wpiszę ręcznie” je pokazuje); zapisana = zwykłe pole
   const goal = kind !== 'w' && !isOly(ex) ? stwGoal(ex.reps) : null;
   let sdIn = '';
@@ -3785,7 +3810,9 @@ function openMore(ex){
   const sk = ex.skip, gone = sk && !ex.sets;
   openSheet(`<h2 id="sheet-t">${esc(ex.name)}</h2><p class="sub">Więcej akcji</p>
     <div class="opts act">
-      <button type="button" class="opt" data-mnote="${ex.order}"><i aria-hidden="true">${ik('edit')}</i>Komentarz do ćwiczenia</button>
+      ${fixRows(ex).length ? `<button type="button" class="opt" data-mfix="${ex.order}"><i aria-hidden="true">${ik('edit')}</i>Popraw zapisane serie<small>kg, powtórzenia, ocena</small></button>` : ''}
+      ${LIVE ? `<button type="button" class="opt" data-mplan="${ex.order}"><i aria-hidden="true">${ik('cal')}</i>Zmień plan…<small>serie, powt., kg, RPE, tempo</small></button>` : ''}
+      <button type="button" class="opt" data-mnote="${ex.order}"><i aria-hidden="true">${ik('reply')}</i>Komentarz do ćwiczenia</button>
       ${SWAP && !gone && (!ex.swap || (LIVE && ex.led)) ? `<button type="button" class="opt" data-swap="${ex.order}"><i aria-hidden="true">${ik('swap')}</i>${LIVE && ex.led ? 'Zmień ćwiczenie<small>trening bez planu: na stałe w tej jednostce</small>' : 'Zamień ćwiczenie'}</button>` : ''}
       ${exTempo(ex) && tempoSaved(ex) ? `<button type="button" class="opt" data-tmpm="${ex.order}"><i aria-hidden="true">${ik('timer')}</i>${tempoMiss(ex) ? '<span>Tempo jednak wyszło</span><small>cofa znacznik dla trenera</small>' : '<span>Tempo nie wyszło</span><small>trener zobaczy to przy seriach</small>'}</button>` : ''}
       ${SIMPLE && !gone && document.querySelector(`[data-drop="${ex.order}"][hidden]`) ? `<button type="button" class="opt" data-mdrop="${ex.order}"><i aria-hidden="true">${ik('easier')}</i>Dodaj drop set<small>od razu lżej, do zmęczenia</small></button>` : ''}
@@ -3799,10 +3826,26 @@ function openMore(ex){
   on('[data-skip]', () => openSkip(ex));
   on('[data-del]', () => openDel(ex));
   on('[data-mnote]', () => openNote(ex));
+  on('[data-mfix]', () => fixOn(ex));
+  on('[data-mplan]', () => openTPlan(ex.order));
   on('[data-mdrop]', () => { const d = document.querySelector(`[data-drop="${ex.order}"]`); if (d) { d.hidden = false; d.click(); } });
   on('[data-tmpm]', () => setTempoMiss(ex, !tempoMiss(ex)));
   on('[data-mcirc]', () => circSet(ex, circOpt(ex) === 'on'));
 }
+/* ---------- „⋯ → Popraw zapisane serie” (4.12, U1 przeglądu UX): jedno wejście do poprawek ----------
+ * Zapis zostaje jak był (zmiana liczby w zapisanej serii zapisuje ją od razu); tryb tylko pokazuje, co da się poprawić:
+ * przerywana ramka pól zapisanych serii (.card.fix) i pasek z „Gotowe”. Seria trenera w treningu z trenerem (.lk) bez ramki. */
+const fixRows = ex => [...document.querySelectorAll(`.set[data-o="${ex.order}"]:not(.lk)`)].filter(r => r.dataset.st);
+function fixOn(ex){
+  const c = document.querySelector(`.card[data-card="${ex.order}"]`); if (!c || !fixRows(ex).length) return;
+  if (c.classList.contains('fold')) setFold(ex.order, false, false);
+  document.querySelectorAll('.card.fix').forEach(x => fixOff(x));
+  c.classList.add('fix');
+  c.querySelector('.sets').insertAdjacentHTML('beforebegin', `<div class="fixb" role="status"><span>Dotknij liczby, zmiana zapisze się od razu.</span><button type="button" class="btn sm" data-fixok>Gotowe</button></div>`);
+  c.querySelector('[data-fixok]').onclick = () => fixOff(c);
+  c.querySelector('.fixb').scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+}
+function fixOff(c){ c.classList.remove('fix'); const b = c.querySelector('.fixb'); if (b) b.remove(); }
 /* ---------- łączenie po fakcie we własnym treningu (28.11.2026): „⋯ → Połącz z poprzednim / Rozłącz z poprzednim” ----------
  * Tylko własny trening klienta (row.own), niezakończony (bez Sesji), także w trakcie; zmienia tylko obwód (lib circuitLink) → setObwod. */
 const circPrev = ex => { const a = curExs(), i = a.findIndex(x => x.order === ex.order); return i > 0 ? a[i - 1] : null; };
@@ -4195,8 +4238,12 @@ const cardDone = o => { const c = document.querySelector(`.card[data-card="${o}"
 function foldSum(o){
   const s = document.querySelector(`.card[data-card="${o}"] .fsum`); if (!s) return;
   if (s.closest('.card').classList.contains('skip')) { s.textContent = 'pominięte'; return; }
-  const w = work(o), done = w.filter(r => r.dataset.st), ton = done.reduce((a, r) => { const kg = num(fv(r.querySelector('.kg'))), n = rowTonReps(r); return a + (r.dataset.st === 'ok' && isNum(kg) && isNum(n) && !(r.querySelector('.reps').dataset.u || '').match(/sek|min/) ? kg * n : 0); }, 0);
-  s.innerHTML = done.length + ' z ' + w.length + ' ' + plural(w.length, 'serii', 'serii', 'serii') + (ton ? ' · ' + fmtKg(Math.round(ton)) + ' kg' : '') + (cardDone(o) ? ' · ✓' : '') + (document.querySelector(`.rec[data-o="${o}"]`) ? (document.querySelector(`.rec.first[data-o="${o}"]`) ? ' · ' + ik('star') + ' pierwszy wynik' : ' · ' + ik('star') + ' rekord') : '');
+  // tonaż tylko z powtórzeń; na czas bez sumy, dystans (1.12) jako suma metrów, nie kg × m (UX-02 Antigravity, 4.12)
+  const w = work(o), done = w.filter(r => r.dataset.st), unit = r => (r.querySelector('.reps') || { dataset: {} }).dataset.u || 'powt.';
+  const ok = done.filter(r => r.dataset.st === 'ok');
+  const ton = ok.reduce((a, r) => { const kg = num(fv(r.querySelector('.kg'))), n = rowTonReps(r); return a + (unit(r) === 'powt.' && isNum(kg) && isNum(n) ? kg * n : 0); }, 0);
+  const dist = ok.reduce((a, r) => { const m = num(fv(r.querySelector('.reps'))); return a + (unit(r) === 'metry' && isNum(m) ? m : 0); }, 0);
+  s.innerHTML = done.length + ' z ' + w.length + ' ' + plural(w.length, 'serii', 'serii', 'serii') + (ton ? ' · ' + fmtKg(Math.round(ton)) + ' kg' : '') + (dist ? ' · ' + fmtKg(Math.round(dist)) + ' m' : '') + (cardDone(o) ? ' · ✓' : '') + (document.querySelector(`.rec[data-o="${o}"]`) ? (document.querySelector(`.rec.first[data-o="${o}"]`) ? ' · ' + ik('star') + ' pierwszy wynik' : ' · ' + ik('star') + ' rekord') : '');
 }
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** płynna zmiana wysokości karty przy zwijaniu i rozwijaniu; stan (klasa fold) zmienia się od razu, animuje się tylko wysokość */
@@ -4561,7 +4608,8 @@ function bindRow(row, ex, s0){
     if (st) followRow(row);
     refreshStats(); updateSug(ex, !!st); recAll(); refreshAll(ex.order, !!st && !wasDone);
     if (inGrp) { if (!was && st && kind !== 'w') grpAfter(ex); else grpDraw(grpOf(ex.order).id); }
-    send('logSet', p).then(() => { if (row.dataset.st === st) setState(row, st); }).catch(() => {});
+    const tn = () => { if (LIVE && st) tnFlush(ex); };            // czekająca notatka trenera: dopiero po serii (online) albo za nią w kolejce
+    send('logSet', p).then(() => { if (row.dataset.st === st) setState(row, st); tn(); }).catch(tn);
     const em = document.querySelector(`.emom[data-emom="${ex.order}"]`); if (em && em._draw) em._draw();
     if (st && navigator.vibrate) navigator.vibrate(st === 'x' ? [30, 60, 30] : 30);
   };
@@ -4713,6 +4761,7 @@ function bind(exs, s0){
   const pk = $('#pk-on');   // „Zdejmij 1 trening z pakietu” (tylko „Prowadź”): przełącza na miejscu
   if (pk) pk.onclick = () => { PKG_ON = !PKG_ON; const h = pk.onclick; $('#pk-on').outerHTML = pkgLiveBox(curSess()); $('#pk-on').onclick = h; };
   $('#saveSess').onclick = () => {
+    if (endWarn()) return;
     stopRest(); wake(false);
     const s = curSess(), k = skey();
     const pains = {};
@@ -4745,6 +4794,37 @@ function bind(exs, s0){
     const after = off => { if (sum && !LIVE) homeGo(); render(); if (nx && !off) openNext(nx, sum, off); else if (sum) openDone(sum, off); else toast(off ? 'Brak sieci – zapiszę, gdy wróci połączenie.' : 'Zmiany zapisane.'); };
     send('logSession', p).then(() => after(false)).catch(() => after(true));
   };
+}
+/* „Zakończ i zapisz” przy niezapisanych seriach z planu (4.12, U20 przeglądu UX): pierwsze dotknięcie pokazuje, co zostało,
+ * z „Wróć do: …”, drugie („Zakończ mimo to”) zapisuje. Pominięte ćwiczenia i dodatkowe wiersze się nie liczą; poprawka zapisanej jednostki bez pytania. */
+function unsavedLeft(){
+  return curExs().filter(ex => !ex.skip && !document.querySelector(`.card.skip[data-card="${ex.order}"]`)).map(ex => {
+    const w = [...document.querySelectorAll(`.set[data-o="${ex.order}"][data-k="p"]`)];
+    return { ex, n: w.filter(r => !r.dataset.st).length, all: w.length };
+  }).filter(x => x.n);
+}
+function endWarn(){
+  const b = $('#saveSess'); if (!b || b.dataset.arm || curSess().id) return false;
+  const left = unsavedLeft(); if (!left.length) return false;
+  const li = left.slice(0, 5).map(x => `<li>${esc(x.ex.name)}: ${x.n} z ${x.all} ${plural(x.all, 'serii', 'serii', 'serii')}</li>`).join('') + (left.length > 5 ? `<li>i ${left.length - 5} więcej</li>` : '');
+  b.insertAdjacentHTML('beforebegin', `<div class="s-warn" role="alert"><b>Nie wszystko zapisane</b><ul>${li}</ul>
+    <button type="button" class="btn" id="sw-back">Wróć do: ${esc(left[0].ex.name)}</button></div>`);
+  b.dataset.arm = '1'; b.textContent = 'Zakończ mimo to';
+  $('#sw-back').onclick = () => { endUnarm(); unitGo(left[0].ex.order); };
+  b.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+  return true;
+}
+function endUnarm(){
+  const w = $('.s-warn'); if (w) w.remove();
+  const b = $('#saveSess'); if (b && b.dataset.arm) { delete b.dataset.arm; b.textContent = 'Zakończ i zapisz ' + unitWord('trening', 'jednostkę'); }
+}
+/** przejście do ćwiczenia: w trybie skupienia jego krok, w liście rozwinięta karta na górze ekranu */
+function unitGo(o){
+  if (fxOn()) { const i = focusSteps(curExs(), CIRC).findIndex(x => x.orders.includes(o)); if (i >= 0) return fxGo(i); }
+  sekOpen(o); setFold(o, false);
+  const c = document.querySelector(`.card[data-card="${o}"]`); if (!c) return;
+  const g = c.closest('.grp') || c;
+  window.scrollTo({ top: g.getBoundingClientRect().top + window.scrollY - 8, behavior: calm() ? 'auto' : 'smooth' });
 }
 // pole z wpisaną wartością: dotknięcie zaznacza całość, więc pierwsza cyfra nadpisuje zamiast dopisywać
 $('#main').addEventListener('focusin', e => { const i = e.target.closest('.set input'); if (i && i.value) setTimeout(() => { try { i.select(); } catch (er) {} }, 0); });
