@@ -154,7 +154,7 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 
 ## Kajet (panel trenera)
 
-Styl panelu trenera od 4.12.2026 (szkic zatwierdzony przez Damiana krok po kroku, `/mnt/project-files/dzis-panel-szkic/`): zeszyt z fiszkami i karteczkami. Tokeny w `web/tokens.css`, wygląd ekranów w `web/kajet.css` (ładowany po `trener.css`, wszystkie reguły pod `.app`; kartka = `#main.sheet`, klasa `.sx` na ekranach poza „Dziś”). Aplikacja klienta i para bez zmian.
+Styl panelu trenera od 4.12.2026 (szkic zatwierdzony przez Damiana krok po kroku, `/mnt/project-files/dzis-panel-szkic/`): zeszyt z fiszkami i karteczkami. Tokeny w `web/tokens.css`, wygląd ekranów w `web/kajet.css` (ładowany po `trener.css`, wszystkie reguły pod `.app`; kartka = `#main.sheet`, klasa `.sx` na ekranach poza „Dziś”). Aplikacja klienta: sekcja niżej, „Kajet (aplikacja klienta)”. Para bez zmian.
 
 | Token | Kolor | Do czego |
 | --- | --- | --- |
@@ -176,6 +176,23 @@ Zasady:
 9. Przyciski na karteczkach są obłe (22 px) z grubszym obrysem; krój, wersaliki i kolory jak w zwykłym i głównym przycisku. Karteczka i jej przyciski w kolorach jasnego motywu także na tablicy.
 10. Czytelność jak wszędzie (`tests/a11y.js`): tekst na karteczce w kolorze klienta ma kontrast ≥ 4,5 (stan „trwa” = akcent zmieszany z `--note-ink`), kwadrat odhaczenia i fiszki mają pole dotyku ≥ 44 px.
 11. Nowa reguła kajetu: najpierw sprawdź, czy wcześniejsza reguła o tym samym selektorze już nie ustawia tej własności (bez warstw nadpisań i bez `!important`, gdy wystarczy kolejność).
+
+## Kajet (aplikacja klienta)
+
+Styl aplikacji klienta od 5.12.2026: ten sam kajet co w panelu, w wersji „zeszyt treningowy” (szkic zatwierdzony przez Damiana 5.12, kierunek 1 z 3, `/mnt/project-files/aplikacja-kajet-szkic/`). Tokeny bez zmian (te same co w panelu, tabela wyżej). Wygląd ekranów wchodzi osobnym plikiem `web/zeszyt.css` ładowanym po `app.css` (w `SHELL` w `sw.js`), ekran po ekranie: Trening, potem Dziś, Plan i Trener, na końcu Postęp i Dyspozycja. Do czasu przejścia ekranu obowiązuje dla niego styl Pomost (sekcje wyżej).
+
+Zasady (wspólne z panelem: 1, 2, 6, 9, 10 i 11 z sekcji „Kajet (panel trenera)”; poniżej to, co dochodzi w aplikacji):
+1. Okładka i kartka: górny pasek to zielona okładka `--bar`, pod nim kartka `--paper` w kropki (jasny) albo tablica `--board` (ciemny). Kropki są tłem strony, nie karty.
+2. Ćwiczenie i sekcja ekranu to strona zeszytu, nie karta: bez ramki, zaokrąglenia i cienia; sekcje rozdziela jedna ciągła linia `--line`. Przypięty nagłówek ćwiczenia ma tło kartki.
+3. Seria to linijka zeszytu (linia `--line` pod wierszem). Odhaczenie serii to kwadrat jak „Do zrobienia” w panelu: widoczny 32 px, pole dotyku 44 px, zrobiona = ptaszek w kolorze akcentu (na tablicy kreda `--chalk-title`), nieudana = ✕ w `--bad`, w kolejce = kwadrat przerywany (przerywana linia tylko jako znaczenie: „jeszcze nie zapisane”). Światła wysiłku, kolory talerzy i `.ef` bez zmian znaczenia.
+4. Wszystko, co pisze trener (uwaga do treningu `uwagi_jedn`, komentarze, „Od trenera” po bloku), to żółta karteczka `--note` z `--note-ink`, lekko przekrzywiona, z cieniem pod spodem; taka sama w obu motywach. W trakcie treningu na ekranie jest najwyżej jedna karteczka z komentarzami (pierwszy nowy + „jeszcze n”), reszta w zakładce Trener.
+5. Trening w Planie i „Następny” to karteczka kremowa `#fffdf3` z przyciętym rogiem (jak jednostka w siatce Planu w panelu); dzisiejszy = karteczka zabarwiona `--flag-a`.
+6. „Trening zrobiony” na ekranie Dziś = pieczątka (kwadrat z obrysem w kolorze akcentu, obrócony o kilka stopni) jak licznik tygodnia w panelu, nie zielone kółko.
+7. Dolne menu to fiszki jak menu panelu na telefonie: zakładki w `--flag-a` zmieszanym z kartką, wybrana pełny `--flag-a`, wyższa o 12 px; w ciemnym motywie przyciemnione. Kropka nowych komentarzy zostaje.
+8. Bez etykiet wersalikami nad tytułami („Od trenera do tego treningu”, „Dziś · pt 04.12”, „Ćwiczenia”, nagłówki kolumn serii): zwykły krój tekstu, zwykła wielkość liter. Tytuły ekranów, ćwiczeń i sekcji krojem nagłówkowym bez wersalików; wersaliki tylko w przycisku głównym.
+9. Liczby (kg, serie, czas, tonaż) krojem nagłówkowym albo tekstu, nie mono; na tablicy kredą `--chalk-num`, tytuły `--chalk-title`, podpisy `--chalk-cap`.
+10. Przyciski zwykłe i ciche w aplikacji są obłe (22 px), jak na karteczkach w panelu; przycisk główny bez zmian (`--cta`, jeden na ekranie).
+11. Tryb skupienia, tablet (pasek kroków, `#tr`), EMOM, stoper i przerwa zachowują układ; zmienia się tylko tło, karteczki i krój etykiet. Cele dotyku i kontrast pilnuje `tests/a11y.js` jak dotąd (lista wyjątków bez zmian).
 
 ## Szerokości
 
