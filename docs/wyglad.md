@@ -152,6 +152,28 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Okno jednostki (Kalendarz, siatka Planu) ma na dole kartę „Zapisz jako szablon” (`#kw-sz`, `.kwsz`): pole nazwy i zwykły przycisk „Zapisz szablon” (główny w oknie zostaje jeden). Ta sama nazwa = zdanie „zostanie zastąpiony”, po zapisie `.saved` z linkiem do Biblioteki.
 - Biblioteka → Szablony: przy każdym szablonie zwykły „Do planu klienta” (ikona `add`), pod nim wysuwana ramka `.szw` (tło `--surface-2`, kreska akcentu z lewej jak `.rst`): klient, dzień, podpowiedź „→ tydz. · blok · nowa jednostka T<n>”, podgląd ćwiczeń `.szwp` z kg i „z historii dd.mm”, „Anuluj” i „Wstaw do planu” (zwykły, bo na ekranie jest już główny „+ Nowy szablon”). `docs/zmiany/2026-12-04-szablony-do-planu.md`.
 
+## Kajet (panel trenera)
+
+Styl panelu trenera od 4.12.2026 (szkic zatwierdzony przez Damiana krok po kroku, `/mnt/project-files/dzis-panel-szkic/`): zeszyt z fiszkami i karteczkami. Tokeny w tym PR-ze, ekrany w następnym. Aplikacja klienta i para bez zmian.
+
+| Token | Kolor | Do czego |
+| --- | --- | --- |
+| `--paper` | #f3f1e8 kreda | kartka w jasnym motywie, na zielonej okładce `--bar` |
+| `--note`, `--note-ink` | #fbe7a1, #26302a | żółta karteczka (odpowiedź klienta, komentarz trenera); jasna w obu motywach |
+| `--flag-a`, `--flag-b`, `--flag-ink` | bursztyn #e0a34a, szałwia #a3ab86, #17221c | fiszki: menu „praca” (Dziś, Kalendarz, Klienci, Filmy) i „warsztat”, zakładki, filtr klientów („Wszyscy” = `--flag-a`) |
+| `--board` | #25332b | kartka w ciemnym motywie: zielona tablica bez ramy |
+| `--chalk`, `--chalk-title`, `--chalk-num`, `--chalk-cap`, `--chalk-bad` | #efece2, #f1c27a, #9fd3b2, #c3cba5, #ee8f78 | kreda wg roli: odhaczenie i zwykły tekst, tytuły, liczby, podpisy, zła liczba (5,6:1 na tablicy) |
+
+Zasady:
+1. Kartka: jasny `--paper`, ciemny `--board`. Karteczki i fiszki wyglądają tak samo w obu motywach (w środku tokeny jasnego motywu).
+2. Czcionka tekstu (`--f-body`) zamiast mono; wersaliki tylko w przycisku głównym; bez podpisów nad tytułami (wyjątek: „Blok · tydz.” w karcie klienta).
+3. Menu na komputerze: fiszki na brzegu kartki, bez listy klientów; telefon: dolne menu jako fiszki (aktywna wyższa, w `--flag-a`).
+4. Najwyżej jeden rząd fiszek na kartce (poza menu). Wybór z dwóch-trzech (Tydzień / Miesiąc, Siatka / Lista, bloki planu) to przełącznik `.seg`.
+5. Kolor klienta (`kColor`, `--k0…--k7`) niesie karteczka (post-it na Dziś, w Kalendarzu, w Klientach, w siatce Planu), nie kropka.
+6. Linie tylko ciągłe i delikatne (`--line`, 1 px). Przerywane wyłącznie jako znaczenie: zaplanowany, pole upuszczania, pominięta jednostka.
+7. Do odhaczenia: kwadrat z polem dotyku 44 px, odhaczone przekreślone; akcja sprawy jako ikona w kółku. Bez markera pod tekstem (wyglądał jak przekreślenie).
+8. Jeden główny „Prowadź” na ekranie, reszta zwykłe.
+
 ## Szerokości
 
 Dwa progi wspólne dla aplikacji, panelu i pary (od 1.12, PR 5 przeglądu): **768 px** i **1024 px**.
