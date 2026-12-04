@@ -547,7 +547,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
        color:var(--ink-2);font:600 var(--fs-3)/1.2 var(--f-body);padding:0 12px;text-align:left}
 .ghost small{font:500 12px/1 var(--f-mono);letter-spacing:0;color:var(--muted)}
 /* v4: dodawanie wierszy w jednym rzędzie pod seriami; zużyty limit „+ seria” = wyszarzony */
-.adds{display:flex;gap:6px;margin-top:6px}
+.adds{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}   /* „Prowadź”: „− / + seria w planie” (4.12) schodzą do drugiego rzędu */
 .wu{display:flex;align-items:center;gap:8px;margin:2px 0 8px;padding:6px 6px 6px 12px;border-radius:var(--r);background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)}
 .wu[hidden]{display:none}
 .wu .wu-t{flex:1 1 auto;min-width:0;font-size:13px;color:var(--ink-2);line-height:1.35}
@@ -1403,3 +1403,12 @@ body.flash::after{content:"";position:fixed;inset:0;z-index:var(--z-blysk);point
   .sets .set.simple.sd,.sets .set.simple.sd:has(.rw){grid-template-columns:44px minmax(0,.9fr) minmax(0,1.5fr) 66px 44px 44px}
   .sdp{gap:3px} .sdx i{padding-left:4px}
 }
+/* „⋯ → Popraw zapisane serie” (4.12, U1 przeglądu UX): pola zapisanych serii w przerywanej ramce, pasek z „Gotowe”; zapis jak zawsze od razu */
+.card.fix .set:not([data-st=""]):not(.lk) input{outline:2px dashed var(--accent);outline-offset:-4px;border-radius:var(--r-s)}
+.fixb{display:flex;align-items:center;gap:10px;margin:8px 0;padding:6px 6px 6px 12px;border:1px dashed var(--accent);border-radius:var(--r);background:var(--surface-2);font-size:15px}
+.fixb span{flex:1}
+.fixb .btn{flex:none;width:auto;min-height:44px}
+/* „Zakończ i zapisz” przy niezapisanych seriach (4.12, U20): co zostało i „Wróć do: …”; drugie dotknięcie = „Zakończ mimo to” */
+.s-warn{margin:6px 0 10px;background:var(--surface);border-radius:var(--r);box-shadow:inset 5px 0 0 var(--warn),var(--shadow);padding:10px 14px 12px 18px;font-size:15px}
+.s-warn ul{margin:6px 0 10px;padding-left:18px}
+.s-warn .btn{width:100%}
