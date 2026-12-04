@@ -1509,6 +1509,16 @@ test('zakres powtórzeń, łatwiejsza wersja i rodzaj obciążenia (30.11.2026)'
   assert.equal(L.loadKg('kg', '22,5'), '22,5');
   assert.ok(L.loadKg('band', 'x'.repeat(40)).length <= L.KG_TXT);
   assert.equal(L.num('guma czerwona'), 'guma czerwona', 'tekst zostaje tekstem (bez tonażu)');
+  // masa ciała w seriach (4.12): plan bez kg → BW z wyboru klienta albo z ostatniego razu
+  assert.equal(L.bwPlan(80, true, true), 80, 'liczba z planu zostaje');
+  assert.equal(L.bwPlan('guma czerwona', true), 'guma czerwona');
+  assert.equal(L.bwPlan('', undefined, false), '');
+  assert.equal(L.bwPlan('', undefined, true), 'BW', 'ostatnio BW');
+  assert.equal(L.bwPlan('', true, false), 'BW', 'wybór klienta');
+  assert.equal(L.bwPlan('', false, true), '', 'klient wybrał kg');
+  assert.equal(L.bwPlan('BW', undefined, false), 'BW');
+  assert.equal(L.bwPlan('BW', false), '', 'BW z planu, klient woli kg');
+  assert.deepEqual(['', null, 'BW', 80, 'guma'].map(L.bwSwitch), [true, true, true, false, false]);
 });
 
 test('rysunki trenera (30.11): rysNorm, rysAt, kąty, prosta / okrąg z odręcznej kreski, linie w komentarzach', () => {

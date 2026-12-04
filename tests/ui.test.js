@@ -5568,3 +5568,38 @@ test('samo odświeżanie: „Prowadź” co 20 s (nie przy wpisywaniu), własny 
   await callsOf(calls, 'getData', n1 + 1);
   await ctx.close();
 });
+
+test('Masa ciała (4.12): plan bez kg → „BW” z ostatniego razu albo z „⋯ → Masa ciała (BW)”, zapisane serie dostają BW', async () => {
+  const day = n => dayRel(n);
+  const ex = (order, name, kg) => ({ week: 13, day: 'T1', title: 'Góra', date: day(0), order, name, prio: 'B', sets: 3, reps: '10', pct: null, kg, rpe: '', note: '', extra: 1, drop: 0, block: 'B2' });
+  const lg = (w, order, name, s, kg) => ({ id: 'ania|' + w + '|T1|' + order + '|' + s, tydzien: w, jednostka: 'T1', data: day(w === 13 ? 0 : -7), nr_cw: order, cwiczenie: name, seria: s, kg, powt: 10, rpe: 7, wykonane: 'TAK', typ: '', zapisano: day(w === 13 ? 0 : -7) + 'T07:00:00.000Z' });
+  const D = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE' },
+    plan: [ex(1, 'Dips', ''), ex(2, 'Pompki', ''), ex(3, 'Wyciskanie', 60)],
+    logs: [lg(12, 1, 'Dips', 1, 'BW'), lg(13, 2, 'Pompki', 1, '')], sessions: [] };
+  const calls = []; const { ctx, p } = await page(calls, false, { data: D });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="2"]');
+  if (await p.$('#fx')) { await p.click('#umore'); await p.click('#fx-sw'); }               // cała lista
+  const ph = sel => p.$eval(sel + ' .kg', i => i.placeholder);
+  assert.equal(await ph('.set[data-o="1"][data-s="1"]'), 'BW', 'ostatnio BW → podpowiedź BW');
+  assert.equal(await ph('.set[data-o="2"][data-s="2"]'), 'kg');
+  // wyciskanie z kg w planie: bez przełącznika; pompki: „Masa ciała (BW)”, dipy: „Z ciężarem (kg)”
+  await p.click('[data-more="3"]'); assert.equal(await p.$('[data-mbw]'), null); await p.click('#sheet [data-close]');
+  await p.click('[data-more="1"]'); assert.equal(await p.getAttribute('[data-mbw]', 'data-mbw'), 'off'); await p.click('#sheet [data-close]');
+  await p.click('[data-more="2"]'); assert.equal(await p.getAttribute('[data-mbw]', 'data-mbw'), 'on');
+  const n0 = calls.filter(c => c.fn === 'logSet').length;
+  await p.click('[data-mbw]');
+  const s = await callsOf(calls, 'logSet', n0 + 1);
+  assert.deepEqual((({ order, set, kg }) => ({ order, set, kg }))(s[s.length - 1]), { order: 2, set: 1, kg: 'BW' }, 'zapisana seria z pustym kg → BW');
+  assert.equal(await ph('.set[data-o="2"][data-s="2"]'), 'BW');
+  assert.equal(await p.evaluate(() => localStorage.getItem('bw_kabc')), '{"pompki":1}');
+  // ✓ na pustym polu zapisuje BW
+  await p.click('.set[data-o="2"][data-s="2"] .ok');
+  const s2 = await callsOf(calls, 'logSet', n0 + 2);
+  assert.equal(s2[s2.length - 1].kg, 'BW');
+  // wybór zostaje po przeładowaniu
+  await p.reload(); await p.waitForSelector('.set[data-o="2"]');
+  if (await p.$('#fx:not([hidden])')) { await p.click('#umore'); await p.click('#fx-sw'); }
+  assert.equal(await ph('.set[data-o="2"][data-s="3"]'), 'BW');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});

@@ -157,7 +157,7 @@ Konwencje Damiana:
   - „✓ Wszystko jak w planie”;
   - podpowiedź RIR;
   - ukryte VBT i %.
-- Pola kg / powt.: propozycja (plan, poprzednia seria, drop) to placeholder (`data-ph`, klasa `ph`), pole puste; wartość czytaj przez `fv(input)`, nową propozycję ustawiaj `setPh`. ✓ przy pustym polu wpisuje propozycję. Pole z wartością zaznacza się przy fokusie.
+- Pola kg / powt.: propozycja (plan, poprzednia seria, drop) to placeholder (`data-ph`, klasa `ph`), pole puste; wartość czytaj przez `fv(input)`, nową propozycję ustawiaj `setPh`. ✓ przy pustym polu wpisuje propozycję. Pole z wartością zaznacza się przy fokusie. Plan bez kg (albo „BW”): propozycja „BW”, gdy klient wybrał „⋯ → Masa ciała (BW)” (`bwOpt` / `bwSet`, pamięć `bw_<klucz>` po nazwie ćwiczenia, zapisane serie przepisuje) albo w tej jednostce / ostatnio seria miała BW (`planKg`, lib `bwPlan`, `bwSwitch`; `docs/zmiany/2026-12-04-masa-ciala-w-seriach.md`).
 - Serie:
   - dodatkowe przyciski „+ rozgrzewka”, „+ seria (N)” i „+ drop set” (~80% ciężaru, w dół do 2,5 kg; „⇣ Jak 1. seria” usunięte w v4);
   - proponowana rozgrzewka (v74; lib `warmupSets`, `noBar`; `warmPlan`, `warmTxt`, `addWarm`): przy ćwiczeniu A z liczbą kg w planie pasek `.wu` „Rozgrzewka” nad seriami (gryf × 8 / boje × 5, ok. 40 / 60 / 80% × 5 / 3 / 2, przy ≤ 3 powt. i ≥ 100 kg 90% × 1; gryf z `pl_<klucz>`), „Wstaw (n)” (`data-wuadd`) dodaje wiersze R1… z propozycją jako placeholder, „+ rozgrzewka” bierze kolejny krok; pasek schowany po wstawieniu i po zapisanej serii roboczej. `followRow` ignoruje wiersze rozgrzewki (nie zmieniają propozycji serii roboczych);

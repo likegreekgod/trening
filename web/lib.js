@@ -34,6 +34,16 @@
   /** rodzaj + pole → wartość kg do zapisu: bw → „BW”, band → „guma” + kolor, kg → pole bez zmian */
   L.loadKg = (kind, v) => { const t = String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim();
     return kind === 'bw' ? 'BW' : kind === 'band' ? ('guma ' + t.replace(/^guma\b[\s:·-]*/i, '')).trim().slice(0, L.KG_TXT) : t; };
+  /** ciężar z planu do pustych pól serii (4.12): liczba i guma z planu zostają; pusty albo „BW” → „BW” albo '' (kg).
+   *  pref = wybór klienta dla ćwiczenia („⋯ → Masa ciała” / „Z ciężarem”: true / false, brak = undefined);
+   *  bez wyboru: „BW” z planu albo seen = w tej jednostce lub ostatnio seria miała BW */
+  L.bwPlan = (planKg, pref, seen) => {
+    const bw = L.loadKind(planKg) === 'bw';
+    if (!L.blank(planKg) && String(planKg).trim() !== '' && !bw) return planKg;
+    return (pref === undefined ? bw || !!seen : !!pref) ? 'BW' : '';
+  };
+  /** czy ćwiczenie może przełączać masa ciała ↔ kg: plan bez liczby i bez gumy */
+  L.bwSwitch = planKg => L.blank(planKg) || String(planKg).trim() === '' || L.loadKind(planKg) === 'bw';
   L.repsLabel = v => ({ s: 'sek.', min: 'min', m: 'metry' }[L.timeUnit(v)] || 'powt.');
   /* ---------- strony L/P (1.12): seria „/str” = lewa i prawa osobno; Log.strony „L10 P8”, Log.powt = słabsza strona ---------- */
   /** plan „8/str”, „30 s/str”, „8 na stronę”, „8 każda” → true (= perSide_ w Code.gs) */
