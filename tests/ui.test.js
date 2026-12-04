@@ -1731,6 +1731,24 @@ test('Postęp: bez historii czytelne komunikaty zamiast pustych wykresów', asyn
   await ctx.close();
 });
 
+// 4.12 (nagranie z Androida): przewinięty pasek zakładek dostawał klasę „fl” (zanikanie z lewej), a .fl to też etykieta pola
+// z display:grid; pasek przeskakiwał flex ↔ grid przy każdym przewinięciu, zakładki uciekały spod palca i dotknięcie nic nie zmieniało
+test('Postęp: przewinięty pasek zakładek zostaje w rzędzie i reaguje na dotknięcie', async () => {
+  const { ctx, p } = await page([], false, { data: PRO, touch: true });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
+  await p.tap('#nav [data-tab="postep"]');
+  await p.$eval('#postep .tabs', t => { t.scrollLeft = t.scrollWidth; });
+  await p.waitForTimeout(100);
+  const st = await p.$eval('#postep .tabs', t => [getComputedStyle(t).display, t.scrollLeft > 2, t.classList.contains('fdl')]);
+  assert.deepEqual(st, ['flex', true, true]);                                         // dalej rząd, przewinięty, zanika z lewej
+  await p.tap('[data-pt="dys"]');
+  assert.equal(await p.$eval('[data-pt="dys"]', b => b.getAttribute('aria-selected')), 'true');
+  await p.tap('[data-pt="sila"]');
+  assert.equal(await p.$eval('[data-pt="sila"]', b => b.getAttribute('aria-selected')), 'true');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 // --- uwagi klientów 12.10: „Wszystko jak w planie” i przypadkowy start czasu ---
 test('„Wszystko jak w planie”: znika po ręcznym odhaczeniu serii, wraca po wyczyszczeniu, nigdy „0 serii”', async () => {
   const calls = [];
