@@ -4,7 +4,7 @@
     { "h": "Codziennie", "tematy": [
       { "id": "dzis", "h": "Dziś: na sali, do zrobienia, odpisali", "k": "pulpit skrzynka do zrobienia odhacz sygnały dziś na sali dziś trenują odpisali odpowiedzi przelicz",
         "t": ["**Dziś na sali** to jednostki klientów z datą na dziś, każda na karteczce w kolorze klienta (tym samym co w Kalendarzu): czeka, trwa (z paskiem serii) albo zrobiona. Przy czekającej i trwającej jest **Prowadź**, przy zrobionej **Sesja**. Licznik u góry to treningi wszystkich klientów w tym tygodniu.",
-              "**Do zrobienia** zbiera to, co wymaga Twojej uwagi: czerwone sygnały, filmy bez komentarza, koniec planu, bloki do zamknięcia, pakiety i flagi asystenta AI. Kółko z ikoną prowadzi do sprawy, kwadrat ją odhacza. Odhaczenie trzyma się do odświeżenia strony.",
+              "**Do zrobienia** zbiera to, co wymaga Twojej uwagi: czerwone sygnały, filmy bez komentarza, koniec planu, bloki do zamknięcia, pakiety i flagi asystenta AI. Kółko z ikoną prowadzi do sprawy, kwadrat ją odhacza. Odhaczenie zapisuje się na serwerze, więc widać je też po odświeżeniu i na innym urządzeniu. Gdy sprawa zniknie z listy (np. skomentujesz filmy), jej odhaczenie też znika, a jeśli sprawa wróci, będzie znowu do zrobienia.",
               "**Odpisali** to odpowiedzi klientów na Twoje komentarze z 14 dni, jako żółte karteczki: **Sesja** albo **Film** otwiera, czego dotyczą.",
               "Liczby i sygnały pochodzą z przeliczenia arkusza. Godzina przeliczenia jest na dole menu („dane z …”). **przelicz** robi to od razu."] },
       { "id": "kalendarz", "h": "Kalendarz i przesuwanie", "k": "kalendarz tydzień miesiąc przeciągnij przesuń dzień bez daty",

@@ -57,6 +57,7 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trMojTrening,
   trNastepna,
   trObwod,
+  trOdhacz,
   trPakiet,
   trPakiety,
   trPlan,
@@ -199,6 +200,7 @@ function trPulpit() {
   const out = trPulpit_({ prz: tableOf_('Przegląd'), sum: tableOf_('Podsumowanie'), bloki: tableOf_('Bloki'), klienci: kl, log: log, ses: ses, plan: plan },
     { today: today_(), localDay: localDay, at: PropertiesService.getScriptProperties().getProperty('PODSUM_AT') || '' });
   out.ja = trJa_(kl, PropertiesService.getScriptProperties().getProperty('TRENER_KLIENT'));   // „Mój trening” trenera
+  out.odhaczone = odhList_(PropertiesService.getScriptProperties().getProperty('TR_ODHACZ'));   // „Do zrobienia” na ekranie Dziś: sprawy odhaczone przez trenera
   out.dysk = dysk_();                    // miejsce na Dysku: mało = czerwony wpis w „Wymaga uwagi” (Kopia.gs)
   out.clients.forEach(c => { if (pk[c.id]) c.pkg = pk[c.id]; });
   const names = {}; out.clients.forEach(c => { names[c.id] = c.name; });
@@ -1679,6 +1681,42 @@ function trMojTrening(id) {
   const opcje = kl.filter(r => trJa_([r], r.klient_id)).map(r => ({ id: String(r.klient_id).trim(), name: String(r.imie || r.klient_id).trim() }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   return { ja: trJa_(kl, p.getProperty('TRENER_KLIENT')), opcje: opcje };
+}
+
+/* ---------- „Do zrobienia” na ekranie Dziś (4.12.2026, PR 3 kajetu): odhaczone sprawy ----------
+ * Właściwość skryptu TR_ODHACZ = JSON {klucz sprawy: chwila odhaczenia}. Klucz składa panel (dzNotes: rodzaj|tekst sprawy).
+ * Serwer nie liczy spraw, więc panel przy każdym odhaczeniu wysyła klucze spraw, które są teraz na liście (`alive`):
+ * odhaczenie sprawy, której już nie ma, znika, a ta sama sprawa, gdy wróci, jest znowu do zrobienia.
+ */
+const ODH_MAX = 200, ODH_KEY_MAX = 300, ODH_RAW_MAX = 8000;
+/** Czysta funkcja: tekst właściwości → lista odhaczonych kluczy (zły JSON = pusta). */
+function odhList_(raw) {
+  let m = {}; try { m = JSON.parse(raw || '{}') || {}; } catch (e) { m = {}; }
+  return typeof m === 'object' && !Array.isArray(m) ? Object.keys(m) : [];
+}
+/** Czysta funkcja: (tekst właściwości, klucz, on, alive, chwila ISO) → {error} albo {raw: nowy tekst, list} */
+function odhSet_(raw, key, on, alive, at) {
+  key = String(key === undefined || key === null ? '' : key);
+  if (!key.trim()) return { error: 'Brak sprawy do odhaczenia.' };
+  if (key.length > ODH_KEY_MAX) return { error: 'Za długi opis sprawy.' };
+  let m = {}; try { m = JSON.parse(raw || '{}') || {}; } catch (e) { m = {}; }
+  if (typeof m !== 'object' || Array.isArray(m)) m = {};
+  if (Array.isArray(alive)) { const a = new Set(alive.map(String)); Object.keys(m).forEach(k => { if (!a.has(k)) delete m[k]; }); }
+  if (on) m[key] = at; else delete m[key];
+  const keys = Object.keys(m).sort((x, y) => String(m[y]).localeCompare(String(m[x]))).slice(0, ODH_MAX), out = {};
+  keys.forEach(k => { out[k] = m[k]; });
+  while (JSON.stringify(out).length > ODH_RAW_MAX) delete out[keys.pop()];   // limit właściwości skryptu ok. 9 KB: najstarsze odpadają
+  return { raw: JSON.stringify(out), list: Object.keys(out) };
+}
+/** Panel → Dziś → „Do zrobienia”: kwadrat przy sprawie (on = odhaczona) → {odhaczone: [klucze]} */
+function trOdhacz(key, on, alive) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const p = PropertiesService.getScriptProperties(), r = odhSet_(p.getProperty('TR_ODHACZ'), key, !!on, alive, new Date().toISOString());
+    if (r.error) throw new Error(r.error);
+    p.setProperty('TR_ODHACZ', r.raw);
+    return { odhaczone: r.list };
+  } finally { lock.releaseLock(); }
 }
 
 /* ---------- poranny mail (Mail.gs): godzina, wynik dnia, mail próbny do trenera ---------- */
