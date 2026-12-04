@@ -134,6 +134,13 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Nowa wersja (`sw.js` czeka, wzorzec „prompt for reload”): pasek `#nv` nad dolnym menu, warstwa `--z-menu`, z „Odśwież” (główny) i ✕; schowany przy otwartej klawiaturze. Numer wersji jest na końcu Pomocy (`.ver`). `docs/zmiany/2026-12-04-stan-polaczenia.md`.
 - Panel: w menu po lewej dwie godziny, „odświeżone 23:58” (ostatnie pobranie pulpitu) i „podsumowania z 06:10 · przelicz”.
 
+## Poprawki i bezpieczne zakończenie
+
+- Poprawka zapisanych serii ma jedno wejście: „⋯” karty → „Popraw zapisane serie” (pierwsza pozycja, tylko gdy są zapisane serie). Tryb `.card.fix` = przerywana ramka akcentu na polach zapisanych serii i pasek `.fixb` (przerywany obrys akcentu, tło `--surface-2`) „Dotknij liczby, zmiana zapisze się od razu” ze zwykłym przyciskiem „Gotowe”. Zapis bez zmian (od razu). W „Prowadź” druga pozycja „Zmień plan…” = to samo okno co „✎ zmień plan”.
+- „Zakończ i zapisz” przy niezapisanych seriach z planu nie pyta okienkiem: nad przyciskiem karta `.s-warn` (kreska `--warn` z lewej jak `.wl-warn`) z listą i zwykłym „Wróć do: …”, a przycisk główny zmienia napis na „Zakończ mimo to”. Pominięte ćwiczenia się nie liczą.
+- Okno ze zmianami: dotknięcie obok i Esc nie zamykają (drgnięcie), „wstecz” telefonu najpierw ostrzega tym samym drgnięciem i komunikatem, drugie „wstecz” zamyka bez zapisu.
+- Napisy: przyciski zmieniające plan w „Prowadź” mówią „− seria w planie / + seria w planie”, żeby nie myliły się z „+ seria (n)” klienta.
+
 ## Autozapis szkiców (panel)
 
 - Pole panelu, w którym trener pisze dłuższy tekst albo zmienia plan (komentarz sesji i filmu, wnioski, blok, „Edytuj” w Planie, następny blok, edytor jednostki), zapisuje szkic sam w `sessionStorage` karty (`DR_KINDS` w `web/trener.js`). Nowe takie pole = wpis w `DR_KINDS` + `drMark(id)` pod polem + `drBan(id, st, 'niezapisany …')` nad nim.
