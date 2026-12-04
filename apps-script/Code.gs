@@ -919,8 +919,18 @@ function plainRows_(rows) { return rows.map(plainRow_); }
  * (kg aplikacja dobiera z historii klienta, lib histKg). Wspólne dla wszystkich klientów; getData w trybie trenera zwraca `templates`.
  * Ten sam szablon (nazwa bez względu na wielkość liter) jest nadpisywany; del = usunięcie. Tylko w trybie trenera (LIVE_FNS).
  */
-const SZ_HEADERS = ['szablon', 'nr', 'cwiczenie', 'serie', 'powt', 'obwod', 'zapisano', 'tempo'];
-const SZ_MAX = 30;
+const SZ_HEADERS = ['szablon', 'nr', 'cwiczenie', 'serie', 'powt', 'obwod', 'zapisano', 'tempo', 'prio', 'rpe_max', 'uwagi', 'sekcja'];   // 4.12: prio … sekcja na końcu (plan z szablonu, trSzablonWstaw)
+const SZ_MAX = 100;
+const SZ_NOTE_MAX = 200;
+/** Czysta: dodatkowe pola ćwiczenia szablonu (4.12) → {prio, rpe, note, section} albo {err}; puste = brak */
+function tplExtra_(e) {
+  e = e || {};
+  const prio = String(blank_(e.prio) ? '' : e.prio).trim().toUpperCase(), rpe = blank_(e.rpe) ? '' : n_(e.rpe), section = sekcja_(e.section);
+  if (prio && !/^[ABK]$/.test(prio)) return { err: 'priorytet A, B albo K' };
+  if (rpe !== '' && !(rpe >= 5 && rpe <= 10 && Math.round(rpe * 2) === rpe * 2)) return { err: 'RPE max 5–10 co 0,5' };
+  if (section === null) return { err: 'sekcja Rozgrzewka, Główne, Korekcyjne albo pusta' };
+  return { prio, rpe, note: String(blank_(e.note) ? '' : e.note).replace(/\s+/g, ' ').trim().slice(0, SZ_NOTE_MAX), section };
+}
 
 /** Czysta funkcja: t = {name, ex: [{name, sets, reps, circuit, tempo?}]} → {name, rows} albo {error} (tempo na końcu wiersza, jak kolumna) */
 function tplRows_(t, at) {
@@ -929,21 +939,24 @@ function tplRows_(t, at) {
   if (!name || name.length > 40) return { error: 'Nazwa szablonu: 1–40 znaków.' };
   const ex = [].concat(t.ex || []).map(e => ({ name: String(e && e.name || '').replace(/\s+/g, ' ').trim().slice(0, 80), sets: Math.round(Number(e && e.sets)),
     reps: String(e && e.reps === undefined || e && e.reps === null ? '' : e && e.reps).trim().slice(0, 12), circuit: circuit_(e && e.circuit),
-    tempo: e && !blank_(e.tempo) ? tempoNorm_(e.tempo) : { t: '' } })).filter(e => e.name);
+    tempo: e && !blank_(e.tempo) ? tempoNorm_(e.tempo) : { t: '' }, x: tplExtra_(e) })).filter(e => e.name);
   if (!ex.length) return { error: 'Szablon bez ćwiczeń.' };
   if (ex.length > OWN_MAX) return { error: 'Najwyżej ' + OWN_MAX + ' ćwiczeń.' };
   if (ex.some(e => !(e.sets >= 1 && e.sets <= SETS_MAX) || !e.reps)) return { error: 'Serie 1–' + SETS_MAX + ' i powtórzenia przy każdym ćwiczeniu.' };
   const bad = ex.find(e => e.tempo.err);
   if (bad) return { error: bad.name + ': ' + bad.tempo.err };
-  return { name: name, rows: ex.map((e, i) => [name, i + 1, e.name, e.sets, e.reps, e.circuit || '', at || '', e.tempo.t || '']) };
+  const badX = ex.find(e => e.x.err);
+  if (badX) return { error: badX.name + ': ' + badX.x.err + '.' };
+  return { name: name, rows: ex.map((e, i) => [name, i + 1, e.name, e.sets, e.reps, e.circuit || '', at || '', e.tempo.t || '', e.x.prio, e.x.rpe, e.x.note, e.x.section]) };
 }
 /** Czysta funkcja: wiersze zakładki Szablony → [{name, ex: [{name, sets, reps, circuit, tempo}]}] (alfabetycznie, ćwiczenia wg nr) */
 function tplList_(rows) {
   const T = {};
   (rows || []).forEach(r => { const n = String(r.szablon || '').trim(); if (!n || !String(r.cwiczenie || '').trim()) return;
-    (T[n.toLowerCase()] = T[n.toLowerCase()] || { name: n, ex: [] }).ex.push({ nr: Number(r.nr) || 0, name: String(r.cwiczenie).trim(), sets: Number(r.serie) || 1, reps: String(r.powt === undefined || r.powt === null ? '' : r.powt).trim(), circuit: String(r.obwod || '').trim(), tempo: tempoOf_(r.tempo) }); });
+    (T[n.toLowerCase()] = T[n.toLowerCase()] || { name: n, ex: [] }).ex.push({ nr: Number(r.nr) || 0, name: String(r.cwiczenie).trim(), sets: Number(r.serie) || 1, reps: String(r.powt === undefined || r.powt === null ? '' : r.powt).trim(), circuit: String(r.obwod || '').trim(), tempo: tempoOf_(r.tempo), x: tplExtra_({ prio: r.prio, rpe: r.rpe_max, note: r.uwagi, section: r.sekcja }) }); });
   return Object.keys(T).map(k => T[k]).sort((a, b) => a.name.localeCompare(b.name, 'pl')).slice(0, SZ_MAX)
-    .map(t => ({ name: t.name, ex: t.ex.sort((a, b) => a.nr - b.nr).map(e => ({ name: e.name, sets: e.sets, reps: e.reps, circuit: e.circuit, tempo: e.tempo })) }));
+    .map(t => ({ name: t.name, ex: t.ex.sort((a, b) => a.nr - b.nr).map(e => ({ name: e.name, sets: e.sets, reps: e.reps, circuit: e.circuit, tempo: e.tempo,
+      prio: e.x.err ? '' : e.x.prio, rpe: e.x.err ? '' : e.x.rpe, note: e.x.err ? '' : e.x.note, section: e.x.err ? '' : e.x.section || '' })) }));
 }
 function templates_() {
   try { return tplList_(tableOf_('Szablony')); } catch (e) { return []; }
@@ -972,6 +985,7 @@ function tplSave_(t) {
       const start = sh.getLastRow() + 1;
       sh.getRange(start, 5, res.rows.length, 1).setNumberFormat('@');          // powt jako tekst („6-8”)
       sh.getRange(start, 8, res.rows.length, 1).setNumberFormat('@');          // tempo jako tekst („0030”)
+      sh.getRange(start, 11, res.rows.length, 1).setNumberFormat('@');         // uwagi jako tekst
       sh.getRange(start, 1, res.rows.length, SZ_HEADERS.length).setValues(plainRows_(res.rows));
     }
   } finally { lock.releaseLock(); }
@@ -2677,7 +2691,7 @@ function ownRows_(clientId, u, plan, trainer) {
   if (mine.some(r => Number(r.tydzien) === week && String(r.jednostka) === day && (led ? !led_(r) : trainer ? zr_(r) !== 'trener' : !own_(r)))) return { error: trainer ? 'Taka jednostka już jest w planie.' : 'Ta jednostka jest w planie trenera.' };
   const ex = [].concat(u.exercises || []).map(e => ({ name: String(e && e.name || '').trim().replace(/\s+/g, ' ').slice(0, 80),
     sets: Math.round(Number(e && e.sets)), reps: String(e && e.reps === undefined ? '' : e.reps).trim().slice(0, 12), kg: e && e.kg, circuit: circuit_(e && e.circuit),
-    tempo: e && !blank_(e.tempo) ? tempoNorm_(e.tempo) : { t: '' } })).filter(e => e.name);
+    tempo: e && !blank_(e.tempo) ? tempoNorm_(e.tempo) : { t: '' }, x: tplExtra_(e) })).filter(e => e.name);
   if (!ex.length) return { error: 'Dodaj co najmniej jedno ćwiczenie.' };
   const tbad = ex.find(e => e.tempo.err);
   if (tbad) return { error: tbad.name + ': ' + tbad.tempo.err };

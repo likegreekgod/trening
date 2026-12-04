@@ -1040,7 +1040,8 @@ async function renderSzablony(){
   szDraw();
 }
 const szDl = () => (CWN || []).slice(0, 2000).map(x => '<option value="' + esc(Array.isArray(x) ? x[0] : x) + '">').join('');
-const szLine = e => esc(e.name) + ' <span class="mono">' + e.sets + ' × ' + esc(e.reps) + '</span>' + (e.circuit ? ' <span class="pill">obwód ' + esc(e.circuit) + '</span>' : '');
+const szLine = e => esc(e.name) + ' <span class="mono">' + e.sets + ' × ' + esc(e.reps) + '</span>' + (e.circuit ? ' <span class="pill">obwód ' + esc(e.circuit) + '</span>' : '') +
+  (e.prio || e.rpe ? ' <small class="muted">' + [e.prio, nf(e.rpe) > 0 ? 'RPE ≤ ' + pl(e.rpe) : ''].filter(Boolean).join(' · ') + '</small>' : '');
 /** Czysta (jak tplRows_): błąd szkicu albo '' */
 function szBad(e, list){
   const name = String(e.name || '').replace(/\s+/g, ' ').trim(), ex = e.ex.filter(x => String(x.name || '').trim());
@@ -1071,28 +1072,30 @@ function szForm(){
 function szDraw(){
   const L = SZ || [], m = SZM;
   const list = L.length ? '<ul class="szlst">' + L.map(t => '<li data-szt="' + esc(t.name) + '"><div class="szh"><b>' + esc(t.name) + '</b><small>' + t.ex.length + ' ' + plN(t.ex.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń') + ' · ' + t.ex.reduce((a, x) => a + x.sets, 0) + ' serii</small>' +
-      '<span class="szb"><button class="cp" type="button" data-szed' + (m.busy ? ' disabled' : '') + '>' + ik('edit') + ' Edytuj</button><button class="cp danger" type="button" data-szdel' + (m.busy ? ' disabled' : '') + '>' +
-      (m.busy === 'del:' + t.name ? 'Usuwam…' : m.del === t.name ? 'Na pewno usunąć?' : 'Usuń') + '</button></span></div>' +
+      '<span class="szb"><button class="cp" type="button" data-szw' + (m.busy ? ' disabled' : '') + ' aria-expanded="' + !!(SZW && SZW.name === t.name) + '">' + ik('add') + ' Do planu klienta</button><button class="cp" type="button" data-szed' + (m.busy ? ' disabled' : '') + '>' + ik('edit') + ' Edytuj</button><button class="cp danger" type="button" data-szdel' + (m.busy ? ' disabled' : '') + '>' +
+      (m.busy === 'del:' + t.name ? 'Usuwam…' : m.del === t.name ? 'Na pewno usunąć?' : 'Usuń') + '</button></span></div>' + (SZW && SZW.name === t.name ? szwHtml(t) : '') +
       '<ol class="szex">' + t.ex.map(e => '<li>' + szLine(e) + '</li>').join('') + '</ol></li>').join('') + '</ul>'
     : '<div class="es"><b>Nie masz jeszcze szablonów</b>Zapisz jednostkę w „Prowadź” (⋯ → Zapisz jako szablon) albo dodaj szablon tutaj.</div>';
-  $('#main').innerHTML = head('Biblioteka · jednostki do szybkiego startu w „Prowadź”', 'Szablony', SZE ? '' : '<button class="b p" type="button" id="sz-new"' + (m.busy ? ' disabled' : '') + '>+ Nowy szablon</button>') +
+  $('#main').innerHTML = head('Biblioteka · jednostki do planów klientów i „Prowadź”', 'Szablony', SZE ? '' : '<button class="b p" type="button" id="sz-new"' + (m.busy ? ' disabled' : '') + '>+ Nowy szablon</button>') +
     subTabs('biblioteka', BIB_T, 'szablony', 'Biblioteka') + '<div class="pg"><div class="stack w2">' + (SZE ? szForm() : '') +
     (m.ok ? '<p class="saved" role="status" id="sz-ok">' + esc(m.ok) + '</p>' : '') + (!SZE && m.err ? '<p class="err" role="alert">' + esc(m.err) + '</p>' : '') +
     '<div class="card" id="sz-list"><h2>Twoje szablony' + (L.length ? ' · ' + L.length : '') + '</h2>' + list +
-    '<p class="legend">Szablony są wspólne dla wszystkich klientów i nie mają imion ani kg. Ta sama nazwa zastępuje szablon (także zapis z „Prowadź”). Najwyżej 30 szablonów.</p></div></div></div>';
+    '<p class="legend">Szablony są wspólne dla wszystkich klientów i nie mają imion ani kg. Ta sama nazwa zastępuje szablon (także zapis z „Prowadź” i z okna jednostki w Kalendarzu: „Zapisz jako szablon”). Najwyżej 100 szablonów.</p></div></div></div>';
   szBind();
 }
 function szBind(){
   const re = () => { if (szOn()) szDraw(); };
   const nw = $('#sz-new'); if (nw) nw.onclick = () => { SZE = { name: '', old: '', ex: [szRow()] }; SZM = { busy: '', ok: '', err: '', del: '' }; re(); const n = $('#sz-name'); if (n) n.focus(); };
   document.querySelectorAll('[data-szed]').forEach(b => b.onclick = () => { const t = SZ.find(x => x.name === b.closest('[data-szt]').dataset.szt); if (!t) return;
-    SZE = { name: t.name, old: t.name, ex: t.ex.map(e => ({ name: e.name, sets: e.sets, reps: e.reps, circuit: e.circuit })) }; SZM = { busy: '', ok: '', err: '', del: '' }; re(); scrollTo(0, 0); });
+    SZE = { name: t.name, old: t.name, ex: t.ex.map(e => Object.assign({}, e)) };   /* 4.12: tempo, prio, RPE, uwagi i sekcja zostają po edycji */
+    SZM = { busy: '', ok: '', err: '', del: '' }; re(); scrollTo(0, 0); });
   document.querySelectorAll('[data-szdel]').forEach(b => b.onclick = async () => { const name = b.closest('[data-szt]').dataset.szt;
     if (SZM.del !== name) { SZM = { busy: '', ok: '', err: '', del: name }; re(); return; }
     SZM = { busy: 'del:' + name, ok: '', err: '', del: '' }; re();
     try { SZ = await guard(api('trSzablon', { name, del: true })); SZM = { busy: '', ok: '✓ Usunięto szablon „' + name + '”.', err: '', del: '' }; }
     catch (e) { SZM = { busy: '', ok: '', err: e.auth ? '' : e.message, del: '' }; }
     re(); });
+  szwBind();
   if (!SZE) return;
   const e = SZE;
   $('#sz-name').oninput = ev => { e.name = ev.target.value; };
@@ -1106,11 +1109,60 @@ function szBind(){
   $('#sz-cancel').onclick = () => { SZE = null; SZM = { busy: '', ok: '', err: '', del: '' }; re(); };
   $('#sz-save').onclick = async () => {
     const bad = szBad(e, SZ); if (bad) { SZM.err = bad; re(); return; }
-    const t = { name: e.name.replace(/\s+/g, ' ').trim(), old: e.old, ex: e.ex.filter(x => String(x.name || '').trim()).map(x => ({ name: x.name.trim(), sets: Number(x.sets), reps: String(x.reps).trim(), circuit: x.circuit || '' })) };
+    const t = { name: e.name.replace(/\s+/g, ' ').trim(), old: e.old, ex: e.ex.filter(x => String(x.name || '').trim()).map(x => Object.assign({}, x, { name: x.name.trim(), sets: Number(x.sets), reps: String(x.reps).trim(), circuit: x.circuit || '' })) };
     SZM = { busy: 'save', ok: '', err: '', del: '' }; re();
     try { SZ = await guard(api('trSzablon', t)); SZE = null; SZM = { busy: '', ok: '✓ Zapisano szablon „' + t.name + '”. W „Prowadź” jest od następnego otwarcia treningu.', err: '', del: '' }; }
     catch (er) { SZM = { busy: '', ok: '', err: er.auth ? '' : er.message, del: '' }; }
     re();
+  };
+}
+
+/* „＋ Do planu klienta” (4.12.2026, docs/zmiany/2026-12-04-szablony-do-planu.md): szablon = nowa jednostka trenera T<n> w planie klienta
+ * w wybranym dniu (trSzablonWstaw: podgląd z preview, potem zapis; tydzień z daty, blok z tygodnia, kg z historii klienta). Stan SZW tylko w pamięci strony. */
+let SZW = null, SZWN = 0;
+const szwClients = () => ((PUL && PUL.clients) || []).filter(c => c && c.id).slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'pl'));
+function szwHtml(t){
+  const w = SZW, cs = szwClients(), p = w.prev, dis = w.busy ? ' disabled' : '';
+  const opts = '<option value="">Wybierz klienta…</option>' + cs.map(c => '<option value="' + esc(c.id) + '"' + (c.id === w.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('');
+  const lines = p ? '<div class="szwp">' + p.ex.map(x => '<div><b>' + esc(x.name) + ' <small class="muted">' + esc(x.prio) + '</small></b><span class="mono">' + x.sets + ' × ' + esc(x.reps) +
+      (nf(x.kg) > 0 ? ' · ' + pl(x.kg) + ' kg <small class="muted">z historii' + (x.kgDate ? ' ' + esc(dm(x.kgDate)) : '') + '</small>' : '') + '</span></div>').join('') + '</div>' : '';
+  return '<div class="szw" id="szw"><h3>Wstaw „' + esc(t.name) + '” do planu klienta</h3>' +
+    '<div class="szwr"><label class="szl">Klient<select class="inp" id="szw-k"' + dis + '>' + opts + '</select></label>' +
+    '<label class="szl">Dzień<input class="inp" type="date" id="szw-d" value="' + esc(w.date) + '"' + dis + '></label>' +
+    '<p class="hint" id="szw-to">' + (w.load ? 'Sprawdzam plan klienta…' : p ? '→ tydz. ' + p.week + (p.block ? ' · blok ' + esc(p.block) : '') + ' · nowa jednostka ' + esc(p.day) + ' · ' + esc(dowDm(p.date)) : w.id ? '' : 'Wybierz klienta i dzień.') + '</p></div>' + lines +
+    (p ? '<p class="legend">kg = najcięższa zaliczona seria robocza z ostatniego treningu klienta z tym ćwiczeniem; bez historii puste. Po wstawieniu zmienisz wszystko w oknie jednostki („Edytuj”).</p>' : '') +
+    (w.err ? '<p class="err" role="alert">' + esc(w.err) + '</p>' : '') +
+    (w.ok ? '<p class="saved" role="status">' + esc(w.ok) + ' <a class="txl" href="' + kHref(w.okId, 'plan') + '">Otwórz plan klienta ›</a></p>' : '') +
+    '<div class="row2 mt14"><button class="b" type="button" data-szwx' + dis + '>' + (w.ok ? 'Zamknij' : 'Anuluj') + '</button>' +
+    '<button class="b" type="button" data-szwgo' + (w.busy || !p || w.load ? ' disabled' : '') + '>' + (w.busy ? 'Wstawiam…' : 'Wstaw do planu') + '</button></div></div>';
+}
+async function szwPrev(){
+  const w = SZW; if (!w) return;
+  w.prev = null; w.err = ''; w.ok = '';
+  if (!w.id || !w.date) { w.load = false; szDraw(); return; }
+  const n = ++SZWN; w.load = true; szDraw();
+  try { const r = await guard(api('trSzablonWstaw', w.id, { name: w.name, date: w.date, preview: true })); if (n !== SZWN || SZW !== w) return; w.prev = r; }
+  catch (e) { if (n !== SZWN || SZW !== w) return; w.err = e.auth ? '' : e.message; }
+  w.load = false; if (szOn()) szDraw();
+}
+function szwBind(){
+  document.querySelectorAll('[data-szw]').forEach(b => b.onclick = () => { const name = b.closest('[data-szt]').dataset.szt;
+    if (SZW && SZW.name === name) { SZW = null; szDraw(); return; }
+    SZW = { name, id: '', date: (PUL && PUL.today) || '', prev: null, busy: false, load: false, err: '', ok: '' }; szDraw(); const k = $('#szw-k'); if (k) k.focus(); });
+  if (!SZW) return;
+  const k = $('#szw-k'), d = $('#szw-d');
+  if (k) k.onchange = () => { SZW.id = k.value; szwPrev(); };
+  if (d) d.onchange = () => { SZW.date = d.value; szwPrev(); };
+  const x = document.querySelector('[data-szwx]'); if (x) x.onclick = () => { SZW = null; szDraw(); };
+  const g = document.querySelector('[data-szwgo]'); if (g) g.onclick = async () => {
+    const w = SZW; if (!w || !w.prev || w.busy) return;
+    w.busy = true; w.err = ''; szDraw();
+    try { const r = await guard(api('trSzablonWstaw', w.id, { name: w.name, date: w.date }));
+      const c = szwClients().find(c => c.id === w.id) || {};
+      delete CK[w.id]; Object.keys(KAL).forEach(q => delete KAL[q]);
+      Object.assign(w, { ok: '✓ Wstawiono do planu: ' + (c.name || w.id) + ' · tydz. ' + r.week + ' · ' + r.day + ' · ' + dowDm(r.date) + '.', okId: w.id, prev: null }); }
+    catch (e) { w.err = e.auth ? '' : e.message; }
+    w.busy = false; if (szOn()) szDraw();
   };
 }
 
@@ -1913,8 +1965,40 @@ function kwBody(u, d){
     (kMovable(u) && rows.length ? '<button type="button" class="b" data-kwedit>' + ik('edit') + ' Edytuj</button>' : '') + go(liveHref(u.id, u.week, u.day), ik('play') + ' Prowadź', 'acc') + '</div>' +
     (kMovable(u) && rows.length && !u.done ? '<div class="row kwskf" hidden><label class="pc"><i class="lb">Powód (klient go zobaczy)</i><input data-kwwhy maxlength="120" placeholder="np. regeneracja, część przeniesiona do T1"></label>' +
       '<button type="button" class="b p" data-kwskipgo>Pomiń jednostkę</button></div>' : '') + '<div class="kwmsg">' + kMsgHtml() + '</div>';
+  if (rows.length) h += kszHtml(u, rows);
   return h;
 }
+/* „Zapisz jako szablon” w oknie jednostki (4.12.2026, docs/zmiany/2026-12-04-szablony-do-planu.md): każda jednostka z ćwiczeniami, też własna i prowadzona.
+ * Szablon bez kg i imienia klienta (trSzablon = tplSave_). Stan KSZ tylko w pamięci strony. */
+let KSZ = null;
+const kszEx = rows => rows.filter(r => !r.added || r.coach).map(r => ({ name: r.name, sets: r.sets, reps: String(r.reps || ''), circuit: r.circuit || '', tempo: r.tempo || '',
+  prio: /^[ABK]$/.test(String(r.prio || '').toUpperCase()) ? String(r.prio).toUpperCase() : '', rpe: nf(r.rpe) >= 5 && nf(r.rpe) <= 10 ? nf(r.rpe) : '', note: r.note || '', section: r.section || '' })).filter(x => x.name && x.reps);
+function kszHtml(u, rows){
+  const k = kKey(u); if (!KSZ || KSZ.k !== k) KSZ = { k, name: ownTitle(u.title || '').slice(0, 40), busy: false, ok: '', err: '' };
+  const m = KSZ, n = kszEx(rows).length, dup = (SZ || []).some(t => t.name.toLowerCase() === m.name.trim().toLowerCase());
+  return '<div class="card" id="kw-sz"><h3>Zapisz jako szablon</h3><div class="kwsz"><label class="szl">Nazwa szablonu<input class="inp" id="ksz-n" maxlength="40" value="' + esc(m.name) + '" autocomplete="off"' + (m.busy ? ' disabled' : '') + '></label>' +
+    '<p class="hint">' + n + ' ' + plN(n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń') + ' z serią, powtórzeniami, priorytetem, RPE max, tempem i uwagami. Bez kg i imienia klienta: szablon jest wspólny dla wszystkich.' +
+    (dup ? ' <b>Szablon o tej nazwie już jest i zostanie zastąpiony.</b>' : '') + '</p>' +
+    '<button type="button" class="b" data-kszgo' + (m.busy || !n ? ' disabled' : '') + '>' + (m.busy ? 'Zapisuję…' : 'Zapisz szablon') + '</button></div>' +
+    (m.ok ? '<p class="saved" role="status">' + esc(m.ok) + ' <a class="txl" href="#biblioteka/szablony">Biblioteka → Szablony ›</a></p>' : '') + (m.err ? '<p class="err" role="alert">' + esc(m.err) + '</p>' : '') + '</div>';
+}
+function kszDraw(){
+  const c = $('#kw-sz'), u = KW && KLIST[KW.i]; if (!c || !u || !CUR) return;
+  const rows = (CUR.plan || []).filter(r => uKey(r.week, r.day) === uKey(u.week, u.day)).sort(TL.byPos);
+  c.outerHTML = kszHtml(u, rows);
+}
+document.addEventListener('input', e => { if (e.target.id === 'ksz-n' && KSZ) { KSZ.name = e.target.value; KSZ.ok = ''; KSZ.err = ''; } });
+document.addEventListener('click', async e => {
+  if (!e.target.closest('[data-kszgo]') || !KSZ || KSZ.busy) return;
+  const u = KW && KLIST[KW.i]; if (!u || !CUR) return;
+  const rows = (CUR.plan || []).filter(r => uKey(r.week, r.day) === uKey(u.week, u.day)).sort(TL.byPos);
+  const name = KSZ.name.replace(/\s+/g, ' ').trim();
+  if (!name) { KSZ.err = 'Wpisz nazwę szablonu.'; kszDraw(); return; }
+  Object.assign(KSZ, { busy: true, ok: '', err: '' }); kszDraw();
+  try { SZ = await guard(api('trSzablon', { name, ex: kszEx(rows) })); Object.assign(KSZ, { name, ok: '✓ Zapisano szablon „' + name + '”.' }); }
+  catch (er) { KSZ.err = er.auth ? '' : er.message; }
+  KSZ.busy = false; kszDraw();
+});
 document.addEventListener('click', e => {
   const k = e.target.closest('[data-ku]'); if (k) { e.preventDefault(); kwOpen(+k.dataset.ku); return; }
   const g = e.target.closest('[data-kwgo]'); if (g) { kwOpen(+g.dataset.kwgo); return; }

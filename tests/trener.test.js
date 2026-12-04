@@ -10,6 +10,7 @@ const SCREENS = path.join(__dirname, 'screens');
 const FILM = fs.readFileSync(path.join(__dirname, 'fixtures', 'film.webm'));   // syntetyczny film 2 s (ffmpeg testsrc2)
 const TODAY = '2026-11-17';
 const addDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const waitCalls = async (calls, fn, n = 1, ms = 5000) => { for (const t0 = Date.now(); ;) { const c = calls.filter(x => x.fn === fn); if (c.length >= n) return c; if (Date.now() - t0 > ms) assert.fail(fn + ': ' + c.length + ' z ' + n + ' wywołań po ' + ms + ' ms'); await new Promise(z => setTimeout(z, 20)); } };
 const MON = addDays(TODAY, -1);                               // poniedziałek bieżącego tygodnia
 const WEEKS = Array.from({ length: 12 }, (_, i) => addDays(MON, -7 * (11 - i)));
 
@@ -266,6 +267,13 @@ async function page(calls, opt = {}) {
         if (!t.del) st.sz.push({ name: t.name, ex: t.ex });
         st.sz.sort((a, c) => a.name.localeCompare(c.name, 'pl')); }
       out = { ok: true, result: st.sz }; }
+    else if (b.fn === 'trSzablonWstaw') {   // „＋ Do planu klienta” (tplPlan_): podgląd z preview, potem zapis
+      await new Promise(res => setTimeout(res, 60));
+      const [id, e] = b.args, t = (st.sz || []).find(x => x.name === e.name);
+      if (!t) out = { ok: false, error: 'Nie ma takiego szablonu.' };
+      else if (e.date < addDays(TODAY, -400)) out = { ok: false, error: 'Ten dzień wypada przed początkiem planu klienta (tydzień -3). Wybierz późniejszy.' };
+      else out = { ok: true, result: { week: 13, day: id === 'ania' ? 'T3' : 'T1', block: id === 'ania' ? 'B2' : '', date: e.date, title: t.name,
+        ex: t.ex.map((x, i) => ({ name: x.name, sets: x.sets, reps: x.reps, kg: id === 'ania' && i < 2 ? [85, 42.5][i] : '', kgDate: id === 'ania' && i < 2 ? addDays(TODAY, -3) : '', prio: x.prio || 'B' })) } }; }
     else if (b.fn === 'trPakiety') out = { ok: true, result: { today: TODAY, list: [
       { id: 'bartek', name: 'Bartek', on: true, n: 8, used: 9, left: -1, from: addDays(TODAY, -40), to: '', price: 960, show: true, last: addDays(TODAY, -2) },
       { id: 'ania', name: 'Ania', on: true, n: 10, used: 8, left: 2, from: addDays(TODAY, -30), to: addDays(TODAY, 20), price: 1200, show: false, last: addDays(TODAY, -1) },
@@ -848,6 +856,51 @@ test('panel: Więcej → Prowadzone treningi (miesiąc, na klienta, CSV do rozli
     await p.selectOption('#pw-m', { index: 1 }); await p.waitForSelector('.es b');
     assert.match(await p.textContent('.es'), /Brak prowadzonych treningów/);
     assert.equal(await p.$('#pw-csv'), null);
+    await ctx.close();
+  }
+});
+
+test('panel: szablony do planu (zapis z okna jednostki, „Do planu klienta” w Bibliotece)', async () => {
+  for (const [scheme, vp] of [['light', null], ['dark', { width: 390, height: 844 }]]) {
+    const calls = [], sfx = vp ? 'telefon-ciemny' : 'jasny';
+    const { ctx, p } = await page(calls, { loggedIn: true, scheme, vp });
+    // okno jednostki w Kalendarzu → „Zapisz jako szablon”
+    await p.goto(base + 'trener.html#kalendarz'); await p.waitForSelector('.kal');
+    await p.evaluate(() => [...document.querySelectorAll('[data-ku]')].find(x => /Ania/.test(x.textContent) && /done/.test(x.className)).click());
+    await p.waitForSelector('#kw-sz');
+    const title = await p.textContent('#kw-t');
+    assert.equal(await p.inputValue('#ksz-n'), title.replace(/^Własny( · )?/, ''));
+    await p.fill('#ksz-n', 'Nogi i plecy'); await p.click('[data-kszgo]');
+    await p.waitForSelector('#kw-sz .saved');
+    const sv = (await waitCalls(calls, 'trSzablon')).pop().args[0];
+    assert.equal(sv.name, 'Nogi i plecy'); assert.ok(sv.ex.length >= 1);
+    assert.deepEqual(Object.keys(sv.ex[0]).sort(), ['circuit', 'name', 'note', 'prio', 'reps', 'rpe', 'section', 'sets', 'tempo']);
+    assert.ok(sv.ex.every(x => !('kg' in x)), 'szablon bez kg');
+    assert.match(await p.textContent('#kw-sz .saved'), /Zapisano szablon „Nogi i plecy”/);
+    if (vp) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390));
+    await shot(p, 'trener-kw-szablon-' + sfx + '.png');
+    // Biblioteka → „＋ Do planu klienta”: klient i dzień → podgląd → wstaw
+    await p.goto(base + 'trener.html#biblioteka/szablony'); await p.waitForSelector('#sz-list');
+    await p.click('[data-szt="Full body A"] [data-szw]'); await p.waitForSelector('#szw');
+    assert.ok(await p.$('[data-szwgo][disabled]'), 'bez klienta nie da się wstawić');
+    await p.selectOption('#szw-k', 'ania');
+    await p.waitForFunction(() => /tydz\. 13 · blok B2 · nowa jednostka T3/.test(document.querySelector('#szw-to').textContent));
+    assert.match(await p.textContent('#szw .szwp'), /Przysiad tylny.*3 × 5 · 85 kg z historii/s);
+    const pv = (await waitCalls(calls, 'trSzablonWstaw')).pop().args;
+    assert.deepEqual([pv[0], pv[1].name, pv[1].preview], ['ania', 'Full body A', true]);
+    if (vp) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390));
+    await shot(p, 'trener-szablon-do-planu-' + sfx + '.png');
+    await p.click('[data-szwgo]'); await p.waitForSelector('#szw .saved');
+    const go = calls.filter(c => c.fn === 'trSzablonWstaw').pop().args;
+    assert.deepEqual([go[0], go[1].name, !!go[1].preview], ['ania', 'Full body A', false]);
+    assert.match(await p.textContent('#szw .saved'), /Wstawiono do planu: Ania · tydz\. 13 · T3/);
+    assert.equal(await p.getAttribute('#szw .saved a', 'href'), '#k/ania/plan');
+    // błąd z serwera (dzień przed planem) = komunikat, bez wstawiania
+    await p.click('[data-szwx]'); await p.click('[data-szt="Rozruch"] [data-szw]'); await p.selectOption('#szw-k', 'bartek');
+    await p.fill('#szw-d', '2020-01-06'); await p.dispatchEvent('#szw-d', 'change');
+    await p.waitForSelector('#szw .err'); assert.match(await p.textContent('#szw .err'), /przed początkiem planu/);
+    assert.ok(await p.$('[data-szwgo][disabled]'));
+    assert.deepEqual(p.errors, []);
     await ctx.close();
   }
 });
