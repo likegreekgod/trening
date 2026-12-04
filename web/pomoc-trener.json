@@ -2,9 +2,10 @@
   "_": "Pomoc trenera (panel → Pomoc, #pomoc[/temat]). Tekst zwykły, **pogrubienie** w gwiazdkach, `klawisz` w odwrotnych apostrofach. id = adres #pomoc/<id> i znak ? przy kartach (data-hq), nie zmieniaj. k = słowa do wyszukiwarki.",
   "grupy": [
     { "h": "Codziennie", "tematy": [
-      { "id": "dzis", "h": "Dziś i Skrzynka", "k": "pulpit skrzynka sygnały dziś trenują odpowiedzi przelicz",
-        "t": ["**Dziś trenują** to jednostki klientów z datą na dziś: czeka, w trakcie (z paskiem serii) albo zrobiona. Przy czekającej i trwającej jest **Prowadź**, przy zrobionej **Sesja**.",
-              "**Skrzynka** zbiera to, co wymaga Twojej uwagi: czerwone sygnały, filmy bez komentarza, bloki do zamknięcia, koniec planu, pakiety i propozycje asystenta AI. Filtry nad listą zawężają ją do jednego rodzaju.",
+      { "id": "dzis", "h": "Dziś: na sali, do zrobienia, odpisali", "k": "pulpit skrzynka do zrobienia odhacz sygnały dziś na sali dziś trenują odpisali odpowiedzi przelicz",
+        "t": ["**Dziś na sali** to jednostki klientów z datą na dziś, każda na karteczce w kolorze klienta (tym samym co w Kalendarzu): czeka, trwa (z paskiem serii) albo zrobiona. Przy czekającej i trwającej jest **Prowadź**, przy zrobionej **Sesja**. Licznik u góry to treningi wszystkich klientów w tym tygodniu.",
+              "**Do zrobienia** zbiera to, co wymaga Twojej uwagi: czerwone sygnały, filmy bez komentarza, koniec planu, bloki do zamknięcia, pakiety i flagi asystenta AI. Kółko z ikoną prowadzi do sprawy, kwadrat ją odhacza. Odhaczenie trzyma się do odświeżenia strony.",
+              "**Odpisali** to odpowiedzi klientów na Twoje komentarze z 14 dni, jako żółte karteczki: **Sesja** albo **Film** otwiera, czego dotyczą.",
               "Liczby i sygnały pochodzą z przeliczenia arkusza. Godzina przeliczenia jest na dole menu („dane z …”). **przelicz** robi to od razu."] },
       { "id": "kalendarz", "h": "Kalendarz i przesuwanie", "k": "kalendarz tydzień miesiąc przeciągnij przesuń dzień bez daty",
         "t": ["Tydzień albo miesiąc wszystkich aktywnych klientów; kolor = klient, filtr nad kalendarzem chowa innych.",

@@ -154,7 +154,7 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 
 ## Kajet (panel trenera)
 
-Styl panelu trenera od 4.12.2026 (szkic zatwierdzony przez Damiana krok po kroku, `/mnt/project-files/dzis-panel-szkic/`): zeszyt z fiszkami i karteczkami. Tokeny w tym PR-ze, ekrany w następnym. Aplikacja klienta i para bez zmian.
+Styl panelu trenera od 4.12.2026 (szkic zatwierdzony przez Damiana krok po kroku, `/mnt/project-files/dzis-panel-szkic/`): zeszyt z fiszkami i karteczkami. Tokeny w `web/tokens.css`, wygląd ekranów w `web/kajet.css` (ładowany po `trener.css`, wszystkie reguły pod `.app`; kartka = `#main.sheet`, klasa `.sx` na ekranach poza „Dziś”). Aplikacja klienta i para bez zmian.
 
 | Token | Kolor | Do czego |
 | --- | --- | --- |
@@ -173,6 +173,9 @@ Zasady:
 6. Linie tylko ciągłe i delikatne (`--line`, 1 px). Przerywane wyłącznie jako znaczenie: zaplanowany, pole upuszczania, pominięta jednostka.
 7. Do odhaczenia: kwadrat z polem dotyku 44 px, odhaczone przekreślone; akcja sprawy jako ikona w kółku. Bez markera pod tekstem (wyglądał jak przekreślenie).
 8. Jeden główny „Prowadź” na ekranie, reszta zwykłe.
+9. Przyciski na karteczkach są obłe (22 px) z grubszym obrysem; krój, wersaliki i kolory jak w zwykłym i głównym przycisku. Karteczka i jej przyciski w kolorach jasnego motywu także na tablicy.
+10. Czytelność jak wszędzie (`tests/a11y.js`): tekst na karteczce w kolorze klienta ma kontrast ≥ 4,5 (stan „trwa” = akcent zmieszany z `--note-ink`), kwadrat odhaczenia i fiszki mają pole dotyku ≥ 44 px.
+11. Nowa reguła kajetu: najpierw sprawdź, czy wcześniejsza reguła o tym samym selektorze już nie ustawia tej własności (bez warstw nadpisań i bez `!important`, gdy wystarczy kolejność).
 
 ## Szerokości
 

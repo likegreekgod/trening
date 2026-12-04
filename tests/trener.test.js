@@ -348,7 +348,7 @@ test('panel: logowanie przyciskiem Google → ekran Dziś (liczby, kto dziś tre
   assert.equal(await p.evaluate(() => window.__gcfg.client_id), 'test.apps.googleusercontent.com');
   assert.equal(await p.evaluate(() => localStorage.getItem('tr_dev')), null);
   await p.click('#fake-g');
-  await p.waitForSelector('.dr');
+  await p.waitForSelector('.r5');
   assert.equal(await p.evaluate(() => localStorage.getItem('tr_dev')), '1');   // urządzenie trenera: aplikacja pokaże „Panel trenera”
   assert.equal(await p.getAttribute('#mine', 'href'), './');                   // „Mój trening” = aplikacja z kluczem zapamiętanym w telefonie
   const pul = calls.find(c => c.fn === 'trPulpit');
@@ -356,35 +356,40 @@ test('panel: logowanie przyciskiem Google → ekran Dziś (liczby, kto dziś tre
   assert.equal(pul.key, undefined, 'panel nie używa klucza klienta');
   const txt = await p.textContent('#main');
   assert.match(txt, /Dziś/);
-  assert.match(txt, /2\/9\s*treningi w tym tygodniu/);
-  assert.match(txt, /1\s*czerwony sygnał/);
-  assert.match(txt, /2\s*filmy bez komentarza/);
-  // „Dziś trenują”: w trakcie (pasek serii) i czeka → „▶ Prowadź” (aplikacja w trybie trenera, ta jednostka), zrobiony → sesja
-  assert.deepEqual(await p.$$eval('.dr', a => a.map(x => [x.querySelector('b').textContent, x.querySelector('small').textContent, x.querySelector('.sb').textContent.trim(), x.querySelector('.sb').getAttribute('href')])), [
-    ['Celina', 'Góra · w trakcie, 3 z 12 serii', 'Prowadź', './?prowadz=celina&j=8%7CT2'],
-    ['Ania', 'Góra · 5 ćwiczeń · czeka', 'Prowadź', './?prowadz=ania&j=12%7CT2'],
-    ['Bartek', 'FBW · zrobiony, 55 min, RPE 8', 'Sesja', '#k/bartek/sesje']]);
-  assert.equal(await p.$$eval('.dr .dbar', a => a.length), 1);
-  assert.deepEqual(await p.$$eval('.dr .sb', a => a.map(x => x.classList.contains('acc'))), [true, false, false]);   // jeden główny na ekranie: pierwszy do poprowadzenia
-  // „Skrzynka”: czerwony sygnał, filmy, blok, koniec planu (odpowiedzi klientów w osobnej karcie)
-  const todo = await p.$$eval('.todo .it b', a => a.map(x => x.textContent));
-  assert.deepEqual(todo, ['Ania: ból 5/10 kolano', 'Ania: 2 filmy bez komentarza', 'Bartek: blok B1 do zamknięcia', 'Bartek: plan kończy się za 5 dni']);
+  assert.match(txt, /2 \/ 9\s*treningów w tym tygodniu/);
+  assert.match(txt, /Dziś na sali/);
+  // „Dziś na sali”: post-ity w kolorze klienta; w trakcie (pasek serii) i czeka → „▶ Prowadź” (aplikacja w trybie trenera, ta jednostka), zrobiony → sesja
+  assert.deepEqual(await p.$$eval('.r5', a => a.map(x => [x.querySelector('b').textContent, x.querySelector('strong').textContent, x.querySelector('.stc').textContent, x.querySelector('.sb').textContent.trim(), x.querySelector('.sb').getAttribute('href')])), [
+    ['Celina', 'Góra', 'trwa · 3 z 12 serii', 'Prowadź', './?prowadz=celina&j=8%7CT2'],
+    ['Ania', 'Góra', '5 ćwiczeń', 'Prowadź', './?prowadz=ania&j=12%7CT2'],
+    ['Bartek', 'FBW', 'zrobione, 55 min, RPE 8', 'Sesja', '#k/bartek/sesje']]);
+  assert.equal(await p.$$eval('.r5 .pb', a => a.length), 1);
+  assert.deepEqual(await p.$$eval('.r5 .sb', a => a.map(x => x.classList.contains('acc'))), [true, false, false]);   // jeden główny na ekranie: pierwszy do poprowadzenia
+  assert.equal(await p.getAttribute('.r5[data-dz^="ania|"]', 'style'), '--c:var(--k0)');   // kolor klienta jak w Kalendarzu
+  // „Do zrobienia”: czerwony sygnał, filmy, koniec planu, bloki do zamknięcia w jednej sprawie; kwadrat odhacza (na razie tylko w pamięci strony)
+  const todo = await p.$$eval('.todo2 .ck .tx span', a => a.map(x => x.textContent));
+  assert.deepEqual(todo, ['Ania: ból 5/10 kolano', 'Ania: 2 filmy bez komentarza', 'Bartek: plan kończy się za 5 dni', 'zamknąć 1 blok']);
+  assert.match(await p.textContent('.todo2 h2'), /zostało 4 z 4/);
+  await p.click('.todo2 .ck:nth-of-type(2) .box');
+  assert.match(await p.textContent('.todo2 h2'), /zostało 3 z 4/);
+  assert.equal(await p.getAttribute('.todo2 .ck:nth-of-type(2) .box', 'aria-pressed'), 'true');
+  // „Odpisali”: karteczki z odpowiedziami klientów
+  assert.deepEqual(await p.$$eval('.rp .post', a => a.map(x => x.querySelector('b').textContent)), ['Ania', 'Bartek']);
   assert.equal(await p.textContent('#n-filmy'), '2');
   assert.equal(await p.getAttribute('#nav a[data-v="dzis"]', 'aria-current'), 'page');
-  assert.deepEqual(await p.$$eval('#rail-kl a', a => a.map(x => x.textContent)), ['Ania', 'Bartek', 'Celina', 'Darek']);   // klienci w menu, alfabetycznie
-  assert.deepEqual(await p.$$eval('.todo .chip', a => a.map(x => x.textContent.replace(/\s+/g, ' ').trim())), ['Wszystko 6', 'Sygnały 1', 'Filmy 1', 'Odpowiedzi 2', 'Bloki i plany 2']);
+  assert.equal(await p.$('#rail-kl'), null, 'lista klientów zniknęła z menu (4.12): klienta otwiera się z Klientów');
   assert.equal(await p.$('table.kl'), null, 'tabela klientów jest na ekranie Klienci');
   assert.match(await p.textContent('#at'), /^podsumowania z /);
   assert.match(await p.textContent('#at-r'), /^odświeżone \d\d:\d\d$/);   // dwie godziny (U13 przeglądu UX 3.12)
   assert.equal(await p.textContent('#av'), 'T');                 // inicjał z biletu (atrapa ma tylko adres)
   await shot(p, 'trener-pulpit-jasny.png');
   // odświeżenie strony: bilet zapamiętany, bez ponownego logowania
-  await p.reload(); await p.waitForSelector('.dr');
+  await p.reload(); await p.waitForSelector('.r5');
   assert.equal(await p.isVisible('#login'), false);
   // przeliczenie
   await p.click('#recalc'); await p.waitForFunction(() => /09:30|10:30/.test(document.querySelector('#at').textContent));
   // stary adres pulpitu prowadzi do ekranu Dziś
-  await p.goto(base + 'trener.html#pulpit'); await p.waitForSelector('.dr');
+  await p.goto(base + 'trener.html#pulpit'); await p.waitForSelector('.r5');
   assert.ok(calls.some(c => c.fn === 'trPrzelicz'));
   // wylogowanie
   await p.click('#logout'); await p.waitForSelector('#login:not([hidden])');
@@ -496,7 +501,7 @@ test('panel: wygasły bilet wraca do logowania, brak konfiguracji = instrukcja',
   assert.match(await p.textContent('#login-msg'), /bilet wygasł/);
   assert.equal(await p.evaluate(() => localStorage.getItem('tr_tok')), null);
   await p.waitForSelector('#fake-g'); await p.click('#fake-g');
-  await p.waitForSelector('.dr');
+  await p.waitForSelector('.r5');
   await ctx.close();
   const c2 = await page([], { ready: false });
   await c2.p.goto(base + 'trener.html'); await c2.p.waitForFunction(() => /skonfigurowany/.test(document.querySelector('#login-msg').textContent));
@@ -507,7 +512,7 @@ test('panel: wygasły bilet wraca do logowania, brak konfiguracji = instrukcja',
 test('panel: zrzuty w ciemnym motywie i na telefonie', async () => {
   for (const [scheme, vp, sfx] of [['light', null, 'jasny'], ['dark', null, 'ciemny'], ['light', { width: 390, height: 844 }, 'telefon-jasny'], ['dark', { width: 390, height: 844 }, 'telefon-ciemny']]) {
     const { ctx, p } = await page([], { loggedIn: true, scheme, vp });
-    await p.goto(base + 'trener.html'); await p.waitForSelector('.dr');
+    await p.goto(base + 'trener.html'); await p.waitForSelector('.r5');
     await shot(p, 'trener-pulpit-' + sfx + '.png');
     await p.goto(base + 'trener.html#k/ania'); await p.waitForSelector('.tabs');
     await shot(p, 'trener-klient-' + sfx + '.png');
@@ -527,24 +532,24 @@ test('panel: zrzuty w ciemnym motywie i na telefonie', async () => {
 test('panel na tablecie (iPad w pionie 820 px): wąskie menu z ikonami, „Dziś trenują” na całą szerokość, bez przewijania w bok', async () => {
   for (const scheme of ['light', 'dark']) {
     const { ctx, p } = await page([], { loggedIn: true, scheme, vp: { width: 820, height: 1180 } });
-    await p.goto(base + 'trener.html'); await p.waitForSelector('.dr');
+    await p.goto(base + 'trener.html'); await p.waitForSelector('.r5');
     const aw = await p.$eval('aside', a => a.getBoundingClientRect().width);
     assert.ok(aw >= 90 && aw <= 100, 'wąskie menu: ' + aw);
     assert.equal(await p.isVisible('#rail-kl'), false);                 // lista klientów tylko na ekranie Klienci
     assert.equal(await p.isVisible('.bnav'), false);
     assert.ok(await p.isVisible('#logout'));                            // całe menu mieści się na wysokości ekranu
-    // „Dziś trenują” na całą szerokość treści, nad Skrzynką; przycisk „Prowadź” w jednej linii
-    const tr = await p.$eval('.dz-tr', e => e.getBoundingClientRect()), main = await p.$eval('.dz', e => e.getBoundingClientRect());
-    assert.ok(tr.width > main.width - 4, 'Dziś trenują na całą szerokość');
-    assert.ok(tr.bottom <= await p.$eval('.todo', e => e.getBoundingClientRect().top) + 1, 'Dziś trenują nad Skrzynką');
-    const b = await p.$eval('.dz-tr .dr > :last-child', e => e.getBoundingClientRect());
+    // „Dziś na sali” na całą szerokość kartki, nad „Do zrobienia”; przycisk „Prowadź” w jednej linii
+    const tr = await p.$eval('.r5g', e => e.getBoundingClientRect()), main = await p.$eval('#main', e => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return { width: r.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) }; });
+    assert.ok(tr.width > main.width - 4, 'Dziś na sali na całą szerokość: ' + tr.width + ' / ' + main.width);
+    assert.ok(tr.bottom <= await p.$eval('.todo2', e => e.getBoundingClientRect().top) + 1, 'Dziś na sali nad Do zrobienia');
+    const b = await p.$eval('.r5 .sb', e => e.getBoundingClientRect());
     assert.ok(b.height >= 44 && b.height < 70, 'Prowadź w jednej linii: ' + b.height);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'bez przewijania w bok');
     await shot(p, 'trener-tablet-pion-' + scheme + '.png');
     // menu chowane jak w Claude: przycisk w menu, potem pływający; wybór zostaje po przeładowaniu
     await p.click('#mtg'); assert.equal(await p.isVisible('aside'), false); assert.ok(await p.isVisible('#mopen'));
-    assert.ok(await p.$eval('.dz', e => e.getBoundingClientRect().left) < 40);
-    await p.reload(); await p.waitForSelector('.dr'); assert.equal(await p.isVisible('aside'), false);
+    assert.ok(await p.$eval('#main', e => e.getBoundingClientRect().left) < 60);
+    await p.reload(); await p.waitForSelector('.r5'); assert.equal(await p.isVisible('aside'), false);
     await p.click('#mopen'); assert.ok(await p.isVisible('aside')); assert.equal(await p.isVisible('#mopen'), false);
     // Filmy: film w oknie, w pionie komentarz pod filmem
     await p.goto(base + 'trener.html#filmy'); await p.click('.vi'); await p.waitForSelector('.vwin .pv video');
@@ -691,17 +696,17 @@ test('panel: nazwa sesji (✎ przy nagłówku → trTytul, Enter zapisuje, Esc a
 
 test('panel: mało miejsca na Dysku = czerwony wpis w „Wymaga uwagi” z linkiem do Ustawień', async () => {
   const { ctx, p } = await page([], { loggedIn: true, diskLow: true });
-  await p.goto(base + 'trener.html'); await p.waitForSelector('.todo .it');
-  const it = await p.$$eval('.todo .it', a => a.map(x => [x.querySelector('b').textContent, x.querySelector('.dot').className, x.querySelector('a') ? x.querySelector('a').getAttribute('href') : '']));
+  await p.goto(base + 'trener.html'); await p.waitForSelector('.todo2 .ck');
+  const it = await p.$$eval('.todo2 .ck', a => a.map(x => [x.querySelector('.tx span').textContent, x.className, x.querySelector('a') ? x.querySelector('a').getAttribute('href') : '']));
   const d = it.find(x => /Dysku/.test(x[0]));
-  assert.ok(d, 'wpis o Dysku'); assert.equal(d[0], 'Na Dysku zostało 1,5 GB'); assert.match(d[1], /lv-bad/); assert.equal(d[2], '#ustawienia/dane');
+  assert.ok(d, 'wpis o Dysku'); assert.equal(d[0], 'Na Dysku zostało 1,5 GB'); assert.match(d[1], /\bbad\b/); assert.equal(d[2], '#ustawienia/dane');
   await ctx.close();
 });
 
 test('panel: Kalendarz (tydzień, miesiąc, filtr klienta, kolory) i okno jednostki (wykonanie, plan, komentarz, ← →)', async () => {
   for (const [vp, scheme, sfx] of [[null, 'light', 'jasny'], [{ width: 390, height: 844 }, 'dark', 'telefon-ciemny']]) {
     const calls = [], { ctx, p } = await page(calls, Object.assign({ loggedIn: true, scheme }, vp ? { vp } : {}));
-    await p.goto(base + 'trener.html'); await p.waitForSelector('.dr');
+    await p.goto(base + 'trener.html'); await p.waitForSelector('.r5');
     await p.click((vp ? '#bnav' : '#nav') + ' a[data-v="kalendarz"]'); await p.waitForSelector('.kal');
     assert.deepEqual(calls.filter(c => c.fn === 'trKalendarz').pop().args, [MON, addDays(MON, 6)]);
     assert.equal(await p.getAttribute((vp ? '#bnav' : '#nav') + ' a[data-v="kalendarz"]', 'aria-current'), 'page');
@@ -746,7 +751,7 @@ test('panel: Kalendarz (tydzień, miesiąc, filtr klienta, kolory) i okno jednos
     await p.keyboard.press('Escape'); assert.equal(await p.$('#kw'), null);
     assert.equal(await p.evaluate(() => document.body.style.position), '', 'po zamknięciu strona znów się przewija');
     // następny tydzień i miesiąc
-    await p.click('.kbar a[aria-label="Następny tydzień"]'); await p.waitForFunction(() => /23–29 listopada/.test((document.querySelector('.klab') || {}).textContent));
+    await p.click('.szh a[aria-label="Następny tydzień"]'); await p.waitForFunction(() => /23–29 listopada/.test((document.querySelector('.klab') || {}).textContent));
     assert.deepEqual(calls.filter(c => c.fn === 'trKalendarz').pop().args, [addDays(MON, 7), addDays(MON, 13)]);
     await p.click('.seg a:has-text("Miesiąc")'); await p.waitForSelector('.kalm');
     assert.deepEqual(calls.filter(c => c.fn === 'trKalendarz').pop().args, ['2026-10-26', '2026-12-06']);
@@ -1558,14 +1563,15 @@ test('panel: Ustawienia → Mój trening: wybór siebie zapamiętuje klucz planu
 test('panel: odpowiedzi klientów na komentarze (pulpit, sesja, film)', async () => {
   const calls = [];
   const { ctx, p } = await page(calls, { loggedIn: true });
-  await p.goto(base + 'trener.html'); await p.waitForSelector('.reps .it');
-  // karta na pulpicie: kto, czego dotyczy, Twój komentarz, odpowiedź (tekst, nie HTML) i przejście
-  assert.deepEqual(await p.$$eval('.reps .it', a => a.map(x => [x.querySelector('.h b').textContent, x.querySelector('.q').textContent, x.querySelector('.a').textContent, x.querySelector('.sb').textContent])),
-    [['Ania', 'Bardzo równe serie, tak trzymaj.', 'Dzięki! Kolano dziś <b>1/10</b>.', 'Sesja ›'], ['Bartek', 'Dobra pozycja startowa', 'Dzięki, w końcu poczułem start z podłogi', 'Film ›']]);
-  assert.equal(await p.getAttribute('.reps .it:nth-of-type(1) .sb', 'href'), '#k/ania/sesje');
+  await p.goto(base + 'trener.html'); await p.waitForSelector('.rp .post');
+  // karteczki „Odpisali” na ekranie Dziś: kto, odpowiedź (tekst, nie HTML), czego dotyczy i przejście
+  assert.deepEqual(await p.$$eval('.rp .post', a => a.map(x => [x.querySelector('b').textContent, x.querySelector('p').textContent, x.querySelector('small').textContent, x.querySelector('.sb').textContent.trim()])),
+    [['Ania', 'Dzięki! Kolano dziś <b>1/10</b>.', 'wt 17.11 · Trening T1', 'Sesja'], ['Bartek', 'Dzięki, w końcu poczułem start z podłogi', 'pn 16.11 · Rwanie · seria 2', 'Film']]);
+  assert.equal(await p.$('.rp .post p b'), null);                                     // tekst klienta nie jest HTML-em
+  assert.equal(await p.getAttribute('.rp .post:nth-of-type(1) .sb', 'href'), '#k/ania/sesje');
   await shot(p, 'trener-odpowiedzi-pulpit.png');
-  // „Film ›”: skomentowany film, więc lista „Wszystkie” i od razu ten film z odpowiedzią pod komentarzem
-  await p.click('.reps .it:nth-of-type(2) .sb');
+  // „Film”: skomentowany film, więc lista „Wszystkie” i od razu ten film z odpowiedzią pod komentarzem
+  await p.click('.rp .post:nth-of-type(2) .sb');
   await p.waitForSelector('.pv[data-file="film4"]');
   assert.equal(await p.getAttribute('[data-vall="1"]', 'aria-pressed'), 'true');
   assert.match(await p.textContent('#kfw .rep'), /Bartek odpowiada · pn 16\.11\s*Dzięki, w końcu poczułem start z podłogi/);
@@ -1581,7 +1587,7 @@ test('panel: odpowiedzi klientów na komentarze (pulpit, sesja, film)', async ()
 
 test('panel: blokada obcych skryptów (CSP) zatrzymuje wstrzyknięty kod', async () => {
   const { ctx, p } = await page([], { loggedIn: true });
-  await p.goto(base + 'trener.html'); await p.waitForSelector('.dr');
+  await p.goto(base + 'trener.html'); await p.waitForSelector('.r5');
   // tak wyglądałby atak przez tekst klienta, gdyby gdzieś zabrakło esc(): obrazek z kodem w onerror i wstawiony <script>
   await p.evaluate(() => {
     const d = document.createElement('div'); d.innerHTML = '<img src="nie-ma.png" onerror="window.__xss = 1">'; document.body.append(d);
@@ -1707,12 +1713,12 @@ test('panel: pakiet treningów (Wymaga uwagi, Dziś trenują, karta klienta: now
   const calls = [];
   const { ctx, p } = await page(calls, { loggedIn: true, pkg: true });
   await p.goto(base + 'trener.html');
-  await p.waitForSelector('.dr');
+  await p.waitForSelector('.r5');
   const todo = await p.textContent('#main');
   assert.match(todo, /Bartek: 1 trening poza pakietem/);
   assert.match(todo, /Ania: zostały 2 treningi z pakietu/);
   assert.match(todo, /Celina: pakiet ważny do/);
-  assert.match(await p.textContent('.dr[data-dz^="ania|"]'), /pakiet 2 z 10/);
+  assert.match(await p.textContent('.r5[data-dz^="ania|"] .stc'), /pakiet 2 z 10/);
   await p.goto(base + 'trener.html#k/ania/przeglad'); await p.waitForSelector('#pakiet');
   assert.match(await p.textContent('.kpl'), /pakiet 2 z 10/);
   assert.match(await p.textContent('#pakiet'), /Pakiet treningów\s*Klient widzi licznik\s*2z 10 zostało/);
@@ -1796,9 +1802,9 @@ test('panel: asystent AI klienta (zasady w Ustawieniach, klucz i uprawnienia kli
     window.SpeechRecognition = window.webkitSpeechRecognition = class { start(){ window.__mic = this; } stop(){ this.onend && this.onend(); }
       say(t){ this.onresult({ results: [[{ transcript: t }]] }); } };
   });
-  await p.goto(base + 'trener.html'); await p.waitForSelector('.todo .it');
-  const it = await p.$$eval('.todo .it', a => a.map(x => [x.querySelector('b').textContent, x.querySelector('.dot').className]));
-  assert.deepEqual(it.filter(x => /asystenta AI/.test(x[0])).map(x => [x[0], /lv-bad/.test(x[1])]), [['Ania: czerwona flaga od asystenta AI', true]], 'propozycje tylko w karcie');
+  await p.goto(base + 'trener.html'); await p.waitForSelector('.todo2 .ck');
+  const it = await p.$$eval('.todo2 .ck', a => a.map(x => [x.querySelector('.tx span').textContent, x.className]));
+  assert.deepEqual(it.filter(x => /asystenta AI/.test(x[0])).map(x => [x[0], /\bbad\b/.test(x[1])]), [['Ania: czerwona flaga od asystenta AI', true]], 'propozycje tylko w karcie');
   // karta „Od asystenta AI”: zatwierdź (plan się zmienia), odrzuć z powodem i „zapamiętaj”, przeczytane zgłoszenie, odrzucone przez serwer
   assert.match(await p.textContent('#asy h2'), /Od asystenta AI · 3/);
   assert.match(await p.textContent('#asy .aodrz'), /Odrzucone przez serwer · 1/);
@@ -1816,10 +1822,10 @@ test('panel: asystent AI klienta (zasady w Ustawieniach, klucz i uprawnienia kli
   await p.click('[data-asy-ok="ania|p|2"]'); await p.waitForFunction(() => !document.querySelector('[data-asy="ania|p|2"]'));
   assert.deepEqual(calls.filter(c => c.fn === 'trPropozycja').pop().args, ['ania|p|2', { mode: 'tak', why: '', zasada: false }]);
   assert.match(await p.textContent('#asy .saved'), /Ania: zatwierdzone, plan zmieniony/);
-  await p.click('.todo [data-asygo]');
+  await p.click('.todo2 [data-asygo]');
   await p.click('[data-asy-read="ania|z|1"]'); await p.waitForFunction(() => !document.querySelector('[data-asy="ania|z|1"]'));
   assert.deepEqual(calls.filter(c => c.fn === 'trPropozycja').pop().args, ['ania|z|1', { mode: 'czytane', why: '', zasada: false }]);
-  assert.equal(await p.$$eval('.todo .it', a => a.filter(x => /asystenta AI/.test(x.textContent)).length), 0, 'przeczytana flaga znika z „Wymaga uwagi”');
+  assert.equal(await p.$$eval('.todo2 .ck', a => a.filter(x => /asystenta AI/.test(x.textContent)).length), 0, 'przeczytana flaga znika z „Wymaga uwagi”');
   assert.match(await p.textContent('#asy'), /Nic nie czeka na decyzję/);
   // „Zrobił sam”: zmiana bota bez czekania, Cofnij po drugim dotknięciu
   assert.match(await p.textContent('#asy .asec'), /Zrobił sam · 7 dni/);
@@ -2210,21 +2216,28 @@ const A11Y_KNOWN_PANEL = [];
 test('panel = aplikacja: przyciski zwykły, główny i niszczący wyglądają tak samo (jasny i ciemny)', { timeout: 60000 }, async () => {
   const PROPS = ['fontFamily', 'fontSize', 'fontWeight', 'textTransform', 'letterSpacing', 'borderTopStyle', 'borderTopWidth', 'borderTopColor', 'backgroundColor', 'color', 'borderTopLeftRadius'];
   const look = (p, sel) => p.$eval(sel, (e, props) => { const cs = getComputedStyle(e); return Object.fromEntries(props.map(k => [k, cs[k]])); }, PROPS);
+  let lightApp;
   for (const scheme of ['light', 'dark']) {
     const { ctx, p } = await page([], { loggedIn: true, scheme, pkg: true });
     await p.goto(base + 'styl.html'); await p.waitForSelector('#s-main');
     const app = { main: await look(p, '#s-main'), std: await look(p, '#s-std'), bad: await look(p, '#s-bad') };
-    await p.goto(base + 'trener.html#dzis'); await p.waitForSelector('.dr .sb.acc');
-    assert.deepEqual(await look(p, '.dr .sb.acc'), app.main, scheme + ': ▶ Prowadź = przycisk główny');
-    assert.deepEqual(await look(p, '.dz-para'), app.std, scheme + ': ⇆ Prowadź parę = przycisk zwykły');
-    assert.deepEqual(await look(p, '.todo .sb'), app.std, scheme + ': Skrzynka = przycisk zwykły');
+    lightApp = lightApp || app;
+    // kajet (docs/wyglad.md „Kajet”): przyciski na karteczkach są obłe i z grubszym obrysem, ale krój, rozmiar, wersaliki i kolory jak w aplikacji;
+    // karteczki wyglądają tak samo w obu motywach, więc ich przyciski porównujemy z jasnym motywem aplikacji
+    const KJ = ['fontFamily', 'fontSize', 'textTransform', 'letterSpacing', 'backgroundColor', 'color'], kj = o => Object.fromEntries(KJ.map(k => [k, o[k]]));
+    await p.goto(base + 'trener.html#dzis'); await p.waitForSelector('.r5 .sb.acc');
+    assert.deepEqual(kj(await look(p, '.r5 .sb.acc')), kj(lightApp.main), scheme + ': ▶ Prowadź = przycisk główny');
+    const ch = o => { const r = kj(o); if (scheme === 'dark') delete r.color; return r; };   // ciemny: na tablicy tekst kredą (--chalk-*)
+    assert.deepEqual(ch(await look(p, '.dz-para')), ch(app.std), scheme + ': ⇆ Prowadź parę = przycisk zwykły');
     await p.goto(base + 'trener.html#k/ania/przeglad'); await p.waitForSelector('.kgo');
     const kgo = await look(p, '.kgo'); delete kgo.borderTopStyle; delete kgo.borderTopWidth; delete kgo.borderTopColor;
-    const m = Object.assign({}, app.main); delete m.borderTopStyle; delete m.borderTopWidth; delete m.borderTopColor;
+    // kajet: główny na kartce i na tablicy w kolorach jasnego motywu
+    const m = Object.assign({}, app.main, { backgroundColor: lightApp.main.backgroundColor, color: lightApp.main.color }); delete m.borderTopStyle; delete m.borderTopWidth; delete m.borderTopColor;
     assert.deepEqual(kgo, m, scheme + ': ▶ Prowadź trening w nagłówku karty = przycisk główny');
     await p.goto(base + 'trener.html#k/ania/ustawienia/rodo'); await p.waitForSelector('#rodo-del');
     const bad = await look(p, '#rodo-del'), b2 = Object.assign({}, app.bad);
-    for (const k of ['borderTopStyle', 'borderTopWidth', 'borderTopColor', 'color']) assert.equal(bad[k], b2[k], scheme + ': Usuń dane klienta = niszczący (' + k + ')');
+    // ciemny: na tablicy kolor niszczący to kreda --chalk-bad (5,6:1), więc sprawdzamy tylko obrys
+    for (const k of scheme === 'dark' ? ['borderTopStyle', 'borderTopWidth'] : ['borderTopStyle', 'borderTopWidth', 'borderTopColor', 'color']) assert.equal(bad[k], b2[k], scheme + ': Usuń dane klienta = niszczący (' + k + ')');
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }
