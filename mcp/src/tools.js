@@ -11,7 +11,7 @@ const SEKCJA = { R: 'Rozgrzewka', G: 'Główne', K: 'Korekcyjne' };   // kolumna
 const ST_KAL = { wait: 'zaplanowana', live: 'w trakcie', done: 'zrobiona', late: 'zaległa', skip: 'pominięta' };
 /** kolejność wyświetlania ćwiczeń jednostki (= lib byPos): Plan „kolejnosc” (pos), bez niej nr (order) */
 export const byPos = (a, b) => ((a.pos || a.order) - (b.pos || b.order)) || (a.order - b.order);
-export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trDopisz', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trWnioskiFilm', 'trZakoncz', 'trZPlanu'];
+export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trDopisz', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trSzablonWstaw', 'trUsunJednostke', 'trWczytajPlan', 'trWnioskiFilm', 'trZakoncz', 'trZPlanu'];
 
 const s = v => (v === undefined || v === null ? '' : String(v)).trim();
 const num = v => { const x = typeof v === 'number' ? v : parseFloat(s(v).replace(',', '.')); return isFinite(x) ? x : null; };
@@ -622,6 +622,22 @@ function addOf(z) {
 const opsTxt = r => nz({ zapisano: true, zmienionych: r.n, tygodnie: r.weeks, usunieto: r.removed, dodano: (r.added || []).map(x => x.nr + '. ' + x.name),
   jednostka_teraz: (r.unit || []).map(x => x.nr + '. ' + x.name), ostrzezenia: r.warn || [], nie_w_bazie: r.unknown || [] });
 
+TOOLS.push(
+  { name: 'szablony', title: 'Szablony treningów',
+    description: 'Szablony treningów trenera (panel → Biblioteka → Szablony; zapisane też z „Prowadź” i z okna jednostki w Kalendarzu): nazwa i ćwiczenia z seriami, powtórzeniami, priorytetem, RPE max, tempem, obwodem, sekcją i uwagami. Szablony nie mają kg ani imion klientów. '
+      + 'nazwa = jeden szablon (bez wielkości liter); puste = wszystkie. Użyj, gdy trener mówi „wstaw Full body A Ani na czwartek” albo pyta, jakie ma szablony; potem „szablon_wstaw”.',
+    inputSchema: { type: 'object', properties: { nazwa: { type: 'string', description: 'nazwa szablonu; puste = wszystkie' } }, additionalProperties: false },
+    annotations: RO },
+  { name: 'szablon_wstaw', title: 'Wstaw szablon do planu klienta',
+    description: 'Wstawia szablon jako nową jednostkę trenera w planie klienta w wybranym dniu (jak „Do planu klienta” w Bibliotece panelu): tydzień planu z daty (dzień po końcu planu = następny tydzień), blok z tego tygodnia, kod pierwszy wolny T1, T2…; '
+      + 'kg każdego ćwiczenia = najcięższa zaliczona seria robocza z ostatniego treningu klienta z tym ćwiczeniem (bez historii puste). Jednostka ma źródło „trener”, więc import pliku planu jej nie skasuje. '
+      + 'Najpierw wywołaj z podglad: true i pokaż trenerowi tydzień, kod i kg; zapis (bez podglad) dopiero na jego zgodę. Zmiany kg, serii i ćwiczeń potem przez „zmien_plan”, „dodaj_cwiczenie”, „usun_cwiczenie”; cofnięcie = „usun_jednostke”.',
+    inputSchema: { type: 'object', properties: { id: ID, szablon: { type: 'string', description: 'nazwa szablonu z „szablony”' },
+      data: { type: 'string', description: 'RRRR-MM-DD, dzień treningu' }, podglad: { type: 'boolean', description: 'true = tylko podgląd, bez zapisu' } },
+      required: ['id', 'szablon', 'data'], additionalProperties: false },
+    annotations: WR },
+);
+
 export async function run(name, a, api, o) {
   a = a || {}; o = o || {};
   switch (name) {
@@ -835,6 +851,26 @@ export async function run(name, a, api, o) {
       if (a.latwiej !== undefined) f.latwiej = s(a.latwiej);
       const r = await api('trCwZmien', f), w = r.row || {};
       return nz({ zapisano: true, cwiczenie: r.name, zmiany: r.zmiany || [], aliasy: s(w.aliasy), grupa: s(w.grupa), partie: s(w.partia), film: s(w.instruktaz) ? 'tak' : 'nie', latwiej: s(w.latwiej), ostrzezenia: r.warn || [] });
+    }
+    case 'szablony': {
+      const L = await api('trSzablony'), q = s(a.nazwa).toLowerCase();
+      const one = t => ({ nazwa: t.name, cwiczenia: (t.ex || []).map((e, i) => nz({ nr: i + 1, cwiczenie: e.name, serie: e.sets, powt: e.reps, prio: e.prio, rpe_max: e.rpe,
+        tempo: e.tempo, obwod: e.circuit, sekcja: SEKCJA[e.section] || e.section, uwagi: e.note })) });
+      const out = (L || []).filter(t => !q || t.name.toLowerCase() === q).map(one);
+      if (q && !out.length) return { szablony: [], uwaga: 'Nie ma szablonu „' + s(a.nazwa) + '”.', dostepne: (L || []).map(t => t.name) };
+      return { szablony: out };
+    }
+    case 'szablon_wstaw': {
+      const prev = a.podglad === true, e = Object.assign({ name: s(need(a, 'szablon')), date: s(need(a, 'data')) }, prev ? { preview: true } : {});
+      let r;
+      try { r = await api('trSzablonWstaw', cid(a), e); }
+      catch (er) {
+        if (!/Nie ma takiego szablonu/.test(er.message)) throw er;
+        const L = await api('trSzablony');
+        throw new Error('Nie ma szablonu „' + e.name + '”. Szablony: ' + ((L || []).map(t => t.name).join(', ') || 'brak') + '.');
+      }
+      return nz({ zapisano: !prev, podglad: prev || undefined, tydzien: r.week, jednostka: r.day, blok: r.block, data: r.date, dzien_tyg: r.date ? ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'][new Date(r.date + 'T12:00:00Z').getUTCDay()] : '', tytul: r.title,
+        cwiczenia: (r.ex || []).map((x, i) => nz({ nr: i + 1, cwiczenie: x.name, serie: x.sets, powt: x.reps, prio: x.prio, kg: x.kg === '' || x.kg === undefined ? '' : x.kg, kg_z: x.kgDate ? 'z historii ' + x.kgDate : (x.kg === '' || x.kg === undefined ? 'bez historii' : '') })) });
     }
     default: throw new Error('Nieznane narzędzie: ' + name);
   }
