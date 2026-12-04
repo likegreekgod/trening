@@ -2200,18 +2200,50 @@ test('taper w Podsumowanie_OLY (wiersz bieżącego tygodnia) i w imporcie planu'
 
 test('tplRows_ / tplList_: szablony jednostek trenera (bez kg i imion klientów)', () => {
   const r = plain(C.tplRows_({ name: '  Full  body A ', ex: [{ name: 'Bench', sets: '4', reps: 8, tempo: '3-0-1-0' }, { name: 'Plank', sets: 2, reps: '30 s', circuit: 'a' }, { name: '' }] }, '2026-11-23T10:00:00.000Z'));
-  assert.deepEqual(r, { name: 'Full body A', rows: [['Full body A', 1, 'Bench', 4, '8', '', '2026-11-23T10:00:00.000Z', '3010'], ['Full body A', 2, 'Plank', 2, '30 s', 'A', '2026-11-23T10:00:00.000Z', '']] });
+  assert.deepEqual(r, { name: 'Full body A', rows: [['Full body A', 1, 'Bench', 4, '8', '', '2026-11-23T10:00:00.000Z', '3010', '', '', '', ''], ['Full body A', 2, 'Plank', 2, '30 s', 'A', '2026-11-23T10:00:00.000Z', '', '', '', '', '']] });
+  // 4.12: priorytet, RPE max, uwagi i sekcja (plan z szablonu)
+  assert.deepEqual(plain(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, prio: 'a', rpe: '8,5', note: '  pauza  na klatce ', section: 'główne' }] }, 't')).rows[0].slice(8), ['A', 8.5, 'pauza na klatce', 'G']);
+  assert.match(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, prio: 'X' }] }).error, /Bench: priorytet/);
+  assert.match(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, rpe: 11 }] }).error, /RPE max/);
+  assert.match(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, section: 'cardio' }] }).error, /sekcja/);
   assert.match(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, tempo: 'X010' }] }).error, /Bench: .*X/, 'złe tempo w szablonie = błąd');
   assert.match(C.tplRows_({ name: '', ex: [{ name: 'x', sets: 1, reps: 1 }] }).error, /Nazwa/);
   assert.match(C.tplRows_({ name: 'A', ex: [] }).error, /bez ćwiczeń/);
   assert.match(C.tplRows_({ name: 'A', ex: [{ name: 'x', sets: 0, reps: 5 }] }).error, /Serie/);
   const H = C.SZ_HEADERS, row = a => Object.fromEntries(H.map((h, i) => [h, a[i]]));
   assert.deepEqual(plain(C.tplList_([row(['Rozruch', 2, 'Plank', 2, '30 s', '', '']), row(['Rozruch', 1, 'Goblet Squat', 3, '10', '', '']), row(['Full body A', 1, 'Bench', 4, '8', '', '', 30]), row(['', 1, 'x', 1, '1', '', ''])])), [
-    { name: 'Full body A', ex: [{ name: 'Bench', sets: 4, reps: '8', circuit: '', tempo: '0030' }] },
-    { name: 'Rozruch', ex: [{ name: 'Goblet Squat', sets: 3, reps: '10', circuit: '', tempo: '' }, { name: 'Plank', sets: 2, reps: '30 s', circuit: '', tempo: '' }] }]);
+    { name: 'Full body A', ex: [{ name: 'Bench', sets: 4, reps: '8', circuit: '', tempo: '0030', prio: '', rpe: '', note: '', section: '' }] },
+    { name: 'Rozruch', ex: [{ name: 'Goblet Squat', sets: 3, reps: '10', circuit: '', tempo: '', prio: '', rpe: '', note: '', section: '' }, { name: 'Plank', sets: 2, reps: '30 s', circuit: '', tempo: '', prio: '', rpe: '', note: '', section: '' }] }]);
+  assert.deepEqual(plain(C.tplList_([row(['B', 1, 'Bench', 3, '5', '', '', '', 'A', 8, 'pauza', 'G'])]))[0].ex[0], { name: 'Bench', sets: 3, reps: '5', circuit: '', tempo: '', prio: 'A', rpe: 8, note: 'pauza', section: 'G' });
   assert.ok(C.LIVE_FNS.saveTemplate && !C.API_FNS.saveTemplate && !C.TR_FNS.saveTemplate);
   try { C.LIVE_ = false; assert.throws(() => C.saveTemplate('k', {}), /Brak dostępu/); } finally { C.LIVE_ = false; }
-  for (const n of ['trSzablon', 'trSzablony']) { assert.ok(C.TR_FNS[n], n); assert.ok(!C.API_FNS[n] && !C.LIVE_FNS[n], n); }
+  for (const n of ['trSzablon', 'trSzablonWstaw', 'trSzablony']) { assert.ok(C.TR_FNS[n], n); assert.ok(!C.API_FNS[n] && !C.LIVE_FNS[n], n); }
+});
+
+test('tplPlan_ / tplHistKg_: szablon = nowa jednostka trenera w planie klienta (tydzień z daty, kg z historii)', () => {
+  const P = (w, d, date, nr, ex, extra) => Object.assign({ klient: 'ania', tydzien: w, jednostka: d, data: date, nr, cwiczenie: ex, blok: 'B2', zrodlo: '' }, extra || {});
+  const plan = [P(12, 'T1', '2026-11-30', 1, 'Przysiad tylny'), P(12, 'T2', '2026-12-03', 1, 'Wiosłowanie'), P(13, 'T1', '2026-12-07', 1, 'Przysiad tylny'),
+    P(12, 'W1', '2026-12-02', 1, 'Plank', { zrodlo: 'klient', blok: '' }), P(5, 'T1', '2026-12-08', 1, 'X', { klient: 'bartek', blok: 'B1' })];
+  const L = (w, d, s, kg, at, extra) => Object.assign({ klient: 'ania', tydzien: w, jednostka: d, data: at.slice(0, 10), cwiczenie: 'Przysiad tylny', seria: s, kg, wykonane: 'TAK', typ: '', zapisano: at }, extra || {});
+  const logs = [L(11, 'T1', 1, 80, '2026-11-24T10:00:00Z'), L(11, 'T1', 2, 82.5, '2026-11-24T10:05:00Z'), L(12, 'T1', 1, 85, '2026-11-30T10:00:00Z'), L(12, 'T1', 2, 87.5, '2026-11-30T10:05:00Z'),
+    L(12, 'T1', 'R1', 100, '2026-11-30T09:50:00Z'), L(12, 'T1', 'D1', 95, '2026-11-30T10:10:00Z'), L(12, 'T1', 3, 120, '2026-11-30T10:08:00Z', { typ: 'FAIL' }), L(12, 'T1', 4, 110, '2026-11-30T10:09:00Z', { wykonane: '' })];
+  assert.deepEqual(plain(C.tplHistKg_(logs, ' przysiad TYLNY ')), { kg: 87.5, date: '2026-11-30' }, 'ostatni trening, najcięższa zaliczona seria robocza (bez R, D, FAIL, nieodhaczonych)');
+  assert.equal(C.tplHistKg_(logs, 'Wyciskanie'), null);
+  const tpl = { name: 'Full body A', ex: [{ name: 'Przysiad tylny', sets: 3, reps: '5', circuit: '', tempo: '3010', prio: 'A', rpe: 8, note: 'pauza', section: '' },
+    { name: 'Plank', sets: 2, reps: '30 s', circuit: 'A', tempo: '', prio: '', rpe: '', note: '', section: 'K' }, { name: 'Face pull', sets: 2, reps: '15', circuit: 'A', tempo: '', prio: '', rpe: '', note: '', section: '' }] };
+  const r = plain(C.tplPlan_(plan, logs, 'ania', tpl, { date: '2026-12-10' }));
+  assert.deepEqual([r.week, r.day, r.block, r.date, r.title], [13, 'T2', 'B2', '2026-12-10', 'Full body A'], 'tydzień z daty (13), T1 zajęty → T2, blok tygodnia');
+  assert.deepEqual(r.ex.map(x => [x.name, x.kg, x.prio]), [['Przysiad tylny', 87.5, 'A'], ['Plank', '', 'K'], ['Face pull', '', 'B']], 'prio puste: sekcja K → K, reszta B');
+  const w = r.rows[0];
+  assert.deepEqual([w.klient, w.tydzien, w.jednostka, w.nr, w.serie, w.powt, w.kg, w.rpe_max, w.uwagi, w.zrodlo, w.tempo, w.blok], ['ania', 13, 'T2', 1, 3, '5', 87.5, 8, 'pauza', 'trener', '3010', 'B2']);
+  assert.deepEqual(r.rows.map(x => [x.nr, x.obwod, x.sekcja]), [[1, '', ''], [2, 'A', 'K'], [3, 'A', '']]);
+  assert.ok(r.rows.every(x => C.PLAN_HEADERS.includes('tytul') && Object.keys(x).every(k => C.PLAN_HEADERS.includes(k))), 'tylko kolumny Planu');
+  assert.equal(C.tplPlan_(plan, logs, 'ania', tpl, { date: '2026-11-04' }).week, 8, 'dzień przed tym blokiem = wcześniejszy tydzień');
+  assert.match(C.tplPlan_(plan, logs, 'ania', tpl, { date: '2026-08-03' }).error, /przed początkiem/, 'tydzień ≤ 0 = błąd');
+  assert.match(C.tplPlan_(plan, logs, 'ania', tpl, { date: '2026-12-1' }).error, /Wybierz dzień/);
+  assert.match(C.tplPlan_(plan, logs, 'ania', null, { date: '2026-12-10' }).error, /Nie ma takiego szablonu/);
+  const nowy = plain(C.tplPlan_(plan, [], 'celina', tpl, { date: '2026-12-10' }));
+  assert.deepEqual([nowy.week, nowy.day, nowy.block, nowy.ex[0].kg], [1, 'T1', '', ''], 'klient bez planu: tydzień 1, bez kg');
 });
 
 test('Szablony (atrapa arkusza): panel zapisuje, zmienia nazwę i usuwa; to samo widzi „Prowadź”', () => {

@@ -140,6 +140,11 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Pod polem dopisek `.dft` „✓ Szkic zachowany w tej karcie · 15:52” (13 px, `--muted`, pusty = schowany). Po odświeżeniu nad polem pasek `.rst` (tło `--surface-2`, kreska akcentu z lewej jak `.aiflag`) „Przywrócono …” z cichym przyciskiem „Odrzuć szkic”. Okno, które znika przy odświeżeniu (edytor jednostki), ma zamiast tego pasek `.drk` nad kalendarzem z „Wróć do edycji” (główny) i „Odrzuć”.
 - Bez okienek „Czy na pewno?”: Safari na iPhonie i iPadzie ich nie pokazuje, więc zapis idzie w czasie pisania.
 
+## Szablony do planów (panel)
+
+- Okno jednostki (Kalendarz, siatka Planu) ma na dole kartę „Zapisz jako szablon” (`#kw-sz`, `.kwsz`): pole nazwy i zwykły przycisk „Zapisz szablon” (główny w oknie zostaje jeden). Ta sama nazwa = zdanie „zostanie zastąpiony”, po zapisie `.saved` z linkiem do Biblioteki.
+- Biblioteka → Szablony: przy każdym szablonie zwykły „Do planu klienta” (ikona `add`), pod nim wysuwana ramka `.szw` (tło `--surface-2`, kreska akcentu z lewej jak `.rst`): klient, dzień, podpowiedź „→ tydz. · blok · nowa jednostka T<n>”, podgląd ćwiczeń `.szwp` z kg i „z historii dd.mm”, „Anuluj” i „Wstaw do planu” (zwykły, bo na ekranie jest już główny „+ Nowy szablon”). `docs/zmiany/2026-12-04-szablony-do-planu.md`.
+
 ## Szerokości
 
 Dwa progi wspólne dla aplikacji, panelu i pary (od 1.12, PR 5 przeglądu): **768 px** i **1024 px**.
