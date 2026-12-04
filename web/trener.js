@@ -90,7 +90,7 @@ function route(){
   document.querySelectorAll('#bnav a').forEach(a => a.setAttribute('aria-current', a.dataset.v === (WIECEJ.includes(v) ? 'wiecej' : sec) ? 'page' : 'false'));
   const nv = PUL.videos.filter(x => !x.kom).length || '';
   $('#n-filmy').textContent = nv; $('#n-filmy-m').textContent = nv;
-  railDraw(kid);
+  $('#main').classList.toggle('sx', v !== 'dzis');   // kajet: „Dziś” ma własny układ kartki, pozostałe ekrany wspólny (kajet.css .sheet.sx)
   const t = PUL.at ? new Date(PUL.at).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : '';
   // dwie godziny (U13 przeglądu UX 3.12): kiedy panel ostatnio pobrał dane (samo odświeżanie co 60 s) i kiedy arkusz przeliczył podsumowania
   $('#at-r').textContent = PUL_T ? 'odświeżone ' + new Date(PUL_T).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : '';
@@ -110,12 +110,6 @@ function route(){
   renderDzis();
 }
 const WIECEJ = ['wiecej', 'bloki', 'ustawienia', 'rozliczenia', 'biblioteka', 'pomoc'];   // ekrany z „Więcej” na telefonie
-/** lista klientów w menu po lewej (komputer): kropka = najpilniejszy sygnał, alfabetycznie */
-function railDraw(kid){
-  const cl = PUL.clients.slice().sort((a, b) => a.name.localeCompare(b.name, 'pl'));
-  $('#rail-lb').hidden = !cl.length;
-  $('#rail-kl').innerHTML = cl.map(c => '<a href="#k/' + encodeURIComponent(c.id) + '" aria-current="' + (c.id === kid ? 'page' : 'false') + '"><span class="dot ' + lvOf(c) + '"></span>' + esc(c.name) + '</a>').join('');
-}
 /** inicjały zalogowanego trenera z biletu Google (imię i nazwisko, inaczej pierwsza litera adresu) */
 function meInit(){
   try { const q = JSON.parse(decodeURIComponent(escape(atob(tokenGet().split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))));
@@ -245,47 +239,47 @@ function todoItems(){
   PUL.clients.forEach(c => { if (c.planLeft !== null && c.planLeft >= 0 && c.planLeft <= 7) out.push({ k: 'blok', o: 4, lv: 'lv-warn', t: c.name + ': plan kończy się ' + (c.planLeft === 0 ? 'dziś' : 'za ' + c.planLeft + ' ' + plN(c.planLeft, 'dzień', 'dni', 'dni')), d: 'czas na kolejny blok', a: go(kHref(c.id, 'bloki'), 'Następny') }); });
   return out.sort((a, b) => a.o - b.o);
 }
-/** „Dziś trenują”: jednostki z datą na dziś albo zaczęte dziś (trPulpit_ → dzis), w trakcie na górze */
-function dzisRow(u, i, all){
-  const c = PUL.clients.find(x => x.id === u.id) || { red: 0, urg: 0 };
-  const exN = u.ex ? u.ex + ' ' + plN(u.ex, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń') : '';
-  const st = u.st === 'done' ? 'zrobiony' + (u.min ? ', ' + pl(u.min) + ' min' : '') + (u.rpe !== null && u.rpe !== undefined ? ', RPE ' + pl(u.rpe) : '')
-    : u.st === 'live' ? 'w trakcie, ' + u.done + (u.sets ? ' z ' + u.sets : '') + ' ' + plN(u.sets || u.done, 'serii', 'serii', 'serii') : 'czeka';
-  const sub = [u.title, u.st === 'wait' ? exN : '', st, c.pkg ? 'pakiet ' + pkgLeft(c.pkg) : ''].filter(Boolean).join(' · ');
-  const bar = u.st === 'live' && u.sets ? '<span class="dbar"><i style="width:' + Math.min(100, Math.round(u.done / u.sets * 100)) + '%"></i></span>' : '';
-  // „▶ Prowadź”: aplikacja klienta w trybie trenera (zapis serii, notatki, ćwiczenia) na tę jednostkę;
-  // przycisk główny (akcent) tylko przy pierwszej niezrobionej (w trakcie są na górze), reszta zwykłe: jeden główny na ekranie
-  const first = all.findIndex(x => x.st !== 'done') === i;
-  const act = u.st === 'done' ? go(kHref(u.id, 'sesje'), 'Sesja') : go(liveHref(u.id, u.week, u.day), ik('play') + ' Prowadź', first ? 'acc' : '');
-  return '<div class="dr" data-dz="' + esc(u.id + '|' + u.week + '|' + u.day) + '"><span class="ini ' + lvOf(c) + '">' + esc((u.name || '?')[0].toUpperCase()) + '<i></i></span>' +
-    '<div class="tx"><b>' + esc(u.name) + '</b><small>' + esc(sub) + '</small>' + bar + '</div>' + act + '</div>';
+/* ---------- Dziś w kajecie (4.12, docs/wyglad.md „Kajet”): post-ity „Dziś na sali”, „Do zrobienia” do odhaczenia, „Odpisali” na karteczkach ---------- */
+const CHK = {};                                  // odhaczone sprawy „Do zrobienia” (na razie tylko w pamięci strony; zapis na serwerze w następnym PR-ze)
+const DZ_ICO = { Filmy: 'play', Pakiet: 'warn', 'Następny': 'cal', Bloki: 'folder', Sesja: 'reply', Film: 'play', Otwórz: 'list', Zamknij: 'folder', Kalendarz: 'cal', Zdecyduj: 'cal', Sprawdź: 'warn' };
+/** akcja sprawy jako ikona w kółku z podpisem (link „sb” z todoItems / Odpisali) */
+const dzIco = a => a.replace(/>([^<>]+)<\/(a|button)>$/, (m, t, tag) => DZ_ICO[t.trim()] ? '>' + ik(DZ_ICO[t.trim()]) + '<span>' + t + '</span></' + tag + '>' : m).replace('class="sb"', 'class="sb szic"');
+/** „Do zrobienia”: sprawy z todoItems jako lista do odhaczenia, bloki do zamknięcia zebrane w jedną linię */
+function dzNotes(){
+  const td = todoItems(), bl = td.filter(t => t.k === 'blok' && /do zamknięcia/.test(t.t)), out = [];
+  const nm = t => (/^([^:]+):/.exec(t.t) || [])[1] || '';
+  td.filter(t => !bl.includes(t)).forEach(t => { const n = nm(t), rest = n ? t.t.slice(n.length + 2) : t.t;
+    out.push({ key: t.k + '|' + t.t, html: (n ? '<b>' + esc(n) + '</b>: ' : '') + esc(rest), d: t.d, a: t.a, bad: t.lv === 'lv-bad' }); });
+  if (bl.length) { const cnt = {}; bl.forEach(t => { const n = nm(t); cnt[n] = (cnt[n] || 0) + 1; });
+    out.push({ key: 'blok|' + bl.length, html: 'zamknąć ' + bl.length + ' ' + plN(bl.length, 'blok', 'bloki', 'bloków'), d: Object.entries(cnt).map(([n, k]) => n + (k > 1 ? ' ×' + k : '')).join(', '), a: go('#bloki', 'Bloki') }); }
+  return out;
 }
-let SKF = 'all';                                 // filtr Skrzynki na „Dziś” (tylko w pamięci strony)
-const SK = [['all', 'Wszystko'], ['sig', 'Sygnały'], ['film', 'Filmy'], ['odp', 'Odpowiedzi'], ['blok', 'Bloki i plany'], ['pkg', 'Pakiety']];
+/** post-it „Dziś na sali” w kolorze klienta; główny „Prowadź” tylko przy pierwszej niezrobionej (w trakcie są na górze) */
+function dzPost(u, lead){
+  const i = String(u.title).indexOf(':'), h = i > 0 ? u.title.slice(0, i) : u.title, r = i > 0 ? u.title.slice(i + 1).trim() : '';
+  const c = PUL.clients.find(x => x.id === u.id) || {};
+  const st = [u.st === 'live' ? 'trwa · ' + u.done + ' z ' + u.sets + ' serii' : u.st === 'done' ? 'zrobione' + (u.min ? ', ' + pl(u.min) + ' min' : '') + (u.rpe !== null && u.rpe !== undefined ? ', RPE ' + pl(u.rpe) : '') : u.ex + ' ' + plN(u.ex, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń'),
+    c.pkg ? 'pakiet ' + pkgLeft(c.pkg) : ''].filter(Boolean).join(' · ');
+  const bar = u.st === 'live' && u.sets ? '<i class="pb"><i style="width:' + Math.min(100, Math.round(100 * u.done / u.sets)) + '%"></i></i>' : '';
+  const act = u.st === 'done' ? go(kHref(u.id, 'sesje'), 'Sesja') : go(liveHref(u.id, u.week, u.day), ik('play') + ' Prowadź', lead ? 'acc' : '');
+  return '<div class="r5 ' + u.st + '" data-dz="' + esc(u.id + '|' + u.week + '|' + u.day) + '" style="--c:' + kColor(u.id) + '"><i class="dec" aria-hidden="true"></i><b>' + esc(u.name) + '</b><strong>' + esc(h) + '</strong><small>' + esc(r || ' ') + '</small><span class="stc">' + st + bar + '</span>' + act + '</div>';
+}
 function renderDzis(){
-  const cl = PUL.clients, wk = cl.reduce((a, c) => { const f = frac(c.week); return [a[0] + f[0], a[1] + f[1]]; }, [0, 0]);
-  const red = cl.reduce((a, c) => a + c.red, 0), nov = PUL.videos.filter(v => !v.kom).length, idle = cl.filter(c => c.ago !== null && c.ago >= 7).length;
-  const st = (lv, v, t, href, extra) => { const tag = href ? 'a' : 'div'; return '<' + tag + ' class="st ' + lv + (extra || '') + '"' + (href ? ' href="' + href + '"' : '') + '><b>' + v + '</b><span>' + t + '</span></' + tag + '>'; };
-  const stats = '<div class="stats" aria-label="Ten tydzień w liczbach">' +
-    st('', wk[0] + '/' + wk[1], 'treningi w tym tygodniu') +
-    st(red ? 'lv-bad' : '', red, plN(red, 'czerwony sygnał', 'czerwone sygnały', 'czerwonych sygnałów')) +
-    st(nov ? 'lv-warn' : '', nov, 'filmy bez komentarza', '#filmy') +
-    st(PUL.blocks.length ? 'lv-warn' : '', PUL.blocks.length, 'bloki do zamknięcia', '#bloki') +
-    st(idle ? 'lv-warn' : '', idle, 'bez treningu 7+ dni', '', ' st5') + '</div>';
-  const dz = PUL.dzis || [];
-  const dzIds = [...new Set(dz.filter(u => u.st !== 'done').map(u => u.id))];   // para: dwóch klientów naraz w jednym oknie (para.html)
-  const today = '<div class="card dz-tr"><div class="dz-h"><h2>Dziś trenują · ' + dz.length + '</h2>' + (dzIds.length > 1 ? '<a class="b dz-para" href="' + paraHref([], dzIds) + '">' + ik('pair') + ' Prowadź parę</a>' : '') + '</div>' + (dz.length ? '<div class="drs">' + dz.map(dzisRow).join('') + '</div>'
-    : '<p class="muted">Nikt nie ma dziś treningu w planie i nikt jeszcze nic nie zapisał.</p>') + '</div>';
-  const td = todoItems(), nRep = (PUL.replies || []).length, f = SKF;
-  const n = k => k === 'all' ? td.length + nRep : k === 'odp' ? nRep : td.filter(t => t.k === k).length;
-  const chips = SK.filter(([k]) => k === 'all' || n(k)).map(([k, t]) => '<button type="button" class="chip" data-skf="' + k + '" aria-pressed="' + (k === f) + '">' + t + ' <i>' + n(k) + '</i></button>').join('');
-  const items = f === 'odp' ? [] : td.filter(t => f === 'all' || t.k === f);
-  const todo = '<div class="card todo"><h2>Skrzynka · ' + n('all') + '</h2>' + (n('all') ? '<div class="chips" role="group" aria-label="Pokaż">' + chips + '</div>' : '') + (items.length ? items.map(t =>
-    '<div class="it"><span class="dot ' + t.lv + '"></span><div class="tx"><b>' + esc(t.t) + '</b><small>' + esc(t.d) + '</small></div>' + t.a + '</div>').join('') : f === 'odp' ? '' : '<p class="muted">Nic pilnego.</p>') + '</div>';
-  const d = new Date(PUL.today + 'T12:00:00Z');
-  $('#main').innerHTML = head(DOWL[d.getUTCDay()] + ' ' + dm(PUL.today) + ' · tydzień ' + dm(PUL.weeks[11]) + '–' + dm(TL.addDays(PUL.weeks[11], 6)), 'Dziś') +
-    '<div class="pg">' + stats + '<div class="dz"><div class="stack dz-l">' + today + '</div><div class="stack dz-r">' + todo + (f === 'all' || f === 'sig' ? asyCard() : '') + (f === 'all' || f === 'odp' ? repliesCard() : '') + '</div></div></div>';
-  document.querySelectorAll('[data-skf]').forEach(b => b.onclick = () => { SKF = b.dataset.skf; renderDzis(); });
+  const ord = { live: 0, wait: 1, done: 2 }, dz = (PUL.dzis || []).slice().sort((a, b) => ord[a.st] - ord[b.st]);
+  const wk = PUL.clients.reduce((a, c) => { const f = frac(c.week); return [a[0] + f[0], a[1] + f[1]]; }, [0, 0]);
+  const d = new Date(PUL.today + 'T12:00:00Z'), lead = dz.findIndex(u => u.st !== 'done');
+  const ids = [...new Set(dz.filter(u => u.st !== 'done').map(u => u.id))];   // para: dwóch klientów naraz w jednym oknie (para.html)
+  const ns = dzNotes(), left = ns.filter(n => !CHK[n.key]).length;
+  const todo = '<section class="pgn todo2"><h2>Do zrobienia <small>zostało ' + left + ' z ' + ns.length + '</small></h2>' + (ns.length ? ns.map(n => '<div class="ck' + (CHK[n.key] ? ' on' : '') + (n.bad ? ' bad' : '') + '"><button type="button" class="box" data-ck="' + esc(n.key) + '" aria-pressed="' + !!CHK[n.key] + '" aria-label="Odhacz: zrobione"></button><div class="tx"><span>' + n.html + '</span><small>' + esc(n.d) + '</small></div>' + dzIco(n.a) + '</div>').join('') +
+    '<p class="leg"><i class="lb"></i> kliknij kwadrat, gdy sprawa jest załatwiona</p>' : '<p>Nic pilnego.</p>') + '</section>';
+  const reps = (PUL.replies || []).slice(0, 4).map((r, i) => '<div class="post" style="--rot:' + (i % 2 ? 1.2 : -1) + 'deg"><b>' + esc(r.name) + '</b> odpisał' + (/a$/.test(r.name) ? 'a' : '') + ':<p>' + esc(r.text) + '</p><small>' + esc(dowDm(r.at)) + ' · ' + esc(r.title) + '</small>' +
+    dzIco('<a class="sb" href="' + (r.film ? '#filmy/' + encodeURIComponent(r.id) : kHref(r.id, 'sesje')) + '"' + (r.film ? ' data-rvk="' + esc(r.file + '|' + r.set) + '"' : '') + '>' + (r.film ? 'Film' : 'Sesja') + '</a>') + '</div>').join('');
+  $('#main').innerHTML = '<div class="date">' + DOWL[d.getUTCDay()] + ', ' + d.getUTCDate() + ' ' + MIESD[d.getUTCMonth()] + '</div>' +
+    '<div class="stamp"><b>' + wk[0] + ' / ' + wk[1] + '</b><small>treningów w tym tygodniu</small></div>' +
+    '<section class="pgn"><h1>Dziś na sali</h1>' + (dz.length ? '<div class="r5g">' + dz.map((u, i) => dzPost(u, i === lead)).join('') + '</div>' : '<p>Nikt nie ma dziś treningu w planie i nikt jeszcze nic nie zapisał.</p>') +
+    (ids.length > 1 ? '<div class="para"><a class="b dz-para" href="' + paraHref([], ids) + '">' + ik('pair') + ' Prowadź parę</a></div>' : '') + '</section>' +
+    '<div class="cols">' + todo + (reps ? '<section class="pgn rp"><h2>Odpisali</h2><div class="posts">' + reps + '</div></section>' : '') + '</div>' + asyCard();
+  document.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => { CHK[b.dataset.ck] = !CHK[b.dataset.ck]; renderDzis(); });
   document.querySelectorAll('[data-rvk]').forEach(a => a.onclick = () => { VALL = true; VSEL = a.dataset.rvk; VWIN = true; });   // skomentowany film: lista „Wszystkie”, od razu ten film
   document.querySelectorAll('[data-asygo]').forEach(b => b.onclick = () => { const c = document.getElementById('asy'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   asyBind();
@@ -369,14 +363,6 @@ function renderWiecej(){
 }
 /** odpowiedź klienta na komentarz trenera (Log / Sesje odpowiedz_klienta), pokazywana pod komentarzem */
 const repBox = (text, at, name) => text ? '<div class="rep"><div class="eb">' + ik('reply') + ' ' + esc(name || 'Klient') + ' odpowiada' + (at ? ' · ' + esc(dowDm(String(at).slice(0, 10))) : '') + '</div><p>' + esc(text) + '</p></div>' : '';
-function repliesCard(){
-  const rs = PUL.replies || [];
-  const go = r => r.film ? '#filmy/' + encodeURIComponent(r.id) : '#k/' + encodeURIComponent(r.id) + '/sesje';
-  return '<div class="card reps"><h2>Odpowiedzi klientów · 14 dni</h2>' + (rs.length ? rs.map(r => '<div class="it"><div class="h"><b>' + esc(r.name) + '</b> <span class="muted">· ' + esc(dowDm(r.at)) + ' · tydz. ' + esc(r.week) + ' · ' + esc(r.title) + '</span></div>' +
-    (r.kom ? '<p class="q">' + esc(r.kom.length > 140 ? r.kom.slice(0, 140) + '…' : r.kom) + '</p>' : '') + '<p class="a">' + esc(r.text) + '</p>' +
-    '<a class="sb" href="' + go(r) + '"' + (r.film ? ' data-rvk="' + esc(r.file + '|' + r.set) + '"' : '') + '>' + (r.film ? 'Film ›' : 'Sesja ›') + '</a></div>').join('')
-    : '<p class="muted">Klienci nie odpowiadali na komentarze w ostatnich 14 dniach.</p>') + '</div>';
-}
 /* ---------- filmy ---------- */
 /* ---------- filmy: własny odtwarzacz (film z Drive API przez bilet trFilm) i komentarz z sekundą (trKomentarzFilm) ---------- */
 const FPS = 30;                                  // krok „klatka” (filmy z telefonu: zwykle 30 kl./s)
@@ -534,7 +520,7 @@ function renderFilmy(who){
   const cmpB = CMP.on ? PUL.videos.find(x => vKey(x) === CMP.b) : null; if (!cmpB) CMP.on = false;
   const what = v => (v.kg !== '' ? pl(v.kg) + ' kg × ' : '') + esc(v.reps) + (v.ocena ? ' · ocena ' + esc(v.ocena) : v.rpe !== '' ? ' · RPE ' + pl(v.rpe) : '') + (/FAIL/.test(v.typ) ? ' · nieudana' : '');
   const badge = v => (v.kom ? (KEEP[vKey(v)] ? '<span class="new done">✓ skomentowany</span>' : '') : '<span class="new">bez komentarza</span>') + (hasDr(v) ? '<span class="new drf">' + ik('edit') + ' szkic</span>' : '');
-  const items = list.map(v => '<button class="vi" type="button" data-vk="' + esc(vKey(v)) + '" aria-current="' + (vKey(v) === VSEL) + '"><b>' + esc(v.name) + ' · ' + esc(v.ex) + badge(v) + '</b>' +
+  const items = list.map(v => '<button class="vi" type="button" data-vk="' + esc(vKey(v)) + '" aria-current="' + (vKey(v) === VSEL) + '" style="--c:' + kColor(v.id) + '"><b>' + esc(v.name) + ' · ' + esc(v.ex) + badge(v) + '</b>' +
     '<span class="d">' + esc(dowDm(v.at)) + ' · ' + esc(v.day) + ' · seria ' + esc(v.set) + ' · ' + what(v) + '</span></button>').join('');
   const win = WIN_MQ.matches && !!items;
   const who1 = who ? (PUL.clients.find(c => c.id === who) || {}).name || who : '';
@@ -1522,7 +1508,7 @@ async function renderKlienci(sub){
   const urg = k => { const i = PUL.clients.findIndex(c => c.id === k.id); return i < 0 ? 999 : i; };   // aktywni: najpilniejsi na górze (kolejność Przeglądu)
   const rows = KL.slice().sort((a, b) => (b.on - a.on) || (a.on && urg(a) - urg(b)) || a.name.localeCompare(b.name, 'pl')).map(k => {
     const c = PUL.clients.find(x => x.id === k.id);
-    return '<tr class="' + (k.on ? '' : 'off') + '"><td><a class="who" href="' + kHref(k.id, k.on ? '' : 'ustawienia') + '"><span class="dot ' + (k.on ? (c ? lvOf(c) : 'lv-ok') : '') + '"></span>' + esc(k.name) + (k.ai ? ' <span class="aitag" title="Asystent AI włączony: bot klienta ma klucz">' + SPARK + 'AI</span>' : '') + '</a><div class="flags mono">' + esc(k.id) + '</div>' + (k.on ? '<div class="seen">' + seenTxt(k) + '</div>' : '') +
+    return '<tr class="' + (k.on ? '' : 'off') + '"' + (k.on ? ' style="--c:' + kColor(k.id) + '"' : '') + '><td><a class="who" href="' + kHref(k.id, k.on ? '' : 'ustawienia') + '"><span class="dot ' + (k.on ? (c ? lvOf(c) : 'lv-ok') : '') + '"></span>' + esc(k.name) + (k.ai ? ' <span class="aitag" title="Asystent AI włączony: bot klienta ma klucz">' + SPARK + 'AI</span>' : '') + '</a><div class="flags mono">' + esc(k.id) + '</div>' + (k.on ? '<div class="seen">' + seenTxt(k) + '</div>' : '') +
       (k.on && c ? '<div class="kpl ksg">' + sigPills(c) + '</div>' : '') +
       (k.on ? '<div class="km">Ostatni trening: <b>' + (c ? agoTxt(c) : '–') + '</b>' + (c && c.week ? ' · ten tydzień <b>' + esc(c.week) + '</b>' : '') + (c && c.planLeft !== null ? ' · plan ' + (c.planLeft < 0 ? '<b>skończony</b>' : 'jeszcze <b>' + c.planLeft + ' ' + plN(c.planLeft, 'dzień', 'dni', 'dni') + '</b>') : '') + '</div>' : '') + '</td>' +
       '<td class="flags">' + klFlagsH(k) + '</td>' +
@@ -1874,17 +1860,17 @@ async function renderKalendarz(a, b){
   const days = []; for (let d = from; d <= to; d = TL.addDays(d, 1)) days.push(d);
   const by = {}; units.forEach(u => { (by[u.date] = by[u.date] || []).push(u); });
   const inM = month ? units.filter(u => u.date.slice(0, 7) === mm) : units, led = inM.filter(u => u.led).length;
-  const eb = (KFI ? esc(names[KFI]) : 'Wszyscy klienci') + ' · ' + inM.length + ' ' + plN(inM.length, 'jednostka', 'jednostki', 'jednostek') + (led ? ' · ' + led + ' ' + plN(led, 'prowadzona', 'prowadzone', 'prowadzonych') + ' przez Ciebie' : '');
   const seg = '<div class="seg" role="group" aria-label="Widok"><a href="' + kHash('w', month ? (today.slice(0, 7) === mm ? '' : mm + '-01') : a) + '" aria-pressed="' + !month + '">Tydzień</a>' +
     '<a href="' + kHash('m', (month ? mm : anchor.slice(0, 7))) + '" aria-pressed="' + month + '">Miesiąc</a></div>';
   const prev = month ? kHash('m', TL.addDays(mm + '-01', -1).slice(0, 7)) : kHash('w', TL.addDays(from, -7)), next = month ? kHash('m', TL.addDays(mm + '-01', 32).slice(0, 7)) : kHash('w', TL.addDays(from, 7));
   const isNow = month ? mm === today.slice(0, 7) : from === TL.mondayOf(today);
   const label = month ? MIES[+mm.slice(5) - 1] + ' ' + mm.slice(0, 4) : kRange(from, to);
   const chips = ids.length > 1 ? '<div class="chips kf"><button class="chip" type="button" data-kf="" aria-pressed="' + !KFI + '">Wszyscy <small>' + ids.length + '</small></button>' +
-    ids.slice().sort((x, y) => names[x].localeCompare(names[y], 'pl')).map(id => '<button class="chip" type="button" data-kf="' + esc(id) + '" aria-pressed="' + (KFI === id) + '"><i class="kdot" style="--c:' + kColor(id) + '"></i>' + esc(names[id]) + '</button>').join('') + '</div>' : '';
-  const bar = '<div class="kbar"><a class="sb kn2" href="' + prev + '" aria-label="' + (month ? 'Poprzedni miesiąc' : 'Poprzedni tydzień') + '">‹</a>' +
-    (isNow ? '' : '<a class="sb" href="' + (month ? kHash('m', today.slice(0, 7)) : '#kalendarz') + '">Dziś</a>') +
-    '<a class="sb kn2" href="' + next + '" aria-label="' + (month ? 'Następny miesiąc' : 'Następny tydzień') + '">›</a><h2 class="klab">' + label + '</h2><span class="sp"></span>' + chips + '</div>';
+    ids.slice().sort((x, y) => names[x].localeCompare(names[y], 'pl')).map(id => '<button class="chip" type="button" data-kf="' + esc(id) + '" aria-pressed="' + (KFI === id) + '" style="--c:' + kColor(id) + '"><i class="kdot"></i>' + esc(names[id]) + '</button>').join('') + '</div>' : '';
+  // góra w kajecie (4.12, wariant B): „‹ data ›” jako tytuł, Dziś, Tydzień / Miesiąc; pod spodem filtr klientów jako fiszki
+  const bar = '<div class="szh szh-B"><div class="szr2 big"><a class="sb kn2" href="' + prev + '" aria-label="' + (month ? 'Poprzedni miesiąc' : 'Poprzedni tydzień') + '">‹</a>' +
+    '<h2 class="klab">' + label + '</h2><a class="sb kn2" href="' + next + '" aria-label="' + (month ? 'Następny miesiąc' : 'Następny tydzień') + '">›</a>' +
+    (isNow ? '' : '<a class="sb" href="' + (month ? kHash('m', today.slice(0, 7)) : '#kalendarz') + '">Dziś</a>') + '<div class="tools">' + seg + hq('kalendarz', 'przeciąganie w kalendarzu') + '</div></div>' + chips + '</div>';
   let grid;
   if (month) {
     grid = '<div class="kalm" role="grid" aria-label="' + esc(label) + '">' + ['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'].map(d => '<div class="kmh">' + d + '</div>').join('') +
@@ -1908,7 +1894,7 @@ async function renderKalendarz(a, b){
   const leg = '<p class="kleg hint"><span><i class="ok">✓</i> zrobiona</span><span><i class="lv">●</i> w trakcie</span><span><i class="la">!</i> zaległa</span><span><i class="sk">⊘</i> pominięta</span><span>kolor paska = klient</span></p>';
   const empty = !inM.length && !und.length && !okn.length ? '<div class="card es"><b>Pusto</b>' + (month ? 'W tym miesiącu' : 'W tym tygodniu') + ' nie ma jednostek z datą.</div>' : '';
   const dnd = !month || units.some(kMovable) ? '<span class="hide-m">przeciągnij niezrobioną jednostkę na inny dzień (inny tydzień: z potwierdzeniem)</span>' : '';
-  $('#main').innerHTML = head(eb, 'Kalendarz', seg + hq('kalendarz', 'przeciąganie w kalendarzu')) + '<div class="pg kpg">' + bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + drKeHtml() + okH + grid + empty + undH + leg.replace('</p>', dnd + '</p>') + '</div>';
+  $('#main').innerHTML = bar + '<div class="pg kpg"><div id="kmsg">' + kMsgHtml() + '</div>' + drKeHtml() + okH + grid + empty + undH + leg.replace('</p>', dnd + '</p>') + '</div>';
   document.querySelectorAll('[data-kf]').forEach(c => c.onclick = () => { KFI = c.dataset.kf; renderKalendarz(a, b); });
   if (KW) { const j = KW.k ? KLIST.findIndex(u => kKey(u) === KW.k) : KW.i; if (KLIST[j]) kwOpen(j); else kwClose(); }
 }
@@ -2898,7 +2884,7 @@ function planView(d, dates, today){
       DN.map((x, k) => cell(k, mon ? TL.addDays(mon, k) : '')).join('') + (hasUnd ? cell(7, '') : '') + '</div>';
   }).join('');
   const head = '<div class="pgw pgh"><span></span>' + DN.map(x => '<span>' + x + '</span>').join('') + (hasUnd ? '<span>bez dnia</span>' : '') + '</div>';
-  return bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + drKeHtml() + form + '<div class="card pgg' + (hasUnd ? ' und' : '') + '" style="--c:' + kColor(id) + '">' + head + rows + '</div>' +
+  return bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + drKeHtml() + form + '<div class="card pgg' + (hasUnd ? ' und' : '') + '" style="--c:' + kColor(id) + ';--kc:' + kColor(id) + '">' + head + rows + '</div>' +
     '<p class="legend">Klik = okno jednostki (podgląd i „Edytuj”). Przeciągnij niezrobioną jednostkę na inny dzień tego tygodnia; z Shift = kopia, także do innego tygodnia. Zrobione jednostki stoją.</p>';
 }
 const pgCard = (u, i) => '<button type="button" class="ku st-' + u.st + '" data-ku="' + i + '" draggable="true"><span class="kt"><b>' + esc(pgDay(u.day)) + (u.title ? ' · ' + esc(u.title) : '') + '</b>' + kBadge(u) + '</span><small>' + esc(kMeta(u)) + '</small></button>';
