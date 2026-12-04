@@ -136,7 +136,9 @@ function reportErr(kind, msg){
     const day = localDate(), m = JSON.parse(localStorage.getItem(ERK) || '{}'), s = m.day === day ? m : { day, n: 0, seen: [] }, k = kind + '|' + String(msg).slice(0, 120);
     if (s.n >= ERR_DAY || s.seen.indexOf(k) >= 0) return;
     s.n++; s.seen.push(k); localStorage.setItem(ERK, JSON.stringify(s));
-    call('logError', { kind, msg: String(msg).slice(0, 400), ua: navigator.userAgent }).catch(() => {});
+    // wersja z sw.js (kolumna „wersja”): inna niż świeżo opublikowana = telefon wziął stare pliki z pamięci
+    let ver; try { ver = swVer(); } catch (e) { ver = Promise.resolve(''); }   // błąd przed definicją SW_VER (TDZ)
+    ver.catch(() => '').then(v => call('logError', { kind, msg: String(msg).slice(0, 400), ver: v || '', ua: navigator.userAgent })).catch(() => {});
   } catch (e) {}
 }
 window.addEventListener('error', e => reportErr('js', (e.message || 'błąd') + ' @' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || '')));
