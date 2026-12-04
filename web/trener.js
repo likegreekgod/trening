@@ -12,7 +12,7 @@ const dm = d => d ? d.slice(8, 10) + '.' + d.slice(5, 7) : '';
 const DOW = ['nd', 'pn', 'wt', 'śr', 'cz', 'pt', 'sb'];
 const dowDm = d => d ? DOW[new Date(d + 'T12:00:00Z').getUTCDay()] + ' ' + dm(d) : '';
 const TOKEN = 'tr_tok';
-let PUL = null, CUR = null, CID = '', VSEL = '', VALL = false;
+let PUL = null, PUL_T = 0, CUR = null, CID = '', VSEL = '', VALL = false;
 scrollLockWatch('#kw, .pv.fs, .vids.open .vwin');   // strona pod oknem nie przewija się (okno.js)
 let VWIN = false;               // Filmy od 768 px: lista na całą szerokość, film w oknie nad nią (tylko w pamięci strony)
 const WIN_MQ = matchMedia('(min-width:768px)');
@@ -58,7 +58,7 @@ async function start(){
   if (!tokenGet()) return login();
   $('#login').hidden = true; $('#app').hidden = false;
   $('#main').innerHTML = '<div class="pg"><div class="es">Ładowanie…</div></div>';
-  try { PUL = await guard(api('trPulpit')); } catch (e) { if (!e.auth) $('#main').innerHTML = errBox(e); return; }
+  try { PUL = await guard(api('trPulpit')); PUL_T = Date.now(); } catch (e) { if (!e.auth) $('#main').innerHTML = errBox(e); return; }
   try { localStorage.setItem('tr_dev', '1'); } catch (e) {}   // to urządzenie trenera: aplikacja pokaże „Panel trenera” (zostaje po wylogowaniu)
   ownSync(PUL.ja);
   drLoad();
@@ -92,7 +92,9 @@ function route(){
   $('#n-filmy').textContent = nv; $('#n-filmy-m').textContent = nv;
   railDraw(kid);
   const t = PUL.at ? new Date(PUL.at).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : '';
-  $('#at').textContent = PUL.at ? 'dane z ' + (PUL.at.slice(0, 10) === PUL.today ? '' : dowDm(PUL.at.slice(0, 10)) + ', ') + t : 'jeszcze nie przeliczone';
+  // dwie godziny (U13 przeglądu UX 3.12): kiedy panel ostatnio pobrał dane (samo odświeżanie co 60 s) i kiedy arkusz przeliczył podsumowania
+  $('#at-r').textContent = PUL_T ? 'odświeżone ' + new Date(PUL_T).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : '';
+  $('#at').textContent = PUL.at ? 'podsumowania z ' + (PUL.at.slice(0, 10) === PUL.today ? '' : dowDm(PUL.at.slice(0, 10)) + ', ') + t : 'podsumowania jeszcze nie przeliczone';
   $('#at-m').textContent = PUL.at ? (PUL.at.slice(0, 10) === PUL.today ? t : dm(PUL.at.slice(0, 10))) : '–';
   $('#av').textContent = meInit();
   if (v === 'kalendarz') return renderKalendarz(h[1] || '', h[2] || '');
@@ -128,7 +130,7 @@ document.addEventListener('click', e => {
   const r = e.target.closest('tr.row[data-k]'); if (r && !e.target.closest('a,button')) location.hash = '#k/' + encodeURIComponent(r.dataset.k);
   if (e.target.closest('[data-retry]')) start();
 });
-async function recalc(){ try { PUL = await guard(api('trPrzelicz')); if ('ja' in PUL) ownSync(PUL.ja); Object.keys(CK).forEach(k => delete CK[k]); Object.keys(KAL).forEach(k => delete KAL[k]); PKA = null; SZ = null; route(); } catch (e) { if (!e.auth) alertBox(e); } }
+async function recalc(){ try { PUL = await guard(api('trPrzelicz')); PUL_T = Date.now(); if ('ja' in PUL) ownSync(PUL.ja); Object.keys(CK).forEach(k => delete CK[k]); Object.keys(KAL).forEach(k => delete KAL[k]); PKA = null; SZ = null; route(); } catch (e) { if (!e.auth) alertBox(e); } }
 // Samo odświeżanie (3.12.2026, docs/zmiany/2026-12-03-odswiezanie.md): Dziś, Klienci i karta klienta co 60 s i po powrocie do karty
 // przeglądarki, bez przeliczania podsumowań (to dalej „Przelicz”); tylko gdy nic nie robisz, bez nakładki #busy.
 const TR_AR = 60000, TR_AR_IDLE = 10000;
@@ -156,7 +158,7 @@ async function trArGo(){
     const [p, k] = await Promise.all([api('trPulpit'), kid ? api('trKlient', kid) : null]);
     TR_RUN = false;
     if (location.hash !== hash || trArBusy()) return;           // w międzyczasie zmiana widoku albo wpisywanie: następnym razem
-    PUL = p; if (kid && k) CK[kid] = k;
+    PUL = p; PUL_T = Date.now(); if (kid && k) CK[kid] = k;
     const y = window.scrollY; route(); if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y);
   } catch (e) { /* bez sieci albo wygasłe logowanie: zwykłe działania panelu to pokażą */ }
   finally { TR_RUN = false; }
@@ -2292,7 +2294,7 @@ function attCard(d, today){
   const w4 = a.w4.due ? 'ostatnie 4 tyg.: ' + a.w4.pct + '% (' + a.w4.done + ' z ' + a.w4.due + ')' : '';
   const notes = [a.undated ? a.undated + ' ' + plN(a.undated, 'trening', 'treningi', 'treningów') + ' bez daty ' + plN(a.undated, 'nie liczy', 'nie liczą', 'nie liczy') + ' się do frekwencji.' : '',
     a.skip ? a.skip + ' ' + plN(a.skip, 'pominięty', 'pominięte', 'pominiętych') + ' przez Ciebie poza frekwencją.' : ''].filter(Boolean).join(' ');
-  return '<div class="card att ' + lv + '" id="att"><div class="hrow"><h2>Frekwencja</h2><span class="atb">' + bwTxt(b) + '</span></div>' +
+  return '<div class="card att ' + lv + '" id="att"><div class="hrow"><h2>Frekwencja</h2>' + hq('frekwencja', 'jak liczę frekwencję') + '<span class="atb">' + bwTxt(b) + '</span></div>' +
     '<div class="atn"><b>' + (a.pct === null ? '–' : a.pct + '%') + '</b><span>' + esc(sub) + (w4 ? '<br>' + esc(w4) : '') + '</span></div>' +
     (any ? '<ol class="atw" aria-label="Treningi tydzień po tygodniu">' + cols + '</ol>' +
       '<p class="legend atl"><i class="d"></i> zrobiony <i class="m">×</i> opuszczony <i class="w"></i> zaplanowany <i class="x">+</i> poza planem (własny, z Tobą)</p>' : '') +
@@ -3046,7 +3048,12 @@ function dyspList(d){
 
 start();
 // service worker (ten sam co w aplikacji): filmy strumieniem z nagłówkiem biletu (film-strumien/ w sw.js)
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// panel bez trybu offline: nowa wersja sw.js (strumień filmów) wchodzi od razu, bez paska „Jest nowa wersja” z aplikacji
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(reg => {
+  const go = w => { if (w) w.postMessage({ t: 'skip' }); };
+  go(reg.waiting);
+  reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') go(w); }); });
+}).catch(() => {});
 
 /* ---------- Filmy → Wgraj z komputera: film do serii, tor sztangi i prędkość, wnioski (27.11.2026) ----------
  * Trener (DJI, cięcie w DaVinci) wybiera plik, osobę (też siebie), trening, ćwiczenie i serię (albo nową serię z kg / powt. / RPE).

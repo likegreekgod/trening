@@ -153,14 +153,14 @@ const qStop = e => isNet(e) || /^Logowanie: /.test(String(e && e.message || e));
 function qPush(fn, payload){ const q = qGet(), it = { id: qId(), fn, payload, t: Date.now() }; q.push(it); qSet(q); return it; }
 function qWait(id, ok, v){ const w = QW[id]; if (!w) return; delete QW[id]; ok ? w.res(v) : w.rej(v); }
 function send(fn, payload){
-  setSync('zapisywanie…');
+  setSync('save');
   if (qGet().length) {                                            // starsze zapisy czekają: ten idzie za nimi
     const { id } = qPush(fn, payload), pr = new Promise((res, rej) => QW[id] = { res, rej });
     flush(true); return pr;
   }
   const t = Date.now();
-  return call(fn, payload).then(r => { qsAdd(fn, payload, t); setSync('zapisano ✓'); return r; })
-    .catch(err => { qPush(fn, payload); setSync('offline – w kolejce (' + qGet().length + ')');
+  return call(fn, payload).then(r => { qsAdd(fn, payload, t); setSync(qGet().length ? 'queue' : 'ok'); return r; })
+    .catch(err => { qPush(fn, payload); setSync('queue');
       if (!isNet(err)) reportErr('zapis', fn + ': ' + err.message); throw err; });
 }
 /** wysyła kolejkę; drugie wywołanie w trakcie nie startuje drugiej wysyłki, tylko zamawia jeszcze jedno przejście (quick = z send(): bez pozycji odrzuconych w tej wizycie) */
@@ -193,7 +193,7 @@ async function qPass(skipBad){
 function qAfter(){
   const rest = qGet();
   rest.forEach(it => qWait(it.id, false, new Error('offline – w kolejce')));   // send() czekający na pozycję, która nie przeszła = „w kolejce”
-  setSync(rest.length ? 'offline – w kolejce (' + rest.length + ')' : 'zsynchronizowano ✓');
+  setSync(rest.length ? 'queue' : 'ok');
   const old = rest.filter(it => it.t && Date.now() - it.t > 864e5);           // zapis, który nie przechodzi od ponad doby mimo sieci
   if (old.length && navigator.onLine !== false) reportErr('kolejka', old.length + ' zapisów czeka od ' + Math.round((Date.now() - Math.min(...old.map(it => it.t))) / 36e5) + ' h: ' + [...new Set(old.map(it => it.fn))].join(', '));
   // wysłane serie przestają być żółte
@@ -203,7 +203,102 @@ function qAfter(){
   });
 }
 window.addEventListener('online', () => flush());
-function setSync(t){ const e = $('#sync'); e.textContent = t; e.classList.toggle('quiet', /^(gotowe|zapisywanie…|zapisano ✓|zsynchronizowano ✓)?$/.test(t)); }   // quiet = nic do zrobienia (para obok siebie chowa)
+/* ---------- napis stanu w górnym pasku (3.12, PR 1 przeglądu UX, docs/zmiany/2026-12-04-stan-polaczenia.md) ----------
+ * setSync(stan): 'ok' = „● 23:58” (godzina ostatnich danych z serwera, `sa_<klucz>`), 'save' zapisuję, 'load' wczytuję,
+ * 'queue' zapisy czekają, 'net' brak połączenia, 'srv' błąd serwera (oba z godziną danych), 'err' bez danych, '' pusto;
+ * inny tekst (filmy) idzie bez zmian. Ostrzeżenia (.warn) są pigułką; dotknięcie napisu = okno „Połączenie” (openConn). */
+const SAK = 'sa_' + KEY;
+let SYNC_ST = '', SYNC_AT = 0, SYNC_OK = 0;   // SYNC_AT = ostatnie dane z serwera (getData), SYNC_OK = ostatnia udana rozmowa z serwerem (też zapis)
+try { SYNC_AT = +localStorage.getItem(SAK) || 0; } catch (e) {}
+function syncAt(){ SYNC_AT = Date.now(); try { localStorage.setItem(SAK, String(SYNC_AT)); } catch (e) {} }
+const hmTxt = t => new Date(t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+/** „23:58”, z innego dnia „2.12, 23:58”, bez znanej chwili '' */
+function atTxt(t){ if (!t) return ''; const d = new Date(t); return (localDate(d) === localDate() ? '' : d.getDate() + '.' + (d.getMonth() + 1) + ', ') + hmTxt(t); }
+const offNet = () => navigator.onLine === false;
+function syncLabel(st){
+  const q = qGet().length, at = atTxt(SYNC_AT), data = at ? ' · dane z ' + at : ' · ostatnie dane';
+  const qs = q + ' ' + plural(q, 'zapis czeka', 'zapisy czekają', 'zapisów czeka'), W = ik('warn') + ' ';
+  switch (st) {
+    case 'ok': return ['● <span class="syl">Na bieżąco · </span>' + esc(atTxt(SYNC_OK)), ''];
+    case 'save': return ['zapisuję…', ''];
+    case 'load': return [ik('again') + ' wczytuję…', ''];
+    case 'queue': return [W + (offNet() ? 'Bez sieci · ' : '') + esc(qs), 'warn'];
+    case 'net': return [W + (offNet() ? 'Bez sieci' : 'Brak połączenia') + esc(data), 'warn'];
+    case 'srv': return [W + 'Błąd serwera' + esc(data), 'warn'];
+    case 'err': return [W + 'Błąd', 'warn'];
+    case '': return ['', ''];
+    default: return [esc(st), /niewysłany|brak sieci/.test(st) ? 'warn' : ''];
+  }
+}
+function setSync(st){
+  if (st === 'ok') SYNC_OK = Date.now();
+  SYNC_ST = st;
+  const e = $('#sync'), [h, k] = syncLabel(st);
+  e.innerHTML = h ? '<span class="sp">' + h + '</span>' : ''; e.hidden = !h; e.dataset.st = st;   // pigułka (.warn) w środku: cel dotyku zostaje 44 px
+  e.classList.toggle('warn', k === 'warn');
+  e.classList.toggle('quiet', /^(ok|save)?$/.test(st));        // quiet = nic do zrobienia (para obok siebie chowa)
+}
+/** okno „Połączenie” po dotknięciu napisu: co się dzieje, godzina danych, kolejka, wersja, „Odśwież teraz” */
+function openConn(){
+  const q = qGet().length, w = /^(queue|net|srv|err)$/.test(SYNC_ST);
+  const head = SYNC_ST === 'queue' || (q && offNet()) ? (offNet() ? 'Bez sieci' : 'Zapisy czekają') : SYNC_ST === 'net' ? (offNet() ? 'Bez sieci' : 'Brak połączenia') : SYNC_ST === 'srv' ? 'Błąd serwera' : 'Połączenie';
+  const say = q ? q + ' ' + plural(q, 'zapis jest', 'zapisy są', 'zapisów jest') + ' w telefonie. Wyślą się same, gdy wróci połączenie, możesz trenować dalej.'
+    : w ? 'Pokazuję ostatnie dane z telefonu. Zapisy trafią do kolejki i wyślą się same.' : 'Wszystko wysłane.';
+  openSheet(`<h2 id="sheet-t">${head}</h2>
+    <p>${esc(say)}</p>${verHtml()}
+    <button type="button" class="btn${w ? ' p' : ''}" id="cn-try">${w ? 'Spróbuj teraz' : 'Odśwież teraz'}</button><div class="sp8"></div>
+    <button type="button" class="btn" data-close>Zamknij</button>`);
+  verFill();
+  $('#cn-try').onclick = () => { closeSheet(); syncTry(); };
+}
+/** ręczne odświeżenie (okno „Połączenie”, „⋯ → Odśwież dane”): kolejka, potem świeże dane; bez odpowiedzi komunikat */
+function syncTry(){
+  setSync('load'); AR_AT = Date.now();
+  return refreshData().then(() => { if (SYNC_ST !== 'ok') toast(offNet() ? 'Brak sieci. Spróbuj za chwilę.' : 'Serwer nie odpowiada. Spróbuj za chwilę.'); });
+}
+$('#sync').onclick = () => openConn();
+window.addEventListener('offline', () => { if (/^(ok|load)$/.test(SYNC_ST)) setSync('net'); else if (SYNC_ST === 'queue') setSync('queue'); });
+window.addEventListener('online', () => { if (SYNC_ST === 'net') refreshData(); });
+/** „Prowadź”: serie, które klient zapisał u siebie (Log autor = klient), po odświeżeniu dostają obwódkę i dopisek do następnego rysowania (U24) */
+const kSets = () => new Set(Object.values(LOGS).filter(l => l.autor === 'klient' && l.wykonane === 'TAK' && !/^local/.test(l.id)).map(l => l.id));
+function freshMark(ids){
+  ids.forEach(id => {
+    const [, w, d, o, st] = id.split('|'); if (w !== String(cur.week) || d !== cur.day) return;
+    const r = document.querySelector(`.set[data-o="${o}"][data-s="${st}"]`); if (!r || r.classList.contains('fresh')) return;
+    r.classList.add('fresh');
+    r.insertAdjacentHTML('afterend', `<p class="fresh-n">↓ ${esc((DATA.cfg && DATA.cfg.name) || 'Klient')} · zapisane u siebie ${hmTxt(Date.now())}</p>`);
+  });
+}
+/* ---------- nowa wersja aplikacji (U4): wzorzec „prompt for reload” (Workbox, handling-service-worker-updates) ----------
+ * Nowy sw.js czeka (bez skipWaiting), aplikacja pokazuje pasek #nv „Jest nowa wersja · Odśwież” (nie przy otwartej klawiaturze);
+ * „Odśwież” = {t:'skip'} → controllerchange → przeładowanie. Bez dotknięcia nowa wersja wchodzi przy następnym otwarciu (reg.waiting przy starcie). */
+let SW_NEW = null, SW_GO = false, SW_LATER = false, SW_VER = '';
+function nvDraw(){
+  let b = $('#nv');
+  const a = document.activeElement, on = !!SW_NEW && !EMB && !SW_LATER && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  if (!on) { if (b) b.hidden = true; return; }
+  if (!b) {
+    document.body.insertAdjacentHTML('beforeend', `<div id="nv" role="status"><span>Jest nowa wersja aplikacji</span><button type="button" class="btn p" id="nv-go">Odśwież</button><button type="button" class="ghost" id="nv-x" aria-label="Później">${ik('close')}</button></div>`);
+    b = $('#nv'); $('#nv-go').onclick = swApply; $('#nv-x').onclick = () => { SW_LATER = true; nvDraw(); };
+  }
+  b.hidden = false;
+}
+function swApply(){
+  if (!SW_NEW) return location.reload();
+  SW_GO = true; SW_NEW.postMessage({ t: 'skip' });
+  setTimeout(() => location.reload(), 4000);                        // zapas, gdyby controllerchange nie przyszło
+}
+/** numer wersji z service workera (publikacja nadaje v<numer>-<commit>; lokalnie „dev”) */
+function swVer(){
+  const c = navigator.serviceWorker && navigator.serviceWorker.controller;
+  if (SW_VER || !c) return Promise.resolve(SW_VER);
+  return new Promise(res => { const ch = new MessageChannel(), t = setTimeout(() => res(''), 1500);
+    ch.port1.onmessage = e => { clearTimeout(t); SW_VER = String(e.data || ''); res(SW_VER); }; c.postMessage({ t: 'ver' }, [ch.port2]); });
+}
+const verHtml = () => `<p class="ver">Wersja aplikacji: <b class="mono" data-ver>${esc(SW_VER || '…')}</b><br>${SYNC_AT ? 'Dane z serwera: ' + esc(atTxt(SYNC_AT)) : 'Jeszcze bez danych z serwera'} · w kolejce: ${qGet().length}</p>`;
+function verFill(){ swVer().then(v => document.querySelectorAll('[data-ver]').forEach(e => { e.textContent = v || 'nieznana'; })); }
+document.addEventListener('focusin', () => nvDraw());
+document.addEventListener('focusout', () => setTimeout(nvDraw, 0));
 function toast(t){ const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', 2500); }
 
 /* ---------- czas jednostki: od pierwszego wpisu do „Zakończ” ---------- */
@@ -766,7 +861,7 @@ function load(){
   if (LIVE && !liveTok()) { liveLogin(); return; }
   let cached = null;
   try { cached = JSON.parse(localStorage.getItem(DK) || 'null'); } catch (e) {}
-  if (cached) { useData(cached); pickDefault(); render(); setSync('wczytuję…'); welMaybe(); }   // dane z pamięci telefonu, serwer jeszcze nie odpowiedział (nie „offline”: 3.12)
+  if (cached) { useData(cached); pickDefault(); render(); setSync('load'); welMaybe(); }   // dane z pamięci telefonu, serwer jeszcze nie odpowiedział (nie „offline”: 3.12)
   const t0 = Date.now();
   call('getData', ...dataArgs()).then(d => {
     try { localStorage.setItem(DK, JSON.stringify(d)); } catch (e) {} qsTrim(t0);
@@ -776,7 +871,7 @@ function load(){
       if (!HOME && !unitStarted(cur)) homeGo();   // pamięć telefonu była starsza (np. bez zapisanej jednostki): ekran „Dziś” według świeżych danych
     } else pickDefault();
     LIVE_J = '';
-    render(); setSync('gotowe'); flush(); vqRun(); welMaybe();
+    syncAt(); render(); setSync('ok'); flush(); vqRun(); welMaybe();
     cnMark([]);                                                // przeczytane tylko w tej przeglądarce (np. sprzed 1.12) → na serwer
     if (NOPLAN_ASK) { NOPLAN_ASK = false; const t = localDate();   // „Prowadź” bez jednostki na dziś: trening bez planu
       if (!unitList().some(u => !u.own && u.date === t)) openNoPlan(true); }
@@ -785,8 +880,8 @@ function load(){
     if (!cached && !LIVE && /^Brak dostępu/.test(e.message)) {   // zły albo nieaktualny klucz: z powrotem do wklejenia linku, zamiast ślepego „Błąd”
       try { if (localStorage.getItem('key') === KEY) localStorage.removeItem('key'); if (localStorage.getItem('tr_own') === KEY) localStorage.removeItem('tr_own'); } catch (x) {}
       askKey(); setSync(''); $('#key-err').textContent = 'Ten link nie działa (niepełny albo nieaktualny). Skopiuj cały link od trenera jeszcze raz albo poproś o nowy.'; return; }
-    if (!cached) { $('#main').innerHTML = '<div class="empty">Błąd: ' + esc(e.message) + '</div>'; setSync('błąd'); }
-    else setSync(e instanceof TypeError ? 'offline – ostatnie dane' : 'błąd serwera – ostatnie dane');   // TypeError = brak sieci (fetch), reszta = odpowiedź z błędem
+    if (!cached) { $('#main').innerHTML = '<div class="empty">Błąd: ' + esc(e.message) + '</div>'; setSync('err'); }
+    else setSync(e instanceof TypeError ? 'net' : 'srv');   // TypeError = bez połączenia (fetch; navigator.onLine rozróżnia „Bez sieci”), reszta = odpowiedź z błędem
   });
 }
 /** świeże dane z serwera bez zmiany ekranu i bieżącej jednostki (najpierw wysyła kolejkę) */
@@ -796,8 +891,10 @@ function refreshData(skip){
     if (skip && skip()) return;                                  // samo odświeżanie: w międzyczasie zaczęło się wpisywanie → bez śladu, następnym razem
     try { localStorage.setItem(DK, JSON.stringify(d)); } catch (e) {} qsTrim(t0);
     const w = cur.week, dd = cur.day;
-    useData(d); cur.week = w; cur.day = dd; render(); setSync('gotowe');
-  }).catch(() => {});
+    const was = LIVE ? kSets() : null;
+    useData(d); syncAt(); cur.week = w; cur.day = dd; render(); setSync(qGet().length ? 'queue' : 'ok');
+    if (was) freshMark([...kSets()].filter(i => !was.has(i)));
+  }).catch(e => { if (!/^Logowanie: /.test(String(e && e.message))) setSync(qGet().length ? 'queue' : e instanceof TypeError ? 'net' : 'srv'); });
 }
 // Samo odświeżanie (3.12.2026, docs/zmiany/2026-12-03-odswiezanie.md): „Prowadź” co 20 s, klient w trakcie treningu co 30 s,
 // każdy po powrocie z tła; tylko gdy nic nie robisz, bo render() przerysowuje Trening (niezapisane wiersze i wybory żyją tylko w DOM).
@@ -1140,7 +1237,9 @@ function openHelp(open){
           <div class="hp-b">${hpPs(ps)}${t.wel ? `<button type="button" class="btn" data-wel>${esc(t.wel)}</button>` : ''}</div></details>`; }).join('')}</div>` : ''; }).join('')}
       <div class="hp-gr"><h3 class="hp-g">Słowniczek</h3><dl class="hp-dl">${words.map(w => `<div data-k="${esc(low(w.s + ' ' + w.t))}"><dt>${esc(w.s)}</dt><dd>${esc(w.t)}</dd></div>`).join('')}</dl></div></div>
     <p class="tip" id="hp-none" hidden>Nic nie znalazłem. Zapytaj trenera w komentarzu do treningu.</p>
+    ${verHtml()}
     <button type="button" class="btn" data-close>Zamknij</button>`);
+  verFill();
   $('#sheet-t').focus({ preventScroll: true });                   // bez klawiatury na start: wyszukiwarka dopiero po dotknięciu
   if (cards.length) { nwMark(cards.map(n => n.id)); helpDot(); nwDraw(); }
   const wb = $('#sheet-in [data-wel]'); if (wb) wb.onclick = () => { closeSheet(); welOpen(); };
@@ -3093,7 +3192,7 @@ function renderTrening(){
     const ct = $('#cut'); if (ct) ct.onclick = () => { closeSheet(); openCut(); };
     const fa = $('#fold-all'); if (fa) fa.onclick = () => { closeSheet(); foldAll(); };
     $('#fx-sw').onclick = () => { closeSheet(); fxSet(!fx); };
-    $('#u-ref').onclick = () => { closeSheet(); setSync('wczytuję…'); AR_AT = Date.now(); refreshData().then(() => { if ($('#sync').textContent === 'wczytuję…') { setSync('offline – ostatnie dane'); toast('Brak sieci. Spróbuj za chwilę.'); } }); };
+    $('#u-ref').onclick = () => { closeSheet(); syncTry(); };
     const uc = $('#u-cal'); if (uc) uc.onclick = () => { const l = unitList(), u = l.find(x => x.week === cur.week && x.day === cur.day), m = mondayOf(u.date);
       openCal(u, l.filter(x => calOk(x) && x.date >= m && x.date <= addDays(m, 6))); };
     const ur = $('#u-reset'); if (ur) ur.onclick = () => openReset(s0);
@@ -5046,4 +5145,15 @@ setInterval(() => { if (!document.hidden) introMark(); }, 60000);
 introRun();
 if (!document.hidden) introMark();
 load();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (SW_GO) location.reload(); });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    const seen = w => { if (w && navigator.serviceWorker.controller) { SW_NEW = w; nvDraw(); } };
+    if (reg.waiting && navigator.serviceWorker.controller) {          // nowa wersja czeka od poprzedniej wizyty: przy otwarciu wchodzi sama (raz na minutę, bez pętli)
+      let last = 0; try { last = +sessionStorage.getItem('sw_go') || 0; } catch (e) {}
+      if (Date.now() - last > 6e4) { try { sessionStorage.setItem('sw_go', String(Date.now())); } catch (e) {} SW_NEW = reg.waiting; return swApply(); }
+      seen(reg.waiting);
+    }
+    reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') seen(w); }); });
+  }).catch(() => {});
+}

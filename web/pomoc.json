@@ -1,6 +1,7 @@
 {
   "_": "Pomoc klienta (ekran „Pomoc” pod ? w górnym pasku, docs/wyglad.md). Tekst zwykły, **pogrubienie** w gwiazdkach. t = oba tryby, prosty / pro = dopisek tylko w tym trybie. nowe: najnowsze na górze, id nie zmieniaj (pamięć „przeczytane” w telefonie).",
   "nowe": [
+    { "id": "2026-12-04-stan", "d": "2026-12-04", "h": "Widać, czy wszystko jest wysłane", "t": ["Napis w górnym pasku pokazuje godzinę ostatniego połączenia (**● 18:42**) albo ostrzeżenie, gdy zapisy czekają na zasięg. Dotknij go, żeby zobaczyć szczegóły. Nowa wersja aplikacji pyta teraz o **Odśwież**, zamiast zmieniać się po cichu."] },
     { "id": "2026-12-01-strony", "d": "2026-12-01", "h": "Lewa i prawa strona osobno",
       "t": ["Ćwiczenie „na stronę” (np. 10/str) ma w serii dwa pola: **L** i **P**. Wpisz, ile zrobiła każda strona. Stoper przy serii na czas mierzy obie strony po kolei."] },
     { "id": "2026-12-01", "d": "2026-12-01", "h": "Pomoc i słowniczek pod ?",
@@ -66,8 +67,10 @@
     { "h": "Telefon", "tematy": [
       { "id": "instalacja", "h": "Aplikacja na ekranie głównym", "k": "ikona ekran główny instaluj iphone android",
         "t": ["Dodaj aplikację na ekran główny, żeby otwierała się jak zwykła aplikacja i działała bez zasięgu."], "wel": "Pokaż, jak to zrobić" },
-      { "id": "offline", "h": "Bez zasięgu", "k": "zasięg internet offline żółte",
-        "t": ["Plan i Twoje serie są w telefonie. Serie zapisane bez zasięgu czekają (żółte pole) i wyślą się same, gdy zasięg wróci. Filmy wymagają zasięgu."] }
+      { "id": "offline", "h": "Bez zasięgu", "k": "zasięg internet offline żółte połączenie napis kropka godzina wersja aktualizacja",
+        "t": ["Plan i Twoje serie są w telefonie. Serie zapisane bez zasięgu czekają (żółte pole) i wyślą się same, gdy zasięg wróci. Filmy wymagają zasięgu.",
+          "Napis w górnym pasku: **● 18:42** znaczy, że wszystko jest wysłane (godzina ostatniego połączenia). **Bez sieci** albo **2 zapisy czekają** na pomarańczowym tle znaczy, że zapisy są w telefonie i poczekają. Dotknij napisu, żeby zobaczyć szczegóły i spróbować od razu.",
+          "Gdy pojawi się pasek **Jest nowa wersja**, dotknij **Odśwież**. Jeśli go zamkniesz, nowa wersja włączy się przy następnym otwarciu aplikacji."] }
     ] }
   ],
   "slowa": [

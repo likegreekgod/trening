@@ -374,7 +374,8 @@ test('panel: logowanie przyciskiem Google → ekran Dziś (liczby, kto dziś tre
   assert.deepEqual(await p.$$eval('#rail-kl a', a => a.map(x => x.textContent)), ['Ania', 'Bartek', 'Celina', 'Darek']);   // klienci w menu, alfabetycznie
   assert.deepEqual(await p.$$eval('.todo .chip', a => a.map(x => x.textContent.replace(/\s+/g, ' ').trim())), ['Wszystko 6', 'Sygnały 1', 'Filmy 1', 'Odpowiedzi 2', 'Bloki i plany 2']);
   assert.equal(await p.$('table.kl'), null, 'tabela klientów jest na ekranie Klienci');
-  assert.match(await p.textContent('#at'), /dane z/);
+  assert.match(await p.textContent('#at'), /^podsumowania z /);
+  assert.match(await p.textContent('#at-r'), /^odświeżone \d\d:\d\d$/);   // dwie godziny (U13 przeglądu UX 3.12)
   assert.equal(await p.textContent('#av'), 'T');                 // inicjał z biletu (atrapa ma tylko adres)
   await shot(p, 'trener-pulpit-jasny.png');
   // odświeżenie strony: bilet zapamiętany, bez ponownego logowania
@@ -414,6 +415,7 @@ test('panel: karta klienta (przegląd, sesje, bloki, dyspozycja)', async () => {
   // frekwencja 8 tygodni (tyg. 5–12): opuszczony tyg. 5 T2, czwartek tyg. 12 jeszcze przed klientem; 4 tygodnie bez braków
   assert.match(await p.textContent('#att .atn'), /^93%14 z 15 treningów z planu · 8 tyg\.ostatnie 4 tyg\.: 100% \(7 z 7\)$/);
   assert.equal(await p.textContent('#att .atb'), 'Blok B2 · tydz. 6 z 6');
+  assert.equal(await p.getAttribute('#att .hq', 'href'), '#pomoc/frekwencja');
   assert.match(await p.getAttribute('#att', 'class'), /lv-ok/);
   assert.deepEqual(await p.$$eval('#att .atw li b', a => a.map(x => x.textContent)), ['1/2', '2/2', '2/2', '2/2', '2/2', '2/2', '2/2', '1/2']);
   assert.equal(await p.$$eval('#att .atw li:first-child i.m', a => a.length), 1);
