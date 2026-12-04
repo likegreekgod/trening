@@ -240,7 +240,17 @@ function todoItems(){
   return out.sort((a, b) => a.o - b.o);
 }
 /* ---------- Dziś w kajecie (4.12, docs/wyglad.md „Kajet”): post-ity „Dziś na sali”, „Do zrobienia” do odhaczenia, „Odpisali” na karteczkach ---------- */
-const CHK = {};                                  // odhaczone sprawy „Do zrobienia” (na razie tylko w pamięci strony; zapis na serwerze w następnym PR-ze)
+/* odhaczone sprawy „Do zrobienia”: na serwerze (trPulpit.odhaczone, trOdhacz → właściwość TR_ODHACZ); CHKP = wysłane, jeszcze bez odpowiedzi */
+const CHKP = {};
+let CHKN = 0;
+const chk = k => k in CHKP ? CHKP[k].on : !!(PUL && (PUL.odhaczone || []).includes(k));
+async function chkSet(k, on){
+  const n = ++CHKN; CHKP[k] = { on, n }; renderDzis();
+  try { const r = await api('trOdhacz', k, on, dzNotes().map(x => x.key)); if (PUL && CHKP[k] && CHKP[k].n === n) PUL.odhaczone = r.odhaczone; }
+  catch (e) { if (e.auth) return guard(Promise.reject(e)).catch(() => {}); if ($('.todo2')) alertBox(new Error('Nie zapisałem odhaczenia: ' + e.message)); }
+  finally { if (CHKP[k] && CHKP[k].n === n) delete CHKP[k]; }
+  if ($('.todo2')) renderDzis();
+}
 const DZ_ICO = { Filmy: 'play', Pakiet: 'warn', 'Następny': 'cal', Bloki: 'folder', Sesja: 'reply', Film: 'play', Otwórz: 'list', Zamknij: 'folder', Kalendarz: 'cal', Zdecyduj: 'cal', Sprawdź: 'warn' };
 /** akcja sprawy jako ikona w kółku z podpisem (link „sb” z todoItems / Odpisali) */
 const dzIco = a => a.replace(/>([^<>]+)<\/(a|button)>$/, (m, t, tag) => DZ_ICO[t.trim()] ? '>' + ik(DZ_ICO[t.trim()]) + '<span>' + t + '</span></' + tag + '>' : m).replace('class="sb"', 'class="sb szic"');
@@ -269,8 +279,8 @@ function renderDzis(){
   const wk = PUL.clients.reduce((a, c) => { const f = frac(c.week); return [a[0] + f[0], a[1] + f[1]]; }, [0, 0]);
   const d = new Date(PUL.today + 'T12:00:00Z'), lead = dz.findIndex(u => u.st !== 'done');
   const ids = [...new Set(dz.filter(u => u.st !== 'done').map(u => u.id))];   // para: dwóch klientów naraz w jednym oknie (para.html)
-  const ns = dzNotes(), left = ns.filter(n => !CHK[n.key]).length;
-  const todo = '<section class="pgn todo2"><h2>Do zrobienia <small>zostało ' + left + ' z ' + ns.length + '</small></h2>' + (ns.length ? ns.map(n => '<div class="ck' + (CHK[n.key] ? ' on' : '') + (n.bad ? ' bad' : '') + '"><button type="button" class="box" data-ck="' + esc(n.key) + '" aria-pressed="' + !!CHK[n.key] + '" aria-label="Odhacz: zrobione"></button><div class="tx"><span>' + n.html + '</span><small>' + esc(n.d) + '</small></div>' + dzIco(n.a) + '</div>').join('') +
+  const ns = dzNotes(), left = ns.filter(n => !chk(n.key)).length;
+  const todo = '<section class="pgn todo2"><h2>Do zrobienia <small>zostało ' + left + ' z ' + ns.length + '</small></h2>' + (ns.length ? ns.map(n => '<div class="ck' + (chk(n.key) ? ' on' : '') + (n.bad ? ' bad' : '') + '"><button type="button" class="box" data-ck="' + esc(n.key) + '" aria-pressed="' + chk(n.key) + '" aria-label="Odhacz: zrobione"></button><div class="tx"><span>' + n.html + '</span><small>' + esc(n.d) + '</small></div>' + dzIco(n.a) + '</div>').join('') +
     '<p class="leg"><i class="lb"></i> kliknij kwadrat, gdy sprawa jest załatwiona</p>' : '<p>Nic pilnego.</p>') + '</section>';
   const reps = (PUL.replies || []).slice(0, 4).map((r, i) => '<div class="post" style="--rot:' + (i % 2 ? 1.2 : -1) + 'deg"><b>' + esc(r.name) + '</b> odpisał' + (/a$/.test(r.name) ? 'a' : '') + ':<p>' + esc(r.text) + '</p><small>' + esc(dowDm(r.at)) + ' · ' + esc(r.title) + '</small>' +
     dzIco('<a class="sb" href="' + (r.film ? '#filmy/' + encodeURIComponent(r.id) : kHref(r.id, 'sesje')) + '"' + (r.film ? ' data-rvk="' + esc(r.file + '|' + r.set) + '"' : '') + '>' + (r.film ? 'Film' : 'Sesja') + '</a>') + '</div>').join('');
@@ -279,7 +289,7 @@ function renderDzis(){
     '<section class="pgn"><h1>Dziś na sali</h1>' + (dz.length ? '<div class="r5g">' + dz.map((u, i) => dzPost(u, i === lead)).join('') + '</div>' : '<p>Nikt nie ma dziś treningu w planie i nikt jeszcze nic nie zapisał.</p>') +
     (ids.length > 1 ? '<div class="para"><a class="b dz-para" href="' + paraHref([], ids) + '">' + ik('pair') + ' Prowadź parę</a></div>' : '') + '</section>' +
     '<div class="cols">' + todo + (reps ? '<section class="pgn rp"><h2>Odpisali</h2><div class="posts">' + reps + '</div></section>' : '') + '</div>' + asyCard();
-  document.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => { CHK[b.dataset.ck] = !CHK[b.dataset.ck]; renderDzis(); });
+  document.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => chkSet(b.dataset.ck, !chk(b.dataset.ck)));
   document.querySelectorAll('[data-rvk]').forEach(a => a.onclick = () => { VALL = true; VSEL = a.dataset.rvk; VWIN = true; });   // skomentowany film: lista „Wszystkie”, od razu ten film
   document.querySelectorAll('[data-asygo]').forEach(b => b.onclick = () => { const c = document.getElementById('asy'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   asyBind();

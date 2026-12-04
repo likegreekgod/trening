@@ -163,7 +163,9 @@ async function page(calls, opt = {}) {
     if (b.fn === 'trConfig') out = { ok: true, result: { clientId: 'test.apps.googleusercontent.com', ready: opt.ready !== false } };
     else if (!b.token) out = { ok: false, error: 'Logowanie: brak biletu' };
     else if (st.authFail > 0) { st.authFail--; out = { ok: false, error: 'Logowanie: bilet wygasł' }; }
-    else if (b.fn === 'trPulpit' || b.fn === 'trPrzelicz') out = { ok: true, result: Object.assign({}, PULPIT, b.fn === 'trPrzelicz' ? { at: TODAY + 'T09:30:00.000Z' } : {}, opt.diskLow ? { dysk: { used: 13.5 * 1024 ** 3, limit: 15 * 1024 ** 3, free: 1.5 * 1024 ** 3, low: true } } : {},
+    else if (b.fn === 'trOdhacz') { await new Promise(res => setTimeout(res, 80));   // „Do zrobienia”: odhaczenie na serwerze (Trener.gs odhSet_)
+      const a = new Set(b.args[2]); st.odh = (st.odh || []).filter(k => a.has(k) && k !== b.args[0]).concat(b.args[1] ? [b.args[0]] : []); out = { ok: true, result: { odhaczone: st.odh } }; }
+    else if (b.fn === 'trPulpit' || b.fn === 'trPrzelicz') out = { ok: true, result: Object.assign({}, PULPIT, { odhaczone: st.odh || [] }, b.fn === 'trPrzelicz' ? { at: TODAY + 'T09:30:00.000Z' } : {}, opt.diskLow ? { dysk: { used: 13.5 * 1024 ** 3, limit: 15 * 1024 ** 3, free: 1.5 * 1024 ** 3, low: true } } : {},
       opt.pkg ? { clients: PULPIT.clients.map(c => PKG[c.id] ? Object.assign({}, c, { pkg: PKG[c.id] }) : c) } : {},
       opt.agent ? { agent: [{ pid: 'ania|z|1', id: 'ania', name: 'Ania', at: TODAY, typ: 'czerwona_flaga', zgl: true, pilne: true, text: 'Drętwienie palców przy martwym ciągu', why: '' },
         { pid: 'ania|p|2', id: 'ania', name: 'Ania', at: TODAY, typ: 'zamiana', zgl: false, pilne: false, text: 'Przysiad → Przysiad przedni', why: 'barki bolą przy gryfie', week: 12, day: 'D1', nr: 1, ex: 'Przysiad', to: 'Przysiad przedni' },
@@ -366,13 +368,15 @@ test('panel: logowanie przyciskiem Google → ekran Dziś (liczby, kto dziś tre
   assert.equal(await p.$$eval('.r5 .pb', a => a.length), 1);
   assert.deepEqual(await p.$$eval('.r5 .sb', a => a.map(x => x.classList.contains('acc'))), [true, false, false]);   // jeden główny na ekranie: pierwszy do poprowadzenia
   assert.equal(await p.getAttribute('.r5[data-dz^="ania|"]', 'style'), '--c:var(--k0)');   // kolor klienta jak w Kalendarzu
-  // „Do zrobienia”: czerwony sygnał, filmy, koniec planu, bloki do zamknięcia w jednej sprawie; kwadrat odhacza (na razie tylko w pamięci strony)
+  // „Do zrobienia”: czerwony sygnał, filmy, koniec planu, bloki do zamknięcia w jednej sprawie; kwadrat odhacza i zapisuje na serwerze (trOdhacz)
   const todo = await p.$$eval('.todo2 .ck .tx span', a => a.map(x => x.textContent));
   assert.deepEqual(todo, ['Ania: ból 5/10 kolano', 'Ania: 2 filmy bez komentarza', 'Bartek: plan kończy się za 5 dni', 'zamknąć 1 blok']);
   assert.match(await p.textContent('.todo2 h2'), /zostało 4 z 4/);
   await p.click('.todo2 .ck:nth-of-type(2) .box');
   assert.match(await p.textContent('.todo2 h2'), /zostało 3 z 4/);
   assert.equal(await p.getAttribute('.todo2 .ck:nth-of-type(2) .box', 'aria-pressed'), 'true');
+  const odh = (await waitCalls(calls, 'trOdhacz', 1))[0].args;
+  assert.deepEqual(odh, ['film|Ania: 2 filmy bez komentarza', true, ['sig|Ania: ból 5/10 kolano', 'film|Ania: 2 filmy bez komentarza', 'blok|Bartek: plan kończy się za 5 dni', 'blok|1']]);
   // „Odpisali”: karteczki z odpowiedziami klientów
   assert.deepEqual(await p.$$eval('.rp .post', a => a.map(x => x.querySelector('b').textContent)), ['Ania', 'Bartek']);
   assert.equal(await p.textContent('#n-filmy'), '2');
@@ -384,8 +388,15 @@ test('panel: logowanie przyciskiem Google → ekran Dziś (liczby, kto dziś tre
   assert.equal(await p.textContent('#av'), 'T');                 // inicjał z biletu (atrapa ma tylko adres)
   await shot(p, 'trener-pulpit-jasny.png');
   // odświeżenie strony: bilet zapamiętany, bez ponownego logowania
+  await p.waitForTimeout(150);   // odpowiedź trOdhacz (atrapa: 80 ms)
   await p.reload(); await p.waitForSelector('.r5');
   assert.equal(await p.isVisible('#login'), false);
+  // odhaczenie przeżyło odświeżenie (z trPulpit.odhaczone); drugie dotknięcie cofa
+  assert.match(await p.textContent('.todo2 h2'), /zostało 3 z 4/);
+  assert.equal(await p.getAttribute('.todo2 .ck:nth-of-type(2) .box', 'aria-pressed'), 'true');
+  await p.click('.todo2 .ck:nth-of-type(2) .box');
+  assert.match(await p.textContent('.todo2 h2'), /zostało 4 z 4/);
+  assert.equal((await waitCalls(calls, 'trOdhacz', 2))[1].args[1], false);
   // przeliczenie
   await p.click('#recalc'); await p.waitForFunction(() => /09:30|10:30/.test(document.querySelector('#at').textContent));
   // stary adres pulpitu prowadzi do ekranu Dziś

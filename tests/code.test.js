@@ -330,6 +330,30 @@ test('trKlientOf_ i trKlientVals_: klienci w panelu trenera (ustawienia ↔ wier
   ['trKlienci', 'trKlientUstaw', 'trKlientNowy', 'trKlientLink', 'trMail', 'trMailUstaw', 'trMailProba'].forEach(n => { assert.ok(C.TR_FNS[n], n); assert.equal(C.API_FNS[n], undefined); });
 });
 
+test('odhSet_: „Do zrobienia” w panelu – odhaczenia na serwerze', () => {
+  assert.ok(C.TR_FNS.trOdhacz); assert.equal(C.API_FNS.trOdhacz, undefined); assert.equal(C.LIVE_FNS.trOdhacz, undefined);
+  assert.deepEqual(C.odhList_(''), []); assert.deepEqual(C.odhList_('zepsute'), []); assert.deepEqual(C.odhList_('[1]'), []);
+  const A = 'sig|Ania: ból 5/10 kolano', B = 'film|Ania: 2 filmy bez komentarza';
+  let r = C.odhSet_('', A, true, [A, B], '2026-12-04T10:00:00Z');
+  assert.deepEqual(r.list, [A]); assert.deepEqual(C.odhList_(r.raw), [A]);
+  r = C.odhSet_(r.raw, B, true, [A, B], '2026-12-04T11:00:00Z');
+  assert.deepEqual(r.list, [B, A], 'najnowsze pierwsze');
+  r = C.odhSet_(r.raw, A, false, [A, B], '2026-12-04T12:00:00Z');
+  assert.deepEqual(r.list, [B], 'drugie dotknięcie cofa');
+  // sprawa zniknęła z listy (np. film skomentowany: inny tekst) → jej odhaczenie też; gdy wróci, znowu do zrobienia
+  r = C.odhSet_(r.raw, A, true, [A], '2026-12-04T13:00:00Z');
+  assert.deepEqual(r.list, [A]);
+  r = C.odhSet_(r.raw, B, false, undefined, '2026-12-04T14:00:00Z');
+  assert.deepEqual(r.list, [A], 'bez alive nic nie znika');
+  assert.match(C.odhSet_('', '  ', true, [], 'x').error, /Brak/);
+  assert.match(C.odhSet_('', 'x'.repeat(301), true, [], 'x').error, /Za długi/);
+  // limit właściwości skryptu: najstarsze odpadają
+  let raw = ''; const keys = [];
+  for (let i = 0; i < 60; i++) { const k = 'sig|' + 'k'.repeat(250) + i; keys.push(k); raw = C.odhSet_(raw, k, true, keys, '2026-12-04T10:' + String(i).padStart(2, '0') + ':00Z').raw; }
+  assert.ok(raw.length <= 8000); const l = C.odhList_(raw);
+  assert.ok(l.includes(keys[59]) && !l.includes(keys[0]));
+});
+
 test('computeOverview_: przegląd klientów – sygnały, zaległe, koniec planu, kolejność wg pilności', () => {
   const today = '2026-10-12';                                                  // poniedziałek
   const P = (k, j, data, nr, cw, x) => Object.assign({ klient: k, tydzien: 1, jednostka: j, data, nr, cwiczenie: cw, prio: 'A', serie: 3, powt: '5', kg: 80 }, x || {});
