@@ -943,16 +943,32 @@ function askKey(){
     <label class="fl">Link od trenera lub kod<input id="key-in" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…?k=… albo k…"></label>
     <div class="hint" id="key-err" role="alert"></div>
     <button type="button" class="btn${paste ? '' : ' p'}" id="key-go">Otwórz aplikację</button></section>`;
-  const go = () => {
-    const k = TL.keyFrom($('#key-in').value);
-    if (!k) { $('#key-err').textContent = 'Nie rozpoznaję linku ani kodu. Skopiuj cały link od trenera.'; return; }
+  const err = t => { $('#key-err').textContent = t; };
+  const go = raw => {
+    const k = TL.keyFrom(typeof raw === 'string' ? raw : $('#key-in').value);   // raw = tekst ze schowka z końcami linii (pole <input> je usuwa)
+    if (!k) { err($('#key-in').value.trim() ? 'Nie rozpoznaję linku ani kodu. Skopiuj cały link od trenera.' : 'Pole jest puste. Wklej link od trenera.'); return; }
     try { localStorage.setItem('key', k); } catch (e) {}
     location.replace(location.pathname + '?k=' + encodeURIComponent(k));
   };
-  $('#key-go').onclick = go;
+  $('#key-go').onclick = () => go();
+  // 4.12 (docs/zmiany/2026-12-04-wklejanie-linku.md): iPhone po „Wklej skopiowany link” pokazuje mały dymek „Wklej” nad przyciskiem
+  // i czeka; bez podpowiedzi wyglądało to jak „nic się nie dzieje”. Link skopiowany z komunikatora bywa w schowku tylko jako adres
+  // (bez zwykłego tekstu), wtedy readText daje pusty tekst: druga próba przez clipboard.read() i text/uri-list.
+  const clipText = () => navigator.clipboard.readText().then(t => TL.keyFrom(t) || !navigator.clipboard.read ? t
+    : navigator.clipboard.read().then(items => Promise.all(items.flatMap(it => ['text/uri-list', 'text/plain'].filter(y => it.types.includes(y))
+      .map(y => it.getType(y).then(b => b.text())))).then(a => a.find(x => TL.keyFrom(x)) || t)).catch(() => t));
   const kp = $('#key-paste');
-  if (kp) kp.onclick = () => navigator.clipboard.readText().then(t => { $('#key-in').value = t; go(); })
-    .catch(() => { $('#key-err').textContent = 'Nie udało się wkleić. Przytrzymaj pole niżej i wybierz „Wklej”.'; $('#key-in').focus(); });
+  if (kp) kp.onclick = () => {
+    if (TL.welPlatform(navigator.userAgent, navigator.maxTouchPoints) === 'ios') err('Dotknij „Wklej” w małym dymku nad przyciskiem.');
+    clipText().then(t => {
+      t = String(t || ''); $('#key-in').value = t.trim();
+      if (!t.trim()) { err('Schowek jest pusty. Najpierw w wiadomości od trenera przytrzymaj link i wybierz „Kopiuj”, potem wróć tutaj.'); return; }
+      go(t);
+    }).catch(() => { err('Nie udało się wkleić. Przytrzymaj pole niżej i wybierz „Wklej”.'); $('#key-in').focus(); });
+  };
+  // wklejenie prosto w pole (przytrzymaj → Wklej): rozpoznany link otwiera aplikację od razu, bez szukania przycisku
+  $('#key-in').oninput = e => { if (e.inputType === 'insertFromPaste' && TL.keyFrom($('#key-in').value)) go(); };
+  $('#key-in').onpaste = e => { const t = e.clipboardData && e.clipboardData.getData('text'); if (t && TL.keyFrom(t)) { e.preventDefault(); $('#key-in').value = t.replace(/\s+/g, ' ').trim(); go(t); } };
   $('#key-in').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 // ostatnio otwarta jednostka (cu_<klucz>): po zamknięciu aplikacji w tle wraca do niej tego samego dnia, a nie do dzisiejszej (lib keepUnit)

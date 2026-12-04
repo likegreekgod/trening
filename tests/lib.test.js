@@ -788,6 +788,10 @@ test('keyFrom: klucz z linku albo samego kodu', () => {
   assert.equal(L.keyFrom('(https://x/trening/?k=k0123456789a)”'), 'k0123456789a');
   assert.equal(L.keyFrom('https://x/trening/?k=k0123456789a%E2%80%9D'), 'k0123456789a');
   assert.equal(L.keyFrom('k0123'), '');
+  // pole <input> usuwa końce linii: link z wiadomości „…?k=k0123456789a⏎Ten sam link tam wklej” wkleja się sklejony (4.12)
+  assert.equal(L.keyFrom('https://x/trening/?k=k0123456789aTen sam link tam wklej'), 'k0123456789a');
+  assert.equal(L.keyFrom('https://x/trening/?k=k0123456789a\nTen sam link'), 'k0123456789a');
+  assert.equal(L.keyFrom('\u200e[10:24, 4.12.2026] Trener: https://x/trening/?k=k0123456789a'), 'k0123456789a');
   assert.equal(L.keyFrom('https://x/trening/'), '');
   assert.equal(L.keyFrom(''), '');
 });

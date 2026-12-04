@@ -132,6 +132,35 @@ test('bez klucza: sam kod też działa', async () => {
   await ctx.close();
 });
 
+test('bez klucza: „Wklej skopiowany link” (pusty schowek = komunikat, wiadomość z komunikatora = wejście) i wklejenie w pole', async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls);
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base.replace(/\/$/, '') });
+  await p.goto(base); await p.waitForSelector('#key-paste');
+  await p.evaluate(() => navigator.clipboard.writeText(''));
+  await p.click('#key-paste');
+  await p.waitForFunction(() => /Schowek jest pusty/.test(document.querySelector('#key-err').textContent));
+  assert.equal(calls.length, 0);
+  await p.fill('#key-in', ''); await p.click('#key-go');
+  assert.match(await p.textContent('#key-err'), /Pole jest puste/);
+  // tak kopiuje WhatsApp kilka wiadomości: data, nadawca, niewidoczne znaki kierunku pisma
+  await p.evaluate(() => navigator.clipboard.writeText('\u200e[10:24, 4.12.2026] Trener: https://trener.example/trening/?k=k0123456789a\nTen sam link tam wklej'));
+  await p.click('#key-paste'); await p.waitForSelector('.set[data-o="1"]');
+  assert.equal(calls.find(c => c.fn === 'getData').key, 'k0123456789a');
+  assert.equal(await p.evaluate(() => localStorage.getItem('key')), 'k0123456789a');
+  await ctx.close();
+  // przytrzymaj pole → Wklej: bez szukania przycisku
+  const c2 = [], b = await page(c2);
+  await b.p.goto(base); await b.p.waitForSelector('#key-in');
+  await b.p.focus('#key-in');
+  await b.p.evaluate(() => { const i = document.querySelector('#key-in'); i.value = 'https://trener.example/trening/?k=kABCDEF01234';
+    i.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste', bubbles: true })); });
+  await b.p.waitForSelector('.set[data-o="1"]');
+  assert.equal(c2.find(c => c.fn === 'getData').key, 'kABCDEF01234');
+  assert.deepEqual([...p.errors, ...b.p.errors], []);
+  await b.ctx.close();
+});
+
 test('z kluczem: plan, tryb prosty, kompleks 1+1 = 2, zapis serii przez API', async () => {
   const calls = [];
   const { ctx, p } = await page(calls);

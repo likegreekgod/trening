@@ -1901,7 +1901,9 @@
     const t = String(v || '').trim();
     const m = t.match(/[?&#]k=([^&#\s]+)/);
     if (m) { let v = m[1]; try { v = decodeURIComponent(v); } catch (e) {}   // klucz to litery i cyfry: kropka, nawias, gwiazdki, cudzysłów z wklejonego zdania odpadają
-      const c = v.match(/^[0-9a-z]+/i); return c ? c[0] : ''; }
+      // klucz ma zawsze k + 11 znaków hex: pole <input> usuwa końce linii, więc „…?k=k26b…510⏎Ten sam link” wkleja się jako
+      // „…510Ten”; bez tego przycięcia telefon wysyłał zły klucz i dostawał „Brak dostępu” (4.12, docs/zmiany/2026-12-04-wklejanie-linku.md)
+      const c = v.match(/^k[0-9a-f]{11}/i) || v.match(/^[0-9a-z]+/i); return c ? c[0] : ''; }
     const c = t.match(/(?:^|[^0-9a-z])(k[0-9a-f]{11})(?![0-9a-z])/i);
     return c ? c[1] : '';
   };
