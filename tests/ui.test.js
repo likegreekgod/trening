@@ -2384,10 +2384,11 @@ test('Błędy aplikacji: zgłoszenie do arkusza, ten sam błąd raz dziennie', a
   const { ctx, p } = await page(calls);
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   await p.evaluate(() => { setTimeout(() => { throw new Error('test błędu'); }, 0); setTimeout(() => { throw new Error('test błędu'); }, 5); });
-  await p.waitForTimeout(300);
+  await callsOf(calls, 'logError'); await p.waitForTimeout(300);   // drugie zgłoszenie miałoby czas dojść
   const e = calls.filter(c => c.fn === 'logError').map(c => c.args[0]);
   assert.equal(e.length, 1);
   assert.equal(e[0].kind, 'js'); assert.match(e[0].msg, /test błędu/);
+  assert.equal(typeof e[0].ver, 'string');   // numer wersji z sw.js (pusty, gdy strona bez service workera)
   await ctx.close();
 });
 
