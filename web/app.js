@@ -2023,7 +2023,7 @@ function renderPostep(){
   if (PT === 'cialo' && bodyOn()) cialoBind(today);
   const on = document.querySelector('#postep .tabs .on'), tb = on && on.parentNode;   // wybrana zakładka widoczna, gdy pasek się przewija
   if (tb && (on.offsetLeft + on.offsetWidth > tb.scrollLeft + tb.clientWidth || on.offsetLeft < tb.scrollLeft)) tb.scrollLeft = on.offsetLeft - 16;
-  if (tb) { const fade = () => { tb.classList.toggle('fl', tb.scrollLeft > 2); tb.classList.toggle('fr', tb.scrollLeft + tb.clientWidth < tb.scrollWidth - 2); }; tb.onscroll = fade; fade(); }   // zanikanie na krawędzi = dalej są zakładki
+  if (tb) { const fade = () => { tb.classList.toggle('fdl', tb.scrollLeft > 2); tb.classList.toggle('fdr', tb.scrollLeft + tb.clientWidth < tb.scrollWidth - 2); }; tb.onscroll = fade; fade(); }   // zanikanie na krawędzi = dalej są zakładki; nie „fl” / „fr”: .fl to etykieta pola (display:grid), pasek przestawiał się w siatkę i zakładki uciekały spod palca (4.12)
   document.querySelectorAll('#postep [data-pb]').forEach(b => b.onclick = () => { PBL = b.dataset.pb; renderPostep(); });
   document.querySelectorAll('#postep [data-pw]').forEach(b => b.onclick = () => {
     const d = +b.dataset.pw, now = mondayOf(localDate()), m = d ? addDays(PWS || PWK || now, 7 * d) : now;
