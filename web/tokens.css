@@ -23,6 +23,11 @@
       --pv-bg:#0b0d0c;--pv-ink:#e8ece9;--pv-muted:#aab3ae;--pv-ctl:rgba(20,22,21,.94);--pv-btn:#262a28;--pv-line:#3a3f3c;--pv-on:#e9e4d0;--pv-on-ink:#111111;--pv-glass:rgba(0,0,0,.6);--pv-white:#ffffff;
       --intro-bg:#17241d;--intro-ink:#f3f1e8;--intro-acc:#e0a34a;--intro-muted:#a3ab86;
       --bar:#31473a;--bar-ink:#ffffff;--bar-muted:#cfdcd5;--bar-line:#4c6555;--view-bar:#2a5ea8;
+      /* kajet panelu trenera (4.12, docs/wyglad.md „Kajet”): te same w obu motywach.
+         Jasny: kartka --paper na okładce --bar, karteczka --note, fiszki menu --flag-a (praca) i --flag-b (warsztat).
+         Ciemny: tablica --board bez ramy, kreda wg roli (tytuł, liczba, podpis, odhaczenie, zła liczba). */
+      --paper:#f3f1e8;--note:#fbe7a1;--note-ink:#26302a;--flag-a:#e0a34a;--flag-b:#a3ab86;--flag-ink:#17221c;
+      --board:#25332b;--chalk:#efece2;--chalk-title:#f1c27a;--chalk-num:#9fd3b2;--chalk-cap:#c3cba5;--chalk-bad:#ee8f78;
       --shadow:0 1px 2px rgba(23,34,28,.06),0 4px 14px rgba(23,34,28,.05);
       /* akcja główna: jedna na ekranie (wariant A z 1.12: kolor akcentu) */
       --cta:var(--accent);--on-cta:var(--on-accent);

@@ -96,6 +96,19 @@
   .s-warn{max-width:520px;margin:6px 0 10px;background:var(--surface);border-radius:var(--r);box-shadow:inset 5px 0 0 var(--warn),var(--shadow);padding:10px 14px 12px 18px;font-size:15px}
   .s-warn ul{margin:6px 0 10px;padding-left:18px}
   .nvd span{flex:1}
+  .kj{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+  .kj-p{border-radius:var(--r-s);padding:16px;display:grid;gap:12px;align-content:start}
+  .kj-p.pa{background:var(--paper);color:var(--flag-ink);box-shadow:0 0 0 10px var(--bar)}
+  .kj-p.bo{background:var(--board);color:var(--chalk)}
+  .kj-t{font:800 var(--fs-6)/1 var(--f-display);margin:0}.bo .kj-t{color:var(--chalk-title)}
+  .kj-f{display:flex;gap:4px;align-items:flex-end;border-bottom:3px solid var(--ink-2)}.bo .kj-f{border-color:var(--chalk-cap)}
+  .kj-f b{min-height:40px;padding:0 12px;display:grid;place-items:center;border-radius:8px 8px 0 0;background:var(--flag-b);color:var(--flag-ink);font:600 var(--fs-2) var(--f-body)}
+  .kj-f b.on{min-height:48px;background:var(--flag-a);font-weight:800}
+  .kj-n{background:var(--note);color:var(--note-ink);padding:10px 12px;border-radius:2px;box-shadow:0 6px 12px -8px rgba(0,0,0,.45);font-size:var(--fs-3)}
+  .kj-row{display:flex;gap:16px;align-items:baseline;border-bottom:1px solid var(--line);padding:6px 0}.bo .kj-row{border-color:rgba(239,236,226,.18)}
+  .kj-row em{font:800 var(--fs-5) var(--f-display);font-style:normal}.bo .kj-row em{color:var(--chalk-num)}.bo .kj-row em.bad{color:var(--chalk-bad)}
+  .pa .kj-f{border-color:var(--flag-ink)}.pa .kj-row{border-color:rgba(23,34,28,.2)}
+  .kj-row span{font-size:var(--fs-2)}.bo .kj-row span{color:var(--chalk-cap)}
 </style>
 </head>
 <body>
@@ -221,6 +234,27 @@
       <tr><td><code>--fs-1</code> 12</td><td class="lbl">Etykieta kolumny</td></tr>
     </table>
     <p class="tip">Krój nagłówkowy: tytuły, duże liczby, przycisk główny. Zwykły: tekst i przyciski. Mono: liczby w tabelach i etykiety techniczne. Zegary (stoper, EMOM, przerwa) są większe i nie należą do skali.</p>
+  </section>
+
+  <section>
+    <h2>Kajet (panel trenera)</h2>
+    <div class="kj">
+      <div class="kj-p pa"><p class="kj-t">Dziś na sali</p><div class="kj-f"><b class="on">Przegląd</b><b>Plan</b><b>Sesje</b></div>
+        <div class="kj-row"><em>6 / 22</em><span>treningów w tym tygodniu</span></div><div class="kj-n"><b>Ania</b> odpisała: Dzięki! Kolano dziś 1/10.</div></div>
+      <div class="kj-p bo"><p class="kj-t">Dziś na sali</p><div class="kj-f"><b class="on">Przegląd</b><b>Plan</b><b>Sesje</b></div>
+        <div class="kj-row"><em>6 / 22</em><span>treningów w tym tygodniu</span></div><div class="kj-row"><em class="bad">5/10</em><span>ból, kolano</span></div><div class="kj-n"><b>Ania</b> odpisała: Dzięki! Kolano dziś 1/10.</div></div>
+    </div>
+    <div class="sw" style="margin-top:14px">
+      <div><i style="background:var(--paper)"></i><span>--paper · kartka</span></div>
+      <div><i style="background:var(--note)"></i><span>--note · karteczka</span></div>
+      <div><i style="background:var(--flag-a)"></i><span>--flag-a · fiszka praca</span></div>
+      <div><i style="background:var(--flag-b)"></i><span>--flag-b · fiszka warsztat</span></div>
+      <div><i style="background:var(--board)"></i><span>--board · tablica</span></div>
+      <div><i style="background:var(--chalk-title)"></i><span>--chalk-title · tytuł</span></div>
+      <div><i style="background:var(--chalk-num)"></i><span>--chalk-num · liczba</span></div>
+      <div><i style="background:var(--chalk-cap)"></i><span>--chalk-cap · podpis</span></div>
+    </div>
+    <p class="tip">Lewa kartka = jasny motyw panelu, prawa = ciemny (tablica). Karteczki i fiszki są takie same w obu. Zasady: <code>docs/wyglad.md</code>, „Kajet”.</p>
   </section>
 
   <section>
