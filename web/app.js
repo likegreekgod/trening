@@ -63,7 +63,7 @@ const $ = s => document.querySelector(s);
 const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, filmBig, filmSize, filmTime, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, localDate,
   addDays, dayDiff, ddmm, weekday, monthShort, units, lightWeeks, blockInfo, unitStats,
   RIR_OPTS, rirOfRpe, rpeOfRir, rirMin, plateZone, lastTop, exHistory, planEdit, restSec, fmtClock, plates,
-  isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, loadKind, bandOf, loadKg, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
+  isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, loadKind, bandOf, loadKg, bwPlan, bwSwitch, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
   doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, perSide, sidesOf, sidesTxt, sidesShow, tonReps, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
@@ -3757,12 +3757,44 @@ function sdSync(row){
 }
 /** powtórzenia do tonażu z wiersza: L + P przy stronach, inaczej pole .reps */
 const rowTonReps = r => { const a = r.querySelector('.sdl'), b = r.querySelector('.sdr'); if (a && b) { const l = num(fv(a)), p = num(fv(b)); if (isNum(l) && isNum(p)) return l + p; } return num(fv(r.querySelector('.reps'))); };
+/* ---------- masa ciała w seriach (4.12): plan bez kg (np. dipy) → „BW” z wyboru klienta albo z ostatniego razu ----------
+ * Wybór „⋯ → Masa ciała (BW)” / „Z ciężarem (kg)” zapamiętany po nazwie ćwiczenia w bw_<klucz>, więc działa też w kolejnych tygodniach. */
+function bwPrefs(){ try { return JSON.parse(localStorage.getItem('bw_' + KEY) || '{}') || {}; } catch (e) { return {}; } }
+const bwName = ex => String(ex.name || '').trim().toLowerCase();
+function bwSeen(ex){
+  const isBw = v => loadKind(v) === 'bw';
+  if (Object.entries(exLogs(ex)).some(([k, l]) => workSet(k) && isBw(l.kg))) return true;
+  const t = lastTop(DATA ? DATA.logs : [], ex.name, cur.week, cur.day);
+  return !!t && isBw(t.kg);
+}
+/** ciężar z planu do pustych pól serii roboczych: ex.kg albo „BW” / '' wg wyboru klienta (lib bwPlan) */
+function planKg(ex){
+  if (!bwSwitch(ex.kg) || isOly(ex)) return ex.kg;
+  const p = bwPrefs()[bwName(ex)];
+  return bwPlan(ex.kg, p === undefined ? undefined : !!p, bwSeen(ex));
+}
+/** pozycja w „⋯”: 'on' = przełącz na BW, 'off' = na kg, '' = bez (liczba albo guma w planie, bój, EMOM, pominięte) */
+const bwOpt = ex => !bwSwitch(ex.kg) || isOly(ex) || isEmom(ex) || (ex.skip && !ex.sets) ? '' : loadKind(planKg(ex)) === 'bw' ? 'off' : 'on';
+/** „⋯ → Masa ciała / Z ciężarem”: zapamiętuje wybór, zmienia podpowiedzi pustych serii i kg zapisanych serii (BW ↔ puste, zapis od razu) */
+function bwSet(ex, on){
+  const all = bwPrefs(); all[bwName(ex)] = on ? 1 : 0;
+  try { localStorage.setItem('bw_' + KEY, JSON.stringify(all)); } catch (e) {}
+  document.querySelectorAll(`.set[data-o="${ex.order}"]:not(.lk)`).forEach(r => {
+    if (r.dataset.k === 'w' || r.dataset.k === 'd') return;
+    const i = r.querySelector('.kg'); if (!i) return;
+    const v = i.value.trim();
+    if (!r.dataset.st) { if (v === '' || loadKind(v) === 'bw') { i.value = ''; setPh(i, on ? 'BW' : ''); } return; }
+    if (on && v === '') { i.value = 'BW'; i.dispatchEvent(new Event('change', { bubbles: true })); }
+    else if (!on && loadKind(v) === 'bw') { i.value = ''; setPh(i, ''); i.dispatchEvent(new Event('change', { bubbles: true })); }
+  });
+  toast(on ? ex.name + ': masa ciała (BW).' : ex.name + ': z ciężarem, wpisz kg.');
+}
 function rowHtml(ex, set, kind, def){
   const cls = SIMPLE ? 'simple' : '';
   const l = getLog(ex, set) || {}, d = def || {};
   // pole puste + propozycja (z planu, z poprzedniej serii, drop ~80%) jako szary placeholder; zapisana seria = wartość z Logu
   const kg = blank(l.kg) ? '' : l.kg, reps = blank(l.powt) ? '' : l.powt;
-  const kgP = kind === 'p' ? ex.kg : (blank(d.kg) ? '' : d.kg);
+  const kgP = kind === 'p' ? planKg(ex) : (blank(d.kg) ? '' : d.kg);
   const rr = kind === 'p' || kind === 'x' ? repRange(ex.reps) : null;          // zakres „8-12”: podpowiedź „8–12” bez wartości, klient wpisuje, ile zrobił
   const repsP = kind === 'p' ? (rr ? '' : repsDefault(ex.reps) || '') : (blank(d.reps) ? '' : d.reps);
   const fail = /FAIL/.test(l.typ || ''), st = l.wykonane !== 'TAK' ? '' : fail ? 'x' : 'ok';
@@ -3829,6 +3861,7 @@ function openMore(ex){
   openSheet(`<h2 id="sheet-t">${esc(ex.name)}</h2><p class="sub">Więcej akcji</p>
     <div class="opts act">
       ${fixRows(ex).length ? `<button type="button" class="opt" data-mfix="${ex.order}"><i aria-hidden="true">${ik('edit')}</i>Popraw zapisane serie<small>kg, powtórzenia, ocena</small></button>` : ''}
+      ${bwOpt(ex) ? `<button type="button" class="opt" data-mbw="${bwOpt(ex)}"><i aria-hidden="true">${ik('swap')}</i>${bwOpt(ex) === 'on' ? 'Masa ciała (BW)<small>bez ciężaru, np. dipy, podciąganie</small>' : 'Z ciężarem (kg)<small>wpiszesz kg w seriach</small>'}</button>` : ''}
       ${LIVE ? `<button type="button" class="opt" data-mplan="${ex.order}"><i aria-hidden="true">${ik('cal')}</i>Zmień plan…<small>serie, powt., kg, RPE, tempo</small></button>` : ''}
       <button type="button" class="opt" data-mnote="${ex.order}"><i aria-hidden="true">${ik('reply')}</i>Komentarz do ćwiczenia</button>
       ${SWAP && !gone && (!ex.swap || (LIVE && ex.led)) ? `<button type="button" class="opt" data-swap="${ex.order}"><i aria-hidden="true">${ik('swap')}</i>${LIVE && ex.led ? 'Zmień ćwiczenie<small>trening bez planu: na stałe w tej jednostce</small>' : 'Zamień ćwiczenie'}</button>` : ''}
@@ -3846,6 +3879,8 @@ function openMore(ex){
   on('[data-mnote]', () => openNote(ex));
   on('[data-mfix]', () => fixOn(ex));
   on('[data-mplan]', () => openTPlan(ex.order));
+  const bwTo = bwOpt(ex) === 'on';
+  on('[data-mbw]', () => bwSet(ex, bwTo));
   on('[data-mdrop]', () => { const d = document.querySelector(`[data-drop="${ex.order}"]`); if (d) { d.hidden = false; d.click(); } });
   on('[data-tmpm]', () => setTempoMiss(ex, !tempoMiss(ex)));
   on('[data-mcirc]', () => circSet(ex, circOpt(ex) === 'on'));
