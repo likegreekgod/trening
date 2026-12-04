@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' data: blob:; connect-src 'self' blob:; font-src 'self'">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Test omówienia głosem</title>
+<link rel="stylesheet" href="../../tokens.css">
+<style>
+/* VOICE work: narzędzie pomiarowe dla trenera, bez ozdobników
+   IDEA odtwarzacz z panelu trenera (#188) z paskiem nagrywania jak w dyktafonie
+   PICTURE film testowy z licznikiem klatek i rysunkami na nim, duży, na górze
+   COLOUR tokeny z web/tokens.css (Pomost), nagrywanie = --bad
+   TYPE --f-display + --f-body, liczby --f-mono
+   LAYOUT od 1024 px: film 60% po lewej, panel po prawej; telefon: tytuł, film, przyciski, wyniki */
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--f-body);overflow-x:clip;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding-block:20px 48px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+h1{font:800 clamp(32px,5vw,44px)/1.05 var(--f-display);letter-spacing:-.01em;margin:0 0 6px}
+h2{font:700 24px/1.1 var(--f-display);margin:0 0 10px}
+.lead{color:var(--ink-2);margin:0 0 16px;max-width:70ch}
+.mono,.num{font-family:var(--f-mono)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px;flex-wrap:wrap}
+.tab{appearance:none;background:none;border:0;border-bottom:3px solid transparent;color:var(--ink-2);font:600 16px var(--f-body);padding:10px 14px;min-height:44px;cursor:pointer}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent)}
+.grid{display:grid;gap:16px}
+@media(min-width:1024px){.grid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start}.side{position:sticky;top:12px}}
+.stage{position:relative;background:var(--pv-bg);border-radius:14px;overflow:hidden;aspect-ratio:16/9}
+.stage.draw{touch-action:none}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.stage video{object-fit:contain}
+.stage canvas{pointer-events:none}
+.stage.draw canvas{pointer-events:auto;cursor:crosshair}
+.badge{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.62);color:#fff;border-radius:999px;padding:4px 12px;font:500 15px var(--f-mono);display:flex;gap:8px;align-items:center}
+.badge .dot{width:10px;height:10px;border-radius:50%;background:#ee5a4a;animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:.2}}
+.flash{position:absolute;inset:0;border:10px solid #f0b54f;opacity:0;pointer-events:none;transition:opacity .25s}
+.flash.on{opacity:1;transition:none}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:#e8ece9;font:500 15px var(--f-mono);background:var(--pv-bg)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row+.row{margin-top:10px}
+.btn{appearance:none;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font:600 15px var(--f-body);min-height:44px;min-width:44px;padding:0 14px;border-radius:10px;cursor:pointer;touch-action:manipulation}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.p{background:var(--accent);color:var(--on-accent);border-color:var(--accent);text-transform:uppercase;letter-spacing:.02em;min-height:52px;padding:0 20px;font-size:16px}
+.btn.rec{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn.big{flex:1 1 220px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg .btn{border:0;border-radius:0}
+.seg .btn+.btn{border-left:1px solid var(--line)}
+input[type=range]{width:100%;height:44px;accent-color:var(--accent)}
+.meter{flex:1 1 120px;height:10px;background:var(--surface-2);border-radius:5px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--ok)}
+.clock{font:500 28px var(--f-mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted);font-size:14px}
+.note{border-left:4px solid var(--warn);background:var(--surface-2);padding:10px 12px;border-radius:8px;font-size:15px;margin:10px 0 0}
+.note.bad{border-color:var(--bad)}
+.note.ok{border-color:var(--ok)}
+.evl{list-style:none;margin:10px 0 0;padding:0;max-height:180px;overflow:auto;font:400 14px/1.6 var(--f-mono);color:var(--ink-2)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:15px;margin:0}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.list{list-style:none;padding:0;margin:0 0 10px}
+.list li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
+.list li:last-child{border-bottom:0}
+label.opt{display:flex;gap:8px;align-items:center;min-height:44px;font-size:15px}
+select{font:15px var(--f-body);min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:0 10px}
+textarea{width:100%;min-height:220px;font:13px/1.5 var(--f-mono);background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px}
+.big3{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin:6px 0 12px}
+.big3 div{background:var(--surface-2);border-radius:12px;padding:10px 12px}
+.big3 b{display:block;font:500 26px var(--f-mono);font-variant-numeric:tabular-nums}
+.big3 span{font-size:13px;color:var(--muted)}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+@media(prefers-reduced-motion:reduce){.badge .dot{animation:none}.flash{transition:none}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <h1>Omówienie głosem: test zgrania</h1>
+  <p class="lead">Na iPadzie mówisz i jednocześnie zatrzymujesz, przewijasz i rysujesz po filmie. Potem na tym samym albo innym urządzeniu strona odgrywa głos i te same ruchy filmu, a na końcu podaje, o ile się rozjechały. Film testowy jest syntetyczny (licznik sekund i klatek).</p>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="t-rec" aria-selected="true">1 · Nagraj</button>
+    <button class="tab" role="tab" id="t-play" aria-selected="false">2 · Odtwórz</button>
+    <button class="tab" role="tab" id="t-res" aria-selected="false">Wyniki</button>
+  </div>
+
+  <div class="grid">
+    <div>
+      <div class="stage" id="stage">
+        <video id="v" playsinline muted preload="auto"></video>
+        <canvas id="cv"></canvas>
+        <div class="flash" id="flash"></div>
+        <div class="badge" id="badge"><span class="num" id="b-film">0,00 s</span></div>
+        <div class="load" id="load">Wczytuję film…</div>
+      </div>
+      <div class="card" style="margin-top:12px" id="ctl">
+        <div class="row">
+          <button class="btn" id="c-play" aria-label="Odtwórz lub zatrzymaj">▶</button>
+          <button class="btn" id="c-fb" aria-label="Klatka wstecz">−1 kl.</button>
+          <button class="btn" id="c-ff" aria-label="Klatka dalej">+1 kl.</button>
+          <button class="btn" id="c-b2">−2 s</button>
+          <button class="btn" id="c-f2">+2 s</button>
+          <span class="seg" id="c-rate"><button class="btn" data-r="0.25">¼×</button><button class="btn" data-r="0.5">½×</button><button class="btn on" data-r="1">1×</button></span>
+          <button class="btn" id="c-draw">✎ Rysuj</button>
+          <button class="btn" id="c-clr">Wyczyść</button>
+        </div>
+        <input type="range" id="c-sc" min="0" max="24" step="0.01" value="0" aria-label="Przewijanie filmu">
+        <p class="muted" id="c-lock" hidden>Podczas odtwarzania omówienia filmem steruje nagranie.</p>
+      </div>
+    </div>
+
+    <div class="side">
+      <!-- NAGRYWANIE -->
+      <section id="p-rec">
+        <div class="card">
+          <h2>Nagrywanie</h2>
+          <div class="row">
+            <button class="btn p rec big" id="r-go">● Nagrywaj</button>
+            <span class="clock" id="r-clock">0:00</span>
+          </div>
+          <div class="row"><span class="muted">Mikrofon</span><div class="meter"><i id="r-lvl"></i></div></div>
+          <div class="row"><button class="btn" id="r-mark" disabled>Znacznik: stuknij i powiedz „teraz”</button></div>
+          <div id="r-msg"></div>
+          <ul class="evl" id="r-evl"></ul>
+        </div>
+        <div class="card" id="r-done" hidden>
+          <h2>Nagranie gotowe</h2>
+          <dl class="kv" id="r-kv"></dl>
+          <div class="row" style="margin-top:12px">
+            <button class="btn p big" id="r-save">Zapisz dla iPhone'a</button>
+          </div>
+          <div class="row">
+            <button class="btn" id="r-here">▶ Odtwórz tutaj</button>
+            <button class="btn" id="r-dl">Pobierz plik</button>
+          </div>
+          <div id="r-smsg"></div>
+        </div>
+        <div class="card">
+          <details><summary>Inny film (opcjonalnie)</summary>
+            <p class="muted">Własny film musisz potem wybrać też na iPhonie, ten sam plik. Domyślny film testowy jest w stronie.</p>
+            <input type="file" id="f-own" accept="video/*">
+            <div class="row"><button class="btn" id="f-def">Wróć do filmu testowego</button></div>
+          </details>
+        </div>
+      </section>
+
+      <!-- ODTWARZANIE -->
+      <section id="p-play" hidden>
+        <div class="card">
+          <h2>Nagrania</h2>
+          <ul class="list" id="l-list"><li class="muted">Szukam zapisanych nagrań…</li></ul>
+          <div class="row"><label class="btn" for="l-file" style="display:inline-flex;align-items:center">Wczytaj plik .json</label><input type="file" id="l-file" accept=".json,application/json" hidden><button class="btn" id="l-ref">Odśwież listę</button></div>
+          <p class="muted" id="l-cur">Nic nie wybrano.</p>
+        </div>
+        <div class="card">
+          <h2>Odtwarzanie</h2>
+          <div class="row">
+            <label class="opt">Wyprzedzenie przewinięć
+              <select id="o-lead"><option value="0">0 ms</option><option value="100">100 ms</option><option value="200" selected>200 ms</option><option value="300">300 ms</option></select></label>
+          </div>
+          <label class="opt"><input type="checkbox" id="o-fix" checked> Doganiaj film, gdy rozjazd &gt; 150 ms</label>
+          <label class="opt"><input type="checkbox" id="o-off" checked> Uwzględnij przesunięcie głosu ze znaczników</label>
+          <div class="row">
+            <span class="muted">Film:</span>
+            <span class="seg" id="o-src"><button class="btn on" data-s="blob">wczytany w całości</button><button class="btn" data-s="url">strumieniowo</button></span>
+          </div>
+          <div class="row" style="margin-top:14px">
+            <button class="btn p big" id="p-go" disabled>▶ Odtwórz omówienie</button>
+            <button class="btn" id="p-stop" disabled>■ Stop</button>
+          </div>
+          <div class="big3">
+            <div><b id="m-a">0:00</b><span>głos</span></div>
+            <div><b id="m-d">–</b><span>rozjazd filmu teraz</span></div>
+            <div><b id="m-s">0</b><span>przewinięć / korekt</span></div>
+          </div>
+          <div id="p-msg"></div>
+        </div>
+      </section>
+
+      <!-- WYNIKI -->
+      <section id="p-res" hidden>
+        <div class="card">
+          <h2>Wyniki</h2>
+          <p class="muted" id="w-info">Wyniki pojawią się po nagraniu albo po odtworzeniu omówienia. Po odtworzeniu zapisują się same (gdy strona ma dostęp do zapisu), więc Claude może je potem odczytać.</p>
+          <textarea id="w-txt" readonly></textarea>
+          <div class="row" style="margin-top:10px"><button class="btn" id="w-copy">Kopiuj wyniki</button><span class="muted" id="w-cmsg"></span></div>
+        </div>
+        <div class="card" id="w-saved" hidden>
+          <h2>Zapisane próby</h2>
+          <ul class="list" id="w-list"><li class="muted">Brak zapisanych prób.</li></ul>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script src="glos.js"></script>
+</body>
+</html>
