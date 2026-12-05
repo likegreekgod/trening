@@ -214,3 +214,14 @@ body.zs .card .note{background:var(--note);color:var(--note-ink);font-style:norm
   transform:rotate(-.6deg);box-shadow:0 10px 18px -12px rgba(0,0,0,.55)}
 body.zs .card .note .note-h{color:#5a5a3e;font-weight:800}
 @media (prefers-reduced-motion:reduce){body.zs .card .note{transform:none}}
+
+/* ---------- boje: ocena kredą zamiast czarnej pigułki, podpowiedź = dopisek ołówkiem (5.12, wariant A, zasada 14) ---------- */
+body.zs .lt{background:transparent;border:1.5px solid var(--line);border-radius:22px;color:var(--ink)}
+body.zs .lt small{text-transform:none;letter-spacing:0;font:600 var(--fs-2)/1 var(--f-body)}
+body.zs .lt .lights i{background:transparent;box-shadow:inset 0 0 0 2px var(--ink-2)}
+body.zs .lt .lights i.w{background:var(--ink)}
+body.zs .lt .lights i.r{background:var(--e-r);box-shadow:none}
+body.zs .sug{border-left:0;padding:2px 0 8px 40px;font-style:italic;color:var(--ink-2);position:relative}
+body.zs .sug::before{content:'↳';position:absolute;left:14px;top:2px;font-style:normal;color:var(--muted)}
+body.zs .sug .btn{font-style:normal}
+body.zs .sug.up::before{color:var(--ok)} body.zs .sug.down::before{color:var(--warn)} body.zs .sug.drop::before{color:var(--bad)}
