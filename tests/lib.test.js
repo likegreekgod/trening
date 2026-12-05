@@ -463,6 +463,16 @@ test('notesByWeek: komentarze trenera tygodniami i jednostkami', () => {
   assert.deepEqual(L.notesByWeek([], {}), []);
 });
 
+test('noteArch: archiwum w zakładce Trener = przeczytany i z odpowiedzią albo starszy niż 14 dni (5.12)', () => {
+  const t = '2026-12-05';
+  assert.equal(L.noteArch({ date: '2026-12-01', rep: 'Ok' }, false, t), true);           // przeczytany z odpowiedzią
+  assert.equal(L.noteArch({ date: '2026-12-01', rep: 'Ok' }, true, t), false);           // nowy zostaje na górze, choć ma odpowiedź
+  assert.equal(L.noteArch({ date: '2026-12-01', rep: '' }, false, t), false);            // przeczytany bez odpowiedzi czeka na górze
+  assert.equal(L.noteArch({ date: '2026-11-21', rep: ' ' }, false, t), false);           // dokładnie 14 dni: jeszcze na górze
+  assert.equal(L.noteArch({ date: '2026-11-20', rep: '' }, false, t), true);             // starszy niż 14 dni
+  assert.equal(L.noteArch({ date: '', rep: '' }, false, t), false);
+});
+
 test('notesMerge: ta sama uwaga przy kilku seriach = jedna pozycja „serie 1–3” (29.11)', () => {
   const F = 'https://drive.google.com/file/d/', lg = (set, kom, x) => Object.assign({ id: 'b|4|T2|1|' + set, tydzien: 4, jednostka: 'T2', data: '2026-11-28', nr_cw: 1, cwiczenie: 'Hang Snatch', seria: set, film_link: F + set + '/view', komentarz_trenera: kom }, x || {});
   assert.equal(L.komShared('0:01,2 Za wcześnie ręce.\nŁokcie wysoko.'), 'Łokcie wysoko.');

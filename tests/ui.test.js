@@ -2100,6 +2100,49 @@ test('Komentarze trenera: przeczytane na serwerze widać na innym urządzeniu, o
   await d.ctx.close();
 });
 
+// 5.12: przeczytane z odpowiedzią albo starsze niż 2 tyg. w zwiniętej karcie „Archiwum” na dole (lib noteArch)
+test('Komentarze trenera: archiwum przeczytanych na dole, nowe i bez odpowiedzi na górze, „Wszystko przeczytane”', async () => {
+  const L = require('../web/lib.js'), n7 = PROG.sessions.length - 1;            // tydzień 7 = ostatni zrobiony (8 dni temu)
+  const logs = PROG.logs.map(l => l.id === 'robert|7|T1|1|1' ? Object.assign({}, l, { komentarz_trenera: 'Kolana na zewnątrz' })
+    : l.id === 'robert|1|T1|1|1' ? Object.assign({}, l, { komentarz_trenera: 'Stary bez odpowiedzi' }) : l);
+  const ses = PROG.sessions.map((s, i) => i === n7 - 1 ? Object.assign({}, s, { komentarz_trenera: 'Lżejszy tydzień ok', odpowiedz_klienta: 'Ok', odpowiedz_at: s.data }) : s);
+  const read = L.coachNotes(logs, ses).map(n => n.key);
+  const mk = (sess, cnRead) => Object.assign({}, PROG, { logs, sessions: sess, cfg: Object.assign({}, PROG.cfg, { cnRead }) });
+  const { ctx, p } = await page([], false, { data: mk(ses, read) });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
+  await p.click('#nav [data-tab="trener"]'); await p.waitForSelector('#trener #cn-arch');
+  const top = await p.$$eval('#trener > details.cw:not(.cw-ar) .cn-l li p', a => a.map(e => e.textContent));
+  assert.deepEqual(top, ['Kolana na zewnątrz']);                                 // przeczytany bez odpowiedzi z 8 dni: na górze
+  assert.equal(await p.$eval('#cn-arch', d => d.open), false);
+  assert.match(await p.textContent('#cn-arch summary'), /Archiwum\s*2 komentarze · przeczytane/);
+  assert.deepEqual(await p.$$eval('#cn-arch .cn-l li p', a => a.map(e => e.textContent)), ['Lżejszy tydzień ok', 'Ok', 'Stary bez odpowiedzi']);
+  await p.click('#cn-arch summary');
+  assert.equal(await p.$$eval('#cn-arch details.cw.in', d => d.every(x => !x.open)), true);   // tygodnie w archiwum zwinięte
+  assert.deepEqual(await a11y(p), []);
+  for (const dark of [false, true]) {
+    await p.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'trener-archiwum-' + (dark ? 'ciemny' : 'jasny') + '.png') }); }
+  }
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+  // wszystko przeczytane i z odpowiedzią: „Wszystko przeczytane” zamiast starego komentarza na górze
+  const lg2 = logs.map(l => l.komentarz_trenera ? Object.assign({}, l, { odpowiedz_klienta: 'Dzięki', odpowiedz_at: l.data }) : l);
+  const t2 = await page([], false, { data: Object.assign(mk(ses, read), { logs: lg2 }) });
+  await t2.p.goto(base + '?k=kabc'); await t2.p.waitForSelector('.set');
+  await t2.p.click('#nav [data-tab="trener"]'); await t2.p.waitForSelector('#trener .cw-ok');
+  assert.match(await t2.p.textContent('#trener .cw-ok'), /Wszystko przeczytane/);
+  assert.equal(await t2.p.$$eval('#trener > details.cw:not(.cw-ar)', d => d.length), 0);
+  assert.match(await t2.p.textContent('#cn-arch summary'), /3 komentarze/);
+  await t2.ctx.close();
+  // nowy (nieprzeczytany) z odpowiedzią zostaje na górze z „NOWE”
+  const t3 = await page([], false, { data: mk(ses, []) });
+  await t3.p.goto(base + '?k=kabc'); await t3.p.waitForSelector('.set');
+  await t3.p.click('#nav [data-tab="trener"]'); await t3.p.waitForSelector('#trener .cw-new');
+  assert.equal(await t3.p.$('#cn-arch'), null);
+  assert.equal(await t3.p.$$eval('#trener .cw-new', a => a.length), 3);
+  await t3.ctx.close();
+});
+
 test('Film z komentarza trenera: ▶ Film i chwile otwierają odtwarzacz (filmPart kawałkami), przewijanie, bez sieci komunikat', async () => {
   const FILMB = fs.readFileSync(path.join(__dirname, 'fixtures', 'film.webm')), half = Math.ceil(FILMB.length / 2);
   const data = Object.assign({}, PROG, { logs: PROG.logs.map((l, i) => i === 0 ? Object.assign({}, l, { komentarz_trenera: '0:01,5 Kolano do środka\nBez czasu', film_link: 'https://drive.google.com/file/d/abcdefghijklmnopqrstuv/view' }) : l) });
@@ -2120,8 +2163,8 @@ test('Film z komentarza trenera: ▶ Film i chwile otwierają odtwarzacz (filmPa
   await p.click('.cnote .cn-fb'); await p.waitForSelector('#fv-v:not([hidden])');
   assert.equal(calls.filter(c => c.fn === 'filmPart').length, 2);                 // drugi raz z pamięci strony
   await p.click('#sheet [data-close]');
-  // komentarz bez filmu albo do treningu: bez przycisków
-  await p.click('#nav [data-tab="trener"]'); await p.waitForSelector('#trener .cn-l');
+  // komentarz bez filmu albo do treningu: bez przycisków; obejrzany film = przeczytany, a komentarz z tygodnia 1 jest starszy niż 2 tyg.: archiwum (5.12)
+  await p.click('#nav [data-tab="trener"]'); await p.click('#cn-arch > summary'); await p.click('#cn-arch .cw.in > summary'); await p.waitForSelector('#trener .cn-l');
   assert.equal(await p.$$eval('#trener .cn-fb', b => b.length), 1);
   await ctx.setOffline(true);
   await p.evaluate(() => { FVC.clear(); });
