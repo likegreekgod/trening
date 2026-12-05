@@ -3490,6 +3490,32 @@ test('Animacja otwarcia: przy ograniczeniu ruchu i bez dostępu do pamięci tele
   await c.ctx.close();
 });
 
+// obwódka podpowiedzi przy ? i „⋯” w górnym pasku (5.12): przyciski stoją przy prawej krawędzi (margines −10 px), więc
+// obwódka na zewnątrz 44-pikselowego pola wychodziła za ekran (iPad: ucięta z prawej i z góry); teraz cała w ekranie i w pasku
+for (const [vp, w, h] of [['tel', 390, 844], ['ipad', 820, 1180], ['ipad-poziomo', 1180, 820]])
+test(`podpowiedź w górnym pasku (${vp}): obwódka przy ? i „⋯” mieści się w ekranie`, async () => {
+  const { ctx, p } = await page([], false, { tips: true, scheme: 'dark' });
+  await p.setViewportSize({ width: w, height: h });
+  await p.addInitScript(() => { try { localStorage.setItem('tip_kabc', '["seria","boj","wiecej","kamera","dzien","stoper","latwiej","odpowiedz"]'); localStorage.setItem('nw_kabc', '["*"]'); } catch (e) {} });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#tip:not([hidden])');
+  const ring = () => p.evaluate(() => {
+    const el = document.querySelector('.tipring'), on = x => { const c = getComputedStyle(x); return c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0; };
+    const o = [el, ...el.querySelectorAll('*')].find(on), c = getComputedStyle(o), r = o.getBoundingClientRect(), d = parseFloat(c.outlineWidth) + parseFloat(c.outlineOffset);
+    const hb = document.querySelector('header').getBoundingClientRect(), t = document.querySelector('#tip').getBoundingClientRect();
+    return { id: el.id, l: r.left - d, r: r.right + d, t: r.top - d, b: r.bottom + d, vw: document.documentElement.clientWidth, hb: hb.bottom, tl: t.left, tr: t.right, tt: t.top };
+  });
+  for (const id of ['help-b', 'umore']) {
+    const g = await ring();
+    assert.equal(g.id, id);
+    assert.ok(g.l >= 0 && g.r <= g.vw && g.t >= 0 && g.b <= g.hb, JSON.stringify(g));         // cała obwódka w ekranie i w pasku
+    assert.ok(g.tl >= 0 && g.tr <= g.vw && g.tt >= g.b, JSON.stringify(g));                  // dymek w ekranie, pod obwódką
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `podpowiedz-pasek-${id}-${vp}.png`) }); }
+    await p.click('#tip-ok');
+  }
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 for (const [mode, data] of [['prosty', DATA], ['pro', PRO]]) for (const scheme of ['light', 'dark'])
 test(`podpowiedzi przy pierwszym użyciu (${mode}, ${scheme}): po kolei, każda raz, „Rozumiem” albo użycie elementu`, async () => {
   const calls = [];
