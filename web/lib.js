@@ -1265,6 +1265,12 @@
    * (najpierw do całego treningu, potem wg kolejności ćwiczeń i serii). dates: {tydzień|jednostka → faktyczny dzień}.
    * → [{week, from, to, units: [{unit, date, notes}]}]
    */
+  /**
+   * archiwum w zakładce Trener (5.12.2026, docs/zmiany/2026-12-05-archiwum-komentarzy.md): komentarz (też scalony z notesMerge)
+   * przeczytany (fresh = false) i z odpowiedzią klienta albo starszy niż CN_ARCH_D dni. Przeczytany bez odpowiedzi czeka na górze.
+   */
+  L.CN_ARCH_D = 14;
+  L.noteArch = (n, fresh, today) => !fresh && (!!String(n.rep || '').trim() || (!!n.date && n.date < L.addDays(today, -L.CN_ARCH_D)));
   L.notesByWeek = (notes, dates = {}) => {
     const W = {}, sn = v => { const n = parseFloat(String(v).replace(/^\D+/, '')); return isNaN(n) ? 0 : n; };
     (notes || []).forEach(n => {

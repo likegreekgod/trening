@@ -66,7 +66,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, loadKind, bandOf, loadKg, bwPlan, bwSwitch, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
-  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, perSide, sidesOf, sidesTxt, sidesShow, tonReps, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
+  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, noteArch, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, perSide, sidesOf, sidesTxt, sidesShow, tonReps, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
   isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, stripWeeks, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
 /** słowo dla jednostki planu: klient widzi „trening”, trener w „Prowadź” „jednostkę” (jak panel i arkusz; przegląd po #195, T1). `t` = tekst dla klienta, `j` = dla trenera */
 const unitWord = (t, j) => LIVE ? j : t;
@@ -2792,22 +2792,34 @@ function pkgClient(){
 function renderTrener(){
   const all = cnAll(), seen = cnSeen();
   all.forEach(n => { if (seen.indexOf(n.key) < 0) CNEW.add(n.key); });
-  const isNew = n => CNEW.has(n.key), weeks = notesByWeek(all, unitDays());
-  const fresh = weeks.reduce((s, w) => s + w.units.reduce((a, u) => a + notesMerge(u.notes).filter(n => cnNew(n, isNew)).length, 0), 0);   // uwaga do serii 1–3 liczy się raz
+  const isNew = n => CNEW.has(n.key), dates = unitDays(), today = localDate();
+  // archiwum (5.12.2026): przeczytane z odpowiedzią albo starsze niż 2 tyg. (lib noteArch) w zwiniętej karcie na dole;
+  // uwaga scalona z serii 1–3 (notesMerge) idzie do archiwum w całości
+  const arch = new Set();
+  notesByWeek(all, dates).forEach(w => w.units.forEach(u => notesMerge(u.notes).forEach(m => { if (noteArch(m, cnNew(m, isNew), today)) (m.keys || [m.key]).forEach(k => arch.add(k)); })));
+  const weeks = notesByWeek(all.filter(n => !arch.has(n.key)), dates), old = notesByWeek(all.filter(n => arch.has(n.key)), dates);
+  const mN = ws => ws.reduce((s, w) => s + w.units.reduce((a, u) => a + notesMerge(u.notes).length, 0), 0);   // uwaga do serii 1–3 liczy się raz
+  const fresh = weeks.reduce((s, w) => s + w.units.reduce((a, u) => a + notesMerge(u.notes).filter(n => cnNew(n, isNew)).length, 0), 0);
   head(NAME ? 'Komentarze trenera · ' + NAME : 'Komentarze trenera', 'Trener', fresh ? `<span><b>${fresh}</b> ${fresh === 1 ? 'nowy' : 'nowe'}</span>` : '');
   const range = w => w.from ? ddmm(w.from) + (w.to && w.to !== w.from ? '–' + ddmm(w.to) : '') : '';
   const unitHead = (w, u) => esc((PLAN.find(r => String(r.week) === w.week && String(r.day) === u.unit && r.title) || {}).title || 'Trening ' + u.unit) + (u.date ? ' · ' + weekday(u.date) + ' ' + ddmm(u.date) : '');
+  const cnt = n => n + ' ' + (n === 1 ? 'komentarz' : n < 5 ? 'komentarze' : 'komentarzy');
+  /** tygodnie jako karty: na górze otwarte (tam tylko nowe i czekające na odpowiedź), w archiwum zwinięte */
+  const weekCards = (ws, open, cls) => ws.map((w, i) => {
+    const n = mN([w]), nw = w.units.reduce((s, u) => s + notesMerge(u.notes).filter(x => cnNew(x, isNew)).length, 0);
+    return `<details class="card cw${cls}${i ? '' : ' first'}" ${open ? 'open' : ''}><summary><span><span class="cn">${esc(weekLabel(+w.week || w.week))}</span>
+      <span class="sub">${range(w)}${range(w) ? ' · ' : ''}${cnt(n)}${nw ? ' · ' + nw + ' ' + (nw === 1 ? 'nowy' : 'nowe') : ''}</span></span></summary>
+      ${w.units.map(u => `<div class="cw-u">${unitHead(w, u)}</div>${cnList(u.notes, isNew, false)}`).join('')}</details>`;
+  }).join('');
+  const na = mN(old);
   // przejście do panelu: na urządzeniu, na którym trener raz zalogował się do panelu (trener.html ustawia tr_dev),
   // albo w „Moim treningu” trenera (cfg.coach z serwera: aplikacja z ikony ma osobną pamięć bez tr_dev, 3.12.2026)
   const dev = coachDev();
   $('#trener').innerHTML = (dev ? '<a class="btn trp" href="trener.html">Panel trenera ›</a>' : '') + pkgClient() + (!all.length
     ? emptyCard('note', 'Jeszcze bez komentarzy', 'Tu pojawią się komentarze trenera do Twoich filmów i treningów. Nagraj serię ikoną kamery, a trener ją obejrzy.', ['data-help="film"', 'Jak nagrać film'])
-    : weeks.map((w, i) => {
-        const n = w.units.reduce((s, u) => s + notesMerge(u.notes).length, 0), nw = w.units.reduce((s, u) => s + notesMerge(u.notes).filter(x => cnNew(x, isNew)).length, 0);
-        return `<details class="card cw ${i ? '' : 'first'}" ${!i || nw ? 'open' : ''}><summary><span><span class="cn">${esc(weekLabel(+w.week || w.week))}</span>
-          <span class="sub">${range(w)}${range(w) ? ' · ' : ''}${n} ${n === 1 ? 'komentarz' : n < 5 ? 'komentarze' : 'komentarzy'}${nw ? ' · ' + nw + ' ' + (nw === 1 ? 'nowy' : 'nowe') : ''}</span></span></summary>
-          ${w.units.map(u => `<div class="cw-u">${unitHead(w, u)}</div>${cnList(u.notes, isNew, false)}`).join('')}</details>`;
-      }).join('') + '<p class="cn-s" style="margin-top:12px">Dotknij „Film” albo chwili przy komentarzu, żeby obejrzeć swój film od tej chwili.</p>') +
+    : (weeks.length ? weekCards(weeks, true, '') : '<div class="card cw-ok"><b class="cn">Wszystko przeczytane</b><span class="sub">Nowy komentarz trenera pojawi się tutaj.</span></div>') +
+      (na ? `<details class="card cw cw-ar" id="cn-arch"><summary><span><span class="cn">Archiwum</span><span class="sub">${cnt(na)} · przeczytane</span></span></summary>${weekCards(old, false, ' in')}</details>` : '') +
+      '<p class="cn-s" style="margin-top:12px">Dotknij „Film” albo chwili przy komentarzu, żeby obejrzeć swój film od tej chwili.</p>') +
     '<button type="button" class="ghost wl-again" id="help-open" data-help=""><i aria-hidden="true">?</i>Pomoc i słowniczek</button>';
   cnMark(all.filter(n => seen.indexOf(n.key) < 0).map(n => n.key));
 }

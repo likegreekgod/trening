@@ -114,6 +114,8 @@ body.zs .cw .cn-l li{--ink:var(--note-ink);--ink-2:var(--note-ink);--muted:#5a5a
 body.zs .cw .cn-l li:nth-child(even){transform:rotate(.4deg)}
 body.zs .cw .cn-l li.new{box-shadow:inset 4px 0 0 #a9542a,var(--zs-shade)}
 body.zs .cw .cn-l li .btn,body.zs .cw .cn-l li .cn-rb{border-radius:22px;border:2px solid var(--note-ink);background:transparent;color:var(--note-ink)}
+body.zs #trener .cw-ar .cw.in{padding:10px 0 4px;border-top:1px dashed var(--line)}
+body.zs #trener .cw-ar .cw.in .cn{font-size:var(--fs-5)}
 body.zs .cw-u{border-top:0;font-size:var(--fs-3);font-weight:700;color:var(--ink-2)}
 body.zs .cw-new{font-family:var(--f-body)}
 body.zs .wk-t b,body.zs .wk-wd{text-transform:none;letter-spacing:0}
