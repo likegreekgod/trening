@@ -157,6 +157,14 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Okno ze zmianami: dotknięcie obok i Esc nie zamykają (drgnięcie), „wstecz” telefonu najpierw ostrzega tym samym drgnięciem i komunikatem, drugie „wstecz” zamyka bez zapisu.
 - Napisy: przyciski zmieniające plan w „Prowadź” mówią „− seria w planie / + seria w planie”, żeby nie myliły się z „+ seria (n)” klienta.
 
+## „Prowadź” i para: mniej szumu
+
+- Notatka trenera przy ćwiczeniu („Prowadź”) jest zwinięta do jednej linii `.tnote.min` w tej samej karcie co komentarz do ćwiczenia (`.exn`, tło `--surface`): „Twoja notatka · tylko Ty / dla klienta” i ołówek. Dotknięcie otwiera pole z cichym „Zwiń” i zwykłym „Zapisz”; niezapisany tekst nie zwija się po cichu.
+- W „Prowadź” napisy mówią do trenera: „Twoja notatka do tej jednostki”, na tablecie „Twój komentarz” (`unitWord`).
+- Para obok siebie: okrągły „⋯” (`.pfab`, 44 px) stoi na górze, w pasku nagłówków, na kresce między osobami; nagłówki mają po 30 px z boków. Przerwa (`#rest`) w jednej linii: czas `--fs-6` przed nazwą.
+- PROSTY: po „✓ Wszystko jak w planie” pod przyciskiem jedno pytanie `.allq` „Jak ciężko było?” (Lekko / Średnio / Ciężko / Pomiń, bez „Nieudana”), ocena trafia do wszystkich tych serii; karta zwija się po odpowiedzi.
+- „Zaplanuj następną”: zmiana ciężaru słowami z jednostką („+2,5 kg”, „bez zmian”).
+
 ## Autozapis szkiców (panel)
 
 - Pole panelu, w którym trener pisze dłuższy tekst albo zmienia plan (komentarz sesji i filmu, wnioski, blok, „Edytuj” w Planie, następny blok, edytor jednostki), zapisuje szkic sam w `sessionStorage` karty (`DR_KINDS` w `web/trener.js`). Nowe takie pole = wpis w `DR_KINDS` + `drMark(id)` pod polem + `drBan(id, st, 'niezapisany …')` nad nim.
