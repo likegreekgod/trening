@@ -449,7 +449,7 @@ test('Serie: dotknięcie numeru zwykła → drop → nieudana, drop zapisuje typ
   const row = '.set[data-o="1"][data-s="2"]';
   await p.click(row + ' .nt'); await p.waitForTimeout(100);
   assert.equal(calls.filter(c => c.fn === 'logSet').length, 0);           // niezapisana: tylko zmiana typu
-  assert.match(await p.textContent(row + ' .nt'), /S2/);
+  assert.match(await p.textContent(row + ' .nt'), /^2/);
   assert.equal(await p.$eval(row, r => r.classList.contains('t-d')), true);
   await p.click(row + ' .ok'); await p.waitForTimeout(100);
   assert.equal(lastSet(calls).typ, 'DROP');
@@ -844,7 +844,7 @@ test('Film: kamera przy każdej serii (nie przy rozgrzewce), wgranie do wybranej
   assert.equal(await p.$('[data-vo]'), null);                                    // nie ma już „Dodaj film” na ćwiczenie
   await p.click('.set[data-o="1"][data-s="2"] .ok'); await p.waitForTimeout(80);
   await p.click('.set[data-o="1"][data-s="2"] .cam');
-  assert.match(await p.textContent('#sheet-t'), /Film · seria S2/);
+  assert.match(await p.textContent('#sheet-t'), /Film · seria 2/);
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'film.png') }); }
   await p.fill('#cam-vbt', '0,85'); await p.click('#cam-vsave'); await p.waitForTimeout(80);
