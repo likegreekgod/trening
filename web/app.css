@@ -62,7 +62,7 @@ header #sync.warn{color:var(--bar-ink)}
 body.emb #live-back:not(.warn){display:none}
 /* para obok siebie (body.pside, strona pary wysyła {side}): bez zakładek pary, więc nagłówek w jednej linii: imię · tytuł · czas · serie · tonaż · ⋯; skala RPE / RIR raz na pasku pary */
 @media all{   /* (bez progu szerokości: układ włącza strona pary) */
-  body.emb.pside header{display:flex;align-items:center;gap:6px 10px;padding:6px 12px 6px 14px}
+  body.emb.pside header{display:flex;align-items:center;gap:6px 10px;padding:6px 30px}   /* 30 px z boków: miejsce na ⋯ pary na kresce między osobami (U11) */
   body.emb.pside header .hrow,body.emb.pside header .trow,body.emb.pside header .hr{display:contents}
   body.emb.pside header .sc,body.emb.pside header #sync.quiet,body.emb.pside header .eyebrow .logo{display:none}
   body.emb.pside header .eyebrow{order:0;flex:none;font:800 20px/1 var(--f-display);letter-spacing:.02em;color:var(--bar-ink)}
@@ -79,12 +79,18 @@ body.emb #live-back:not(.warn){display:none}
 body.emb.pside .nav button{min-height:44px;display:flex;justify-content:center;gap:8px;padding:2px}
 body.emb.pside .nav svg{width:20px;height:20px;padding:2px 10px}
 body.emb.pside #rest{bottom:calc(44px + env(safe-area-inset-bottom,0px))}
+/* przerwa obok siebie: jedna niska linia (czas obok nazwy), żeby nie zasłaniała świateł (U26, 5.12) */
+body.emb.pside #rest{padding:0 10px 4px}
+body.emb.pside .rtop{display:flex;align-items:center;gap:10px}
+body.emb.pside .rtime{order:-1;font-size:var(--fs-6)}
+body.emb.pside .rlbl{-webkit-line-clamp:1}
+body.emb.pside .rbar{height:6px;margin:0 -10px 4px}
 body.emb.pside main{padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
-body.emb.pside.resting main{padding-bottom:calc(176px + env(safe-area-inset-bottom,0px))}
+body.emb.pside.resting main{padding-bottom:calc(140px + env(safe-area-inset-bottom,0px))}
 body.emb.pside.ontr #nav{display:none}                                /* obok siebie: Plan i Postęp są w „⋯” */
 body.emb.pside.ontr #rest{bottom:env(safe-area-inset-bottom,0px)}
 body.emb.pside.ontr main{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
-body.emb.pside.ontr.resting main{padding-bottom:calc(132px + env(safe-area-inset-bottom,0px))}
+body.emb.pside.ontr.resting main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 body.emb.pside .fx{display:flex;align-items:center;gap:12px;padding:2px 6px 2px 14px;margin-top:8px}
 body.emb.pside .fx-t{display:contents}
 body.emb.pside .fx-tt{flex:none;order:0}
@@ -1412,3 +1418,13 @@ body.flash::after{content:"";position:fixed;inset:0;z-index:var(--z-blysk);point
 .s-warn{margin:6px 0 10px;background:var(--surface);border-radius:var(--r);box-shadow:inset 5px 0 0 var(--warn),var(--shadow);padding:10px 14px 12px 18px;font-size:15px}
 .s-warn ul{margin:6px 0 10px;padding-left:18px}
 .s-warn .btn{width:100%}
+/* notatka trenera w „Prowadź” zwinięta (PR 4 przeglądu UX, 5.12): ten sam wygląd co komentarz klienta .exn */
+.tnote.min{margin-top:8px;border:0;padding:0;background:none}
+.tnote.min .exn{margin-top:0}
+.tnb-e{color:var(--muted)}
+.tn-b{display:flex;gap:8px}
+.nu .ch.eq{font:600 var(--fs-2)/1.2 var(--f-body)}
+/* „Jak ciężko było?” po „✓ Wszystko jak w planie” (PROSTY): trzy światła i „Pomiń” w siatce 2 × 2 */
+.allq{margin-top:8px;border-bottom:0}
+.allq p{grid-column:1/-1;margin:0;font:600 var(--fs-3)/1.3 var(--f-body)}
+.allq > button.ghost{display:flex;justify-content:center;font-weight:700}

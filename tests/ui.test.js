@@ -1793,6 +1793,12 @@ test('„Wszystko jak w planie”: znika po ręcznym odhaczeniu serii, wraca po 
   assert.equal(await p.textContent('#toast'), 'Zapisano 1 serię.');
   assert.equal(calls.filter(c => c.fn === 'logSet').length, before + 1);
   assert.equal(await p.isHidden('[data-all="1"]'), true);
+  // U25: zaraz potem jedno pytanie „Jak ciężko było?”; Średnio = RPE 8 na tej serii
+  assert.match(await p.textContent('.allq[data-allq="1"] p'), /Jak ciężko było\? Jedna ocena dla 1 serii/);
+  await p.click('.allq[data-allq="1"] [data-q="S"]');
+  const rs = (await callsOf(calls, 'logSet', before + 2)).slice(-1)[0];
+  assert.deepEqual([rs.set, String(rs.rpe), rs.done], [2, '8', true]);
+  assert.equal(await p.$('.allq'), null);
   await p.reload(); await p.waitForSelector('.set[data-o="1"]');
   assert.deepEqual(p.errors, []);
   await ctx.close();
@@ -2250,6 +2256,7 @@ test('Karta ćwiczenia: wiersze „+”, kg → talerze, zmiana na kolejne serie
   assert.equal(await p.textContent('#stats .clock'), '–');
   await p.click('[data-all="1"]');
   assert.match(await p.textContent('#stats .clock'), /^00:0\d$/);                 // pierwsza zapisana seria liczy od teraz
+  await p.click('.allq [data-q=""]');                                              // „Jak ciężko było?” → Pomiń: serie bez oceny
   await p.waitForSelector('.card[data-card="1"].fold', { timeout: 3000 });        // ostatnia seria → ćwiczenie się zwija
   assert.match(await p.textContent('.card[data-card="1"] .fsum'), /^3 z 3 serii · [\d ]+ kg · ✓ · {2}pierwszy wynik$/);
   assert.equal(await p.getAttribute('.card[data-card="1"] .fold-b', 'aria-expanded'), 'false');
@@ -4163,7 +4170,7 @@ test('Prowadź trening (tryb trenera): bilet trenera zamiast klucza, notatka, zm
     assert.equal(await p.isHidden('#nav [data-tab="dysp"]'), true);
     assert.equal(await p.isHidden('#nav [data-tab="trener"]'), true);
     await p.click('.set[data-o="1"][data-s="1"] .ok');
-    await p.waitForFunction(() => document.querySelector('.tnote textarea'));
+    await p.click('.tnote [data-tno]');                                            // notatka zwinięta do jednej linii (U8): dotknięcie otwiera pole
     await p.fill('.tnote textarea', 'Kolana lepiej. Zostajemy na 85.'); await p.click('[data-tnp="1"]'); await p.click('[data-tns]');
     await p.click('[data-tplan="1"]'); await p.fill('#tp-kg', '87,5'); await p.click('#tp-ok');
     await p.waitForTimeout(300);
@@ -4282,10 +4289,11 @@ test('PR 2 przeglądu UX (4.12): „⋯ → Popraw zapisane serie” i „Zmień
   await p.click('[data-more="2"]'); assert.equal(await p.$('[data-mfix]'), null);
   await p.click('[data-mplan]'); await p.waitForSelector('#tp-ok'); await p.click('#sheet [data-close]');
   // UX-07: notatka przed pierwszą serią czeka i idzie sama po zapisie serii (za logSet)
+  await p.click('.tnote[data-tn="2"] [data-tno]');
   await p.fill('.tnote[data-tn="2"] textarea', 'kolano do środka');
   assert.equal(await p.textContent('.tnote[data-tn="2"] .tn-s'), 'Zapisze się razem z pierwszą serią.');
   await p.click('.tnote[data-tn="2"] [data-tns]');
-  assert.match(await p.textContent('.tnote[data-tn="2"] .tn-s'), /Czeka/);
+  assert.match(await p.textContent('.tnote[data-tn="2"]'), /czeka na 1\. serię/);   // po zapisie zwinięta, z dopiskiem
   assert.equal(calls.some(c => c.fn === 'liveNote'), false);
   await p.click('.set[data-o="2"][data-s="1"] .ok');
   const ln = (await callsOf(calls, 'liveNote', 1))[0];
@@ -4436,13 +4444,13 @@ test('Prowadź → „Zaplanuj następną”: po zakończeniu ta sama jednostka 
     assert.match(await p.textContent('#sheet-t'), /Zaplanuj następną/);
     assert.match(await p.textContent('#sheet .sub'), /tydz\. 14/);
     assert.deepEqual(await p.$$eval('#sheet .nu', a => a.map(x => [x.querySelector('b').textContent, x.querySelector('.ch').textContent, x.querySelector('small').textContent])), [
-      ['Przysiad tylny', '+2,5', '3×5 · 85 → 87,5 kg · RPE 8 · dziś same 🟢'],
-      ['Martwy ciąg rumuński', '=', '3×5 · 70 kg · RPE 8 · dziś 🟢 🔴'],
-      ['Dead bug', '=', '3×5 · BW · RPE 8']]);
+      ['Przysiad tylny', '+2,5 kg', '3×5 · 85 → 87,5 kg · RPE 8 · dziś same 🟢'],
+      ['Martwy ciąg rumuński', 'bez zmian', '3×5 · 70 kg · RPE 8 · dziś 🟢 🔴'],
+      ['Dead bug', 'bez zmian', '3×5 · BW · RPE 8']]);
     assert.match(await p.textContent('#sheet'), /jeszcze nie ma: dopiszę ją do planu/);
     await p.click('#sheet .nu[data-nu="1"] > button'); await p.fill('#sheet .nu[data-nu="1"] input[data-f="kg"]', '72,5'); await p.fill('#sheet .nu[data-nu="1"] input[data-f="sets"]', '4');
     await p.press('#sheet .nu[data-nu="1"] input[data-f="sets"]', 'Tab');
-    assert.equal(await p.textContent('#sheet .nu[data-nu="1"] .ch'), '+2,5');                     // różnica po poprawce
+    assert.equal(await p.textContent('#sheet .nu[data-nu="1"] .ch'), '+2,5 kg');                     // różnica po poprawce
     assert.match(await p.textContent('#sheet .nu[data-nu="1"] small'), /^4×5 · 72,5 kg/);
     if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `zaplanuj-nastepna-${scheme}.png`) }); }
     assert.ok((await p.$$eval('#sheet .nu > button, #sheet .btn, #sheet .nu input', a => a.map(x => x.getBoundingClientRect().height))).every(h => h >= 44));   // cele dotyku
@@ -5098,7 +5106,7 @@ test('Prowadź parę: dwie zakładki z osobnymi ramkami, przerwa klienta w tle w
     await fb.waitForSelector('.set[data-o="1"]');
     if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `prowadz-para-obok-${scheme}.png`) }); }
     assert.equal(await p.isVisible('#p-side'), false, 'opcje schowane pod pływającym ⋯');
-    assert.deepEqual(await p.$eval('#p-fab', b => { const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; }), [590, 410]);   // na kresce między osobami
+    assert.deepEqual(await p.$eval('#p-fab', b => { const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; }), [590, 28]);    // na kresce między osobami, w pasku nagłówków (U11)
     await p.click('#p-fab'); assert.equal(await p.isVisible('.psc [data-sc="RIR"]'), true);
     if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, `prowadz-para-obok-opcje-${scheme}.png`) });
     await p.click('#p-fab'); assert.equal(await p.isVisible('#p-side'), false);   // drugi raz zwija

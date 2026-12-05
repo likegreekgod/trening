@@ -3116,7 +3116,7 @@ const curExs = () => PLAN.filter(r => r.week === cur.week && r.day === cur.day).
 /** notatka trenera do całej jednostki (Plan.uwagi_jedn, pierwszy wiersz z treścią) */
 function unoteCard(exs){
   const r = exs.slice().sort(byPos).find(x => String(x.unote || '').trim());
-  return r ? `<section class="unote" id="unote" aria-label="Notatka trenera do tego treningu"><h3>${ik('edit')} Od trenera do tego treningu</h3><p>${esc(String(r.unote).trim())}</p></section>` : '';
+  return r ? `<section class="unote" id="unote" aria-label="Notatka trenera do tego treningu"><h3>${ik('edit')} ${unitWord('Od trenera do tego treningu', 'Twoja notatka do tej jednostki')}</h3><p>${esc(String(r.unote).trim())}</p></section>` : '';
 }
 /** „Dodaj ćwiczenie” w otwartej jednostce: 'own' = własny trening (kreator openOwn), 'edit' = zmiany klienta / tryb „Prowadź” w jednostce trenera (openAdd), '' = brak */
 function addKind(s0, open){
@@ -3504,31 +3504,45 @@ function liveNoteOf(ex){
   return { text: priv || pub, pub: !priv && !!pub };
 }
 function liveNoteBox(ex){
-  const n = liveNoteOf(ex);
-  return `<div class="tnote" data-tn="${ex.order}"><div class="tn-h"><b>Notatka trenera</b><span class="seg2" role="group" aria-label="Kto widzi notatkę">` +
+  const n = liveNoteOf(ex), k = lnKey(ex), wait = TNP[k];
+  // zwinięta (U9 przeglądu UX 3.12): pusta = jeden wiersz „Notatka trenera”, wpisana = tekst jak komentarz klienta (.exn); pełne pole dopiero po dotknięciu
+  if (!TNO[k] && !TND[k]) {
+    const t = wait ? wait.text : n.text, who = (wait ? wait.pub : n.pub) ? 'dla klienta' : 'tylko Ty';
+    return `<div class="tnote min" data-tn="${ex.order}"><button type="button" class="exn tnb" data-tno aria-label="${t ? 'Popraw notatkę' : 'Dodaj notatkę'} trenera: ${esc(ex.name)}"><span><small>${t ? 'Twoja notatka · ' + who + (wait ? ' · czeka na 1. serię' : '') : 'Twoja notatka'}</small><span class="exn-x">${t ? esc(t) : '<span class="tnb-e">Dodaj notatkę do tego ćwiczenia</span>'}</span></span><i aria-hidden="true">${ik('edit')}</i></button></div>`;
+  }
+  return `<div class="tnote" data-tn="${ex.order}"><div class="tn-h"><b>Twoja notatka</b><span class="seg2" role="group" aria-label="Kto widzi notatkę">` +
     `<button type="button" data-tnp="0" aria-pressed="${!n.pub}">${ik('lock')} tylko ja</button><button type="button" data-tnp="1" aria-pressed="${!!n.pub}">${ik('eye')} dla klienta</button></span></div>` +
     `<textarea rows="2" maxlength="600" aria-label="Notatka trenera: ${esc(ex.name)}" placeholder="np. kolana uciekają w 5. powt.">${esc(n.text)}</textarea>` +
-    `<div class="tn-f"><small class="tn-s" aria-live="polite">${TNP[lnKey(ex)] ? TN_WAIT : !lnHasSet(ex) ? 'Zapisze się razem z pierwszą serią.' : n.pub ? 'Klient zobaczy ją w zakładce Trener.' : 'Widzisz ją tylko Ty (arkusz i ten tryb).'}</small><button type="button" class="btn sm" data-tns>Zapisz</button></div></div>`;
+    `<div class="tn-f"><small class="tn-s" aria-live="polite">${wait ? TN_WAIT : !lnHasSet(ex) ? 'Zapisze się razem z pierwszą serią.' : n.pub ? 'Klient zobaczy ją w zakładce Trener.' : 'Widzisz ją tylko Ty (arkusz i ten tryb).'}</small><span class="tn-b"><button type="button" class="ghost sm" data-tnc>Zwiń</button><button type="button" class="btn sm" data-tns>Zapisz</button></span></div></div>`;
+}
+/** przerysowanie samej notatki (zwiń / rozwiń / po zapisie) */
+function tnRedraw(ex, focus){
+  const box = document.querySelector(`.tnote[data-tn="${ex.order}"]`); if (!box) return;
+  box.outerHTML = liveNoteBox(ex);
+  if (focus) { const t = document.querySelector(`.tnote[data-tn="${ex.order}"] textarea`); if (t) t.focus(); }
 }
 function liveNoteSave(box){
   const ex = curExs().find(x => x.order === +box.dataset.tn); if (!ex) return;
   const k = lnKey(ex), text = box.querySelector('textarea').value.trim(), pub = box.querySelector('[data-tnp="1"]').getAttribute('aria-pressed') === 'true';
   // przed pierwszą serią (UX-07 Antigravity, 4.12): notatka czeka (TNP) i wysyła się sama przy zapisie pierwszej serii (tnFlush)
-  if (!lnHasSet(ex)) { if (text) TNP[k] = { text, pub }; else delete TNP[k]; box.querySelector('.tn-s').textContent = text ? TN_WAIT : 'Zapisze się razem z pierwszą serią.'; return; }
-  lnSend(ex, k, text, pub, box);
+  if (!lnHasSet(ex)) { if (text) TNP[k] = { text, pub }; else delete TNP[k]; delete TND[k]; delete TNO[k]; tnRedraw(ex); toast(text ? TN_WAIT : 'Notatka usunięta.'); return; }
+  lnSend(ex, k, text, pub, null); delete TNO[k]; tnRedraw(ex);
+  toast(!text ? 'Notatka usunięta.' : pub ? 'Zapisano ✓ · klient zobaczy ją w zakładce Trener.' : 'Zapisano ✓ · tylko dla Ciebie.');
 }
 const TN_WAIT = 'Czeka ✓ · zapisze się przy pierwszej serii.';
-const TNP = {};                                                   // notatki czekające na pierwszą serię (tylko w pamięci strony)
+const TNP = {};
+const TNO = {};                                                   // notatki rozwinięte do pisania (tylko w pamięci strony)                                                   // notatki czekające na pierwszą serię (tylko w pamięci strony)
 const lnHasSet = ex => Object.values(exLogs(ex)).some(l => l && !l.deleted && String(l.id).split('|')[4] !== '0');
 function lnSend(ex, k, text, pub, box){
   LN[k] = { text, pub }; delete TND[k]; delete TNP[k];
   send('liveNote', { week: cur.week, day: cur.day, order: ex.order, text, pub }).catch(() => {});
-  if (box) box.querySelector('.tn-s').textContent = !text ? 'Notatka usunięta.' : pub ? 'Zapisano ✓ · klient zobaczy ją w zakładce Trener.' : 'Zapisano ✓ · tylko dla Ciebie.';
+  const st = box && box.querySelector('.tn-s'); if (st) st.textContent = !text ? 'Notatka usunięta.' : pub ? 'Zapisano ✓ · klient zobaczy ją w zakładce Trener.' : 'Zapisano ✓ · tylko dla Ciebie.';
 }
 /** po zapisie serii: czekająca notatka idzie do serwera (kolejka zachowuje kolejność: najpierw seria, potem notatka) */
 function tnFlush(ex){
   const k = lnKey(ex), n = TNP[k]; if (!n || !lnHasSet(ex)) return;
   lnSend(ex, k, n.text, n.pub, document.querySelector(`.tnote[data-tn="${ex.order}"]`));
+  if (!TNO[k]) tnRedraw(ex);
 }
 /** odpowiedź trPlan → wiersze planu w danych aplikacji i pamięci telefonu */
 function tpApply(r){
@@ -3666,6 +3680,11 @@ if (LIVE) {
     const tp = e.target.closest('[data-tplan]'); if (tp) return openTPlan(+tp.dataset.tplan);
     const ts = e.target.closest('[data-tsets]'); if (ts) return liveSets(ts);
     const box = e.target.closest('.tnote'); if (!box) return;
+    const tx = curExs().find(x => x.order === +box.dataset.tn);
+    if (tx && e.target.closest('[data-tno]')) { TNO[lnKey(tx)] = 1; return tnRedraw(tx, true); }
+    if (tx && e.target.closest('[data-tnc]')) { const k = lnKey(tx), v = box.querySelector('textarea').value.trim(), d = TND[k]; delete TND[k];
+      if (d && v !== String(liveNoteOf(tx).text || '').trim()) { TND[k] = d; toast('Notatka niezapisana: dotknij „Zapisz” albo wyczyść pole.'); return; }
+      delete TNO[k]; return tnRedraw(tx); }
     const p = e.target.closest('[data-tnp]');
     if (p) { box.querySelectorAll('[data-tnp]').forEach(x => x.setAttribute('aria-pressed', String(x === p)));
       const ex = curExs().find(x => x.order === +box.dataset.tn); if (ex) TND[lnKey(ex)] = { text: box.querySelector('textarea').value, pub: p.dataset.tnp === '1' };
@@ -4176,11 +4195,12 @@ function nextDraft(){
 const nuKg = v => typeof v === 'number' ? fmtKg(v) : String(v === null || v === undefined ? '' : v);
 function nuRow(it, i){
   const kg = it.kg === '' ? '' : it.up && typeof it.was === 'number' ? fmtKg(it.was) + ' → ' + fmtKg(it.kg) + ' kg' : typeof it.kg === 'number' ? fmtKg(it.kg) + ' kg' : nuKg(it.kg);
-  const ch = typeof it.kg === 'number' && typeof it.was === 'number' && it.kg !== it.was ? (it.kg > it.was ? '+' : '−') + fmtKg(Math.abs(it.kg - it.was)) : '=';
-  const today = it.lights.length ? 'dziś ' + (it.lights.every(q => q === 'L') ? 'same 🟢' : it.lights.map(q => NU_EMO[q] || '·').join(' ')) : '';
+  const ch = typeof it.kg === 'number' && typeof it.was === 'number' && it.kg !== it.was ? (it.kg > it.was ? '+' : '−') + fmtKg(Math.abs(it.kg - it.was)) + ' kg' : 'bez zmian';   // słowem, nie „=” (U23 przeglądu UX)
+  const rated = it.lights.filter(q => NU_EMO[q]), nr = it.lights.length - rated.length;
+  const today = !it.lights.length ? '' : !rated.length ? 'dziś bez ocen' : 'dziś ' + (rated.every(q => q === 'L') ? 'same 🟢' : rated.map(q => NU_EMO[q]).join(' ')) + (nr ? ' + ' + nr + ' bez oceny' : '');
   const sub = [it.sets + '×' + it.reps, kg, !blank(it.rpe) ? (SCALE === 'RIR' ? 'RIR ' + fmtKg(rirOfRpe(it.rpe)) : 'RPE ' + fmtKg(it.rpe)) : '', today].filter(Boolean).join(' · ');
   const v = x => esc(nuKg(x));
-  return `<div class="nu" data-nu="${i}"><button type="button" aria-expanded="${!!it.open}"><b>${esc(it.name)}</b><span class="ch${ch === '=' ? ' eq' : ''}">${ch}</span><small>${esc(sub)}</small></button>` +
+  return `<div class="nu" data-nu="${i}"><button type="button" aria-expanded="${!!it.open}"><b>${esc(it.name)}</b><span class="ch${ch === 'bez zmian' ? ' eq' : ''}">${ch}</span><small>${esc(sub)}</small></button>` +
     (it.open ? `<div class="ed-4"><label class="fl">Serie<input data-f="sets" inputmode="numeric" value="${v(it.sets)}"></label><label class="fl">Powt.<input data-f="reps" value="${v(it.reps)}"></label>` +
       `<label class="fl">Kg<input data-f="kg" inputmode="decimal" value="${v(it.kg)}"></label><label class="fl">RPE<input data-f="rpe" inputmode="decimal" value="${v(it.rpe)}" placeholder="—"></label></div>` : '') + '</div>';
 }
@@ -4239,7 +4259,7 @@ function refreshAll(o, saved){
   foldSum(o); placeStep(o);
   const emom = !!document.querySelector(`.emom[data-emom="${o}"]`);            // EMOM: rund bywa więcej niż w planie, bez samozwijania
   if (saved && !emom && cardDone(o)) setTimeout(() => {   // ostatnia seria zapisana (ćwiczenie właśnie zrobione) → zwiń i pokaż następne, także po ręcznym rozwinięciu
-    if (!cardDone(o)) return;
+    if (!cardDone(o) || document.querySelector(`.allq[data-allq="${o}"]`)) return;   // pytanie „Jak ciężko było?” czeka na odpowiedź
     setFold(o, true);
     const next = document.querySelector(`.card[data-card="${o}"]`) && document.querySelector(`.card[data-card="${o}"]`).nextElementSibling;
     if (next && next.classList.contains('card')) next.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -4506,7 +4526,7 @@ function tlCoach(ex){
   const nm = String(swName(ex)).trim().toLowerCase(), n = cnAll().find(x => x.kind === 'L' && x.ex.toLowerCase() === nm);
   const how = document.querySelector(`#main .card[data-card="${ex.order}"] .infb:not(span)`), a = how && how.matches('a[href]');   // jeden film = prawdziwy link: iPad (Safari) nie otwiera nowej karty z a.click() wywołanego przez inny przycisk
   if (!n && !how) return '';
-  return `<section class="tr-c"><div class="tr-h">Od trenera</div>${n ? `<p class="tr-q">${n.lines.map(l => esc((l.t ? l.t + ' ' : '') + l.txt)).join('<br>')}<small>${n.video ? 'do filmu' : 'do serii ' + esc(n.set)} · ${n.date ? weekday(n.date) + ' ' + ddmm(n.date) : ''}</small></p>` : ''}
+  return `<section class="tr-c"><div class="tr-h">${n ? unitWord('Od trenera', 'Twój komentarz') : unitWord('Od trenera', 'Ćwiczenie')}</div>${n ? `<p class="tr-q">${n.lines.map(l => esc((l.t ? l.t + ' ' : '') + l.txt)).join('<br>')}<small>${n.video ? 'do filmu' : 'do serii ' + esc(n.set)} · ${n.date ? weekday(n.date) + ' ' + ddmm(n.date) : ''}</small></p>` : ''}
     ${how ? `${a ? `<a class="tr-how" id="tr-how" href="${esc(how.getAttribute('href'))}" target="_blank" rel="noopener">` : '<button type="button" class="tr-how" id="tr-how">'}<i aria-hidden="true">${ik('how')}</i><span><b>Jak wykonać</b><small>${how.matches('[data-fx]') ? 'zdjęcia i opis' : 'film'}</small></span>${a ? '</a>' : '</button>'}` : ''}</section>`;
 }
 [TL_MQ, TL_WIDE].forEach(m => m.addEventListener('change', () => { if (TAB === 'trening') fxDraw(); }));
@@ -4752,7 +4772,21 @@ function bind(exs, s0){
     const todo = [...document.querySelectorAll(`.set[data-o="${b.dataset.all}"][data-k="p"][data-st=""] .ok`)];
     todo.forEach(btn => btn.click());
     toast(todo.length ? 'Zapisano ' + todo.length + ' ' + plural(todo.length, 'serię', 'serie', 'serii') + '.' : 'Wszystkie serie są już zapisane.');
+    if (todo.length) allAsk(b, todo.map(x => x.closest('.set')));
   });
+  // jedno pytanie „Jak ciężko było?” po „✓ Wszystko jak w planie”: światło dla wszystkich tych serii naraz albo „Pomiń” (U25, 5.12)
+  const allAsk = (b, rows) => {
+    const o = b.dataset.all; document.querySelectorAll('.rate, .efp').forEach(x => x.remove());
+    b.insertAdjacentHTML('afterend', `<div class="efp allq" data-allq="${o}" role="group" aria-label="Jak ciężko było"><p>Jak ciężko było? Jedna ocena dla ${rows.length} serii.</p>` +
+      ['L', 'S', 'W'].map(k => `<button type="button" data-q="${k}"><i class="d ${EFF[k].c}" aria-hidden="true"></i><b>${EFF[k].label}</b><small>${effHint(k, false)}</small></button>`).join('') +
+      '<button type="button" class="ghost" data-q="">Pomiń</button></div>');
+    const box = b.nextElementSibling;
+    box.querySelectorAll('[data-q]').forEach(x => x.onclick = () => {
+      const k = x.dataset.q; box.remove();
+      if (k) rows.forEach(r => { if (r.dataset.st === 'ok' && r._save) r._save('ok', '', EFF[k].rpe); });
+      refreshAll(+o, true);                                            // zwinięcie zrobionej karty czekało na odpowiedź
+    });
+  };
   // ręczna zmiana kg / powt. w serii roboczej: wartość klienta (już nie szara) i przejście na kolejne serie z wartościami automatycznymi
   document.querySelectorAll('.sets').forEach(box => box.addEventListener('change', e => {
     const i = e.target.closest('.kg, .reps, .sdi'), row = i && i.closest('.set'); if (!row || (row.dataset.k !== 'p' && row.dataset.k !== 'x')) return;
