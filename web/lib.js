@@ -36,12 +36,17 @@
     return kind === 'bw' ? 'BW' : kind === 'band' ? ('guma ' + t.replace(/^guma\b[\s:·-]*/i, '')).trim().slice(0, L.KG_TXT) : t; };
   /** ciężar z planu do pustych pól serii (4.12): liczba i guma z planu zostają; pusty albo „BW” → „BW” albo '' (kg).
    *  pref = wybór klienta dla ćwiczenia („⋯ → Masa ciała” / „Z ciężarem”: true / false, brak = undefined);
-   *  bez wyboru: „BW” z planu albo seen = w tej jednostce lub ostatnio seria miała BW */
-  L.bwPlan = (planKg, pref, seen) => {
+   *  bez wyboru: „BW” z planu; seen = co było w tej jednostce albo ostatnio: 'bw' (albo true) → „BW”, 'kg' → '';
+   *  nic nie wiadomo → dflt (5.12: plan bez kg zwykle znaczy masę ciała, np. wykroki bułgarskie) */
+  L.bwPlan = (planKg, pref, seen, dflt) => {
     const bw = L.loadKind(planKg) === 'bw';
     if (!L.blank(planKg) && String(planKg).trim() !== '' && !bw) return planKg;
-    return (pref === undefined ? bw || !!seen : !!pref) ? 'BW' : '';
+    if (pref !== undefined) return pref ? 'BW' : '';
+    if (bw || seen === true || seen === 'bw') return 'BW';
+    return seen === 'kg' ? '' : dflt ? 'BW' : '';
   };
+  /** czy BW ma być domyślne przy pustym kg w planie (5.12): nie w korekcyjnych K (gumy, rozciąganie) i nie na minuty / metry */
+  L.bwDefault = (prio, reps) => String(prio || '').toUpperCase() !== 'K' && !/^(min|m)$/.test(L.timeUnit(reps));
   /** czy ćwiczenie może przełączać masa ciała ↔ kg: plan bez liczby i bez gumy */
   L.bwSwitch = planKg => L.blank(planKg) || String(planKg).trim() === '' || L.loadKind(planKg) === 'bw';
   L.repsLabel = v => ({ s: 'sek.', min: 'min', m: 'metry' }[L.timeUnit(v)] || 'powt.');

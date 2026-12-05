@@ -2754,7 +2754,7 @@ for (const scheme of ['light', 'dark']) test(`Obwód ${scheme}: ramka A1–A3, �
   assert.equal(await p.textContent('#rlbl'), 'Przerwa · Hammer Curl');
   const sets = calls.filter(c => c.fn === 'logSet').map(c => c.args[0]);
   assert.deepEqual((({ week, day, order, set, name, reps, kg, done }) => ({ week, day, order, set, name, reps, kg, done }))(sets.find(x => x.order === 4 && x.set === 1)),
-    { week: 1, day: 'T1', order: 4, set: 1, name: 'Plank', reps: 30, kg: '', done: true });       // payload serii jak w zwykłym ćwiczeniu
+    { week: 1, day: 'T1', order: 4, set: 1, name: 'Plank', reps: 30, kg: 'BW', done: true });     // payload serii jak w zwykłym ćwiczeniu (5.12: plan bez kg → BW)
   assert.deepEqual(p.external, []); assert.deepEqual(p.errors, []);
   await ctx.close();
 });
@@ -5612,14 +5612,16 @@ test('Masa ciała (4.12): plan bez kg → „BW” z ostatniego razu albo z „�
   const ex = (order, name, kg) => ({ week: 13, day: 'T1', title: 'Góra', date: day(0), order, name, prio: 'B', sets: 3, reps: '10', pct: null, kg, rpe: '', note: '', extra: 1, drop: 0, block: 'B2' });
   const lg = (w, order, name, s, kg) => ({ id: 'ania|' + w + '|T1|' + order + '|' + s, tydzien: w, jednostka: 'T1', data: day(w === 13 ? 0 : -7), nr_cw: order, cwiczenie: name, seria: s, kg, powt: 10, rpe: 7, wykonane: 'TAK', typ: '', zapisano: day(w === 13 ? 0 : -7) + 'T07:00:00.000Z' });
   const D = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE' },
-    plan: [ex(1, 'Dips', ''), ex(2, 'Pompki', ''), ex(3, 'Wyciskanie', 60)],
-    logs: [lg(12, 1, 'Dips', 1, 'BW'), lg(13, 2, 'Pompki', 1, '')], sessions: [] };
+    plan: [ex(1, 'Dips', ''), ex(2, 'Pompki', ''), ex(3, 'Wyciskanie', 60), ex(4, 'Bulgarian Split Squat', ''), { ...ex(5, 'Band pull-apart', ''), prio: 'K' }],
+    logs: [lg(12, 1, 'Dips', 1, 'BW'), lg(12, 2, 'Pompki', 1, 10), lg(13, 2, 'Pompki', 1, ''), lg(12, 4, 'Bulgarian Split Squat', 1, '')], sessions: [] };
   const calls = []; const { ctx, p } = await page(calls, false, { data: D });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="2"]');
   if (await p.$('#fx')) await p.click('#fx-list');                                         // cała lista (przycisk w pasku kroków; w „⋯” tylko włączenie trybu skupienia)
   const ph = sel => p.$eval(sel + ' .kg', i => i.placeholder);
   assert.equal(await ph('.set[data-o="1"][data-s="1"]'), 'BW', 'ostatnio BW → podpowiedź BW');
-  assert.equal(await ph('.set[data-o="2"][data-s="2"]'), 'kg');
+  assert.equal(await ph('.set[data-o="2"][data-s="2"]'), 'kg', 'ostatnio z kg (kamizelka) → kg');
+  assert.equal(await ph('.set[data-o="4"][data-s="1"]'), 'BW', '5.12: plan bez kg, historia bez kg → domyślnie BW');
+  assert.equal(await ph('.set[data-o="5"][data-s="1"]'), 'kg', 'korekcyjne K bez BW');
   // wyciskanie z kg w planie: bez przełącznika; pompki: „Masa ciała (BW)”, dipy: „Z ciężarem (kg)”
   await p.click('[data-more="3"]'); assert.equal(await p.$('[data-mbw]'), null); await p.click('#sheet [data-close]');
   await p.click('[data-more="1"]'); assert.equal(await p.getAttribute('[data-mbw]', 'data-mbw'), 'off'); await p.click('#sheet [data-close]');
