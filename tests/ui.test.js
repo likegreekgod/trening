@@ -5286,7 +5286,8 @@ test('Stoper: ▶ przy serii „45 s”, przygotowanie, odliczanie, dalej na plu
   await p.click('.set[data-o="1"][data-s="1"] .stw');
   await p.clock.runFor(29000);                                                              // 50 s: 5 s ponad cel
   assert.equal(await p.getAttribute('#stfs', 'class'), 'over');
-  assert.match(await p.textContent('#stfs .sw-t'), /^\+0:0[4-6]$/);
+  assert.match(await p.textContent('#stfs .sw-t'), /^0:(49|50|51)$/);                              // na plusie duże cyfry = cały czas (cel + nadwyżka), ten idzie do zapisu
+  assert.match(await p.textContent('#stfs .sw-l'), /cel 45 s ✓ · \+0:0[4-6] ponad cel/);
   await p.click('[data-sw="stop"]'); await p.waitForSelector('#stfs.end');
   const t50 = parseInt(await p.textContent('#stfs .sw-t'));
   assert.ok(t50 >= 49 && t50 <= 51, String(t50));
