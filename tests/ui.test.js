@@ -5234,6 +5234,7 @@ test('plan bez daty: jedna jednostka „Dowolny termin” (A), po zapisie A przy
     await p.screenshot({ path: path.join(SCREENS, 'bez-daty-' + sfx + '.png') });
     await p.click('#nav [data-tab="plan"]'); await p.waitForSelector('#plan .unit');
     assert.equal(await p.locator('#plan .unit').count(), 1);
+    await p.screenshot({ path: path.join(SCREENS, 'bez-daty-plan-' + sfx + '.png') });
     assert.match(await p.textContent('#plan .unit .dd'), /dowolny termin/);
     assert.match(await p.textContent('#plan .unit .ut small'), /w dowolnym terminie/);
     assert.doesNotMatch(await p.textContent('#plan'), /zaległa/);

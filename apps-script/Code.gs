@@ -2291,11 +2291,13 @@ function computeParts_(plan, log, ses, dictRows, opts) {
  * Czerwone (ostatnie 7 dni): ból > 3/10, ≥ 2 FAIL w ćwiczeniu poza bojami w jednej jednostce, dyspozycja „Zmęczenie” (3 dni).
  * Pomarańczowe: samopoczucie ≤ 2, ≥ 2 spalone boje < 85% w jednostce, zamiana z powodu bólu, dyspozycja „Uwaga”,
  * jednostka zaległa (≥ 2 dni po dacie z planu, do 28 dni wstecz), brak treningu ≥ 7 dni, plan kończy się za ≤ 7 dni albo brak planu.
+ * Plan bez dat (kolejka „w dowolnym terminie”, lib freeQueue): koniec planu liczy się w treningach, nie w dniach: kolejka_bez_daty = niezrobione
+ * jednostki bez daty, sygnał „w kolejce bez daty: zostały n treningi” przy ≤ PRZ.queue i bez dalszych jednostek z datą; koniec_planu_dni wtedy puste.
  * filmy_bez_kom_7dni: filmy z 7 dni bez komentarza trenera (komentarz_dysk i komentarz_trenera puste); bez sygnału, klient tego nie widzi.
  */
 const PRZ_HEADERS = ['klient', 'imie', 'pilnosc', 'do_reakcji', 'ostatni_trening', 'dni_temu', 'ten_tydzien', 'zalegle', 'status_tygodnia',
-  'uwagi_klienta', 'filmy_7dni', 'koniec_planu_dni', 'czerwone', 'wlasne_7dni', 'bledy_7dni', 'filmy_bez_kom_7dni'];
-const PRZ = { late: 2, lateMax: 28, window: 7, readyDays: 3, idle: 7, planEnd: 7 };
+  'uwagi_klienta', 'filmy_7dni', 'koniec_planu_dni', 'czerwone', 'wlasne_7dni', 'bledy_7dni', 'filmy_bez_kom_7dni', 'kolejka_bez_daty'];
+const PRZ = { late: 2, lateMax: 28, window: 7, readyDays: 3, idle: 7, planEnd: 7, queue: 2 };
 
 function computeOverview_(plan, log, ses, klienci, dys, sumRows, opts) {
   const today = opts.today, localDay = (opts && opts.localDay) || localDayDefault_;
@@ -2365,8 +2367,11 @@ function computeOverview_(plan, log, ses, klienci, dys, sumRows, opts) {
     const ws_ = winSignals_(units, today, last);
     if (ws_ && ws_.few) amb.push('okno tygodnia: ' + ws_.left + ' ' + (ws_.left < 5 ? 'treningi' : 'treningów') + ' na ' + ws_.days + ' ' + (ws_.days === 1 ? 'dzień' : 'dni'));
     else if (ws_ && ws_.gap) amb.push(ws_.gap + ' dni bez treningu (okno ' + ws_.done + ' z ' + ws_.n + ')');
-    const end = units.map(u => u.date).filter(Boolean).sort().pop() || '', left = end ? diff(end, today) : '';
+    // koniec planu: z dat; zrobiona jednostka bez daty liczy się dniem treningu; kolejka bez daty na końcu planu = licznik treningów zamiast dni
+    const free = units.filter(u => !u.date && !u.done), ahead = units.some(u => !u.done && u.date && u.date >= today);
+    const end = units.map(u => u.date || (u.done ? u.act : '')).filter(Boolean).sort().pop() || '', left = end && !free.length ? diff(end, today) : '';
     if (!units.length) amb.push('brak planu');
+    else if (free.length && !ahead) { if (free.length <= PRZ.queue) amb.push('w kolejce bez daty: ' + (free.length === 1 ? 'został 1 trening' : 'zostały ' + free.length + ' treningi')); }
     else if (left !== '' && left < 0 && !units.some(u => !u.done)) amb.push('plan skończony');
     else if (left !== '' && left >= 0 && left <= PRZ.planEnd) amb.push('plan kończy się za ' + left + ' dni');
     if (units.length && ago !== '' && ago >= PRZ.idle) amb.push('brak treningu od ' + ago + ' dni');
@@ -2379,7 +2384,7 @@ function computeOverview_(plan, log, ses, klienci, dys, sumRows, opts) {
       wk.filter(u => u.done).length + '/' + wk.length, late.length || '', st ? st[SI] + (st[1] === ws ? '' : ' (tydz. od ' + dm(st[1]) + ')') : '',
       note ? dm(note.act) + ': ' + String(note.s.uwagi).replace(/\s+/g, ' ').slice(0, 300) : '',
       films.length || '', left, red.length || '', ownRecent_(plan, ses, c, today, PRZ.window, opts && opts.localDay), errRecent_(opts && opts.errs, c, today, PRZ.window),
-      films.filter(x => blank_(x.l.komentarz_dysk) && blank_(x.l.komentarz_trenera)).length || ''];
+      films.filter(x => blank_(x.l.komentarz_dysk) && blank_(x.l.komentarz_trenera)).length || '', free.length || ''];
   }).sort((a, b) => b[2] - a[2] || a[0].localeCompare(b[0]));
 }
 

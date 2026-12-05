@@ -3114,6 +3114,28 @@ test('wczytaj_plan A/B bez daty: w Planie pusta data, getData bez dzisiejszej da
   assert.deepEqual(view.map(r => r.date), ['', '']);                                       // odczyt też nie (dawniej dziś)
 });
 
+test('Przegląd: plan bez dat kończy się w treningach („w kolejce bez daty: zostały n treningi”), nie w dniach', () => {
+  const kl = [{ klient_id: 'ola', imie: 'Ola', aktywny: 'TAK' }], H = C.PRZ_HEADERS, today = '2026-12-09';
+  const P = (week, day, data) => ({ klient: 'ola', tydzien: week, jednostka: day, data: data || '', nr: 1, cwiczenie: 'Przysiad', prio: 'A', blok: 'B1' });
+  const S = (week, day, start) => ({ klient: 'ola', tydzien: week, jednostka: day, data: '', start });
+  const ov = (plan, ses) => { const r = C.computeOverview_(plan, [], ses, kl, [], [], { today, localDay: s => s.slice(0, 10) })[0]; return k => r[H.indexOf(k)]; };
+  const four = [P(1, 'A'), P(1, 'B'), P(2, 'A'), P(2, 'B')];
+  let v = ov(four, [S(1, 'A', '2026-12-02T17:00:00')]);                       // 3 w kolejce: bez sygnału, licznik w kolumnie
+  assert.equal(v('kolejka_bez_daty'), 3); assert.equal(v('koniec_planu_dni'), '');
+  assert.doesNotMatch(v('do_reakcji'), /kolejce|plan skończony|plan kończy/);
+  v = ov(four, [S(1, 'A', '2026-12-02T17:00:00'), S(1, 'B', '2026-12-07T17:00:00')]);
+  assert.equal(v('kolejka_bez_daty'), 2); assert.match(v('do_reakcji'), /w kolejce bez daty: zostały 2 treningi/);
+  v = ov(four, [S(1, 'A', '2026-12-01T17:00:00'), S(1, 'B', '2026-12-03T17:00:00'), S(2, 'A', '2026-12-08T17:00:00')]);
+  assert.match(v('do_reakcji'), /w kolejce bez daty: został 1 trening/);
+  v = ov(four, [S(1, 'A', '2026-11-25T17:00:00'), S(1, 'B', '2026-11-28T17:00:00'), S(2, 'A', '2026-12-01T17:00:00'), S(2, 'B', '2026-12-05T17:00:00')]);
+  assert.equal(v('kolejka_bez_daty'), ''); assert.equal(v('koniec_planu_dni'), -4);  // wszystko zrobione: koniec = dzień ostatniego treningu
+  assert.match(v('do_reakcji'), /plan skończony/);
+  v = ov([P(1, 'A'), P(1, 'B'), P(2, 'A', '2026-12-20')], []);                    // dalej jednostka z datą: kolejka to nie koniec planu
+  assert.equal(v('kolejka_bez_daty'), 2); assert.doesNotMatch(v('do_reakcji'), /kolejce/);
+  v = ov([P(1, 'A', '2026-12-10'), P(1, 'B', '2026-12-12')], []);                 // plan z datami bez zmian
+  assert.equal(v('kolejka_bez_daty'), ''); assert.equal(v('koniec_planu_dni'), 3); assert.match(v('do_reakcji'), /plan kończy się za 3 dni/);
+});
+
 test('trMove_ do innego tygodnia (tydzień z daty, potwierdzenie, A → A2, blok), trDelUnit_, freeDay_', () => {
   const R = (w, d, date, o) => Object.assign({ klient: 'ola', tydzien: w, jednostka: d, data: date, nr: 1, cwiczenie: 'X', serie: 3, powt: '5', blok: w > 4 ? 'B2' : 'B1' }, o);
   const plan = [R(3, 'A', '2026-11-30'), R(3, 'B', '2026-12-02'), R(4, 'A', '2026-12-07'), R(5, 'A', '2026-12-14'), R(3, 'W1', '2026-12-01', { zrodlo: 'klient' }), R(2, 'P1', '2026-11-25', { zrodlo: 'prowadzony' })];

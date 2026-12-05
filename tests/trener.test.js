@@ -166,6 +166,7 @@ async function page(calls, opt = {}) {
     else if (b.fn === 'trOdhacz') { await new Promise(res => setTimeout(res, 80));   // „Do zrobienia”: odhaczenie na serwerze (Trener.gs odhSet_)
       const a = new Set(b.args[2]); st.odh = (st.odh || []).filter(k => a.has(k) && k !== b.args[0]).concat(b.args[1] ? [b.args[0]] : []); out = { ok: true, result: { odhaczone: st.odh } }; }
     else if (b.fn === 'trPulpit' || b.fn === 'trPrzelicz') out = { ok: true, result: Object.assign({}, PULPIT, { odhaczone: st.odh || [] }, b.fn === 'trPrzelicz' ? { at: TODAY + 'T09:30:00.000Z' } : {}, opt.diskLow ? { dysk: { used: 13.5 * 1024 ** 3, limit: 15 * 1024 ** 3, free: 1.5 * 1024 ** 3, low: true } } : {},
+      opt.queue ? { clients: PULPIT.clients.map(c => c.id === 'bartek' ? Object.assign({}, c, { queue: 2, planLeft: null, signals: c.signals.concat([{ lv: 'warn', t: 'w kolejce bez daty: zostały 2 treningi' }]) }) : c) } : {},
       opt.pkg ? { clients: PULPIT.clients.map(c => PKG[c.id] ? Object.assign({}, c, { pkg: PKG[c.id] }) : c) } : {},
       opt.agent ? { agent: [{ pid: 'ania|z|1', id: 'ania', name: 'Ania', at: TODAY, typ: 'czerwona_flaga', zgl: true, pilne: true, text: 'Drętwienie palców przy martwym ciągu', why: '' },
         { pid: 'ania|p|2', id: 'ania', name: 'Ania', at: TODAY, typ: 'zamiana', zgl: false, pilne: false, text: 'Przysiad → Przysiad przedni', why: 'barki bolą przy gryfie', week: 12, day: 'D1', nr: 1, ex: 'Przysiad', to: 'Przysiad przedni' },
@@ -711,6 +712,17 @@ test('panel: mało miejsca na Dysku = czerwony wpis w „Wymaga uwagi” z linki
   const it = await p.$$eval('.todo2 .ck', a => a.map(x => [x.querySelector('.tx span').textContent, x.className, x.querySelector('a') ? x.querySelector('a').getAttribute('href') : '']));
   const d = it.find(x => /Dysku/.test(x[0]));
   assert.ok(d, 'wpis o Dysku'); assert.equal(d[0], 'Na Dysku zostało 1,5 GB'); assert.match(d[1], /\bbad\b/); assert.equal(d[2], '#ustawienia/dane');
+  await ctx.close();
+});
+
+test('panel: plan bez dat kończy się w treningach: „Do zrobienia” i lista klientów pokazują kolejkę zamiast dni', async () => {
+  const { ctx, p } = await page([], { loggedIn: true, queue: true });
+  await p.goto(base + 'trener.html'); await p.waitForSelector('.todo2 .ck');
+  const todo = await p.$$eval('.todo2 .ck .tx span', a => a.map(x => x.textContent));
+  assert.ok(todo.includes('Bartek: zostały 2 treningi bez daty') && !todo.some(t => /Bartek: plan kończy/.test(t)), JSON.stringify(todo));
+  await p.evaluate(() => { location.hash = '#klienci'; }); await p.waitForSelector('table.kl');
+  assert.match(await p.textContent('table.kl tr:has-text("Bartek")'), /2 treningi w kolejce/);
+  assert.deepEqual(p.errors || [], []);
   await ctx.close();
 });
 
