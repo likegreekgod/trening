@@ -3798,6 +3798,26 @@ test('Tryb skupienia: przesunięcie palcem zmienia ćwiczenie; zrzuty PROSTY / P
   }
 });
 
+// 5.12 nagranie Damiana: pasek dni schowany w trybie skupienia (display:none) po chwili „przewijał się” do pierwszego tygodnia
+// taśmy (szerokość 0 → środek = pierwszy dzień), wracał jako nowy element bez fx-off i stawał między „Od trenera” a ćwiczeniem
+test('Tryb skupienia: schowany pasek dni nie wraca i nie zmienia tygodnia', async () => {
+  const data = Object.assign({}, PLANNED, { plan: PLANNED.plan.concat(ROW(8, 'T2', '2026-10-14', 2, 40)) });   // tryb skupienia: co najmniej 2 ćwiczenia
+  const { ctx, p } = await page([], false, { data });
+  await ctx.addInitScript(() => { try { localStorage.setItem('fx_kabc', '1'); } catch (e) {} });
+  await p.clock.setFixedTime(new Date('2026-10-14T09:00:00'));                    // jednostka 8 T2, taśma od 28.09
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#fx');
+  const wk = () => p.$$eval('#main > .wk', w => w.map(e => (e.offsetParent !== null) + '|' + e.querySelector('.wk-t small').textContent));
+  const before = await wk();
+  await p.$eval('#main .wk-s', s => { s.dispatchEvent(new Event('scroll')); s.dispatchEvent(new Event('scrollend')); });   // jak po odświeżeniu w Chrome na Androidzie
+  await p.waitForTimeout(400);
+  assert.deepEqual(await wk(), before);
+  assert.ok(before.every(x => x.startsWith('false|')), 'pasek dni schowany w trybie skupienia');
+  await p.click('#fx-list'); await p.waitForTimeout(300);
+  assert.ok((await wk()).every(x => x.startsWith('true|')), 'na całej liście pasek widać');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 // „karty w ręku”: karta idzie za palcem po łuku, spod spodu sąsiednia (kopia bez id), po puszczeniu stara odjeżdża, nowa wjeżdża; kopie znikają
 for (const scheme of ['light', 'dark']) test(`Tryb skupienia ${scheme}: przejście po łuku jak karty w ręku`, async () => {
   const { ctx, p } = await page([], false, { scheme, motion: true });

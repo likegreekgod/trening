@@ -2153,6 +2153,9 @@ function bindWeekBar(){
   const cu = list.find(u => u.week === cur.week && u.day === cur.day && u.date);
   center(WKF && mondayOf(WKF) === mon ? WKF : mondayOf(today) === mon ? today : cu && mondayOf(cu.date) === mon ? cu.date : addDays(mon, 3));
   const settle = () => {
+    // schowana taśma (tryb skupienia: fx-off = display:none) ma szerokość 0, więc „środek” wypadłby na pierwszy dzień taśmy
+    // i pasek wróciłby jako nowy, widoczny element z dawnym tygodniem (nagranie 5.12)
+    if (!sEl.isConnected || !sEl.clientWidth) return;
     const mid = sEl.scrollLeft + sEl.clientWidth / 2; let best = null, bd = 1e9;
     sEl.querySelectorAll('.wk-d').forEach(c => { const dd = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (dd < bd) { bd = dd; best = c; } });
     if (!best) return; WKF = best.dataset.date; const m = mondayOf(WKF);
