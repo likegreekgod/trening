@@ -3851,7 +3851,7 @@ function rowHtml(ex, set, kind, def){
 /** pole serii: wartość wpisana, a gdy puste — propozycja z placeholdera (z planu albo z poprzedniej serii) */
 const fv = el => !el ? '' : el.value.trim() !== '' ? el.value : (el.dataset.ph || '');
 const setPh = (el, v) => { v = v === undefined || v === null ? '' : String(v); el.dataset.ph = v; el.placeholder = v || (el.classList.contains('kg') ? 'kg' : el.dataset.rr || el.dataset.u || 'powt.'); el.classList.toggle('ph', !!v); };
-const setLabel = (set, kind) => (kind === 'w' || kind === 'd' || SIMPLE) ? set : 'S' + set;
+const setLabel = set => set;   // numer serii taki sam w PROSTYM i PRO (5.12, kajet: dawniej „S1” w PRO); rozgrzewka R1…, drop D1… przychodzą już z literą
 /** proponowana rozgrzewka (lib warmupSets): tylko ćwiczenie główne (A) z liczbą kg w planie, nie na czas */
 const warmPlan = ex => ex.prio !== 'A' || timeUnit(ex.reps) || (ex.skip && !ex.sets) ? []
   : window.TL.warmupSets(num(ex.kg), repsDefault(ex.reps), { bar: BAR, oly: isOly(ex), noBar: window.TL.noBar(ex.name) });
