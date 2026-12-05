@@ -1,0 +1,76 @@
+/* Zeszyt treningowy: kajet w aplikacji klienta (5.12.2026, docs/wyglad.md „Kajet (aplikacja klienta)”, docs/zmiany/2026-12-05-kajet-trening.md).
+   Ładowany po app.css. Ramy (górny pasek, menu z fiszek) wszędzie; kartka i zeszyt tylko na ekranach już przeniesionych: body.zs
+   (render w app.js: na razie Trening bez ekranu „Dziś”). Kolory tylko z tokenów (web/tokens.css); ciemny motyw = tablica i kreda wg roli. */
+
+/* ---------- ramy: okładka i menu z fiszek (zasady 1, 7, 8) ---------- */
+header{border-bottom:0;box-shadow:0 6px 10px -8px rgba(0,0,0,.5)}
+.eyebrow{text-transform:none;letter-spacing:0;font-size:var(--fs-2)}
+h1{text-transform:none}
+header .stats span{text-transform:none;letter-spacing:0}
+.nav{gap:4px;padding:0 6px max(6px,env(safe-area-inset-bottom));align-items:flex-end;overflow:visible}
+.nav button{flex:1 1 0;min-width:0;border-radius:10px 10px 0 0;background:color-mix(in srgb,var(--flag-a) 55%,var(--paper));color:var(--flag-ink);min-height:52px;box-shadow:0 -2px 3px rgba(0,0,0,.25);text-transform:none;letter-spacing:0;font-weight:700}
+.nav svg{padding:2px;color:var(--flag-ink)}
+.nav button[aria-current="page"]{background:var(--flag-a);color:var(--flag-ink);min-height:64px;margin-top:-12px;font-weight:800}
+.nav button[aria-current="page"] svg{background:transparent;color:var(--flag-ink)}
+.nav i.nd{box-shadow:0 0 0 2px var(--flag-a)}
+@media (prefers-color-scheme:dark){
+  .nav button{background:color-mix(in srgb,var(--flag-a) 55%,#f3f1e8);filter:brightness(.82)}
+  .nav button[aria-current="page"]{filter:brightness(.92)}
+}
+
+/* ---------- kartka (zasada 1): jasny = kreda w kropki, ciemny = tablica i kreda ---------- */
+body.zs{--zs-dot:#d9dccd;--zs-tick:var(--accent);background-color:var(--paper);background-image:radial-gradient(var(--zs-dot) 1.1px,transparent 1.3px);background-size:19px 19px;background-attachment:fixed}
+@media (prefers-color-scheme:dark){
+  body.zs{--paper:var(--board);--zs-dot:#33443a;--zs-tick:var(--chalk-title);--bg:var(--board);--surface:var(--board);--surface-2:#2f4036;--line:#3e5246;
+          --ink:var(--chalk);--ink-2:var(--chalk);--muted:var(--chalk-cap)}
+}
+
+/* ---------- ćwiczenie = strona zeszytu (zasada 2) ---------- */
+body.zs #main .card{background:transparent;border:0;border-radius:0;box-shadow:none;border-top:1px solid var(--line);padding:18px 2px 10px;margin-top:6px}
+body.zs #main .card[data-card]:not(.fold) > .ch{background:var(--paper);margin:-18px -2px 0;padding:18px 2px 0;border-radius:0}
+body.zs .cn{text-transform:none;font-size:var(--fs-6);font-weight:800}
+body.zs .badge{font-family:var(--f-body)}
+body.zs .badge.A{background:transparent;border:1.5px solid var(--ink-2);color:var(--ink-2)}
+body.zs .set-head .lbl,body.zs .exn small{text-transform:none;letter-spacing:0;font-size:var(--fs-2)}
+body.zs .grp{background:transparent;box-shadow:none;border-radius:0}
+body.zs .fx{background:transparent;border:0;box-shadow:none;border-radius:0;padding-left:2px;padding-right:2px}
+@media (prefers-color-scheme:dark){
+  body.zs .cn{color:var(--chalk-title)}
+  body.zs .set input,body.zs .set .reps,body.zs header .stats b{color:var(--chalk-num)}
+}
+
+/* ---------- seria = linijka, odhaczenie = kwadrat (zasada 3) ---------- */
+body.zs .set{border-bottom-color:var(--line)}
+body.zs .ok{position:relative;border:0;background:transparent;color:transparent;font-size:0}   /* cel dotyku 44 px, kwadrat 32 px w ::before, ptaszek w ::after; znak ✓ schowany przez font-size: 0 */
+body.zs .ok::before{content:"";position:absolute;left:50%;top:50%;width:32px;height:32px;margin:-16px 0 0 -16px;box-sizing:border-box;border:2.5px solid var(--ink-2);border-radius:3px}
+body.zs .set[data-st="ok"] .ok,body.zs .set[data-st="x"] .ok{background:transparent;border:0;color:transparent}
+body.zs .set[data-st="ok"] .ok::after{content:"";position:absolute;left:50%;top:50%;width:9px;height:19px;margin:-23px 0 0 -4px;border:solid var(--zs-tick);border-width:0 4.5px 4.5px 0;transform:rotate(40deg)}
+body.zs .set[data-st="x"] .ok::after{content:"✕";position:absolute;inset:0;display:grid;place-items:center;color:var(--bad);font:900 20px/1 var(--f-body)}
+body.zs .ok.pend{background:transparent;border:0}
+body.zs .ok.pend::before{border-color:var(--warn);border-style:dashed}
+body.zs .ef{border-radius:22px;text-transform:none}
+body.zs .ef *{text-transform:none;letter-spacing:0}
+body.zs .efp > button{background:transparent;border:1.5px solid var(--line);border-radius:14px}
+body.zs .efp b{text-transform:none;letter-spacing:0;font-size:var(--fs-4)}
+
+/* ---------- uwagi trenera = żółta karteczka (zasada 4) ---------- */
+body.zs .unote,body.zs .cnote{--ink:var(--note-ink);--ink-2:var(--note-ink);--muted:#5a5a3e;--line:#e3cf86;--accent:#a9542a;--surface:var(--note);--surface-2:#f5dc85;
+  background:var(--note);color:var(--note-ink);border:0;border-radius:2px;box-shadow:0 10px 18px -12px rgba(0,0,0,.55);transform:rotate(-.5deg)}
+body.zs .cnote{transform:rotate(.4deg)}
+body.zs .unote h3{font:800 var(--fs-5)/1.1 var(--f-display);text-transform:none;letter-spacing:0;color:var(--note-ink)}
+body.zs .cnote h3{text-transform:none;color:var(--note-ink)}
+body.zs .cnote .btn,body.zs .cnote .cn-rb{border-radius:22px;border:2px solid var(--note-ink);background:transparent;color:var(--note-ink)}
+
+/* ---------- przyciski zwykłe i ciche obłe (zasada 10) ---------- */
+body.zs .btn:not(.p):not(.go),body.zs .adds .ghost,body.zs .wu{border-radius:22px}
+
+/* ---------- pasek tygodnia, karta „dziś”, krok ciężaru: na kartce, bez białych kart ---------- */
+body.zs .wk,body.zs .today{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none}
+body.zs .step{background:transparent;box-shadow:inset 0 0 0 1px var(--line);border-radius:14px}
+body.zs .step button{background:transparent;border-radius:22px;font-family:var(--f-body)}
+body.zs .cn-line b,body.zs .wkm .wd{text-transform:none;letter-spacing:0}
+body.zs #main.slim .wkm{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0}
+body.zs .tl-i{background:transparent;border-color:var(--line);border-radius:14px}
+body.zs .tl-i.on{background:var(--paper);border-color:var(--accent)}
+body.zs .tl-h,body.zs .tr-h{text-transform:none;letter-spacing:0;font-size:var(--fs-2)}
+body.zs #tl .tl-all{background:transparent}

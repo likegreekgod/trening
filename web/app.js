@@ -1284,6 +1284,7 @@ helpLoad();
 function render(){
   $('#help-b').hidden = !!(LIVE || EMB);                         // pomoc dla klienta, nie w „Prowadź” i w ramce pary
   $('#nav').hidden = !PLAN.length && !ownOn();                  // bez planu, ale z własnymi treningami: menu jest
+  if (TAB !== 'trening') document.body.classList.remove('zs');   // kartka zeszytu (web/zeszyt.css): tylko ekrany już przeniesione do kajetu (renderTrening)
   document.querySelectorAll('#nav [data-tab]').forEach(b => {
     b.setAttribute('aria-current', b.dataset.tab === TAB ? 'page' : 'false');
     b.onclick = () => { if (b.dataset.tab === 'trener' && TAB !== 'trener') CNEW = new Set();
@@ -2734,7 +2735,7 @@ function navDot(){
   if (n && !d) b.insertAdjacentHTML('beforeend', '<i class="nd" aria-hidden="true"></i>'); else if (!n && d) d.remove();
 }
 /** nowe komentarze = karta na górze Treningu; wszystkie są w zakładce Trener */
-let CNX = false;   // start Treningu: komentarze zwinięte do jednej linii, dopóki klient ich nie rozwinie (tylko w pamięci strony)
+let CNX = false;   // Trening (niezapisany): komentarze zwinięte do jednej linii także w trakcie (kajet, 5.12: karta zasłaniała ćwiczenie), dopóki klient ich nie rozwinie (tylko w pamięci strony)
 function notesCard(short){
   if (LIVE) return '';                                            // trener prowadzi trening: komentarze są dla klienta
   const fresh = cnFresh(); if (!fresh.length) return '';
@@ -3134,7 +3135,8 @@ function addGo(){
 function renderTrening(){
   if (!PLAN.some(r => r.week === cur.week && r.day === cur.day)) pickDefault();
   if (HOME && (HOME.w !== cur.week || HOME.d !== cur.day)) HOME = null;   // otwarta inna jednostka (Plan, Postęp, pasek tygodnia)
-  if (HOME) { const h = homeData(); if (h) return renderHome(h); HOME = null; }
+  document.body.classList.toggle('zs', !HOME);                     // kajet: Trening ma kartkę zeszytu, ekran „Dziś” jeszcze nie (PR 3 kajetu)
+  if (HOME) { const h = homeData(); if (h) return renderHome(h); HOME = null; document.body.classList.add('zs'); }
   const exs = curExs();
   if (!exs.length) {
     head(NAME, 'Trening');
@@ -3161,7 +3163,7 @@ function renderTrening(){
   embSay({ scale: SIMPLE ? '' : SCALE });
   const open = !sessDone(cur.week, cur.day) && !ro;
   const fx = FX && exs.length > 1;
-  let h = sbNote() + (fx ? '<section class="fx" id="fx" aria-label="Tryb skupienia"></section>' : '') + unoteCard(exs) + (open ? '<section class="today" id="today" aria-label="Ten trening" hidden></section><div class="wkm" id="wkm"></div>' : '') + weekBar('t') + notesCard(open && !unitEntries().length) + readyBanner()
+  let h = sbNote() + (fx ? '<section class="fx" id="fx" aria-label="Tryb skupienia"></section>' : '') + unoteCard(exs) + (open ? '<section class="today" id="today" aria-label="Ten trening" hidden></section><div class="wkm" id="wkm"></div>' : '') + weekBar('t') + notesCard(open) + readyBanner()
     + (skipU ? '<section class="card ledro skipro"><b>Trener pominął ten trening</b><p class="sub">' + esc(skipU) + '</p><p class="sub">Nie zapisujesz w nim serii i nie liczy się jako zaległy.' + (LIVE ? ' Przywrócisz go w panelu (okno jednostki) albo w Claude.' : ' Jeśli chcesz go jednak zrobić, napisz do trenera.') + '</p></section>'
       : ledC ? '<section class="card ledro"><b>Trening z trenerem</b><p class="sub">Ten trening prowadził trener. Serie, które zapisał (' + ik('lock') + '), zostają bez zmian; możesz dopisać swoje (niezrobione serie i „+ seria”). Liczy się do Twojego Postępu, ale nie do planu.</p></section>' : '');
   const grps = circuitGroups(exs), gOf = o => grps.find(g => g.orders.includes(o));
@@ -3201,27 +3203,31 @@ function renderTrening(){
     SKS.forEach(r => { if (sekDone(r) && !sekShut(r)) { sekSet(r, true); n++; } }); toast(n ? 'Zwinięto: ' + n + '.' : 'Brak zrobionych do zwinięcia.'); };
   const um = $('#umore'); if (um) um.onclick = () => {
     openSheet(`<h2 id="sheet-t">${esc(s0.title || cur.day)}</h2><p class="sub">Więcej akcji</p>
-      <div class="opts act">
-        ${ak ? '<button type="button" class="opt" id="u-add"><i aria-hidden="true">' + ik('add') + '</i>Dodaj ćwiczenie<small>z bazy albo własne</small></button>' : ''}
-        ${open ? '<button type="button" class="opt" id="cut"><i aria-hidden="true">' + ik('timer') + '</i>Skróć trening<small>gdy brakuje czasu</small></button>' : ''}
-        ${fx ? '' : '<button type="button" class="opt" id="fold-all"><i aria-hidden="true">' + ik('collapse') + '</i>Zwiń zrobione</button>'}
-        ${calOk(unitList().find(x => x.week === cur.week && x.day === cur.day)) ? `<button type="button" class="opt" id="u-cal"><i aria-hidden="true">${CAL_SVG}</i>Dodaj do kalendarza<small>Google, iPhone</small></button>` : ''}
-        ${ordOk(s0) ? '<button type="button" class="opt" id="u-ord"><i aria-hidden="true">' + ik('order') + '</i>Kolejność i nazwy<small>przesuń ćwiczenie, popraw nazwę</small></button>' : ''}
-        ${LIVE ? '<button type="button" class="opt" id="u-new"><i aria-hidden="true">' + ik('add') + '</i>Nowa jednostka<small>jak ostatnio, z szablonu albo pusta</small></button>' : ''}
-        ${LIVE && exs.length && !exs[0].own ? '<button type="button" class="opt" id="u-tpl"><i aria-hidden="true">' + ik('copy') + '</i>Zapisz jako szablon<small>ćwiczenia, serie, powt. (bez kg)</small></button>' : ''}
-        ${EMB && document.body.classList.contains('pside') ? '<button type="button" class="opt" id="u-plan"><i aria-hidden="true">' + ik('cal') + '</i>Plan<small>tydzień i kolejne jednostki</small></button><button type="button" class="opt" id="u-post"><i aria-hidden="true">' + ik('chart') + '</i>Postęp<small>siła, objętość, bloki</small></button>' : ''}
-        ${LIVE && !EMB ? `<a class="opt" id="u-para" href="para.html?a=${encodeURIComponent(LIVE)}&amp;ja=${encodeURIComponent(cur.week + '|' + cur.day)}"><i aria-hidden="true">${ik('pair')}</i>Prowadź parę<small>drugi klient obok, przełączasz zakładką</small></a>` : ''}
-        ${LIVE && !EMB ? `<a class="opt" id="u-exit" href="${esc($('#live-back').href)}"><i aria-hidden="true">${ik('close')}</i>Wyjdź z prowadzenia<small>wracasz do panelu, zapisy zostają</small></a>` : ''}
-        ${coachDev() ? `<a class="opt" id="u-panel" href="trener.html"><i aria-hidden="true">${ik('next')}</i>Panel trenera<small>klienci, plan, filmy</small></a>` : ''}
-        <button type="button" class="opt" id="u-ref"><i aria-hidden="true">${ik('again')}</i>Odśwież dane<small>serie i plan z serwera</small></button>
-        <button type="button" class="opt" id="fx-sw"><i aria-hidden="true">${ik(fx ? 'list' : 'focus')}</i>${fx ? 'Cała lista' : 'Tryb skupienia'}<small>${fx ? 'wszystkie ćwiczenia' : 'jedno ćwiczenie na ekranie'}</small></button>
-        ${open && unitEntries().length ? '<button type="button" class="opt warnopt" id="u-reset"><i aria-hidden="true">' + ik('again') + '</i>Wyczyść trening<small>od zera</small></button>' : ''}
+      <div class="opts act">${optGroups([
+        // ten trening
+        [ak ? '<button type="button" class="opt" id="u-add"><i aria-hidden="true">' + ik('add') + '</i>Dodaj ćwiczenie<small>z bazy albo własne</small></button>' : '',
+         open ? '<button type="button" class="opt" id="cut"><i aria-hidden="true">' + ik('timer') + '</i>Skróć trening<small>gdy brakuje czasu</small></button>' : '',
+         fx ? '' : '<button type="button" class="opt" id="fold-all"><i aria-hidden="true">' + ik('collapse') + '</i>Zwiń zrobione</button>',
+         ordOk(s0) ? '<button type="button" class="opt" id="u-ord"><i aria-hidden="true">' + ik('order') + '</i>Kolejność i nazwy<small>przesuń ćwiczenie, popraw nazwę</small></button>' : '',
+         // tryb skupienia ma własne „☰ Cała lista” w pasku kroków (U5), więc w menu tylko włączenie
+         fx ? '' : `<button type="button" class="opt" id="fx-sw"><i aria-hidden="true">${ik('focus')}</i>Tryb skupienia<small>jedno ćwiczenie na ekranie</small></button>`,
+         `<button type="button" class="opt" id="u-ref"><i aria-hidden="true">${ik('again')}</i>Odśwież dane<small>serie i plan z serwera</small></button>`],
+        // dalej: kolejne treningi i inne miejsca
+        [!LIVE && calOk(unitList().find(x => x.week === cur.week && x.day === cur.day)) ? `<button type="button" class="opt" id="u-cal"><i aria-hidden="true">${CAL_SVG}</i>Dodaj do kalendarza<small>Google, iPhone</small></button>` : '',
+         LIVE ? '<button type="button" class="opt" id="u-new"><i aria-hidden="true">' + ik('addsq') + '</i>Nowa jednostka<small>jak ostatnio, z szablonu albo pusta</small></button>' : '',
+         LIVE && exs.length && !exs[0].own ? '<button type="button" class="opt" id="u-tpl"><i aria-hidden="true">' + ik('copy') + '</i>Zapisz jako szablon<small>ćwiczenia, serie, powt. (bez kg)</small></button>' : '',
+         EMB && document.body.classList.contains('pside') ? '<button type="button" class="opt" id="u-plan"><i aria-hidden="true">' + ik('cal') + '</i>Plan<small>tydzień i kolejne jednostki</small></button><button type="button" class="opt" id="u-post"><i aria-hidden="true">' + ik('chart') + '</i>Postęp<small>siła, objętość, bloki</small></button>' : '',
+         LIVE && !EMB ? `<a class="opt" id="u-para" href="para.html?a=${encodeURIComponent(LIVE)}&amp;ja=${encodeURIComponent(cur.week + '|' + cur.day)}"><i aria-hidden="true">${ik('pair')}</i>Prowadź parę<small>drugi klient obok, przełączasz zakładką</small></a>` : '',
+         coachDev() ? `<a class="opt" id="u-panel" href="trener.html"><i aria-hidden="true">${ik('next')}</i>Panel trenera<small>klienci, plan, filmy</small></a>` : ''],
+        // koniec: wyjście i jedyna akcja niszcząca na samym dole, z inną ikoną niż „Odśwież” (U6)
+        [LIVE && !EMB ? `<a class="opt" id="u-exit" href="${esc($('#live-back').href)}"><i aria-hidden="true">${ik('close')}</i>Wyjdź z prowadzenia<small>wracasz do panelu, zapisy zostają</small></a>` : '',
+         open && unitEntries().length ? '<button type="button" class="opt warnopt" id="u-reset"><i aria-hidden="true">' + ik('trash') + '</i>Wyczyść trening<small>od zera</small></button>' : '']])}
       </div>
       <button type="button" class="btn" data-close>Zamknij</button>`);
     const ua = $('#u-add'); if (ua) ua.onclick = () => { closeSheet(); addGo(); };
     const ct = $('#cut'); if (ct) ct.onclick = () => { closeSheet(); openCut(); };
     const fa = $('#fold-all'); if (fa) fa.onclick = () => { closeSheet(); foldAll(); };
-    $('#fx-sw').onclick = () => { closeSheet(); fxSet(!fx); };
+    const fs = $('#fx-sw'); if (fs) fs.onclick = () => { closeSheet(); fxSet(!fx); };
     $('#u-ref').onclick = () => { closeSheet(); syncTry(); };
     const uc = $('#u-cal'); if (uc) uc.onclick = () => { const l = unitList(), u = l.find(x => x.week === cur.week && x.day === cur.day), m = mondayOf(u.date);
       openCal(u, l.filter(x => calOk(x) && x.date >= m && x.date <= addDays(m, 6))); };
@@ -4355,6 +4361,8 @@ function sekBind(){
   document.querySelectorAll('.sek-h').forEach(b => b.onclick = () => { const r = SKS.find(x => x.i === +b.dataset.sek); if (r) { sekSet(r, !sekShut(r)); stickDraw(); } });
   sekDraw();
 }
+// „⋯” jednostki (U5, U6, U17 przeglądu UX 3.12): pozycje w grupach (ten trening · dalej · koniec), puste grupy znikają, między grupami cienka linia
+const optGroups = gs => gs.map(g => g.filter(Boolean).join('')).filter(Boolean).join('<hr class="osep">');
 /* ---------- tryb skupienia (lib focusSteps, focusStart): wszystkie karty zostają w DOM, widać jeden krok; przełącznik pod „⋯” górnego paska, wybór w fx_<klucz> ---------- */
 const FXK = 'fx_' + KEY;
 let FX = false, FXI = null, FXU = '', FXM = false;                // włączony, numer kroku (liczba kroków = podsumowanie), jednostka, której dotyczy krok, klient sam zmienił krok
