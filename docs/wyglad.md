@@ -60,6 +60,8 @@ Notatki i karty informacyjne („Od trenera”, „Trener skomentował”, „Na
 
 `--r-s` 6 px (drobne: plakietki), `--r` 10 px (kontrolki), `--rc` 18 px (karty), `--r-pill` (pigułki). Odstęp między kartami `--gap` 14 px.
 
+Róg w ramce (5.12): gdy przycisk albo pole leży blisko rogu ramki (odstęp do 8 px), jego róg = róg ramki − odstęp, żeby oba łuki szły równo. Obłe przyciski kajetu (róg 22 px) w ramce: ramka dostaje róg pół przycisku + odstęp (`calc(var(--h) / 2 + 6px)`, pasek kg `.step` i pasek rozgrzewki `.wu` w `web/zeszyt.css`). Przy większym odstępie rogi oko widzi osobno, więc zasada nie obowiązuje. Ramka, która przycina środek (`overflow: hidden`, np. przełączniki `.seg`), też się nie liczy. Pilnuje tego `tests/a11y.js` (opis „róg … w ramce …”).
+
 ## Słowa
 
 - Klient widzi „trening”, trener (panel, „Prowadź”, arkusz) „jednostka”: `unitWord(klient, trener)` w `app.js`.
@@ -223,4 +225,4 @@ Skala `--z-*` w `web/tokens.css` (od 2.12, PR 8 przeglądu), od dołu: `--z-tres
 
 ## Czytelność (testy)
 
-Kontrast WCAG 2.2, 1.4.3 (tekst ≥ 4,5:1, duży ≥ 3:1), litery ≥ 12 px, cele ≥ 44 px, bez poziomego przewijania: `tests/a11y.js`, testy „Czytelność aplikacji” i „panel: czytelność” (panel na telefonie i iPadzie jako ekran dotykowy). Listy wyjątków `A11Y_KNOWN_APP` / `A11Y_KNOWN_PANEL` są od 1.12 puste. Mail (`MAIL_C` w `apps-script/Mail.gs`) i karty w Claude (`mcp/src/ui.js`) mają wpisane wartości tokenów; test „kolory maila i kart w Claude” pilnuje, żeby były takie jak w `tokens.css`.
+Kontrast WCAG 2.2, 1.4.3 (tekst ≥ 4,5:1, duży ≥ 3:1), litery ≥ 12 px, cele ≥ 44 px, bez poziomego przewijania, rogi w ciasnej ramce (od 5.12): `tests/a11y.js`, testy „Czytelność aplikacji” i „panel: czytelność” (panel na telefonie i iPadzie jako ekran dotykowy). Listy wyjątków `A11Y_KNOWN_APP` / `A11Y_KNOWN_PANEL` są od 1.12 puste. Mail (`MAIL_C` w `apps-script/Mail.gs`) i karty w Claude (`mcp/src/ui.js`) mają wpisane wartości tokenów; test „kolory maila i kart w Claude” pilnuje, żeby były takie jak w `tokens.css`.
