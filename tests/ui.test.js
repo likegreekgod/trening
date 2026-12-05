@@ -1529,7 +1529,7 @@ for (const scheme of ['light', 'dark']) test(`Ekran Dziś ${scheme}: po zapisie 
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `dzis-${scheme}.png`) }); }
   await p.click('#dz-done'); await p.waitForSelector('#main .set[data-o="1"]');       // zapisany trening da się obejrzeć i poprawić
-  assert.match(await p.textContent('#eyebrow'), /zrobiona ✓/);
+  assert.match(await p.textContent('#eyebrow'), /zrobiona\u00a0✓/);   // twarda spacja: ✓ nie przechodzi do nowej linii (5.12)
   await p.click('#nav [data-tab="trening"]'); await p.waitForSelector('#main .dz-ok');   // drugie dotknięcie „Trening” = ekran Dziś
   await p.click('#dz-next'); await p.waitForSelector('#main .set[data-o="1"]');
   assert.equal(await p.textContent('#title'), 'FBW B');
@@ -4903,7 +4903,7 @@ test('Prowadź na tablecie: lista ćwiczeń obok karty, światła od razu pod se
     await p.setViewportSize({ width: 820, height: 1180 });
     await p.waitForFunction(() => document.querySelector('#rest').parentNode === document.body);
     const [sb, cb] = [await p.$eval('#tl', e => e.getBoundingClientRect().bottom), await p.$eval('.card[data-card="2"]', e => e.getBoundingClientRect().top)];
-    assert.ok(sb < cb, 'pasek ćwiczeń nad kartą');
+    assert.ok(sb < cb, 'pasek ćwiczeń nad kartą: ' + sb + ' / ' + cb);
     if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, `prowadz-tablet-pion-${scheme}.png`) });
     // telefon: bez kolumn
     await p.setViewportSize({ width: 390, height: 844 });
@@ -5638,4 +5638,22 @@ test('Masa ciała (4.12): plan bez kg → „BW” z ostatniego razu albo z „�
   assert.equal(await ph('.set[data-o="2"][data-s="3"]'), 'BW');
   assert.deepEqual(p.errors, []);
   await ctx.close();
+});
+
+// przełożenie kartki (5.12): zmiana zakładki w dolnym menu idzie przez View Transitions, kierunek wg kolejności w menu (f dalej, b wstecz);
+// po animacji znacznik znika; przy ograniczeniu ruchu bez animacji i bez znacznika
+test('Dolne menu: przełożenie kartki w obie strony, bez ruchu przy reduced-motion', async () => {
+  for (const motion of [true, false]) {
+    const { ctx, p } = await page([], false, { motion });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('#nav [data-tab="plan"]');
+    await p.evaluate(() => { window.FLIPS = []; new MutationObserver(() => { const f = document.documentElement.dataset.flip; if (f) window.FLIPS.push(f); })
+      .observe(document.documentElement, { attributes: true, attributeFilter: ['data-flip'] }); });
+    await p.click('#nav [data-tab="postep"]'); await p.waitForSelector('#nav [data-tab="postep"][aria-current="page"]');
+    await p.waitForFunction(() => !document.documentElement.dataset.flip);
+    await p.click('#nav [data-tab="trening"]'); await p.waitForSelector('#nav [data-tab="trening"][aria-current="page"]');
+    await p.waitForFunction(() => !document.documentElement.dataset.flip);
+    assert.deepEqual(await p.evaluate(() => window.FLIPS), motion ? ['f', 'b'] : []);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
 });

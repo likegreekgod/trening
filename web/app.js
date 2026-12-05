@@ -1290,7 +1290,12 @@ function render(){
     b.setAttribute('aria-current', b.dataset.tab === TAB ? 'page' : 'false');
     b.onclick = () => { if (b.dataset.tab === 'trener' && TAB !== 'trener') CNEW = new Set();
       if (b.dataset.tab === 'trening' && TAB === 'trening' && !HOME) homeGo();   // drugie dotknięcie „Trening”: ekran „Dziś”, jeśli dziś nic do zrobienia
-      TAB = b.dataset.tab; WK = null; render(); window.scrollTo(0, 0); };
+      const go = () => { TAB = b.dataset.tab; WK = null; render(); window.scrollTo(0, 0); };
+      // przełożenie kartki (5.12, web/zeszyt.css „Przełożenie kartki”): View Transitions, kierunek wg kolejności w menu; bez ruchu przy reduced-motion
+      if (b.dataset.tab === TAB || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return go();
+      const ord = t => [...document.querySelectorAll('#nav [data-tab]')].findIndex(x => x.dataset.tab === t), h = document.documentElement;
+      h.dataset.flip = ord(b.dataset.tab) > ord(TAB) ? 'f' : 'b';
+      document.startViewTransition(go).finished.finally(() => { delete h.dataset.flip; }); };
   });
   if (TAB !== 'trening') tlDraw();
   document.body.classList.toggle('ontr', TAB === 'trening');      // para obok siebie: na Treningu bez dolnego menu (Plan / Postęp w „⋯”)
@@ -3154,7 +3159,7 @@ function renderTrening(){
   const s0 = exs[0], skipU = !sessDone(cur.week, cur.day) && exs.some(x => x.uskip) ? (exs.find(x => x.uskip) || {}).uskip : '';
   const ro = !!skipU && !LIVE;                                       // pominięty przez trenera: klient tylko ogląda
   const ledC = !!s0.led && !LIVE;                                    // trening z trenerem (P…): klient dopisuje swoje serie, serie trenera stoją (🔒, ledSetErr_ w Code.gs)
-  head(weekLabel(cur.week) + ' · ' + window.TL.dayLabel(cur.day, s0.title) + (!s0.win ? ' · ' + weekday(s0.date) + ' ' + ddmm(s0.date) : sessDone(cur.week, cur.day) ? ' · ' + weekday(curDate()) + ' ' + ddmm(curDate()) : '') + (sessDone(cur.week, cur.day) ? ' · zrobiona ✓' : ''),
+  head(weekLabel(cur.week) + ' · ' + window.TL.dayLabel(cur.day, s0.title) + (!s0.win ? ' · ' + weekday(s0.date) + ' ' + ddmm(s0.date) : sessDone(cur.week, cur.day) ? ' · ' + weekday(curDate()) + ' ' + ddmm(curDate()) : '') + (sessDone(cur.week, cur.day) ? ' · zrobiona\u00a0✓' : ''),
     s0.title || cur.day,
     `<span>Czas <b class="clock">${clockText()}</b></span><span>Serie <b id="st-sets"></b></span><span>${TONW()} <b id="st-ton"></b> kg</span>`,
     (SIMPLE ? '' : `<span class="sc" role="group" aria-label="Skala">${['RPE', 'RIR'].map(s => `<button type="button" data-sc="${s}" aria-pressed="${SCALE === s}">${s}</button>`).join('')}</span>`) +
