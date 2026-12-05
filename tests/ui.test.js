@@ -568,7 +568,7 @@ test('Przerwa: start po ✓ (A 2:00, K 1:00), ±15 s, Pomiń, koniec z wibracją
   await p.click('.set[data-o="1"][data-s="1"] .ok');
   assert.equal(await p.isVisible('#rest'), true);
   assert.equal(await p.textContent('#rtime'), '2:00');
-  assert.match(await p.textContent('#rlbl'), /Wyciskanie/);
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');
   await p.click('[data-r="15"]'); assert.equal(await p.textContent('#rtime'), '2:15');
   await p.click('[data-r="-15"]'); await p.click('[data-r="-15"]'); assert.equal(await p.textContent('#rtime'), '1:45');
   await p.clock.runFor(30300); assert.equal(await p.textContent('#rtime'), '1:15');   // wyświetlacz odświeża się co 250 ms
@@ -576,7 +576,7 @@ test('Przerwa: start po ✓ (A 2:00, K 1:00), ±15 s, Pomiń, koniec z wibracją
   assert.equal(await p.textContent('#rtime'), '1:15');
   await p.click('[data-r="0"]'); assert.equal(await p.isHidden('#rest'), true);
   await p.click('.set[data-o="1"][data-s="2"] .ok');
-  assert.equal(await p.textContent('#rlbl'), 'Przerwa · Wyciskanie sztangi na ławce płaskiej');   // ćwiczenie trwa: bez „dalej”
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');   // ćwiczenie trwa: bez „dalej” i bez nazwy ćwiczenia (5.12)
   await p.click('.set[data-o="1"][data-s="3"] .ok');                             // ostatnia seria: w napisie następne niezrobione
   assert.equal(await p.textContent('#rlbl'), 'Dalej: Zarzut i podrzut');
   await p.click('[data-r="0"]');
@@ -2736,7 +2736,7 @@ for (const scheme of ['light', 'dark']) test(`Obwód ${scheme}: ramka A1–A3, �
   assert.equal(await p.textContent('.grp-now'), 'Teraz: A3 · Plank. Potem przerwa.');
   await p.click('.set[data-o="4"][data-s="1"] .ok'); await p.waitForTimeout(80);
   assert.equal(await p.isVisible('#rest'), true);                                // koniec rundy → przerwa 1:30
-  assert.equal(await p.textContent('#rlbl'), 'Przerwa · Obwód A · przed rundą 2');
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa · przed rundą 2');
   assert.match(await p.textContent('#rtime'), /^1:(30|29)$/);
   assert.equal(await p.textContent('.grp-r'), 'runda 2 z 2 · przerwa po rundzie');
   assert.deepEqual(await now(), ['2/2']);
@@ -2748,10 +2748,10 @@ for (const scheme of ['light', 'dark']) test(`Obwód ${scheme}: ramka A1–A3, �
   await p.click('.set[data-o="2"][data-s="1"] .ok');
   for (const o of [2, 3, 4]) { await p.click(`.set[data-o="${o}"][data-s="2"] .ok`); await p.waitForTimeout(60); }
   assert.equal(await p.textContent('.grp-r'), 'zrobione ✓');
-  assert.equal(await p.textContent('#rlbl'), 'Przerwa · Obwód A');
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');
   await p.click('#rest [data-r="0"]');
   await p.click('.set[data-o="5"][data-s="1"] .ok'); await p.waitForTimeout(80);   // poza obwodem jak dotąd: przerwa B 1:30 po każdej serii
-  assert.equal(await p.textContent('#rlbl'), 'Przerwa · Hammer Curl');
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');
   const sets = calls.filter(c => c.fn === 'logSet').map(c => c.args[0]);
   assert.deepEqual((({ week, day, order, set, name, reps, kg, done }) => ({ week, day, order, set, name, reps, kg, done }))(sets.find(x => x.order === 4 && x.set === 1)),
     { week: 1, day: 'T1', order: 4, set: 1, name: 'Plank', reps: 30, kg: 'BW', done: true });     // payload serii jak w zwykłym ćwiczeniu (5.12: plan bez kg → BW)
@@ -3031,17 +3031,17 @@ test('Timer przerwy: pasek na górnej krawędzi, ostatnie 10 s na czerwono z „
   await p.click('.set[data-o="1"][data-s="1"] .ok'); await p.waitForSelector('#rest:not([hidden])');
   const g = await p.evaluate(() => { const r = document.querySelector('#rest').getBoundingClientRect(), b = document.querySelector('.rbar').getBoundingClientRect(); return [Math.round(b.top - r.top), Math.round(b.height), Math.round(b.width - r.width)]; });
   assert.deepEqual(g, [0, 8, 0]);                                              // pasek: sama góra, 8 px, cała szerokość
-  assert.match(await p.textContent('#rlbl'), /^Przerwa · /);
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');
   assert.equal(await p.$eval('#rest', e => e.classList.contains('end')), false);
   const amber = await p.$eval('#rtime', e => getComputedStyle(e).color);
   await p.evaluate(() => { REST.end = Date.now() + 8400; restTick(); });       // zostało 8 s
   assert.equal(await p.$eval('#rest', e => e.classList.contains('end')), true);
-  assert.match(await p.textContent('#rlbl'), /^Zaraz koniec · /);
+  assert.equal(await p.textContent('#rlbl'), 'Zaraz koniec');
   assert.notEqual(await p.$eval('#rtime', e => getComputedStyle(e).color), amber);
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.$eval('#toast', e => e.style.display = 'none'); await p.screenshot({ path: path.join(SCREENS, 'przerwa-koniec.png'), clip: { x: 0, y: 844 - 170, width: 390, height: 170 } }); }
   await p.click('#rest [data-r="15"]');                                        // +15 s → znów zwykła przerwa
   assert.equal(await p.$eval('#rest', e => e.classList.contains('end')), false);
-  assert.match(await p.textContent('#rlbl'), /^Przerwa · /);
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');
   await p.click('#rest [data-r="0"]');
   assert.equal(await p.$eval('#rest', e => e.classList.contains('end')), false);
   assert.deepEqual(p.errors, []);

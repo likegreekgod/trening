@@ -411,20 +411,25 @@ function startRest(ex, sec, label){
   if (REST) clearTimeout(REST.to);
   // ćwiczenie zrobione → w napisie następne niezrobione („Dalej: Farmer Carry”) zamiast zrobionego, żeby przerwa po poprzednim nie myliła
   const nx = !label && cardDone(ex.order) ? curExs().find(e => e.order !== ex.order && !cardDone(e.order)) : null;
-  REST = { end: Date.now() + total * 1000, total, pre: false, name: label || ex.name, next: nx ? swName(nx) : '', last: null };
+  REST = { end: Date.now() + total * 1000, total, pre: false, name: label || ex.name, round: label && / · (przed rundą \d+)$/.test(label) ? label.match(/ · (przed rundą \d+)$/)[1] : '', next: nx ? swName(nx) : '', last: null };
   REST.to = setTimeout(restTick, total * 1000 + 30);                  // pojedynczy budzik: w tle mniej przycinany niż interwał
   $("#rest").hidden = false; document.body.classList.add("resting");
   wake(true);
   restTick(); embRest();
 }
 function stopRest(){ if (REST) clearTimeout(REST.to); REST = null; $("#rest").hidden = true; $("#rest").classList.remove("end"); document.body.classList.remove("resting"); embRest(); }
+/** napis nad zegarem przerwy (5.12): bez nazwy ćwiczenia (widać ją na ekranie); po ostatniej serii „Dalej: …”, w obwodzie numer rundy */
+function restLabel(r, last){
+  if (r.next) return (last ? 'Zaraz koniec · dalej: ' : 'Dalej: ') + r.next;
+  return (last ? 'Zaraz koniec' : 'Przerwa') + (r.round ? ' · ' + r.round : '');
+}
 function restTick(){
   if (!REST) return;
   const left = (REST.end - Date.now()) / 1000;
   if (left <= 0) { stopRest(); embRest(true); restSignal(); toast("Koniec przerwy."); return; }
   if (SG.pre && !REST.pre && left <= 10 && REST.total > 15) { REST.pre = true; vib(150); beep(1, 660, 0.12); }
   const last = left <= REST_END;                                       // ostatnie 10 s: czerwone cyfry i pasek, „Zaraz koniec”
-  if (REST.last !== last) { REST.last = last; $("#rest").classList.toggle("end", last); $("#rlbl").textContent = (last ? "Zaraz koniec · " : REST.next ? "" : "Przerwa · ") + (REST.next ? (last ? "dalej: " : "Dalej: ") + REST.next : REST.name); }
+  if (REST.last !== last) { REST.last = last; $("#rest").classList.toggle("end", last); $("#rlbl").textContent = restLabel(REST, last); }
   $("#rtime").textContent = fmtClock(left);
   $("#rfill").style.width = Math.min(100, 100 * left / REST.total) + "%";
 }
