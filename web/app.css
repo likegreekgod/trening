@@ -1027,6 +1027,10 @@ details.cw[open] > summary::after{transform:rotate(225deg);margin-top:4px}
 .cw .cn-l{margin:6px 0 0}
 .cw .cn-l li{padding:6px 0 6px 12px;margin:0;box-shadow:inset 3px 0 0 var(--line)}
 .cw .cn-l li.new{box-shadow:inset 3px 0 0 var(--accent)}
+/* archiwum (5.12): przeczytane z odpowiedzią albo starsze niż 2 tyg. w jednej zwiniętej karcie na dole, w niej tygodnie (.in) */
+.cw-ok .cn{display:block}
+.cw-ar .cw.in{margin:8px 0 0;box-shadow:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:8px 0 0;background:transparent}
+.cw-ar .cw.in .cn{font-size:var(--fs-4)}
 .cw-new{font:600 12px/1 var(--f-mono);letter-spacing:.04em;background:var(--accent);color:var(--on-accent);border-radius:var(--r);padding:3px 6px;margin-left:6px;vertical-align:1px}
 .nav i.nd{position:absolute;top:6px;left:calc(50% + 12px);width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bar)}
 /* odpowiedź klienta na komentarz trenera: pod komentarzem, wcięta, z kreską w kolorze tekstu */
