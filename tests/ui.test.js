@@ -568,7 +568,7 @@ test('Przerwa: start po ✓ (A 2:00, K 1:00), ±15 s, Pomiń, koniec z wibracją
   await p.click('.set[data-o="1"][data-s="1"] .ok');
   assert.equal(await p.isVisible('#rest'), true);
   assert.equal(await p.textContent('#rtime'), '2:00');
-  assert.match(await p.textContent('#rlbl'), /Wyciskanie/);
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');
   await p.click('[data-r="15"]'); assert.equal(await p.textContent('#rtime'), '2:15');
   await p.click('[data-r="-15"]'); await p.click('[data-r="-15"]'); assert.equal(await p.textContent('#rtime'), '1:45');
   await p.clock.runFor(30300); assert.equal(await p.textContent('#rtime'), '1:15');   // wyświetlacz odświeża się co 250 ms
@@ -576,7 +576,7 @@ test('Przerwa: start po ✓ (A 2:00, K 1:00), ±15 s, Pomiń, koniec z wibracją
   assert.equal(await p.textContent('#rtime'), '1:15');
   await p.click('[data-r="0"]'); assert.equal(await p.isHidden('#rest'), true);
   await p.click('.set[data-o="1"][data-s="2"] .ok');
-  assert.equal(await p.textContent('#rlbl'), 'Przerwa · Wyciskanie sztangi na ławce płaskiej');   // ćwiczenie trwa: bez „dalej”
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');   // ćwiczenie trwa: bez „dalej” i bez nazwy ćwiczenia (5.12)
   await p.click('.set[data-o="1"][data-s="3"] .ok');                             // ostatnia seria: w napisie następne niezrobione
   assert.equal(await p.textContent('#rlbl'), 'Dalej: Zarzut i podrzut');
   await p.click('[data-r="0"]');
@@ -2779,7 +2779,7 @@ for (const scheme of ['light', 'dark']) test(`Obwód ${scheme}: ramka A1–A3, �
   assert.equal(await p.textContent('.grp-now'), 'Teraz: A3 · Plank. Potem przerwa.');
   await p.click('.set[data-o="4"][data-s="1"] .ok'); await p.waitForTimeout(80);
   assert.equal(await p.isVisible('#rest'), true);                                // koniec rundy → przerwa 1:30
-  assert.equal(await p.textContent('#rlbl'), 'Przerwa · Obwód A · przed rundą 2');
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa · przed rundą 2');
   assert.match(await p.textContent('#rtime'), /^1:(30|29)$/);
   assert.equal(await p.textContent('.grp-r'), 'runda 2 z 2 · przerwa po rundzie');
   assert.deepEqual(await now(), ['2/2']);
@@ -2791,13 +2791,13 @@ for (const scheme of ['light', 'dark']) test(`Obwód ${scheme}: ramka A1–A3, �
   await p.click('.set[data-o="2"][data-s="1"] .ok');
   for (const o of [2, 3, 4]) { await p.click(`.set[data-o="${o}"][data-s="2"] .ok`); await p.waitForTimeout(60); }
   assert.equal(await p.textContent('.grp-r'), 'zrobione ✓');
-  assert.equal(await p.textContent('#rlbl'), 'Przerwa · Obwód A');
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');
   await p.click('#rest [data-r="0"]');
   await p.click('.set[data-o="5"][data-s="1"] .ok'); await p.waitForTimeout(80);   // poza obwodem jak dotąd: przerwa B 1:30 po każdej serii
-  assert.equal(await p.textContent('#rlbl'), 'Przerwa · Hammer Curl');
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');
   const sets = calls.filter(c => c.fn === 'logSet').map(c => c.args[0]);
   assert.deepEqual((({ week, day, order, set, name, reps, kg, done }) => ({ week, day, order, set, name, reps, kg, done }))(sets.find(x => x.order === 4 && x.set === 1)),
-    { week: 1, day: 'T1', order: 4, set: 1, name: 'Plank', reps: 30, kg: '', done: true });       // payload serii jak w zwykłym ćwiczeniu
+    { week: 1, day: 'T1', order: 4, set: 1, name: 'Plank', reps: 30, kg: 'BW', done: true });     // payload serii jak w zwykłym ćwiczeniu (5.12: plan bez kg → BW)
   assert.deepEqual(p.external, []); assert.deepEqual(p.errors, []);
   await ctx.close();
 });
@@ -3074,17 +3074,17 @@ test('Timer przerwy: pasek na górnej krawędzi, ostatnie 10 s na czerwono z „
   await p.click('.set[data-o="1"][data-s="1"] .ok'); await p.waitForSelector('#rest:not([hidden])');
   const g = await p.evaluate(() => { const r = document.querySelector('#rest').getBoundingClientRect(), b = document.querySelector('.rbar').getBoundingClientRect(); return [Math.round(b.top - r.top), Math.round(b.height), Math.round(b.width - r.width)]; });
   assert.deepEqual(g, [0, 8, 0]);                                              // pasek: sama góra, 8 px, cała szerokość
-  assert.match(await p.textContent('#rlbl'), /^Przerwa · /);
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');
   assert.equal(await p.$eval('#rest', e => e.classList.contains('end')), false);
   const amber = await p.$eval('#rtime', e => getComputedStyle(e).color);
   await p.evaluate(() => { REST.end = Date.now() + 8400; restTick(); });       // zostało 8 s
   assert.equal(await p.$eval('#rest', e => e.classList.contains('end')), true);
-  assert.match(await p.textContent('#rlbl'), /^Zaraz koniec · /);
+  assert.equal(await p.textContent('#rlbl'), 'Zaraz koniec');
   assert.notEqual(await p.$eval('#rtime', e => getComputedStyle(e).color), amber);
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.$eval('#toast', e => e.style.display = 'none'); await p.screenshot({ path: path.join(SCREENS, 'przerwa-koniec.png'), clip: { x: 0, y: 844 - 170, width: 390, height: 170 } }); }
   await p.click('#rest [data-r="15"]');                                        // +15 s → znów zwykła przerwa
   assert.equal(await p.$eval('#rest', e => e.classList.contains('end')), false);
-  assert.match(await p.textContent('#rlbl'), /^Przerwa · /);
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');
   await p.click('#rest [data-r="0"]');
   assert.equal(await p.$eval('#rest', e => e.classList.contains('end')), false);
   assert.deepEqual(p.errors, []);
@@ -5655,14 +5655,16 @@ test('Masa ciała (4.12): plan bez kg → „BW” z ostatniego razu albo z „�
   const ex = (order, name, kg) => ({ week: 13, day: 'T1', title: 'Góra', date: day(0), order, name, prio: 'B', sets: 3, reps: '10', pct: null, kg, rpe: '', note: '', extra: 1, drop: 0, block: 'B2' });
   const lg = (w, order, name, s, kg) => ({ id: 'ania|' + w + '|T1|' + order + '|' + s, tydzien: w, jednostka: 'T1', data: day(w === 13 ? 0 : -7), nr_cw: order, cwiczenie: name, seria: s, kg, powt: 10, rpe: 7, wykonane: 'TAK', typ: '', zapisano: day(w === 13 ? 0 : -7) + 'T07:00:00.000Z' });
   const D = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE' },
-    plan: [ex(1, 'Dips', ''), ex(2, 'Pompki', ''), ex(3, 'Wyciskanie', 60)],
-    logs: [lg(12, 1, 'Dips', 1, 'BW'), lg(13, 2, 'Pompki', 1, '')], sessions: [] };
+    plan: [ex(1, 'Dips', ''), ex(2, 'Pompki', ''), ex(3, 'Wyciskanie', 60), ex(4, 'Bulgarian Split Squat', ''), { ...ex(5, 'Band pull-apart', ''), prio: 'K' }],
+    logs: [lg(12, 1, 'Dips', 1, 'BW'), lg(12, 2, 'Pompki', 1, 10), lg(13, 2, 'Pompki', 1, ''), lg(12, 4, 'Bulgarian Split Squat', 1, '')], sessions: [] };
   const calls = []; const { ctx, p } = await page(calls, false, { data: D });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="2"]');
   if (await p.$('#fx')) await p.click('#fx-list');                                         // cała lista (przycisk w pasku kroków; w „⋯” tylko włączenie trybu skupienia)
   const ph = sel => p.$eval(sel + ' .kg', i => i.placeholder);
   assert.equal(await ph('.set[data-o="1"][data-s="1"]'), 'BW', 'ostatnio BW → podpowiedź BW');
-  assert.equal(await ph('.set[data-o="2"][data-s="2"]'), 'kg');
+  assert.equal(await ph('.set[data-o="2"][data-s="2"]'), 'kg', 'ostatnio z kg (kamizelka) → kg');
+  assert.equal(await ph('.set[data-o="4"][data-s="1"]'), 'BW', '5.12: plan bez kg, historia bez kg → domyślnie BW');
+  assert.equal(await ph('.set[data-o="5"][data-s="1"]'), 'kg', 'korekcyjne K bez BW');
   // wyciskanie z kg w planie: bez przełącznika; pompki: „Masa ciała (BW)”, dipy: „Z ciężarem (kg)”
   await p.click('[data-more="3"]'); assert.equal(await p.$('[data-mbw]'), null); await p.click('#sheet [data-close]');
   await p.click('[data-more="1"]'); assert.equal(await p.getAttribute('[data-mbw]', 'data-mbw'), 'off'); await p.click('#sheet [data-close]');
