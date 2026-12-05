@@ -1695,3 +1695,15 @@ test('cmpCands, cmpRange, cmpDrift: porównanie dwóch filmów w panelu', () => 
   assert.deepStrictEqual(L.cmpRange(0, 0, 4, 6), { lo: -0, hi: 4 });
   assert.ok(Math.abs(L.cmpDrift(2, 1.3, 1, 0.4) - (-0.1)) < 1e-9);
 });
+
+test('histBars: słupki do okna „Historia” dla ćwiczeń bez ciężaru i na czas', () => {
+  const U = (date, kg, reps, rpe) => ({ date, day: 'T1', top: { kg, reps, rpe, ocena: '' } });
+  // od najnowszej (jak exHistory) → słupki od najstarszej, światło z RPE
+  const b = L.histBars([U('2026-11-28', 'BW', 8, 8), U('2026-11-21', 'BW', 7, 9), U('2026-11-14', 'BW', '6', '')]);
+  assert.deepEqual(b.pts.map(p => [p.date, p.v, p.q]), [['2026-11-14', 6, ''], ['2026-11-21', 7, 'W'], ['2026-11-28', 8, 'S']]);
+  assert.equal(b.same, false); assert.equal(b.max, 8);
+  assert.equal(L.histBars([U('2026-11-28', 'BW', 8, 7), U('2026-11-21', 'BW', 8, 7)]).same, true);
+  assert.equal(L.histBars([U('2026-11-28', 100, 5, 8), U('2026-11-21', 'BW', 8, 7)]), null);   // z ciężarem: linia siły
+  assert.equal(L.histBars([U('2026-11-28', 'BW', 8, 7), { date: '2026-11-21', day: 'T1', top: null }]), null);   // jeden punkt = bez wykresu
+  assert.equal(L.histBars([]), null);
+});
