@@ -705,7 +705,7 @@ function stwTick(draw){
   if ((v.phase === 'prep') !== d.classList.contains('prep') || (v.over > 0) !== d.classList.contains('over')) { if (!draw) return stwDraw(); }
   const t = d.querySelector('.sw-t'), l = d.querySelector('.sw-l'), bar = d.querySelector('.sw-bar'); if (!t) return;
   if (v.phase === 'prep') { l.textContent = 'Przygotuj się' + (STW.sides ? ' · ' + (STW.side ? 'strona P' : 'strona L') : ''); t.textContent = Math.ceil(v.prep); bar.style.width = Math.round((1 - v.prep / STW_PREP) * 100) + '%'; }
-  else if (v.over > 0) { l.textContent = `cel ${STW.goal} s ✓ · liczę dalej`; t.textContent = '+' + fmtClock(Math.floor(v.over)); bar.style.width = '100%'; }
+  else if (v.over > 0) { l.textContent = `cel ${STW.goal} s ✓ · +${fmtClock(Math.floor(v.over))} ponad cel`; t.textContent = fmtClock(Math.floor(v.sec)); bar.style.width = '100%'; }   // duże cyfry = cały czas serii (ten idzie do zapisu), nadwyżka w podpisie (5.12)
   else { l.textContent = v.phase === 'pause' ? 'Pauza · zostało' : 'Zostało'; t.textContent = fmtClock(v.left); bar.style.width = Math.round(v.sec / STW.goal * 100) + '%'; }
 }
 setInterval(() => stwTick(false), 200);
