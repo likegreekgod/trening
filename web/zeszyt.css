@@ -1,0 +1,147 @@
+/* Zeszyt treningowy: kajet w aplikacji klienta (5.12.2026, docs/wyglad.md „Kajet (aplikacja klienta)”, docs/zmiany/2026-12-05-kajet-trening.md).
+   Ładowany po app.css. Ramy (górny pasek, menu z fiszek) wszędzie; kartka i zeszyt tylko na ekranach już przeniesionych: body.zs
+   (render w app.js, ZS_TABS: wszystkie zakładki klienta). Kolory tylko z tokenów (web/tokens.css); ciemny motyw = tablica i kreda wg roli. */
+
+/* ---------- ramy: okładka i menu z fiszek (zasady 1, 7, 8) ---------- */
+header{border-bottom:0;box-shadow:0 6px 10px -8px rgba(0,0,0,.5)}
+.eyebrow{text-transform:none;letter-spacing:0;font-size:var(--fs-2)}
+h1{text-transform:none}
+header .stats span{text-transform:none;letter-spacing:0}
+.nav{gap:4px;padding:0 6px max(6px,env(safe-area-inset-bottom));align-items:flex-end;overflow:visible}
+.nav button{flex:1 1 0;min-width:0;border-radius:10px 10px 0 0;background:color-mix(in srgb,var(--flag-a) 55%,var(--paper));color:var(--flag-ink);min-height:52px;box-shadow:0 -2px 3px rgba(0,0,0,.25);text-transform:none;letter-spacing:0;font-weight:700}
+.nav svg{padding:2px;color:var(--flag-ink)}
+.nav button[aria-current="page"]{background:var(--flag-a);color:var(--flag-ink);min-height:64px;margin-top:-12px;font-weight:800}
+.nav button[aria-current="page"] svg{background:transparent;color:var(--flag-ink)}
+.nav i.nd{box-shadow:0 0 0 2px var(--flag-a)}
+@media (prefers-color-scheme:dark){
+  .nav button{background:color-mix(in srgb,var(--flag-a) 55%,#f3f1e8);filter:brightness(.82)}
+  .nav button[aria-current="page"]{filter:brightness(.92)}
+}
+
+/* ---------- kartka (zasada 1): jasny = kreda w kropki, ciemny = tablica i kreda ---------- */
+body.zs{--zs-dot:#d9dccd;--zs-tick:var(--accent);background-color:var(--paper);background-image:radial-gradient(var(--zs-dot) 1.1px,transparent 1.3px);background-size:19px 19px;background-attachment:fixed}
+@media (prefers-color-scheme:dark){
+  body.zs{--paper:var(--board);--zs-dot:#33443a;--zs-tick:var(--chalk-title);--bg:var(--board);--surface:var(--board);--surface-2:#2f4036;--line:#3e5246;
+          --ink:var(--chalk);--ink-2:var(--chalk);--muted:var(--chalk-cap)}
+}
+
+/* ---------- ćwiczenie = strona zeszytu (zasada 2) ---------- */
+body.zs #main .card{background:transparent;border:0;border-radius:0;box-shadow:none;border-top:1px solid var(--line);padding:18px 2px 10px;margin-top:6px}
+body.zs #main .card[data-card]:not(.fold) > .ch{background:var(--paper);margin:-18px -2px 0;padding:18px 2px 0;border-radius:0}
+body.zs .cn{text-transform:none;font-size:var(--fs-6);font-weight:800}
+body.zs .badge{font-family:var(--f-body)}
+body.zs .badge.A{background:transparent;border:1.5px solid var(--ink-2);color:var(--ink-2)}
+body.zs .set-head .lbl,body.zs .exn small{text-transform:none;letter-spacing:0;font-size:var(--fs-2)}
+body.zs .grp{background:transparent;box-shadow:none;border-radius:0}
+body.zs .fx{background:transparent;border:0;box-shadow:none;border-radius:0;padding-left:2px;padding-right:2px}
+@media (prefers-color-scheme:dark){
+  body.zs .cn{color:var(--chalk-title)}
+  body.zs .set input,body.zs .set .reps,body.zs header .stats b{color:var(--chalk-num)}
+}
+
+/* ---------- seria = linijka, odhaczenie = kwadrat (zasada 3) ---------- */
+body.zs .set{border-bottom-color:var(--line)}
+body.zs .ok{position:relative;border:0;background:transparent;color:transparent;font-size:0}   /* cel dotyku 44 px, kwadrat 32 px w ::before, ptaszek w ::after; znak ✓ schowany przez font-size: 0 */
+body.zs .ok::before{content:"";position:absolute;left:50%;top:50%;width:32px;height:32px;margin:-16px 0 0 -16px;box-sizing:border-box;border:2.5px solid var(--ink-2);border-radius:3px}
+body.zs .set[data-st="ok"] .ok,body.zs .set[data-st="x"] .ok{background:transparent;border:0;color:transparent}
+body.zs .set[data-st="ok"] .ok::after{content:"";position:absolute;left:50%;top:50%;width:9px;height:19px;margin:-23px 0 0 -4px;border:solid var(--zs-tick);border-width:0 4.5px 4.5px 0;transform:rotate(40deg)}
+body.zs .set[data-st="x"] .ok::after{content:"✕";position:absolute;inset:0;display:grid;place-items:center;color:var(--bad);font:900 20px/1 var(--f-body)}
+body.zs .ok.pend{background:transparent;border:0}
+body.zs .ok.pend::before{border-color:var(--warn);border-style:dashed}
+body.zs .ef{border-radius:22px;text-transform:none}
+body.zs .ef *{text-transform:none;letter-spacing:0}
+body.zs .efp > button{background:transparent;border:1.5px solid var(--line);border-radius:14px}
+body.zs .efp b{text-transform:none;letter-spacing:0;font-size:var(--fs-4)}
+
+/* ---------- uwagi trenera = żółta karteczka (zasada 4) ---------- */
+body.zs .unote,body.zs .cnote{--ink:var(--note-ink);--ink-2:var(--note-ink);--muted:#5a5a3e;--line:#e3cf86;--accent:#a9542a;--surface:var(--note);--surface-2:#f5dc85;
+  background:var(--note);color:var(--note-ink);border:0;border-radius:2px;box-shadow:0 10px 18px -12px rgba(0,0,0,.55);transform:rotate(-.5deg)}
+body.zs .cnote{transform:rotate(.4deg)}
+body.zs .unote h3{font:800 var(--fs-5)/1.1 var(--f-display);text-transform:none;letter-spacing:0;color:var(--note-ink)}
+body.zs .cnote h3{text-transform:none;color:var(--note-ink)}
+body.zs .cnote .btn,body.zs .cnote .cn-rb{border-radius:22px;border:2px solid var(--note-ink);background:transparent;color:var(--note-ink)}
+
+/* ---------- przyciski zwykłe i ciche obłe (zasada 10) ---------- */
+body.zs .btn:not(.p):not(.go),body.zs .adds .ghost{border-radius:22px}
+/* ramka z obłymi przyciskami w środku: róg = pół przycisku + odstęp 6 px, żeby rogi szły równo (docs/wyglad.md „Zaokrąglenia i odstępy”) */
+body.zs .wu,body.zs .step{border-radius:calc(var(--h) / 2 + 6px)}
+
+/* ---------- pasek tygodnia, karta „dziś”, krok ciężaru: na kartce, bez białych kart ---------- */
+body.zs .wk,body.zs .today{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none}
+body.zs .step{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+body.zs .step button{background:transparent;border-radius:22px;font-family:var(--f-body)}
+body.zs .cn-line b,body.zs .wkm .wd{text-transform:none;letter-spacing:0}
+body.zs #main.slim .wkm{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0}
+body.zs .tl-i{background:transparent;border-color:var(--line);border-radius:14px}
+body.zs .tl-i.on{background:var(--paper);border-color:var(--accent)}
+body.zs .tl-h,body.zs .tr-h{text-transform:none;letter-spacing:0;font-size:var(--fs-2)}
+body.zs #tl .tl-all{background:transparent}
+
+/* ---------- PR 3 kajetu: Dziś, Plan, Trener (docs/zmiany/2026-12-05-kajet-dzis-plan-trener.md) ---------- */
+/* karteczka z rogiem (Plan) i żółta karteczka (Trener) mają własne kolory tekstu: jasne w obu motywach, jak w panelu */
+body.zs{--zs-card:#fffdf3;--zs-card-ink:#17221c;--zs-card-ink2:#31473a;--zs-card-muted:#5f6649;--zs-card-line:#e2dcc4;--zs-shade:0 8px 14px -10px rgba(0,0,0,.5)}
+body.zs .td-t,body.zs .td-e,body.zs .dd small,body.zs .ut small,body.zs .ut strong,body.zs .cw-u,body.zs .cn-mh,body.zs .unit details summary{text-transform:none;letter-spacing:0}
+body.zs .td-e,body.zs .dd small,body.zs .ut small,body.zs .cw-u,body.zs .cn-mh{font-family:var(--f-body)}
+body.zs .td-e{font-size:var(--fs-2);font-weight:600;color:var(--muted)}
+body.zs .td-t{font-size:var(--fs-7);font-weight:800}
+@media (prefers-color-scheme:dark){body.zs .td-t,body.zs #trener .cn{color:var(--chalk-title)}body.zs .dn-t b{color:var(--chalk-num)}}
+
+/* Dziś (zasada 7): sekcje na kartce, „zrobiony” jako pieczątka */
+body.zs .dz,body.zs .dz-ok,body.zs .dz-nx{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:16px 2px 12px}
+body.zs .dz-ck{border-radius:8px;background:transparent;border:3px solid var(--accent);color:var(--accent);transform:rotate(-8deg);width:52px;height:52px;font-size:28px;font-weight:900}
+@media (prefers-color-scheme:dark){body.zs .dz-ck{border-color:var(--chalk-title);color:var(--chalk-title)}}
+body.zs .dn-t div{background:transparent;border:0;border-left:1px solid var(--line);border-radius:0;padding:2px 10px}
+body.zs .dn-t div:first-child{border-left:0;padding-left:0}
+body.zs .dn-t span{text-transform:none;letter-spacing:0;font-family:var(--f-body)}
+
+/* Plan (zasada 6): trening = karteczka z rogiem, dzisiejszy w kolorze fiszki „praca” */
+body.zs .unit{--ink:var(--zs-card-ink);--ink-2:var(--zs-card-ink2);--muted:var(--zs-card-muted);--line:var(--zs-card-line);--surface:var(--zs-card);--surface-2:#f1ecd8;
+  background:var(--zs-card);color:var(--zs-card-ink);border:0;border-radius:0;box-shadow:none;
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%);padding:14px 16px 20px}
+body.zs .unit.today{background:color-mix(in srgb,var(--flag-a) 30%,var(--zs-card))}
+body.zs .unit.done{background:color-mix(in srgb,var(--flag-b) 22%,var(--zs-card))}
+body.zs .unit.today,body.zs .unit.done{box-shadow:none}
+body.zs .unit .btn:not(.go):not(.p){background:transparent;border:2px solid var(--zs-card-ink);color:var(--zs-card-ink)}
+body.zs .unit .btn.cal{border:0}
+@media (prefers-color-scheme:dark){body.zs .unit .btn.go,body.zs .unit .btn.p{background:#a9542a;border-color:#a9542a;color:#fff}}
+body.zs #own-new{border-radius:22px}
+
+/* Trener (zasada 5): tydzień = sekcja na kartce, komentarz = żółta karteczka */
+body.zs #trener .card{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:14px 2px 10px}
+body.zs #trener .cn{text-transform:none;font-size:var(--fs-6);font-weight:800}
+body.zs .cw .cn-l li{--ink:var(--note-ink);--ink-2:var(--note-ink);--muted:#5a5a3e;--line:#e3cf86;--accent:#a9542a;
+  background:var(--note);color:var(--note-ink);border-radius:2px;box-shadow:var(--zs-shade);padding:10px 12px;margin:10px 0;transform:rotate(-.4deg)}
+body.zs .cw .cn-l li:nth-child(even){transform:rotate(.4deg)}
+body.zs .cw .cn-l li.new{box-shadow:inset 4px 0 0 #a9542a,var(--zs-shade)}
+body.zs .cw .cn-l li .btn,body.zs .cw .cn-l li .cn-rb{border-radius:22px;border:2px solid var(--note-ink);background:transparent;color:var(--note-ink)}
+body.zs .cw-u{border-top:0;font-size:var(--fs-3);font-weight:700;color:var(--ink-2)}
+body.zs .cw-new{font-family:var(--f-body)}
+body.zs .wk-t b,body.zs .wk-wd{text-transform:none;letter-spacing:0}
+body.zs .wk-t b{font-size:var(--fs-4)}
+body.zs .wk-t small,body.zs .wk-u{font-family:var(--f-body)}
+body.zs .trp,body.zs .wl-again{border-radius:22px}
+@media (prefers-reduced-motion:reduce){body.zs .cw .cn-l li,body.zs .unote,body.zs .cnote{transform:none}}
+
+/* ---------- PR 4 kajetu: Postęp i Dyspozycja (docs/zmiany/2026-12-05-kajet-postep-dyspozycja.md) ---------- */
+/* karta = sekcja na kartce (zasada 2), tytuły bez wersalików, liczby kredą w ciemnym (zasada 9) */
+body.zs #postep .card,body.zs #dysp .card,body.zs #dysp .verdict{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:16px 2px 10px}
+body.zs #postep .cn,body.zs #dysp .cn,body.zs #dysp .verdict h2{text-transform:none;letter-spacing:0;font-size:var(--fs-6);font-weight:800}
+body.zs .chip,body.zs .pd-k span,body.zs .mo-st,body.zs .bd small{text-transform:none;letter-spacing:0}
+body.zs .chip{font-size:var(--fs-4)}
+body.zs .pd-k span{font-family:var(--f-body)}
+body.zs .pd-k div{background:transparent;box-shadow:none;border-radius:0;border-left:1px solid var(--line);padding:4px 12px}
+body.zs .pd-k div:first-child{border-left:0;padding-left:2px}
+body.zs .bd{background:transparent;box-shadow:inset 0 0 0 1px var(--line);border-radius:14px}
+body.zs #postep .btn:not(.p):not(.go),body.zs #dysp .btn:not(.p):not(.go){border-radius:22px}
+/* Dyspozycja: werdykt jako pasek w kolorze poziomu z lewej, „Brak pomiaru” mniejszy i szary (to nie błąd, tylko brak wpisu) */
+body.zs #dysp .verdict{padding-left:16px;box-shadow:inset 4px 0 0 var(--muted)}
+body.zs #dysp .verdict.lv-ok{box-shadow:inset 4px 0 0 var(--ok)}
+body.zs #dysp .verdict.lv-warn{box-shadow:inset 4px 0 0 var(--warn)}
+body.zs #dysp .verdict.lv-bad{box-shadow:inset 4px 0 0 var(--bad)}
+body.zs #dysp .verdict.lv-none h2{font-size:var(--fs-5);color:var(--muted)}
+@media (prefers-color-scheme:dark){
+  body.zs #postep .cn,body.zs #dysp .cn,body.zs #dysp .verdict:not(.lv-none) h2{color:var(--chalk-title)}
+  body.zs .pd-k b,body.zs #postep .kv b,body.zs #dysp .kv b{color:var(--chalk-num)}
+}
+/* bez etykiet wersalikami (zasada 9): podpisy pól, ankiety, wykresu i tabel na Postępie i Dyspozycji; przycisk główny zostaje wersalikami */
+body.zs #postep :not(.btn):not(.btn *),body.zs #dysp :not(.btn):not(.btn *){text-transform:none;letter-spacing:0}

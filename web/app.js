@@ -1281,9 +1281,11 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-help
 helpLoad();
 
 /* ---------- render ---------- */
+const ZS_TABS = new Set(['trening', 'dysp', 'plan', 'postep', 'trener']);   // kajet (docs/wyglad.md „Kajet (aplikacja klienta)”): zakładki na kartce zeszytu (wszystkie od PR 4)
 function render(){
   $('#help-b').hidden = !!(LIVE || EMB);                         // pomoc dla klienta, nie w „Prowadź” i w ramce pary
   $('#nav').hidden = !PLAN.length && !ownOn();                  // bez planu, ale z własnymi treningami: menu jest
+  document.body.classList.toggle('zs', ZS_TABS.has(TAB));        // kartka zeszytu (web/zeszyt.css): wszystkie zakładki klienta (kajet, 5.12)
   document.querySelectorAll('#nav [data-tab]').forEach(b => {
     b.setAttribute('aria-current', b.dataset.tab === TAB ? 'page' : 'false');
     b.onclick = () => { if (b.dataset.tab === 'trener' && TAB !== 'trener') CNEW = new Set();
@@ -2098,7 +2100,7 @@ function weekBar(mode){
         <span class="wk-wd">${d.date === today ? 'Dziś' : WD[i]}</span><span class="wk-dd">${d.date.slice(8, 10)}</span>
         ${d.items.map(it => `<span class="wk-u st-${it.st}">${esc(window.TL.dayLabel(it.day, it.title))}<i aria-hidden="true">${WK_MARK[it.st]}</i></span>`).join('')}</button>`; }).join('')).join('')}</div>
     ${wkWin(list, mon, today, mode)}${wkFree(list, mon, today, mode)}
-    ${mode === 't' ? '' : '<p class="wk-hint">Dotknij dnia, aby otworzyć trening · przytrzymaj, aby zmienić dzień</p>'}${offer}</section>`;
+    ${offer}</section>`;   /* bez stałej podpowiedzi „Dotknij dnia…” (kajet, 5.12): jest w Pomocy i w podpowiedzi przy pierwszym użyciu */
 }
 /** okno tygodnia pod dniami paska: niezrobione jednostki „dowolny dzień” (Plan.okno), następna z kolejki obwiedziona */
 function wkWin(list, mon, today, mode){
@@ -2151,6 +2153,9 @@ function bindWeekBar(){
   const cu = list.find(u => u.week === cur.week && u.day === cur.day && u.date);
   center(WKF && mondayOf(WKF) === mon ? WKF : mondayOf(today) === mon ? today : cu && mondayOf(cu.date) === mon ? cu.date : addDays(mon, 3));
   const settle = () => {
+    // schowana taśma (tryb skupienia: fx-off = display:none) ma szerokość 0, więc „środek” wypadłby na pierwszy dzień taśmy
+    // i pasek wróciłby jako nowy, widoczny element z dawnym tygodniem (nagranie 5.12)
+    if (!sEl.isConnected || !sEl.clientWidth) return;
     const mid = sEl.scrollLeft + sEl.clientWidth / 2; let best = null, bd = 1e9;
     sEl.querySelectorAll('.wk-d').forEach(c => { const dd = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (dd < bd) { bd = dd; best = c; } });
     if (!best) return; WKF = best.dataset.date; const m = mondayOf(WKF);
@@ -2183,7 +2188,7 @@ function openMove(u){
 /* ---------- ekran Plan: pasek tygodnia, jednostki tego tygodnia, zmiana dnia ---------- */
 function renderPlan(){
   const light = lightWeeks(PLAN), today = localDate(), list = unitList(), mon = wkMon(), t = wkTitle(mon, list);
-  head(NAME ? 'Plan · ' + NAME : 'Plan', t.t, t.week !== null && light.has(t.week) ? '<span class="tag">tydzień lżejszy</span>' : '');
+  head(NAME || 'Plan', 'Plan', t.week !== null && light.has(t.week) ? '<span class="tag">tydzień lżejszy</span>' : '');   // tydzień i blok są w pasku dni (kajet, 5.12)
   const fq = mon === mondayOf(today) ? TL.freeQueue(list).slice(0, 1) : [];   // plan bez daty: tylko następna, w bieżącym tygodniu
   const us = list.filter(u => inWk(u, mon)).concat(fq), byKey = {};
   units(PLAN).forEach(u => { byKey[u.week + '|' + u.day] = u; });
@@ -2734,7 +2739,7 @@ function navDot(){
   if (n && !d) b.insertAdjacentHTML('beforeend', '<i class="nd" aria-hidden="true"></i>'); else if (!n && d) d.remove();
 }
 /** nowe komentarze = karta na górze Treningu; wszystkie są w zakładce Trener */
-let CNX = false;   // start Treningu: komentarze zwinięte do jednej linii, dopóki klient ich nie rozwinie (tylko w pamięci strony)
+let CNX = false;   // Trening (niezapisany): komentarze zwinięte do jednej linii także w trakcie (kajet, 5.12: karta zasłaniała ćwiczenie), dopóki klient ich nie rozwinie (tylko w pamięci strony)
 function notesCard(short){
   if (LIVE) return '';                                            // trener prowadzi trening: komentarze są dla klienta
   const fresh = cnFresh(); if (!fresh.length) return '';
@@ -3161,7 +3166,7 @@ function renderTrening(){
   embSay({ scale: SIMPLE ? '' : SCALE });
   const open = !sessDone(cur.week, cur.day) && !ro;
   const fx = FX && exs.length > 1;
-  let h = sbNote() + (fx ? '<section class="fx" id="fx" aria-label="Tryb skupienia"></section>' : '') + unoteCard(exs) + (open ? '<section class="today" id="today" aria-label="Ten trening" hidden></section><div class="wkm" id="wkm"></div>' : '') + weekBar('t') + notesCard(open && !unitEntries().length) + readyBanner()
+  let h = sbNote() + (fx ? '<section class="fx" id="fx" aria-label="Tryb skupienia"></section>' : '') + unoteCard(exs) + (open ? '<section class="today" id="today" aria-label="Ten trening" hidden></section><div class="wkm" id="wkm"></div>' : '') + weekBar('t') + notesCard(open) + readyBanner()
     + (skipU ? '<section class="card ledro skipro"><b>Trener pominął ten trening</b><p class="sub">' + esc(skipU) + '</p><p class="sub">Nie zapisujesz w nim serii i nie liczy się jako zaległy.' + (LIVE ? ' Przywrócisz go w panelu (okno jednostki) albo w Claude.' : ' Jeśli chcesz go jednak zrobić, napisz do trenera.') + '</p></section>'
       : ledC ? '<section class="card ledro"><b>Trening z trenerem</b><p class="sub">Ten trening prowadził trener. Serie, które zapisał (' + ik('lock') + '), zostają bez zmian; możesz dopisać swoje (niezrobione serie i „+ seria”). Liczy się do Twojego Postępu, ale nie do planu.</p></section>' : '');
   const grps = circuitGroups(exs), gOf = o => grps.find(g => g.orders.includes(o));
@@ -3201,27 +3206,31 @@ function renderTrening(){
     SKS.forEach(r => { if (sekDone(r) && !sekShut(r)) { sekSet(r, true); n++; } }); toast(n ? 'Zwinięto: ' + n + '.' : 'Brak zrobionych do zwinięcia.'); };
   const um = $('#umore'); if (um) um.onclick = () => {
     openSheet(`<h2 id="sheet-t">${esc(s0.title || cur.day)}</h2><p class="sub">Więcej akcji</p>
-      <div class="opts act">
-        ${ak ? '<button type="button" class="opt" id="u-add"><i aria-hidden="true">' + ik('add') + '</i>Dodaj ćwiczenie<small>z bazy albo własne</small></button>' : ''}
-        ${open ? '<button type="button" class="opt" id="cut"><i aria-hidden="true">' + ik('timer') + '</i>Skróć trening<small>gdy brakuje czasu</small></button>' : ''}
-        ${fx ? '' : '<button type="button" class="opt" id="fold-all"><i aria-hidden="true">' + ik('collapse') + '</i>Zwiń zrobione</button>'}
-        ${calOk(unitList().find(x => x.week === cur.week && x.day === cur.day)) ? `<button type="button" class="opt" id="u-cal"><i aria-hidden="true">${CAL_SVG}</i>Dodaj do kalendarza<small>Google, iPhone</small></button>` : ''}
-        ${ordOk(s0) ? '<button type="button" class="opt" id="u-ord"><i aria-hidden="true">' + ik('order') + '</i>Kolejność i nazwy<small>przesuń ćwiczenie, popraw nazwę</small></button>' : ''}
-        ${LIVE ? '<button type="button" class="opt" id="u-new"><i aria-hidden="true">' + ik('add') + '</i>Nowa jednostka<small>jak ostatnio, z szablonu albo pusta</small></button>' : ''}
-        ${LIVE && exs.length && !exs[0].own ? '<button type="button" class="opt" id="u-tpl"><i aria-hidden="true">' + ik('copy') + '</i>Zapisz jako szablon<small>ćwiczenia, serie, powt. (bez kg)</small></button>' : ''}
-        ${EMB && document.body.classList.contains('pside') ? '<button type="button" class="opt" id="u-plan"><i aria-hidden="true">' + ik('cal') + '</i>Plan<small>tydzień i kolejne jednostki</small></button><button type="button" class="opt" id="u-post"><i aria-hidden="true">' + ik('chart') + '</i>Postęp<small>siła, objętość, bloki</small></button>' : ''}
-        ${LIVE && !EMB ? `<a class="opt" id="u-para" href="para.html?a=${encodeURIComponent(LIVE)}&amp;ja=${encodeURIComponent(cur.week + '|' + cur.day)}"><i aria-hidden="true">${ik('pair')}</i>Prowadź parę<small>drugi klient obok, przełączasz zakładką</small></a>` : ''}
-        ${LIVE && !EMB ? `<a class="opt" id="u-exit" href="${esc($('#live-back').href)}"><i aria-hidden="true">${ik('close')}</i>Wyjdź z prowadzenia<small>wracasz do panelu, zapisy zostają</small></a>` : ''}
-        ${coachDev() ? `<a class="opt" id="u-panel" href="trener.html"><i aria-hidden="true">${ik('next')}</i>Panel trenera<small>klienci, plan, filmy</small></a>` : ''}
-        <button type="button" class="opt" id="u-ref"><i aria-hidden="true">${ik('again')}</i>Odśwież dane<small>serie i plan z serwera</small></button>
-        <button type="button" class="opt" id="fx-sw"><i aria-hidden="true">${ik(fx ? 'list' : 'focus')}</i>${fx ? 'Cała lista' : 'Tryb skupienia'}<small>${fx ? 'wszystkie ćwiczenia' : 'jedno ćwiczenie na ekranie'}</small></button>
-        ${open && unitEntries().length ? '<button type="button" class="opt warnopt" id="u-reset"><i aria-hidden="true">' + ik('again') + '</i>Wyczyść trening<small>od zera</small></button>' : ''}
+      <div class="opts act">${optGroups([
+        // ten trening
+        [ak ? '<button type="button" class="opt" id="u-add"><i aria-hidden="true">' + ik('add') + '</i>Dodaj ćwiczenie<small>z bazy albo własne</small></button>' : '',
+         open ? '<button type="button" class="opt" id="cut"><i aria-hidden="true">' + ik('timer') + '</i>Skróć trening<small>gdy brakuje czasu</small></button>' : '',
+         fx ? '' : '<button type="button" class="opt" id="fold-all"><i aria-hidden="true">' + ik('collapse') + '</i>Zwiń zrobione</button>',
+         ordOk(s0) ? '<button type="button" class="opt" id="u-ord"><i aria-hidden="true">' + ik('order') + '</i>Kolejność i nazwy<small>przesuń ćwiczenie, popraw nazwę</small></button>' : '',
+         // tryb skupienia ma własne „☰ Cała lista” w pasku kroków (U5), więc w menu tylko włączenie
+         fx ? '' : `<button type="button" class="opt" id="fx-sw"><i aria-hidden="true">${ik('focus')}</i>Tryb skupienia<small>jedno ćwiczenie na ekranie</small></button>`,
+         `<button type="button" class="opt" id="u-ref"><i aria-hidden="true">${ik('again')}</i>Odśwież dane<small>serie i plan z serwera</small></button>`],
+        // dalej: kolejne treningi i inne miejsca
+        [!LIVE && calOk(unitList().find(x => x.week === cur.week && x.day === cur.day)) ? `<button type="button" class="opt" id="u-cal"><i aria-hidden="true">${CAL_SVG}</i>Dodaj do kalendarza<small>Google, iPhone</small></button>` : '',
+         LIVE ? '<button type="button" class="opt" id="u-new"><i aria-hidden="true">' + ik('addsq') + '</i>Nowa jednostka<small>jak ostatnio, z szablonu albo pusta</small></button>' : '',
+         LIVE && exs.length && !exs[0].own ? '<button type="button" class="opt" id="u-tpl"><i aria-hidden="true">' + ik('copy') + '</i>Zapisz jako szablon<small>ćwiczenia, serie, powt. (bez kg)</small></button>' : '',
+         EMB && document.body.classList.contains('pside') ? '<button type="button" class="opt" id="u-plan"><i aria-hidden="true">' + ik('cal') + '</i>Plan<small>tydzień i kolejne jednostki</small></button><button type="button" class="opt" id="u-post"><i aria-hidden="true">' + ik('chart') + '</i>Postęp<small>siła, objętość, bloki</small></button>' : '',
+         LIVE && !EMB ? `<a class="opt" id="u-para" href="para.html?a=${encodeURIComponent(LIVE)}&amp;ja=${encodeURIComponent(cur.week + '|' + cur.day)}"><i aria-hidden="true">${ik('pair')}</i>Prowadź parę<small>drugi klient obok, przełączasz zakładką</small></a>` : '',
+         coachDev() ? `<a class="opt" id="u-panel" href="trener.html"><i aria-hidden="true">${ik('next')}</i>Panel trenera<small>klienci, plan, filmy</small></a>` : ''],
+        // koniec: wyjście i jedyna akcja niszcząca na samym dole, z inną ikoną niż „Odśwież” (U6)
+        [LIVE && !EMB ? `<a class="opt" id="u-exit" href="${esc($('#live-back').href)}"><i aria-hidden="true">${ik('close')}</i>Wyjdź z prowadzenia<small>wracasz do panelu, zapisy zostają</small></a>` : '',
+         open && unitEntries().length ? '<button type="button" class="opt warnopt" id="u-reset"><i aria-hidden="true">' + ik('trash') + '</i>Wyczyść trening<small>od zera</small></button>' : '']])}
       </div>
       <button type="button" class="btn" data-close>Zamknij</button>`);
     const ua = $('#u-add'); if (ua) ua.onclick = () => { closeSheet(); addGo(); };
     const ct = $('#cut'); if (ct) ct.onclick = () => { closeSheet(); openCut(); };
     const fa = $('#fold-all'); if (fa) fa.onclick = () => { closeSheet(); foldAll(); };
-    $('#fx-sw').onclick = () => { closeSheet(); fxSet(!fx); };
+    const fs = $('#fx-sw'); if (fs) fs.onclick = () => { closeSheet(); fxSet(!fx); };
     $('#u-ref').onclick = () => { closeSheet(); syncTry(); };
     const uc = $('#u-cal'); if (uc) uc.onclick = () => { const l = unitList(), u = l.find(x => x.week === cur.week && x.day === cur.day), m = mondayOf(u.date);
       openCal(u, l.filter(x => calOk(x) && x.date >= m && x.date <= addDays(m, 6))); };
@@ -3864,7 +3873,7 @@ function rowHtml(ex, set, kind, def){
 /** pole serii: wartość wpisana, a gdy puste — propozycja z placeholdera (z planu albo z poprzedniej serii) */
 const fv = el => !el ? '' : el.value.trim() !== '' ? el.value : (el.dataset.ph || '');
 const setPh = (el, v) => { v = v === undefined || v === null ? '' : String(v); el.dataset.ph = v; el.placeholder = v || (el.classList.contains('kg') ? 'kg' : el.dataset.rr || el.dataset.u || 'powt.'); el.classList.toggle('ph', !!v); };
-const setLabel = (set, kind) => (kind === 'w' || kind === 'd' || SIMPLE) ? set : 'S' + set;
+const setLabel = set => set;   // numer serii taki sam w PROSTYM i PRO (5.12, kajet: dawniej „S1” w PRO); rozgrzewka R1…, drop D1… przychodzą już z literą
 /** proponowana rozgrzewka (lib warmupSets): tylko ćwiczenie główne (A) z liczbą kg w planie, nie na czas */
 const warmPlan = ex => ex.prio !== 'A' || timeUnit(ex.reps) || (ex.skip && !ex.sets) ? []
   : window.TL.warmupSets(num(ex.kg), repsDefault(ex.reps), { bar: BAR, oly: isOly(ex), noBar: window.TL.noBar(ex.name) });
@@ -4375,6 +4384,8 @@ function sekBind(){
   document.querySelectorAll('.sek-h').forEach(b => b.onclick = () => { const r = SKS.find(x => x.i === +b.dataset.sek); if (r) { sekSet(r, !sekShut(r)); stickDraw(); } });
   sekDraw();
 }
+// „⋯” jednostki (U5, U6, U17 przeglądu UX 3.12): pozycje w grupach (ten trening · dalej · koniec), puste grupy znikają, między grupami cienka linia
+const optGroups = gs => gs.map(g => g.filter(Boolean).join('')).filter(Boolean).join('<hr class="osep">');
 /* ---------- tryb skupienia (lib focusSteps, focusStart): wszystkie karty zostają w DOM, widać jeden krok; przełącznik pod „⋯” górnego paska, wybór w fx_<klucz> ---------- */
 const FXK = 'fx_' + KEY;
 let FX = false, FXI = null, FXU = '', FXM = false;                // włączony, numer kroku (liczba kroków = podsumowanie), jednostka, której dotyczy krok, klient sam zmienił krok

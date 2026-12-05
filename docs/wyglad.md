@@ -60,6 +60,8 @@ Notatki i karty informacyjne („Od trenera”, „Trener skomentował”, „Na
 
 `--r-s` 6 px (drobne: plakietki), `--r` 10 px (kontrolki), `--rc` 18 px (karty), `--r-pill` (pigułki). Odstęp między kartami `--gap` 14 px.
 
+Róg w ramce (5.12): gdy przycisk albo pole leży blisko rogu ramki (odstęp do 8 px), jego róg = róg ramki − odstęp, żeby oba łuki szły równo. Obłe przyciski kajetu (róg 22 px) w ramce: ramka dostaje róg pół przycisku + odstęp (`calc(var(--h) / 2 + 6px)`, pasek kg `.step` i pasek rozgrzewki `.wu` w `web/zeszyt.css`). Przy większym odstępie rogi oko widzi osobno, więc zasada nie obowiązuje. Ramka, która przycina środek (`overflow: hidden`, np. przełączniki `.seg`), też się nie liczy. Pilnuje tego `tests/a11y.js` (opis „róg … w ramce …”).
+
 ## Słowa
 
 - Klient widzi „trening”, trener (panel, „Prowadź”, arkusz) „jednostka”: `unitWord(klient, trener)` w `app.js`.
@@ -154,7 +156,7 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 
 ## Kajet (panel trenera)
 
-Styl panelu trenera od 4.12.2026 (szkic zatwierdzony przez Damiana krok po kroku, `/mnt/project-files/dzis-panel-szkic/`): zeszyt z fiszkami i karteczkami. Tokeny w `web/tokens.css`, wygląd ekranów w `web/kajet.css` (ładowany po `trener.css`, wszystkie reguły pod `.app`; kartka = `#main.sheet`, klasa `.sx` na ekranach poza „Dziś”). Aplikacja klienta i para bez zmian.
+Styl panelu trenera od 4.12.2026 (szkic zatwierdzony przez Damiana krok po kroku, `/mnt/project-files/dzis-panel-szkic/`): zeszyt z fiszkami i karteczkami. Tokeny w `web/tokens.css`, wygląd ekranów w `web/kajet.css` (ładowany po `trener.css`, wszystkie reguły pod `.app`; kartka = `#main.sheet`, klasa `.sx` na ekranach poza „Dziś”). Aplikacja klienta: sekcja niżej, „Kajet (aplikacja klienta)”. Para bez zmian.
 
 | Token | Kolor | Do czego |
 | --- | --- | --- |
@@ -176,6 +178,23 @@ Zasady:
 9. Przyciski na karteczkach są obłe (22 px) z grubszym obrysem; krój, wersaliki i kolory jak w zwykłym i głównym przycisku. Karteczka i jej przyciski w kolorach jasnego motywu także na tablicy.
 10. Czytelność jak wszędzie (`tests/a11y.js`): tekst na karteczce w kolorze klienta ma kontrast ≥ 4,5 (stan „trwa” = akcent zmieszany z `--note-ink`), kwadrat odhaczenia i fiszki mają pole dotyku ≥ 44 px.
 11. Nowa reguła kajetu: najpierw sprawdź, czy wcześniejsza reguła o tym samym selektorze już nie ustawia tej własności (bez warstw nadpisań i bez `!important`, gdy wystarczy kolejność).
+
+## Kajet (aplikacja klienta)
+
+Styl aplikacji klienta od 5.12.2026: ten sam kajet co w panelu, w wersji „zeszyt treningowy” (szkic zatwierdzony przez Damiana 5.12, kierunek 1 z 3, `/mnt/project-files/aplikacja-kajet-szkic/`). Tokeny bez zmian (te same co w panelu, tabela wyżej). Wygląd ekranów wchodzi osobnym plikiem `web/zeszyt.css` ładowanym po `app.css` (w `SHELL` w `sw.js`), ekran po ekranie: Trening, potem Dziś, Plan i Trener, na końcu Postęp i Dyspozycja. Do czasu przejścia ekranu obowiązuje dla niego styl Pomost (sekcje wyżej).
+
+Zasady (wspólne z panelem: 1, 2, 6, 9, 10 i 11 z sekcji „Kajet (panel trenera)”; poniżej to, co dochodzi w aplikacji):
+1. Okładka i kartka: górny pasek to zielona okładka `--bar`, pod nim kartka `--paper` w kropki (jasny) albo tablica `--board` (ciemny). Kropki są tłem strony, nie karty.
+2. Ćwiczenie i sekcja ekranu to strona zeszytu, nie karta: bez ramki, zaokrąglenia i cienia; sekcje rozdziela jedna ciągła linia `--line`. Przypięty nagłówek ćwiczenia ma tło kartki.
+3. Seria to linijka zeszytu (linia `--line` pod wierszem). Odhaczenie serii to kwadrat jak „Do zrobienia” w panelu: widoczny 32 px, pole dotyku 44 px, zrobiona = ptaszek w kolorze akcentu (na tablicy kreda `--chalk-title`), nieudana = ✕ w `--bad`, w kolejce = kwadrat przerywany (przerywana linia tylko jako znaczenie: „jeszcze nie zapisane”). Światła wysiłku, kolory talerzy i `.ef` bez zmian znaczenia.
+4. Wszystko, co pisze trener (uwaga do treningu `uwagi_jedn`, komentarze, „Od trenera” po bloku), to żółta karteczka `--note` z `--note-ink`, lekko przekrzywiona, z cieniem pod spodem; taka sama w obu motywach. W trakcie treningu na ekranie jest najwyżej jedna karteczka z komentarzami (pierwszy nowy + „jeszcze n”), reszta w zakładce Trener.
+5. Trening w Planie i „Następny” to karteczka kremowa `#fffdf3` z przyciętym rogiem (jak jednostka w siatce Planu w panelu); dzisiejszy = karteczka zabarwiona `--flag-a`.
+6. „Trening zrobiony” na ekranie Dziś = pieczątka (kwadrat z obrysem w kolorze akcentu, obrócony o kilka stopni) jak licznik tygodnia w panelu, nie zielone kółko.
+7. Dolne menu to fiszki jak menu panelu na telefonie: zakładki w `--flag-a` zmieszanym z kartką, wybrana pełny `--flag-a`, wyższa o 12 px; w ciemnym motywie przyciemnione. Kropka nowych komentarzy zostaje.
+8. Bez etykiet wersalikami nad tytułami („Od trenera do tego treningu”, „Dziś · pt 04.12”, „Ćwiczenia”, nagłówki kolumn serii): zwykły krój tekstu, zwykła wielkość liter. Tytuły ekranów, ćwiczeń i sekcji krojem nagłówkowym bez wersalików; wersaliki tylko w przycisku głównym.
+9. Liczby (kg, serie, czas, tonaż) krojem nagłówkowym albo tekstu, nie mono; na tablicy kredą `--chalk-num`, tytuły `--chalk-title`, podpisy `--chalk-cap`.
+10. Przyciski zwykłe i ciche w aplikacji są obłe (22 px), jak na karteczkach w panelu; przycisk główny bez zmian (`--cta`, jeden na ekranie).
+11. Tryb skupienia, tablet (pasek kroków, `#tr`), EMOM, stoper i przerwa zachowują układ; zmienia się tylko tło, karteczki i krój etykiet. Cele dotyku i kontrast pilnuje `tests/a11y.js` jak dotąd (lista wyjątków bez zmian).
 
 ## Szerokości
 
@@ -206,4 +225,4 @@ Skala `--z-*` w `web/tokens.css` (od 2.12, PR 8 przeglądu), od dołu: `--z-tres
 
 ## Czytelność (testy)
 
-Kontrast WCAG 2.2, 1.4.3 (tekst ≥ 4,5:1, duży ≥ 3:1), litery ≥ 12 px, cele ≥ 44 px, bez poziomego przewijania: `tests/a11y.js`, testy „Czytelność aplikacji” i „panel: czytelność” (panel na telefonie i iPadzie jako ekran dotykowy). Listy wyjątków `A11Y_KNOWN_APP` / `A11Y_KNOWN_PANEL` są od 1.12 puste. Mail (`MAIL_C` w `apps-script/Mail.gs`) i karty w Claude (`mcp/src/ui.js`) mają wpisane wartości tokenów; test „kolory maila i kart w Claude” pilnuje, żeby były takie jak w `tokens.css`.
+Kontrast WCAG 2.2, 1.4.3 (tekst ≥ 4,5:1, duży ≥ 3:1), litery ≥ 12 px, cele ≥ 44 px, bez poziomego przewijania, rogi w ciasnej ramce (od 5.12): `tests/a11y.js`, testy „Czytelność aplikacji” i „panel: czytelność” (panel na telefonie i iPadzie jako ekran dotykowy). Listy wyjątków `A11Y_KNOWN_APP` / `A11Y_KNOWN_PANEL` są od 1.12 puste. Mail (`MAIL_C` w `apps-script/Mail.gs`) i karty w Claude (`mcp/src/ui.js`) mają wpisane wartości tokenów; test „kolory maila i kart w Claude” pilnuje, żeby były takie jak w `tokens.css`.

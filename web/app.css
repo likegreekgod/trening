@@ -580,6 +580,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .opts.act .opt small{margin-left:auto;color:var(--muted);font-size:13px}
 .opts.act .opt > span{white-space:nowrap}.opts.act .opt span + small{text-align:right}   /* nazwa w jednej linii, dopisek łamie się pod spodem (W8, 1.12) */
 .opts.act .opt.warnopt,.opts.act .opt.warnopt i{color:var(--bad)}
+.opts.act .osep{border:0;border-top:1px solid var(--line);margin:6px 0}   /* grupy w „⋯” jednostki (ten trening · dalej · koniec) */
 #np .opt{display:grid;grid-template-columns:24px 1fr;column-gap:12px;row-gap:2px;padding:10px 12px}#np .opt i{grid-row:span 2;align-self:center}#np .opt b{font-weight:600}#np .opt small{margin-left:0}
 .btn.bad{background:transparent;border-color:var(--bad);color:var(--bad);width:100%;padding:12px;margin:14px 0 8px}   /* niszczący */
 .btn.wide{width:100%}
