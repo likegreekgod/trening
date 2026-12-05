@@ -1281,11 +1281,11 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-help
 helpLoad();
 
 /* ---------- render ---------- */
-const ZS_TABS = new Set(['trening', 'plan', 'trener']);   // kajet (docs/wyglad.md „Kajet (aplikacja klienta)”): zakładki na kartce zeszytu
+const ZS_TABS = new Set(['trening', 'dysp', 'plan', 'postep', 'trener']);   // kajet (docs/wyglad.md „Kajet (aplikacja klienta)”): zakładki na kartce zeszytu (wszystkie od PR 4)
 function render(){
   $('#help-b').hidden = !!(LIVE || EMB);                         // pomoc dla klienta, nie w „Prowadź” i w ramce pary
   $('#nav').hidden = !PLAN.length && !ownOn();                  // bez planu, ale z własnymi treningami: menu jest
-  document.body.classList.toggle('zs', ZS_TABS.has(TAB));        // kartka zeszytu (web/zeszyt.css): ekrany już przeniesione do kajetu (Postęp i Dyspozycja w PR 4)
+  document.body.classList.toggle('zs', ZS_TABS.has(TAB));        // kartka zeszytu (web/zeszyt.css): wszystkie zakładki klienta (kajet, 5.12)
   document.querySelectorAll('#nav [data-tab]').forEach(b => {
     b.setAttribute('aria-current', b.dataset.tab === TAB ? 'page' : 'false');
     b.onclick = () => { if (b.dataset.tab === 'trener' && TAB !== 'trener') CNEW = new Set();
