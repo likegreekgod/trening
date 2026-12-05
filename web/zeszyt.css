@@ -204,3 +204,13 @@ html[data-flip] body.zs main{min-height:100dvh}
 ::view-transition-new(f-trening),::view-transition-new(f-dysp),::view-transition-new(f-plan),::view-transition-new(f-postep),::view-transition-new(f-trener){height:100%;object-fit:none;object-position:center bottom}
 /* napis i ikona wybranej fiszki na tej samej wysokości co na pozostałych: przy zmianie zmienia się tylko kolor, bez podwójnego napisu */
 body.zs .nav button[aria-current="page"],.nav button[aria-current="page"]{padding-top:18px}
+
+/* ---------- ćwiczenie jak temat lekcji (5.12, wariant A, docs/wyglad.md „Kajet (aplikacja klienta)” zasada 12) ----------
+   otwarte ćwiczenie: czerwony margines zeszytu z lewej przy nazwie, nazwa podkreślona przez całą szerokość akcentem (tablica: kreda --chalk-title);
+   uwaga trenera z planu (.note) = żółta karteczka „Od trenera” nad „Ostatnio” (zasada 4). */
+body.zs #main .card[data-card]:not(.fold) > .ch{border-left:3px solid var(--bad);padding-left:12px;margin-left:-14px;border-bottom:2.5px solid var(--accent);padding-bottom:var(--s2)}
+@media (prefers-color-scheme:dark){body.zs #main .card[data-card]:not(.fold) > .ch{border-left-color:var(--chalk-bad);border-bottom-color:var(--chalk-title)}}
+body.zs .card .note{background:var(--note);color:var(--note-ink);font-style:normal;font-weight:600;font-size:var(--fs-3);border:0;border-radius:2px;padding:10px 12px;margin:var(--s3) 0 var(--s1);
+  transform:rotate(-.6deg);box-shadow:0 10px 18px -12px rgba(0,0,0,.55)}
+body.zs .card .note .note-h{color:#5a5a3e;font-weight:800}
+@media (prefers-reduced-motion:reduce){body.zs .card .note{transform:none}}

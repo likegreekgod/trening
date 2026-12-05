@@ -1028,6 +1028,19 @@
         top: t ? { kg: kgOf(t), reps: t.powt, rpe: t.rpe, ocena: String(t.ocena || '').toUpperCase() } : null };
     });
   };
+  /**
+   * słupki do okna „Historia” dla ćwiczeń bez ciężaru (BW, guma) i na czas / dystans (5.12.2026): z L.exHistory (od najnowszej)
+   * robi [{date, day, v, q}] od najstarszej: v = powt. (sekundy, metry) najlepszej zaliczonej serii, q = światło (L.lightOf).
+   * Ćwiczenie z ciężarem (top.kg > 0 w którejś jednostce) = null, bo ma linię siły. Mniej niż 2 jednostki z liczbą = null.
+   * same: true, gdy wszystkie v równe (okno pokazuje wtedy jedno zdanie zamiast słupków).
+   */
+  L.histBars = hist => {
+    const h = (hist || []).filter(u => u.top);
+    if (h.some(u => typeof u.top.kg === 'number' && u.top.kg > 0)) return null;
+    const pts = h.map(u => ({ date: u.date, day: u.day, v: nf(u.top.reps), q: L.lightOf(u.top.rpe) })).filter(p => p.v > 0).reverse();
+    if (pts.length < 2) return null;
+    return { pts, same: pts.every(p => p.v === pts[0].v), max: Math.max(...pts.map(p => p.v)) };
+  };
   /* ---------- postęp: siła, objętość, obciążenie (cała historia z Logu) ---------- */
   const mondayOf = d => L.addDays(d, -((new Date(utc(d)).getUTCDay() + 6) % 7));
   /** e1RM = kg × (1 + (powt. + RIR) / 30), RIR = 10 − RPE; jak w podsumowaniu: tylko serie z RPE ≥ 5; powt. + RIR ≤ 1 → sam ciężar */

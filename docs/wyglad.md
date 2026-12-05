@@ -217,6 +217,8 @@ Zasady (wspólne z panelem: 1, 2, 6, 9, 10 i 11 z sekcji „Kajet (panel trenera
 9. Liczby (kg, serie, czas, tonaż) krojem nagłówkowym albo tekstu, nie mono; na tablicy kredą `--chalk-num`, tytuły `--chalk-title`, podpisy `--chalk-cap`. Nazwa ćwiczenia (`.cn`) na tablicy białą kredą `--chalk` jak tekst (5.12, decyzja Damiana: bursztyn odcinał nazwę od reszty strony).
 10. Przyciski zwykłe i ciche w aplikacji są obłe (22 px), jak na karteczkach w panelu; przycisk główny bez zmian (`--cta`, jeden na ekranie).
 11. Tryb skupienia, tablet (pasek kroków, `#tr`), EMOM, stoper i przerwa zachowują układ; zmienia się tylko tło, karteczki i krój etykiet. Cele dotyku i kontrast pilnuje `tests/a11y.js` jak dotąd (lista wyjątków bez zmian).
+12. Otwarte ćwiczenie to temat lekcji (5.12, wariant A z trzech, `/mnt/project-files/historia-wykres-szkic/naglowek/`): z lewej przy nazwie czerwony margines zeszytu `--bad` (tablica `--chalk-bad`), pod nazwą jedna linia akcentu przez całą szerokość (tablica `--chalk-title`). Uwaga trenera z planu (`.note`) to żółta karteczka „Od trenera” (zasada 4) nad „Ostatnio”, bo ważniejsza.
+13. Okno „Historia” ćwiczenia: ćwiczenie z ciężarem ma linię siły (jak Postęp → Siła), bez ciężaru (BW, guma) i na czas słupki najlepszej serii w treningu w kolorach świateł (`--e-g` / `--e-y` / `--e-r`, bez oceny `--line`) z liczbą nad słupkiem; gdy wszystkie równe, zamiast słupków jedno zdanie „Bez zmian: …”. Wykres tylko, gdy coś mówi.
 
 ## Szerokości
 

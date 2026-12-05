@@ -62,7 +62,7 @@ const $ = s => document.querySelector(s);
 // czyste funkcje z lib.js (testy: tests/lib.test.js)
 const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, filmBig, filmSize, filmTime, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, localDate,
   addDays, dayDiff, ddmm, weekday, monthShort, units, lightWeeks, blockInfo, unitStats,
-  RIR_OPTS, rirOfRpe, rpeOfRir, rirMin, plateZone, lastTop, exHistory, planEdit, restSec, fmtClock, plates,
+  RIR_OPTS, rirOfRpe, rpeOfRir, rirMin, plateZone, lastTop, exHistory, histBars, planEdit, restSec, fmtClock, plates,
   isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, loadKind, bandOf, loadKg, bwPlan, bwSwitch, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
@@ -1732,6 +1732,15 @@ function chartBars(ws, o){
     lab(0) + lab(Math.floor(ws.length / 2)) + lab(ws.length - 1) +
     ws.map((w, i) => `<rect class="hit" x="${(L0 + i * bw).toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${base}" data-tip="tydzień od ${ddmm(w.week)} · ${w.ton.toLocaleString('pl-PL')} kg"/>`).join('') + '</svg>';
 }
+/** okno „Historia”: słupki najlepszej serii w treningu (powt. / sekundy) dla ćwiczeń bez ciężaru, kolor = światło wysiłku, liczba nad słupkiem */
+function chartReps(pts, o){
+  const W = 358, H = 132, T0 = 22, B0 = 24, n = pts.length, bw = W / n, hi = Math.max(...pts.map(p => p.v)), base = H - B0;
+  const Y = v => T0 + (1 - v / hi) * (base - T0 - 6), col = { L: 'g', S: 'y', W: 'r' };
+  return `<svg class="chart hb" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}"><line class="grid" x1="0" x2="${W}" y1="${base}" y2="${base}"/>` +
+    pts.map((p, i) => { const ww = Math.min(44, bw - 12), x = i * bw + (bw - ww) / 2, y = Y(p.v), r = Math.min(4, ww / 2, base - y), cx = (x + ww / 2).toFixed(1);
+      return `<path class="hbar ${col[p.q] || ''}" d="M${x.toFixed(1)},${base} V${(y + r).toFixed(1)} Q${x.toFixed(1)},${y.toFixed(1)} ${(x + r).toFixed(1)},${y.toFixed(1)} H${(x + ww - r).toFixed(1)} Q${(x + ww).toFixed(1)},${y.toFixed(1)} ${(x + ww).toFixed(1)},${(y + r).toFixed(1)} V${base} Z"/>` +
+        `<text class="axis mid hv" x="${cx}" y="${(y - 6).toFixed(1)}">${kgTxt(p.v)}</text><text class="axis mid" x="${cx}" y="${H - 6}">${p.date ? ddmm(p.date) : esc(p.day)}</text>`; }).join('') + '</svg>';
+}
 const tableOf = (heads, rows) => `<details class="tbl"><summary>Dane w tabeli</summary><table class="reps"><thead><tr>${heads.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>` +
   rows.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('') + '</tbody></table></details>';
 const TIP0 = 'Dotknij wykresu, żeby zobaczyć wartość.';
@@ -3378,8 +3387,13 @@ function openHist(ex){
   const rows = hist.map(u => `<div class="hx-r"><div><span>${pr[u.date] ? '<i class="key pr"></i> ' : ''}${u.date ? weekday(u.date) + ' ' + ddmm(u.date) : esc(u.day)}</span>
       <small>${u.runs.map(r => kgT(r.kg) + ' × ' + r.reps.map(esc).join(' · ')).join(' &nbsp; ')}${unit ? ' ' + unit : ''}</small></div>
       ${u.top ? `<b>${kgT(u.top.kg)}${typeof u.top.kg === 'number' ? ' kg' : ''} × ${esc(u.top.reps)}${unit ? ' ' + unit : ''}<br><i>${esc(effTxt(ex, u.top))}</i></b>` : '<b>–</b>'}</div>`).join('');
+  // bez ciężaru (BW, guma) i na czas: słupki najlepszej serii; wszystko równe = jedno zdanie zamiast płaskich słupków
+  const hb = ser.length > 1 ? null : histBars(hist), uW = unit === 's' ? 'sek.' : unit === 'm' ? 'm' : 'powt.', light = q => EFF[q] ? (SIMPLE ? EFF[q].label.toLowerCase() : effTxt(ex, { rpe: EFF[q].rpe })) : '';
+  const bars = !hb ? '' : hb.same ? `<p class="hsame">Bez zmian: ${kgTxt(hb.max)} ${uW} w każdym z ${hb.pts.length} ${plural(hb.pts.length, 'treningu', 'treningów', 'treningów')}${hb.pts.every(p => p.q === hb.pts[0].q) && hb.pts[0].q ? ' · zawsze ' + light(hb.pts[0].q) : ''}.</p>`
+    : `<div><div class="dn-s">Najlepsza seria (${uW})</div>${chartReps(hb.pts, { label: 'Najlepsza seria, ' + uW + ': ' + ex.name })}
+      <p class="sub hkey"><i class="key g"></i> lekko <i class="key y"></i> średnio <i class="key r"></i> ciężko <i class="key"></i> bez oceny</p></div>`;
   openSheet(`<h2 id="sheet-t" data-free>Historia</h2><p class="sub">${esc(ex.name)} · ${hist.length === 1 ? 'ostatni trening' : 'ostatnie ' + hist.length + ' ' + plural(hist.length, 'trening', 'treningi', 'treningów')}</p>
-    ${ser.length > 1 ? `<div><div class="dn-s">${oly ? 'Najlepsze zaliczone (kg)' : SIMPLE ? 'Najcięższa seria (kg)' : 'Siła (e1RM, kg)'}</div>${chartLine(ser, { unit: 'kg', label: (oly || SIMPLE ? 'Najcięższy ciężar, kg: ' : 'e1RM: ') + ex.name })}
+    ${bars}${ser.length > 1 ? `<div><div class="dn-s">${oly ? 'Najlepsze zaliczone (kg)' : SIMPLE ? 'Najcięższa seria (kg)' : 'Siła (e1RM, kg)'}</div>${chartLine(ser, { unit: 'kg', label: (oly || SIMPLE ? 'Najcięższy ciężar, kg: ' : 'e1RM: ') + ex.name })}
       <p class="sub" style="margin:0"><i class="key pr"></i> rekord${oly || SIMPLE ? '' : ' · e1RM liczone z ciężaru, powtórzeń i zapasu'}</p></div>` : ''}
     <div>${rows}</div><button type="button" class="btn" data-close>Zamknij</button>`);
 }
@@ -4053,11 +4067,11 @@ function card(ex, tag){
   return top + `
     <div class="rx">${prioHide ? '' : `<span class="badge ${ex.prio} bp">${prioTxt}</span>`}${SIMPLE ? rxSimple(ex) : rxPro(ex)}${tempoBadge(ex)}${LIVE ? `<button type="button" class="tplan" data-tplan="${ex.order}" aria-label="Zmień plan: ${esc(ex.name)}">${ik('edit')} zmień plan</button>` : ''}</div>
     ${tempoBox(ex)}
+    ${ex.note ? `<div class="note"><span class="note-h">Od trenera</span>${esc(ex.note)}</div>` : ''}
     ${lastLine(ex)}
     ${SIMPLE ? hintSimple(ex) : ''}
     ${easyLine(ex)}
     ${dropInfo}
-    ${ex.note ? `<div class="note">${esc(ex.note)}</div>` : ''}
     ${emom ? emomBox(ex) : ''}
     ${warmLine}
     ${head}
