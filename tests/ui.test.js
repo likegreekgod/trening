@@ -337,13 +337,14 @@ test('Plan: zmiana dnia jednostki (widoczne dni, komunikat), „przesuń też ko
 });
 
 // Pomost: tokeny jasny/ciemny, czcionki lokalne, etykiety ≥ 12 px, cele dotyku ≥ 44 px; zrzuty do tests/screens/
-const BG = { light: 'rgb(237, 244, 242)', dark: 'rgb(15, 22, 18)' };
+// tło ekranu Trening = kartka zeszytu (kajet, 5.12): jasny --paper, ciemny --board
+const BG = { light: 'rgb(243, 241, 232)', dark: 'rgb(37, 51, 43)' };
 const a11y = p => p.evaluate(() => {
   const out = [], vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden]'); };
   for (const e of document.querySelectorAll('body *')) {
     if (!vis(e) || e.classList.contains('sr') || ![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
     const fs = parseFloat(getComputedStyle(e).fontSize);
-    if (fs < 12) out.push('etykieta ' + fs + 'px: ' + e.textContent.trim().slice(0, 20));
+    if (fs > 0 && fs < 12) out.push('etykieta ' + fs + 'px: ' + e.textContent.trim().slice(0, 20));   // 0 = tekst schowany (np. ✓ w kwadracie kajetu), jak w tests/a11y.js
   }
   for (const e of document.querySelectorAll('button, select, input:not([type=file]), textarea, label.btn, summary')) {
     if (!vis(e)) continue;
@@ -4270,7 +4271,7 @@ test('PR 2 przeglądu UX (4.12): „⋯ → Popraw zapisane serie” i „Zmień
   const calls = []; const { ctx, p } = await page(calls, false, { data: LD });
   await ctx.addInitScript(j => { try { localStorage.setItem('tr_tok', j); } catch (e) {} }, JWT);
   await p.goto(base + '?prowadz=ania&j=13%7CT1'); await p.waitForSelector('.set[data-o="2"]');
-  if (await p.$('#fx')) { await p.click('#umore'); await p.click('#fx-sw'); }               // cała lista
+  if (await p.$('#fx')) await p.click('#fx-list');                                         // cała lista (przycisk w pasku kroków; w „⋯” tylko włączenie trybu skupienia)
   assert.match(await p.textContent('[data-tsets="2"][data-d="1"]'), /\+ seria w planie/);   // U7: zmiana planu, nie seria klienta
   // U1: przysiad ma zapisane serie → „Popraw zapisane serie” na górze „⋯”; wykroki bez zapisanych serii → tylko „Zmień plan…”
   await p.click('[data-more="1"]');
@@ -4912,7 +4913,9 @@ test('iPad klienta: nowe komentarze trenera w trybie skupienia', async () => {
     if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `ipad-komentarze-skupienie-${scheme}.png`) }); }
     assert.match(await p.textContent('#fx-title'), /Ćwiczenie 2 z 3/);               // wejście: pierwszy niezrobiony krok
     assert.ok(await vis(), 'krok, na którym klient wszedł: karta z komentarzem');
-    assert.match(await p.textContent('#main > .cnote'), /Kolana na zewnątrz/);
+    // od 5.12 (kajet): w trakcie treningu jedna linia „Trener skomentował”, treść po dotknięciu
+    assert.match(await p.textContent('#main > .cnote'), /Trener skomentował/);
+    await p.click('#cn-open'); assert.match(await p.textContent('#main > .cnote'), /Kolana na zewnątrz/);
     if (scheme === 'light') {
       await p.evaluate(() => fxGo(2)); assert.equal(await vis(), false, 'klient przeszedł dalej: karta schowana');
       await p.evaluate(() => fxGo(0)); assert.ok(await vis(), 'pierwszy krok: karta wraca (jak „Od trenera”)');
@@ -5503,7 +5506,11 @@ test('styl.html = aplikacja: przycisk główny, zwykły i cichy wyglądają tak 
   for (const scheme of ['light', 'dark']) {
     const { ctx, p } = await page([], false, { scheme });
     await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
+    // Trening ma od 5.12 wygląd kajetu (body.zs: obłe przyciski, docs/wyglad.md „Kajet (aplikacja klienta)”); styl.html „Przyciski” pokazuje podstawę
+    assert.equal((await look(p, '.adds .ghost')).borderTopLeftRadius, '22px', 'kajet: przycisk cichy obły');
+    await p.evaluate(() => document.body.classList.remove('zs'));
     const app = { main: await look(p, '#td-go'), quiet: await look(p, '.adds .ghost') };
+    await p.evaluate(() => document.body.classList.add('zs'));
     await p.click('#nav [data-tab="plan"]'); await p.waitForSelector('.uact .btn:not(.go)');
     app.std = await look(p, '.uact .btn:not(.go)');
     await p.goto(base + 'styl.html'); await p.waitForSelector('#s-main');
@@ -5578,7 +5585,7 @@ test('Masa ciała (4.12): plan bez kg → „BW” z ostatniego razu albo z „�
     logs: [lg(12, 1, 'Dips', 1, 'BW'), lg(13, 2, 'Pompki', 1, '')], sessions: [] };
   const calls = []; const { ctx, p } = await page(calls, false, { data: D });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="2"]');
-  if (await p.$('#fx')) { await p.click('#umore'); await p.click('#fx-sw'); }               // cała lista
+  if (await p.$('#fx')) await p.click('#fx-list');                                         // cała lista (przycisk w pasku kroków; w „⋯” tylko włączenie trybu skupienia)
   const ph = sel => p.$eval(sel + ' .kg', i => i.placeholder);
   assert.equal(await ph('.set[data-o="1"][data-s="1"]'), 'BW', 'ostatnio BW → podpowiedź BW');
   assert.equal(await ph('.set[data-o="2"][data-s="2"]'), 'kg');
@@ -5598,7 +5605,7 @@ test('Masa ciała (4.12): plan bez kg → „BW” z ostatniego razu albo z „�
   assert.equal(s2[s2.length - 1].kg, 'BW');
   // wybór zostaje po przeładowaniu
   await p.reload(); await p.waitForSelector('.set[data-o="2"]');
-  if (await p.$('#fx:not([hidden])')) { await p.click('#umore'); await p.click('#fx-sw'); }
+  if (await p.$('#fx:not([hidden])')) await p.click('#fx-list');
   assert.equal(await ph('.set[data-o="2"][data-s="3"]'), 'BW');
   assert.deepEqual(p.errors, []);
   await ctx.close();
