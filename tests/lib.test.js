@@ -1519,6 +1519,14 @@ test('zakres powtórzeń, łatwiejsza wersja i rodzaj obciążenia (30.11.2026)'
   assert.equal(L.bwPlan('BW', undefined, false), 'BW');
   assert.equal(L.bwPlan('BW', false), '', 'BW z planu, klient woli kg');
   assert.deepEqual(['', null, 'BW', 80, 'guma'].map(L.bwSwitch), [true, true, true, false, false]);
+  // 5.12: plan bez kg i nic nie wiadomo → BW domyślnie (Bulgarian Split Squat); ostatnio liczba → kg
+  assert.equal(L.bwPlan('', undefined, '', true), 'BW', 'bez historii → domyślnie BW');
+  assert.equal(L.bwPlan('', undefined, 'kg', true), '', 'ostatnio z kg → kg');
+  assert.equal(L.bwPlan('', undefined, 'bw', false), 'BW');
+  assert.equal(L.bwPlan('', false, '', true), '', 'wybór klienta wygrywa');
+  assert.equal(L.bwPlan(20, undefined, '', true), 20);
+  assert.deepEqual([['B', '10/str'], ['A', '8'], ['K', '15'], ['B', '30 s'], ['B', '20 m'], ['B', '10 min']].map(([p, r]) => L.bwDefault(p, r)),
+    [true, true, false, true, false, false]);
 });
 
 test('rysunki trenera (30.11): rysNorm, rysAt, kąty, prosta / okrąg z odręcznej kreski, linie w komentarzach', () => {

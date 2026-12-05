@@ -63,7 +63,7 @@ const $ = s => document.querySelector(s);
 const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, filmBig, filmSize, filmTime, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, localDate,
   addDays, dayDiff, ddmm, weekday, monthShort, units, lightWeeks, blockInfo, unitStats,
   RIR_OPTS, rirOfRpe, rpeOfRir, rirMin, plateZone, lastTop, exHistory, histBars, planEdit, restSec, fmtClock, plates,
-  isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, loadKind, bandOf, loadKg, bwPlan, bwSwitch, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
+  isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, loadKind, bandOf, loadKg, bwPlan, bwDefault, bwSwitch, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
   doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, perSide, sidesOf, sidesTxt, sidesShow, tonReps, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
@@ -3808,17 +3808,19 @@ const rowTonReps = r => { const a = r.querySelector('.sdl'), b = r.querySelector
  * Wybór „⋯ → Masa ciała (BW)” / „Z ciężarem (kg)” zapamiętany po nazwie ćwiczenia w bw_<klucz>, więc działa też w kolejnych tygodniach. */
 function bwPrefs(){ try { return JSON.parse(localStorage.getItem('bw_' + KEY) || '{}') || {}; } catch (e) { return {}; } }
 const bwName = ex => String(ex.name || '').trim().toLowerCase();
+/** co klient robił w tym ćwiczeniu: 'bw' / 'kg' (liczba) w tej jednostce, inaczej ostatnim razem; '' = nic nie wiadomo (puste kg) */
 function bwSeen(ex){
-  const isBw = v => loadKind(v) === 'bw';
-  if (Object.entries(exLogs(ex)).some(([k, l]) => workSet(k) && isBw(l.kg))) return true;
-  const t = lastTop(DATA ? DATA.logs : [], ex.name, cur.week, cur.day);
-  return !!t && isBw(t.kg);
+  const kinds = Object.entries(exLogs(ex)).filter(([k]) => workSet(k)).map(([, l]) => l.kg).filter(v => !blank(v) && String(v).trim() !== '');
+  if (kinds.some(v => loadKind(v) === 'bw')) return 'bw';
+  if (kinds.some(v => loadKind(v) === 'kg')) return 'kg';
+  const t = lastTop(DATA ? DATA.logs : [], ex.name, cur.week, cur.day), v = t ? String(t.kg).trim() : '';
+  return !v || v === 'NaN' ? '' : loadKind(v) === 'bw' ? 'bw' : loadKind(v) === 'kg' ? 'kg' : '';
 }
-/** ciężar z planu do pustych pól serii roboczych: ex.kg albo „BW” / '' wg wyboru klienta (lib bwPlan) */
+/** ciężar z planu do pustych pól serii roboczych: ex.kg albo „BW” / '' wg wyboru klienta (lib bwPlan); bez historii BW domyślnie (lib bwDefault) */
 function planKg(ex){
   if (!bwSwitch(ex.kg) || isOly(ex)) return ex.kg;
   const p = bwPrefs()[bwName(ex)];
-  return bwPlan(ex.kg, p === undefined ? undefined : !!p, bwSeen(ex));
+  return bwPlan(ex.kg, p === undefined ? undefined : !!p, bwSeen(ex), !isEmom(ex) && bwDefault(ex.prio, ex.reps));
 }
 /** pozycja w „⋯”: 'on' = przełącz na BW, 'off' = na kg, '' = bez (liczba albo guma w planie, bój, EMOM, pominięte) */
 const bwOpt = ex => !bwSwitch(ex.kg) || isOly(ex) || isEmom(ex) || (ex.skip && !ex.sets) ? '' : loadKind(planKg(ex)) === 'bw' ? 'off' : 'on';
