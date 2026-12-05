@@ -67,7 +67,7 @@ export function dzis(p) {
 /** Lista aktywnych klientów z sygnałami (z Przeglądu). Obiekt, nie tablica: structuredContent MCP musi być obiektem. */
 export function klienci(p) {
   return { klienci: ((p && p.clients) || []).map(c => nz({ id: c.id, klient: c.name, pilnosc: c.urg, sygnaly: (c.signals || []).map(x => (x.lv === 'bad' ? '🔴 ' : '🟠 ') + x.t),
-    ostatni_trening: c.last, ten_tydzien: c.week, zalegle: c.late, koniec_planu_dni: c.planLeft, status_tygodnia: c.status, uwagi_klienta: c.note,
+    ostatni_trening: c.last, ten_tydzien: c.week, zalegle: c.late, koniec_planu_dni: c.planLeft, kolejka_bez_daty: c.queue || undefined, status_tygodnia: c.status, uwagi_klienta: c.note,
     filmy_bez_komentarza: c.filmsNew, pakiet_zostalo: c.pkg ? c.pkg.left : null })) };
 }
 

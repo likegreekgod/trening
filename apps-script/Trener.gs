@@ -283,7 +283,7 @@ function trPulpit_(t, o) {
     return { id: id, name: String(r.imie || names[id] || id), urg: Number(r.pilnosc) || 0, red: nRed, signals: sig,
       last: d10(r.ostatni_trening), ago: num(r.dni_temu), week: frac_(r.ten_tydzien), late: Number(r.zalegle) || 0,
       status: String(r.status_tygodnia || '').replace(/^[^\wąćęłńóśźżĄĆĘŁŃÓŚŹŻ–-]+/, '').trim(), note: String(r.uwagi_klienta || ''),
-      films: Number(r.filmy_7dni) || 0, filmsNew: Number(r.filmy_bez_kom_7dni) || 0, planLeft: num(r.koniec_planu_dni), own: Number(r.wlasne_7dni) || 0,
+      films: Number(r.filmy_7dni) || 0, filmsNew: Number(r.filmy_bez_kom_7dni) || 0, planLeft: num(r.koniec_planu_dni), queue: Number(r.kolejka_bez_daty) || 0, own: Number(r.wlasne_7dni) || 0,
       errors: Number(r.bledy_7dni) || 0, load: load };
   });
 
