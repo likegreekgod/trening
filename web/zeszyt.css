@@ -1,6 +1,6 @@
 /* Zeszyt treningowy: kajet w aplikacji klienta (5.12.2026, docs/wyglad.md „Kajet (aplikacja klienta)”, docs/zmiany/2026-12-05-kajet-trening.md).
    Ładowany po app.css. Ramy (górny pasek, menu z fiszek) wszędzie; kartka i zeszyt tylko na ekranach już przeniesionych: body.zs
-   (render w app.js: na razie Trening bez ekranu „Dziś”). Kolory tylko z tokenów (web/tokens.css); ciemny motyw = tablica i kreda wg roli. */
+   (render w app.js, ZS_TABS: Trening z ekranem „Dziś”, Plan, Trener). Kolory tylko z tokenów (web/tokens.css); ciemny motyw = tablica i kreda wg roli. */
 
 /* ---------- ramy: okładka i menu z fiszek (zasady 1, 7, 8) ---------- */
 header{border-bottom:0;box-shadow:0 6px 10px -8px rgba(0,0,0,.5)}
@@ -74,3 +74,48 @@ body.zs .tl-i{background:transparent;border-color:var(--line);border-radius:14px
 body.zs .tl-i.on{background:var(--paper);border-color:var(--accent)}
 body.zs .tl-h,body.zs .tr-h{text-transform:none;letter-spacing:0;font-size:var(--fs-2)}
 body.zs #tl .tl-all{background:transparent}
+
+/* ---------- PR 3 kajetu: Dziś, Plan, Trener (docs/zmiany/2026-12-05-kajet-dzis-plan-trener.md) ---------- */
+/* karteczka z rogiem (Plan) i żółta karteczka (Trener) mają własne kolory tekstu: jasne w obu motywach, jak w panelu */
+body.zs{--zs-card:#fffdf3;--zs-card-ink:#17221c;--zs-card-ink2:#31473a;--zs-card-muted:#5f6649;--zs-card-line:#e2dcc4;--zs-shade:0 8px 14px -10px rgba(0,0,0,.5)}
+body.zs .td-t,body.zs .td-e,body.zs .dd small,body.zs .ut small,body.zs .ut strong,body.zs .cw-u,body.zs .cn-mh,body.zs .unit details summary{text-transform:none;letter-spacing:0}
+body.zs .td-e,body.zs .dd small,body.zs .ut small,body.zs .cw-u,body.zs .cn-mh{font-family:var(--f-body)}
+body.zs .td-e{font-size:var(--fs-2);font-weight:600;color:var(--muted)}
+body.zs .td-t{font-size:var(--fs-7);font-weight:800}
+@media (prefers-color-scheme:dark){body.zs .td-t,body.zs #trener .cn{color:var(--chalk-title)}body.zs .dn-t b{color:var(--chalk-num)}}
+
+/* Dziś (zasada 7): sekcje na kartce, „zrobiony” jako pieczątka */
+body.zs .dz,body.zs .dz-ok,body.zs .dz-nx{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:16px 2px 12px}
+body.zs .dz-ck{border-radius:8px;background:transparent;border:3px solid var(--accent);color:var(--accent);transform:rotate(-8deg);width:52px;height:52px;font-size:28px;font-weight:900}
+@media (prefers-color-scheme:dark){body.zs .dz-ck{border-color:var(--chalk-title);color:var(--chalk-title)}}
+body.zs .dn-t div{background:transparent;border:0;border-left:1px solid var(--line);border-radius:0;padding:2px 10px}
+body.zs .dn-t div:first-child{border-left:0;padding-left:0}
+body.zs .dn-t span{text-transform:none;letter-spacing:0;font-family:var(--f-body)}
+
+/* Plan (zasada 6): trening = karteczka z rogiem, dzisiejszy w kolorze fiszki „praca” */
+body.zs .unit{--ink:var(--zs-card-ink);--ink-2:var(--zs-card-ink2);--muted:var(--zs-card-muted);--line:var(--zs-card-line);--surface:var(--zs-card);--surface-2:#f1ecd8;
+  background:var(--zs-card);color:var(--zs-card-ink);border:0;border-radius:0;box-shadow:none;
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%);padding:14px 16px 20px}
+body.zs .unit.today{background:color-mix(in srgb,var(--flag-a) 30%,var(--zs-card))}
+body.zs .unit.done{background:color-mix(in srgb,var(--flag-b) 22%,var(--zs-card))}
+body.zs .unit.today,body.zs .unit.done{box-shadow:none}
+body.zs .unit .btn:not(.go):not(.p){background:transparent;border:2px solid var(--zs-card-ink);color:var(--zs-card-ink)}
+body.zs .unit .btn.cal{border:0}
+@media (prefers-color-scheme:dark){body.zs .unit .btn.go,body.zs .unit .btn.p{background:#a9542a;border-color:#a9542a;color:#fff}}
+body.zs #own-new{border-radius:22px}
+
+/* Trener (zasada 5): tydzień = sekcja na kartce, komentarz = żółta karteczka */
+body.zs #trener .card{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:14px 2px 10px}
+body.zs #trener .cn{text-transform:none;font-size:var(--fs-6);font-weight:800}
+body.zs .cw .cn-l li{--ink:var(--note-ink);--ink-2:var(--note-ink);--muted:#5a5a3e;--line:#e3cf86;--accent:#a9542a;
+  background:var(--note);color:var(--note-ink);border-radius:2px;box-shadow:var(--zs-shade);padding:10px 12px;margin:10px 0;transform:rotate(-.4deg)}
+body.zs .cw .cn-l li:nth-child(even){transform:rotate(.4deg)}
+body.zs .cw .cn-l li.new{box-shadow:inset 4px 0 0 #a9542a,var(--zs-shade)}
+body.zs .cw .cn-l li .btn,body.zs .cw .cn-l li .cn-rb{border-radius:22px;border:2px solid var(--note-ink);background:transparent;color:var(--note-ink)}
+body.zs .cw-u{border-top:0;font-size:var(--fs-3);font-weight:700;color:var(--ink-2)}
+body.zs .cw-new{font-family:var(--f-body)}
+body.zs .wk-t b,body.zs .wk-wd{text-transform:none;letter-spacing:0}
+body.zs .wk-t b{font-size:var(--fs-4)}
+body.zs .wk-t small,body.zs .wk-u{font-family:var(--f-body)}
+body.zs .trp,body.zs .wl-again{border-radius:22px}
+@media (prefers-reduced-motion:reduce){body.zs .cw .cn-l li,body.zs .unote,body.zs .cnote{transform:none}}

@@ -237,7 +237,7 @@ test('Plan: dolne menu, pasek tygodnia (taśma dni), tydzień bloku, lżejszy ty
   assert.match(await p.textContent('#stats'), /tydzień lżejszy/);
   assert.ok(await p.$$eval('#plan .wk-d', d => d.length) > 7);                   // taśma dni: kilka tygodni
   await p.click('#plan [data-wkd="-1"]');                                         // ◀ przewija taśmę o tydzień, po zatrzymaniu lista bierze ten tydzień
-  await p.waitForFunction(() => /tydz\. bloku 1/.test(document.querySelector('#title').textContent));
+  await p.waitForFunction(() => /tydz\. bloku 1/.test(document.querySelector('#plan .wk-t').textContent));   // tydzień tylko w pasku dni (kajet, 5.12)
   assert.ok(await p.$('#plan .wk-d[data-date="2026-10-05"] .wk-u.st-done'));
   assert.ok(await p.$('#plan .wk-d[data-date="2026-10-07"] .wk-u.st-late'));          // po terminie, bez sesji
   assert.ok(await p.$('#plan .wk-d[data-date="2026-10-06"].free'));
@@ -5512,6 +5512,7 @@ test('styl.html = aplikacja: przycisk główny, zwykły i cichy wyglądają tak 
     const app = { main: await look(p, '#td-go'), quiet: await look(p, '.adds .ghost') };
     await p.evaluate(() => document.body.classList.add('zs'));
     await p.click('#nav [data-tab="plan"]'); await p.waitForSelector('.uact .btn:not(.go)');
+    await p.evaluate(() => document.body.classList.remove('zs'));   // Plan też w kajecie (karteczki); styl.html „Przyciski” = podstawa
     app.std = await look(p, '.uact .btn:not(.go)');
     await p.goto(base + 'styl.html'); await p.waitForSelector('#s-main');
     assert.deepEqual(await look(p, '#s-main'), app.main, scheme + ': przycisk główny');

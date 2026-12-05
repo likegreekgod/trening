@@ -1281,10 +1281,11 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-help
 helpLoad();
 
 /* ---------- render ---------- */
+const ZS_TABS = new Set(['trening', 'plan', 'trener']);   // kajet (docs/wyglad.md „Kajet (aplikacja klienta)”): zakładki na kartce zeszytu
 function render(){
   $('#help-b').hidden = !!(LIVE || EMB);                         // pomoc dla klienta, nie w „Prowadź” i w ramce pary
   $('#nav').hidden = !PLAN.length && !ownOn();                  // bez planu, ale z własnymi treningami: menu jest
-  if (TAB !== 'trening') document.body.classList.remove('zs');   // kartka zeszytu (web/zeszyt.css): tylko ekrany już przeniesione do kajetu (renderTrening)
+  document.body.classList.toggle('zs', ZS_TABS.has(TAB));        // kartka zeszytu (web/zeszyt.css): ekrany już przeniesione do kajetu (Postęp i Dyspozycja w PR 4)
   document.querySelectorAll('#nav [data-tab]').forEach(b => {
     b.setAttribute('aria-current', b.dataset.tab === TAB ? 'page' : 'false');
     b.onclick = () => { if (b.dataset.tab === 'trener' && TAB !== 'trener') CNEW = new Set();
@@ -2099,7 +2100,7 @@ function weekBar(mode){
         <span class="wk-wd">${d.date === today ? 'Dziś' : WD[i]}</span><span class="wk-dd">${d.date.slice(8, 10)}</span>
         ${d.items.map(it => `<span class="wk-u st-${it.st}">${esc(window.TL.dayLabel(it.day, it.title))}<i aria-hidden="true">${WK_MARK[it.st]}</i></span>`).join('')}</button>`; }).join('')).join('')}</div>
     ${wkWin(list, mon, today, mode)}${wkFree(list, mon, today, mode)}
-    ${mode === 't' ? '' : '<p class="wk-hint">Dotknij dnia, aby otworzyć trening · przytrzymaj, aby zmienić dzień</p>'}${offer}</section>`;
+    ${offer}</section>`;   /* bez stałej podpowiedzi „Dotknij dnia…” (kajet, 5.12): jest w Pomocy i w podpowiedzi przy pierwszym użyciu */
 }
 /** okno tygodnia pod dniami paska: niezrobione jednostki „dowolny dzień” (Plan.okno), następna z kolejki obwiedziona */
 function wkWin(list, mon, today, mode){
@@ -2184,7 +2185,7 @@ function openMove(u){
 /* ---------- ekran Plan: pasek tygodnia, jednostki tego tygodnia, zmiana dnia ---------- */
 function renderPlan(){
   const light = lightWeeks(PLAN), today = localDate(), list = unitList(), mon = wkMon(), t = wkTitle(mon, list);
-  head(NAME ? 'Plan · ' + NAME : 'Plan', t.t, t.week !== null && light.has(t.week) ? '<span class="tag">tydzień lżejszy</span>' : '');
+  head(NAME || 'Plan', 'Plan', t.week !== null && light.has(t.week) ? '<span class="tag">tydzień lżejszy</span>' : '');   // tydzień i blok są w pasku dni (kajet, 5.12)
   const fq = mon === mondayOf(today) ? TL.freeQueue(list).slice(0, 1) : [];   // plan bez daty: tylko następna, w bieżącym tygodniu
   const us = list.filter(u => inWk(u, mon)).concat(fq), byKey = {};
   units(PLAN).forEach(u => { byKey[u.week + '|' + u.day] = u; });
@@ -3135,8 +3136,7 @@ function addGo(){
 function renderTrening(){
   if (!PLAN.some(r => r.week === cur.week && r.day === cur.day)) pickDefault();
   if (HOME && (HOME.w !== cur.week || HOME.d !== cur.day)) HOME = null;   // otwarta inna jednostka (Plan, Postęp, pasek tygodnia)
-  document.body.classList.toggle('zs', !HOME);                     // kajet: Trening ma kartkę zeszytu, ekran „Dziś” jeszcze nie (PR 3 kajetu)
-  if (HOME) { const h = homeData(); if (h) return renderHome(h); HOME = null; document.body.classList.add('zs'); }
+  if (HOME) { const h = homeData(); if (h) return renderHome(h); HOME = null; }
   const exs = curExs();
   if (!exs.length) {
     head(NAME, 'Trening');
