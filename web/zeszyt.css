@@ -35,7 +35,7 @@ body.zs .set-head .lbl,body.zs .exn small{text-transform:none;letter-spacing:0;f
 body.zs .grp{background:transparent;box-shadow:none;border-radius:0}
 body.zs .fx{background:transparent;border:0;box-shadow:none;border-radius:0;padding-left:2px;padding-right:2px}
 @media (prefers-color-scheme:dark){
-  body.zs .cn{color:var(--chalk-title)}
+  body.zs .cn{color:var(--chalk)}   /* nazwa ćwiczenia białą kredą jak tekst (5.12) */
   body.zs .set input,body.zs .set .reps,body.zs header .stats b{color:var(--chalk-num)}
 }
 
@@ -44,7 +44,7 @@ body.zs .set{border-bottom-color:var(--line)}
 body.zs .ok{position:relative;border:0;background:transparent;color:transparent;font-size:0}   /* cel dotyku 44 px, kwadrat 32 px w ::before, ptaszek w ::after; znak ✓ schowany przez font-size: 0 */
 body.zs .ok::before{content:"";position:absolute;left:50%;top:50%;width:32px;height:32px;margin:-16px 0 0 -16px;box-sizing:border-box;border:2.5px solid var(--ink-2);border-radius:3px}
 body.zs .set[data-st="ok"] .ok,body.zs .set[data-st="x"] .ok{background:transparent;border:0;color:transparent}
-body.zs .set[data-st="ok"] .ok::after{content:"";position:absolute;left:50%;top:50%;width:9px;height:19px;margin:-23px 0 0 -4px;border:solid var(--zs-tick);border-width:0 4.5px 4.5px 0;transform:rotate(40deg)}
+body.zs .set[data-st="ok"] .ok::after{content:"";position:absolute;left:50%;top:50%;width:9px;height:19px;margin:-15px 0 0 -5px;border:solid var(--zs-tick);border-width:0 4.5px 4.5px 0;transform:rotate(40deg)}
 body.zs .set[data-st="x"] .ok::after{content:"✕";position:absolute;inset:0;display:grid;place-items:center;color:var(--bad);font:900 20px/1 var(--f-body)}
 body.zs .ok.pend{background:transparent;border:0}
 body.zs .ok.pend::before{border-color:var(--warn);border-style:dashed}
@@ -145,3 +145,62 @@ body.zs #dysp .verdict.lv-none h2{font-size:var(--fs-5);color:var(--muted)}
 }
 /* bez etykiet wersalikami (zasada 9): podpisy pól, ankiety, wykresu i tabel na Postępie i Dyspozycji; przycisk główny zostaje wersalikami */
 body.zs #postep :not(.btn):not(.btn *),body.zs #dysp :not(.btn):not(.btn *){text-transform:none;letter-spacing:0}
+
+/* ODSTĘPY (5.12): jedna skala --s1…--s5 = 4 · 8 · 12 · 16 · 24 (docs/wyglad.md „Odstępy”) */
+/* 1. treść 16 px od brzegu ekranu: strony bez bocznego wcięcia */
+body.zs #main .card, body.zs .dz, body.zs .dz-ok, body.zs .dz-nx, body.zs .fx, body.zs main > .card{padding-left:0;padding-right:0}
+body.zs #main .card[data-card]:not(.fold) > .ch{margin-left:0;margin-right:0;padding-left:0;padding-right:0}
+/* 2. strona zeszytu: 16 · linia · 16 */
+body.zs main > .card, body.zs #main > .card, body.zs #main > .grp, body.zs .dz, body.zs .dz-ok, body.zs .dz-nx{margin-top:0;padding-top:var(--s4);padding-bottom:var(--s4)}
+body.zs main > .card + .card, body.zs #main > .card + .card{margin-top:0}
+body.zs #main > .grp{padding-left:0;padding-right:0}
+/* 3. karteczka: 24 nad i pod, w środku 16 */
+body.zs .unote, body.zs .cnote{margin-top:var(--s5);margin-bottom:var(--s5);padding:var(--s4)}
+body.zs .unote + .card, body.zs .cnote + .card{border-top:0}
+/* 4. pasek kroków, tydzień, przyciski pod listą: 24 od reszty */
+body.zs .fx{margin-top:var(--s4);padding-bottom:0}
+@media (min-width:768px) and (max-width:1023px){body.zs.tl #tl{margin-bottom:var(--s4)}}   /* iPad w pionie: rząd kroków zamiast paska .fx, 16 do strony */
+body.zs .fx-nav, body.zs .ghost.own-new, body.zs .ghost.help, body.zs #ed-add, body.zs main > .wk{margin-top:var(--s5)}
+body.zs main > .card > h3:first-child, body.zs main > .card > h2:first-child{margin-top:0}
+/* 5. w środku strony: 12 między blokami, 8 między wierszami i przyciskami */
+body.zs .adds{gap:var(--s2);margin-top:var(--s3)}
+body.zs .set{padding:var(--s1) 0}
+body.zs .fx-nav{gap:var(--s2)}
+body.zs main#postep > .card, body.zs main#trener > .card, body.zs main#dysp .card{padding:var(--s4) 0;margin-top:0}
+body.zs main#plan > .unit{margin-top:var(--s5)}
+body.zs main#trener > .cn-s, body.zs main#trener > #help-open, body.zs main#dysp > .rd-col{margin-top:var(--s5)}
+body.zs .cnote:has(#cn-open){padding:0}
+/* nagłówek: 8 px między rzędami (eyebrow, tytuł z RPE/RIR, liczby) */
+body.zs header .trow{margin-top:var(--s2)} body.zs header .stats{margin-top:var(--s2)}
+/* nad „Ćwiczenie n z m” tyle co między stronami: 16 od nagłówka */
+body.zs main{padding-top:0} body.zs #main > :first-child{margin-top:var(--s4)}
+/* blok tytułu ćwiczenia: nazwa · 8 · plakietka i recepta · 12 · „Ostatnio” */
+body.zs .rx{margin:var(--s2) 0 0} body.zs .card .last{margin-top:var(--s3)}
+
+/* Przełożenie kartki (wariant D „podniesienie”, 5.12): stara strona unosi się i odjeżdża w bok z cieniem, nowa wychodzi spod niej; app.js ustawia html[data-flip] = f (dalej w menu) / b (wstecz); bez ruchu przy prefers-reduced-motion */
+#main,#plan,#dysp,#postep,#trener{view-transition-name:page}
+::view-transition-old(root),::view-transition-new(root){animation:none}
+html[data-flip] body.zs main{background:inherit}
+::view-transition-group(page){animation:none}
+/* fiszki: każda osobno, nad kartką; wybrana rośnie, poprzednia zjeżdża (bez przenikania napisów) */
+#nav [data-tab="trening"]{view-transition-name:f-trening}#nav [data-tab="dysp"]{view-transition-name:f-dysp}#nav [data-tab="plan"]{view-transition-name:f-plan}
+#nav [data-tab="postep"]{view-transition-name:f-postep}#nav [data-tab="trener"]{view-transition-name:f-trener}
+::view-transition-group(f-trening),::view-transition-group(f-dysp),::view-transition-group(f-plan),::view-transition-group(f-postep),::view-transition-group(f-trener){z-index:calc(var(--z-menu) + 2);animation-duration:.38s;animation-timing-function:cubic-bezier(.3,.7,.3,1)}
+header{view-transition-name:okladka}::view-transition-group(okladka){z-index:calc(var(--z-menu) + 2)}::view-transition-old(okladka){animation:none;opacity:0}::view-transition-new(okladka){animation:none}
+html[data-flip="f"]::view-transition-old(page){z-index:var(--z-tresc);transform-origin:30% 100%;animation:d-out .5s cubic-bezier(.4,0,.5,1) both}
+html[data-flip="f"]::view-transition-new(page){animation:d-under .5s ease-out both}
+html[data-flip="b"]::view-transition-new(page){z-index:var(--z-tresc);transform-origin:30% 100%;animation:d-out .5s cubic-bezier(.4,0,.5,1) reverse both}
+html[data-flip="b"]::view-transition-old(page){animation:d-under .5s ease-out reverse both}
+@keyframes d-out{0%{transform:none;box-shadow:0 0 0 rgba(0,0,0,0)}30%{transform:translateY(-6px) scale(.98) rotate(-1deg);box-shadow:0 18px 34px rgba(0,0,0,.35)}100%{transform:translate(-112%,-10px) rotate(-6deg);box-shadow:0 18px 34px rgba(0,0,0,.35)}}
+@keyframes d-under{from{transform:scale(.97);filter:brightness(.85)}to{transform:none;filter:none}}
+/* dolne menu (tło paska) też nad kartką, bez animacji: żadnej luki przy fiszkach */
+#nav{view-transition-name:menu}::view-transition-group(menu){z-index:var(--z-menu);animation:none}::view-transition-old(menu){display:none}::view-transition-new(menu){animation:none}
+/* nowa strona krótsza niż ekran: tło kartki do samego menu */
+html[data-flip] body.zs main{min-height:100dvh}
+
+/* fiszka: dół zawsze przy krawędzi ekranu, zmienia się tylko góra (wybrana rośnie w górę, poprzednia zsuwa się w dół) */
+::view-transition-image-pair(f-trening),::view-transition-image-pair(f-dysp),::view-transition-image-pair(f-plan),::view-transition-image-pair(f-postep),::view-transition-image-pair(f-trener){overflow:clip;border-radius:10px 10px 0 0}
+::view-transition-old(f-trening),::view-transition-old(f-dysp),::view-transition-old(f-plan),::view-transition-old(f-postep),::view-transition-old(f-trener),
+::view-transition-new(f-trening),::view-transition-new(f-dysp),::view-transition-new(f-plan),::view-transition-new(f-postep),::view-transition-new(f-trener){height:100%;object-fit:none;object-position:center bottom}
+/* napis i ikona wybranej fiszki na tej samej wysokości co na pozostałych: przy zmianie zmienia się tylko kolor, bez podwójnego napisu */
+body.zs .nav button[aria-current="page"],.nav button[aria-current="page"]{padding-top:18px}

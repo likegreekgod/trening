@@ -39,6 +39,7 @@
       --fs-1:12px;--fs-2:13px;--fs-3:15px;--fs-4:17px;--fs-5:22px;--fs-6:28px;--fs-7:40px;
       /* zaokrąglenia: drobne, kontrolki, karty, pigułka; wysokości: cel dotyku, przycisk główny */
       --r-s:6px;--r:10px;--rc:18px;--r-pill:999px;--h:44px;--h-main:52px;--gap:14px;
+      --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;   /* skala odstępów kajetu (docs/wyglad.md „Odstępy”) */
       /* warstwy (z-index), od dołu; tylko przez te zmienne (test „warstwy”). Kopie kart w trybie skupienia (fxGhost w app.js) mają 1–2, pod --z-tresc */
       --z-tresc:3;      /* w treści: przypięty nagłówek karty, karta w ruchu */
       --z-dymek:4;      /* podpowiedź #tip (chowa się pod górnym paskiem) */

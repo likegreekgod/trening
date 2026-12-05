@@ -62,6 +62,20 @@ Notatki i karty informacyjne („Od trenera”, „Trener skomentował”, „Na
 
 Róg w ramce (5.12): gdy przycisk albo pole leży blisko rogu ramki (odstęp do 8 px), jego róg = róg ramki − odstęp, żeby oba łuki szły równo. Obłe przyciski kajetu (róg 22 px) w ramce: ramka dostaje róg pół przycisku + odstęp (`calc(var(--h) / 2 + 6px)`, pasek kg `.step` i pasek rozgrzewki `.wu` w `web/zeszyt.css`). Przy większym odstępie rogi oko widzi osobno, więc zasada nie obowiązuje. Ramka, która przycina środek (`overflow: hidden`, np. przełączniki `.seg`), też się nie liczy. Pilnuje tego `tests/a11y.js` (opis „róg … w ramce …”).
 
+### Odstępy (5.12)
+
+Jedna skala odstępów w kajecie: `--s1` 4 · `--s2` 8 · `--s3` 12 · `--s4` 16 · `--s5` 24 px (`web/tokens.css`, reguły w `web/zeszyt.css` „ODSTĘPY”). Innych wartości odstępów w kajecie nie wpisuj.
+1. Treść 16 px od brzegu ekranu (wcięcie strony), karty bez dodatkowego wcięcia z boku.
+2. Strona zeszytu (ćwiczenie, sekcja): 16 nad treścią · linia · 16 pod nią.
+3. Karteczka (uwaga trenera, komentarz): 24 nad i pod, 16 w środku.
+4. Pasek kroków, pasek tygodnia, przyciski pod listą: 24 od reszty; „Ćwiczenie n z m” 16 pod nagłówkiem.
+5. W środku strony: 12 między blokami (recepta → „Ostatnio”, seria → „+ seria”), 8 między wierszami i przyciskami, 4 w wierszu serii.
+6. Nagłówek: 8 między rzędami (eyebrow, tytuł z RPE / RIR, liczby).
+
+### Przełożenie kartki (5.12)
+
+Zmiana zakładki w dolnym menu = przełożenie kartki „podniesienie” (wariant D wybrany przez Damiana): stara strona unosi się, przechyla o kilka stopni i odjeżdża w lewo z cieniem, nowa wychodzi spod niej (lekko powiększa się i rozjaśnia); wstecz w menu (zakładka bardziej w lewo) to samo w odwrotnym kierunku. Fiszki: dół zawsze przy krawędzi ekranu, wybrana rośnie w górę, poprzednia zsuwa się w dół; napisy zostają na tej samej wysokości. Okładka (górny pasek) i tło menu stoją. View Transitions API (`document.startViewTransition`, `html[data-flip]`), bez niej i przy `prefers-reduced-motion` zmiana bez ruchu.
+
 ## Słowa
 
 - Klient widzi „trening”, trener (panel, „Prowadź”, arkusz) „jednostka”: `unitWord(klient, trener)` w `app.js`.
@@ -192,7 +206,7 @@ Zasady (wspólne z panelem: 1, 2, 6, 9, 10 i 11 z sekcji „Kajet (panel trenera
 6. „Trening zrobiony” na ekranie Dziś = pieczątka (kwadrat z obrysem w kolorze akcentu, obrócony o kilka stopni) jak licznik tygodnia w panelu, nie zielone kółko.
 7. Dolne menu to fiszki jak menu panelu na telefonie: zakładki w `--flag-a` zmieszanym z kartką, wybrana pełny `--flag-a`, wyższa o 12 px; w ciemnym motywie przyciemnione. Kropka nowych komentarzy zostaje.
 8. Bez etykiet wersalikami nad tytułami („Od trenera do tego treningu”, „Dziś · pt 04.12”, „Ćwiczenia”, nagłówki kolumn serii): zwykły krój tekstu, zwykła wielkość liter. Tytuły ekranów, ćwiczeń i sekcji krojem nagłówkowym bez wersalików; wersaliki tylko w przycisku głównym.
-9. Liczby (kg, serie, czas, tonaż) krojem nagłówkowym albo tekstu, nie mono; na tablicy kredą `--chalk-num`, tytuły `--chalk-title`, podpisy `--chalk-cap`.
+9. Liczby (kg, serie, czas, tonaż) krojem nagłówkowym albo tekstu, nie mono; na tablicy kredą `--chalk-num`, tytuły `--chalk-title`, podpisy `--chalk-cap`. Nazwa ćwiczenia (`.cn`) na tablicy białą kredą `--chalk` jak tekst (5.12, decyzja Damiana: bursztyn odcinał nazwę od reszty strony).
 10. Przyciski zwykłe i ciche w aplikacji są obłe (22 px), jak na karteczkach w panelu; przycisk główny bez zmian (`--cta`, jeden na ekranie).
 11. Tryb skupienia, tablet (pasek kroków, `#tr`), EMOM, stoper i przerwa zachowują układ; zmienia się tylko tło, karteczki i krój etykiet. Cele dotyku i kontrast pilnuje `tests/a11y.js` jak dotąd (lista wyjątków bez zmian).
 
