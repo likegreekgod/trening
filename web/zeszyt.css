@@ -62,11 +62,13 @@ body.zs .cnote h3{text-transform:none;color:var(--note-ink)}
 body.zs .cnote .btn,body.zs .cnote .cn-rb{border-radius:22px;border:2px solid var(--note-ink);background:transparent;color:var(--note-ink)}
 
 /* ---------- przyciski zwykłe i ciche obłe (zasada 10) ---------- */
-body.zs .btn:not(.p):not(.go),body.zs .adds .ghost,body.zs .wu{border-radius:22px}
+body.zs .btn:not(.p):not(.go),body.zs .adds .ghost{border-radius:22px}
+/* ramka z obłymi przyciskami w środku: róg = pół przycisku + odstęp 6 px, żeby rogi szły równo (docs/wyglad.md „Zaokrąglenia i odstępy”) */
+body.zs .wu,body.zs .step{border-radius:calc(var(--h) / 2 + 6px)}
 
 /* ---------- pasek tygodnia, karta „dziś”, krok ciężaru: na kartce, bez białych kart ---------- */
 body.zs .wk,body.zs .today{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none}
-body.zs .step{background:transparent;box-shadow:inset 0 0 0 1px var(--line);border-radius:14px}
+body.zs .step{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
 body.zs .step button{background:transparent;border-radius:22px;font-family:var(--f-body)}
 body.zs .cn-line b,body.zs .wkm .wd{text-transform:none;letter-spacing:0}
 body.zs #main.slim .wkm{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0}

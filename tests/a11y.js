@@ -1,6 +1,6 @@
 // Wspólne sprawdzenie czytelności ekranu dla testów aplikacji i panelu (1.12, przegląd po #195, D6):
 // kontrast tekstu wg WCAG 2.2, 1.4.3 (zwykły tekst ≥ 4,5:1, duży ≥ 3:1; duży = ≥ 24 px albo ≥ 18,66 px pogrubiony),
-// etykiety ≥ 12 px, cele dotyku ≥ 44 px (opcjonalnie), bez poziomego przewijania.
+// etykiety ≥ 12 px, cele dotyku ≥ 44 px (opcjonalnie), bez poziomego przewijania, rogi w ciasnej ramce (od 5.12).
 // Wynik: lista opisów „rodzaj: szczegóły”; test porównuje ją z listą znanych wyjątków (`known`), więc nowy problem przerywa test,
 // a stary, który zniknął, trzeba skreślić z listy (lista tylko maleje).
 
@@ -39,11 +39,32 @@ const PROBE = o => {
     if (r.height < 43.5 || (e.matches('button, a.btn') && r.width < 43.5)) out.add('cel dotyku < 44 px: ' + name(e) + ' „' + txt(e) + '”');
   }
   if (document.documentElement.scrollWidth > innerWidth + 1) out.add('poziome przewijanie');
+  // rogi w ciasnej ramce (5.12, docs/wyglad.md „Zaokrąglenia i odstępy”): element z widocznym tłem / obrysem przy rogu ramki,
+  // odstęp ≤ 8 px → jego róg ≈ róg ramki − odstęp (±3 px); ramka, która przycina (overflow), się nie liczy
+  if (o.corners) {
+    const px = v => parseFloat(v) || 0;
+    const box = cs => { const c = rgb(cs.backgroundColor); return (c && c.a > 0) || px(cs.borderTopWidth) > 0 || (cs.boxShadow && cs.boxShadow !== 'none') || cs.backgroundImage !== 'none'; };
+    const rad = (cs, c, r) => Math.min(px(cs['border' + c + 'Radius']), r.width / 2, r.height / 2);
+    for (const e of document.querySelectorAll('body *')) {
+      if (!vis(e)) continue;
+      const cs = getComputedStyle(e); if (!box(cs)) continue;
+      let a = e.parentElement, acs = null;
+      for (; a && a !== document.body; a = a.parentElement) { acs = getComputedStyle(a); if (box(acs)) break; }
+      if (!a || a === document.body || acs.overflow !== 'visible') continue;
+      const r = e.getBoundingClientRect(), R = a.getBoundingClientRect(), bw = px(acs.borderTopWidth);
+      for (const [c, dx, dy] of [['TopLeft', r.left - R.left, r.top - R.top], ['TopRight', R.right - r.right, r.top - R.top], ['BottomLeft', r.left - R.left, R.bottom - r.bottom], ['BottomRight', R.right - r.right, R.bottom - r.bottom]]) {
+        const gap = Math.max(dx, dy) - bw; if (Math.min(dx, dy) < 0 || gap > 8) continue;
+        const ro = rad(acs, c, R) - bw; if (ro < 6) continue;
+        const ri = rad(cs, c, r), want = Math.max(ro - Math.max(gap, 0), 0);
+        if (Math.abs(ri - want) > 3) { out.add('róg ' + Math.round(ri) + ' px w ramce ' + Math.round(ro) + ' px (odstęp ' + Math.round(gap) + ', powinno ok. ' + Math.round(want) + '): ' + name(e) + ' „' + txt(e) + '”'); break; }
+      }
+    }
+  }
   return [...out];
 };
 
-/** problemy na ekranie: { contrast: true, targets: true } */
-const probe = (p, o = {}) => p.evaluate(PROBE, Object.assign({ contrast: true, targets: true }, o));
+/** problemy na ekranie: { contrast: true, targets: true, corners: true } */
+const probe = (p, o = {}) => p.evaluate(PROBE, Object.assign({ contrast: true, targets: true, corners: true }, o));
 
 /** problemy spoza listy znanych (wpis listy = początek opisu albo wyrażenie regularne) */
 const unknown = (found, known = []) => found.filter(f => !known.some(k => k instanceof RegExp ? k.test(f) : f.startsWith(k)));
