@@ -1376,6 +1376,11 @@ body.emfs-on{overflow:hidden}
 #tip.up::after{top:-7px;border-left:1px solid var(--bar-line);border-top:1px solid var(--bar-line)}
 #tip.dn::after{bottom:-7px;border-right:1px solid var(--bar-line);border-bottom:1px solid var(--bar-line)}
 .tipring{outline:3px solid var(--accent);outline-offset:3px;border-radius:var(--r)}
+/* ? i „⋯” w górnym pasku stoją przy krawędzi (margines −10 px, z góry −14 px): obwódka na zewnątrz pola 44 px wychodziła za ekran
+   (5.12, iPad: ucięta z prawej i z góry), więc rysujemy ją w środku pola: przy ? kółko wokół znaku, przy „⋯” wewnątrz przycisku */
+.hhelp.tipring{outline:0}
+.hhelp.tipring span{outline:3px solid var(--accent);outline-offset:3px}
+.hmore.tipring{outline-offset:-3px}
 body.flash::after{content:"";position:fixed;inset:0;z-index:var(--z-blysk);pointer-events:none;background:var(--light-amber);animation:flash .5s ease-out 3}
 @keyframes flash{from{opacity:.75}to{opacity:0}}
 @media (prefers-reduced-motion: reduce){ body.flash::after{animation:flash 1.5s ease-out 1} }
