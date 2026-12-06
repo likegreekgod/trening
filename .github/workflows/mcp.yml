@@ -1,6 +1,6 @@
 name: Wdrożenie pośrednika MCP (panel w Claude)
 # Po scaleniu zmian w mcp/ do main: testy → wrangler deploy na Cloudflare (mcp/README.md).
-# Sekrety repozytorium (Settings → Secrets and variables → Actions):
+# Sekrety środowiska „produkcja” (Settings → Environments → produkcja; tylko gałąź main, więc bieg z PR-u ich nie dostanie):
 #   CLOUDFLARE_API_TOKEN   token Cloudflare z szablonu „Edit Cloudflare Workers”
 #   CLOUDFLARE_ACCOUNT_ID  Cloudflare → Workers & Pages → Account ID (prawa kolumna)
 #   GOOGLE_CLIENT_ID       ten sam identyfikator klienta OAuth co panel trenera (TRENER_CLIENT_ID)
@@ -23,7 +23,7 @@ defaults:
   run:
     working-directory: mcp
 jobs:
-  deploy:
+  testy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -35,8 +35,20 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: bash test/e2e.sh
+  deploy:
+    needs: testy
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: produkcja
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mcp/package-lock.json
+      - run: npm ci
       - name: Wdrożenie
-        if: github.event_name != 'pull_request'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

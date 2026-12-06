@@ -57,7 +57,7 @@ git push                         # zmiany w web/ → GitHub Actions → GitHub P
 
 `VERSION` w `web/sw.js` w repo to zawsze `'dev'`: publikacja (`.github/workflows/pages.yml`) podmienia ją na `v<numer publikacji>-<commit>`, więc każda publikacja zmian w `web/` daje telefonom nową wersję. Nie podbijaj jej ręcznie.
 Każda zmiana w `Code.gs` wymaga `gas:push` i `gas:deploy`. Bez deploy telefon dalej rozmawia ze starą wersją API.
-Robi to automatycznie `.github/workflows/apps-script.yml` po scaleniu zmian w `apps-script/**` do `main` (testy → `clasp push` → nowa wersja istniejącego wdrożenia). Sekrety repozytorium: `CLASPRC_JSON`, `SCRIPT_ID`, `DEPLOYMENT_ID`. `clasp push` zastępuje cały projekt Apps Script plikami z `apps-script/`, więc poprawki zrobione tylko w edytorze Apps Script przepadną: najpierw przenieś je do repo.
+Robi to automatycznie `.github/workflows/apps-script.yml` po scaleniu zmian w `apps-script/**` do `main` (testy → `clasp push` → nowa wersja istniejącego wdrożenia). Sekrety w środowisku GitHub „produkcja” (tylko gałąź `main`, od 6.12; tak samo sekrety `mcp.yml`): `CLASPRC_JSON`, `SCRIPT_ID`, `DEPLOYMENT_ID`. Bieg z PR-u ich nie dostaje (`docs/zmiany/2026-12-06-sekrety-produkcja.md`). `clasp push` zastępuje cały projekt Apps Script plikami z `apps-script/`, więc poprawki zrobione tylko w edytorze Apps Script przepadną: najpierw przenieś je do repo.
 
 ## Dane (arkusz)
 
