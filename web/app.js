@@ -301,7 +301,7 @@ const verHtml = () => `<p class="ver">Wersja aplikacji: <b class="mono" data-ver
 function verFill(){ swVer().then(v => document.querySelectorAll('[data-ver]').forEach(e => { e.textContent = v || 'nieznana'; })); }
 document.addEventListener('focusin', () => nvDraw());
 document.addEventListener('focusout', () => setTimeout(nvDraw, 0));
-function toast(t){ const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', 2500); }
+function toast(t){ const e = $('#toast'), s = $('#say'); if (s) { s.textContent = ''; setTimeout(() => { s.textContent = t; }, 50); } e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', 2500); }
 
 /* ---------- czas jednostki: od pierwszego wpisu do „Zakończ” ---------- */
 const TK = 't_' + KEY;
@@ -769,7 +769,9 @@ scrollLockWatch('#sheet:not([hidden]), #emfs, #stfs, #wel:not([hidden])');   // 
    z własnego history.back() (zamknięcie przyciskiem) zignorować; okno otwarte w międzyczasie dostaje wpis po tym zdarzeniu. */
 let SH_HIST = false, SH_SKIP = 0, SH_BACK = false;   // SH_BACK: „wstecz” przy zmianach już raz ostrzegło (4.12, U22)
 function shPush(){ if (SH_HIST || SH_SKIP) return; try { history.pushState({ sh: 1 }, ''); SH_HIST = true; } catch (e) {} }
+let SH_FROM = null;   // przycisk, który otworzył okno: po zamknięciu wraca na niego fokus (klawiatura, czytnik ekranu)
 function openSheet(html){
+  if ($("#sheet").hidden) SH_FROM = document.activeElement;
   const t0 = $("#sheet").hidden ? null : ($("#sheet-t") || {}).textContent;
   $("#sheet-in").innerHTML = html; $("#sheet").hidden = false; shPush(); scrollLockSync();
   if (t0 !== ($("#sheet-t") || {}).textContent) SH_DIRTY = SH_BACK = false;   // nowe okno; to samo przerysowane (kolejny krok, wybór) trzyma zmiany
@@ -779,6 +781,7 @@ let SHEET_ON_CLOSE = null;
 function closeSheet(pop){
   SH_DIRTY = SH_BACK = false;
   const f = SHEET_ON_CLOSE; SHEET_ON_CLOSE = null; if (f) f(); $("#sheet").hidden = true; $("#sheet-in").innerHTML = ""; scrollLockSync();
+  const b = SH_FROM; SH_FROM = null; if (b && b !== document.body && document.contains(b) && document.activeElement === document.body) try { b.focus({ preventScroll: true }); } catch (e) {}
   if (SH_HIST) { SH_HIST = false; if (!pop) { SH_SKIP++; history.back(); } }
 }
 addEventListener("popstate", () => {
@@ -1130,7 +1133,7 @@ function welDraw(){
     foot = `<button type="button" class="btn p" id="wl-end">Zaczynamy</button>`;
   }
   $('#wel').innerHTML = `<div class="wl-top"><img src="icons/favicon.svg" alt=""><b>Siła z Ruchu</b>${w.step < n - 1 ? '<button type="button" class="wl-skip" id="wl-skip">Pomiń</button>' : ''}</div>
-    <div class="wl-in"><div class="wl-dots" aria-label="Krok ${w.step + 1} z ${n}">${Array.from({ length: n }, (_, i) => `<i class="${i <= w.step ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="wl-in"><div class="wl-dots" role="img" aria-label="Krok ${w.step + 1} z ${n}">${Array.from({ length: n }, (_, i) => `<i class="${i <= w.step ? 'on' : ''}"></i>`).join('')}</div>
     ${body}<div class="wl-foot">${foot}</div></div>`;
   $('#wel').scrollTop = 0;
   $('#wel').querySelectorAll('[data-wl]').forEach(b => b.onclick = () => { w.step = +b.dataset.wl; welDraw(); });
@@ -2114,9 +2117,10 @@ function weekBar(mode){
       <button type="button" class="btn sm wk-now" data-wkd="0" ${mon === mondayOf(today) ? 'aria-pressed="true"' : ''}>Dziś</button></div>
     <div class="wk-s" role="group" aria-label="Dni · przesuń palcem">${stripWeeks(list.map(u => u.date), today, mon).map(m => weekDays(list, m, today).map((d, i) => {
       const curIn = mode === 't' && d.items.some(it => it.week === cur.week && it.day === cur.day);
-      const lbl = (d.date === today ? 'Dziś, ' : '') + weekday(d.date) + ' ' + ddmm(d.date) + (d.items.length ? ': ' + d.items.map(it => window.TL.dayLabel(it.day, it.title) + ' ' + WK_TXT[it.st]).join(', ') : ': wolne');
+      // etykieta zaczyna się od widocznego napisu „Wt 06 T1” (WCAG 2.5.3), potem stan i pełna data
+      const lbl = (d.date === today ? 'Dziś' : WD[i]) + ' ' + d.date.slice(8, 10) + ' ' + (d.items.length ? d.items.map(it => window.TL.dayLabel(it.day, it.title) + ' ' + WK_TXT[it.st]).join(', ') : 'wolne') + ', ' + (+d.date.slice(8, 10)) + ' ' + MON_D[+d.date.slice(5, 7) - 1];
       return `<button type="button" class="wk-d ${i ? '' : 'mon'} ${d.date === today ? 'now' : ''} ${d.items.length ? 'has' : 'free'} ${d.items.length && d.items.every(it => it.st === 'done') ? 'dn' : ''} ${curIn ? 'cur' : ''} ${m === mon ? 'in' : ''}" data-date="${d.date}" aria-label="${esc(lbl)}" ${d.items.length ? '' : 'tabindex="-1"'}>
-        <span class="wk-wd">${d.date === today ? 'Dziś' : WD[i]}</span><span class="wk-dd">${d.date.slice(8, 10)}</span>
+        <span class="wk-wd">${d.date === today ? 'Dziś' : WD[i]}</span> <span class="wk-dd">${d.date.slice(8, 10)}</span>
         ${d.items.map(it => `<span class="wk-u st-${it.st}">${esc(window.TL.dayLabel(it.day, it.title))}<i aria-hidden="true">${WK_MARK[it.st]}</i></span>`).join('')}</button>`; }).join('')).join('')}</div>
     ${wkWin(list, mon, today, mode)}${wkFree(list, mon, today, mode)}
     ${offer}</section>`;   /* bez stałej podpowiedzi „Dotknij dnia…” (kajet, 5.12): jest w Pomocy i w podpowiedzi przy pierwszym użyciu */
@@ -3145,7 +3149,7 @@ function grpAfter(ex){
   if (d.st.fresh) { startRest(ex, CIRCUIT_REST, (g.orders.length === 2 ? 'Superseria ' : 'Obwód ') + g.id + (d.st.done ? '' : ' · przed rundą ' + d.st.round)); return; }
   if (d.row && +d.row.dataset.o !== ex.order) setTimeout(() => {
     setFold(+d.row.dataset.o, false);
-    d.row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    d.row.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' });
   }, 350);
 }
 const curExs = () => PLAN.filter(r => r.week === cur.week && r.day === cur.day).sort(byPos).map(withSwap).map(withSkip);
@@ -3788,7 +3792,11 @@ function effInner(rpe, st){
   return `<i class="d ${EFF[q].c}" aria-hidden="true"></i><b>${esc(txt)}</b>`;
 }
 const effLabel = (rpe, st) => st === 'x' ? 'nieudana' : st && lightOf(rpe) ? EFF[lightOf(rpe)].label + (SIMPLE ? '' : ', RPE ' + fmtKg(num(rpe))) : 'bez oceny';
-const effBtn = (rpe, st) => `<button type="button" class="ef" aria-label="Jak ciężko: ${effLabel(rpe, st)} – dotknij, aby ocenić">${effInner(rpe, st)}</button>`;
+// etykieta zaczyna się od widocznego napisu (WCAG 2.5.3: sterowanie głosem „dotknij oceń”)
+const effAria = (rpe, st) => { const q = st ? lightOf(rpe) : '';
+  const vis = st === 'x' ? (SIMPLE ? 'nieudana' : 'fail') : !q ? 'oceń' : SIMPLE ? EFF[q].label : SCALE === 'RIR' ? 'RIR ' + fmtKg(rirOfRpe(rpe)) : fmtKg(num(rpe));
+  return vis + ', jak ciężko: ' + effLabel(rpe, st) + ' – dotknij, aby ocenić'; };
+const effBtn = (rpe, st) => `<button type="button" class="ef" aria-label="${esc(effAria(rpe, st))}">${effInner(rpe, st)}</button>`;
 /**
  * dokładne RPE w zakresie światła (tylko PRO, przy zaznaczonym świetle); RIR = 10 − RPE.
  * wide = ćwiczenie A albo bój: przy 🟢 także 5–6,5 (lib effFine); oly = bój: dopisek, że bardzo lekko otwiera „max dziś”
@@ -3895,7 +3903,7 @@ function rowHtml(ex, set, kind, def){
       <div class="n">${num0}${lk ? ik('lock', 'lkm') : ''}</div>
       ${kgIn}
       ${repsIn}
-      <button type="button" class="lt ${queued(ex, set) ? 'pend' : ''}" aria-label="Ocena: ${q ? RATE[q].label : 'brak'} – dotknij, aby ocenić">${lightsHtml(q)}<small>${q ? RATE[q].label : 'oceń'}</small></button>
+      <button type="button" class="lt ${queued(ex, set) ? 'pend' : ''}" aria-label="${q ? RATE[q].label : 'oceń'}, ocena podejścia – dotknij, aby ocenić">${lightsHtml(q)}<small>${q ? RATE[q].label : 'oceń'}</small></button>
       ${camCell}
     </div>`;
   const ez = kind !== 'w' && easySet(easyOf(ex), set) ? ' ez' : '';
@@ -4309,7 +4317,7 @@ function refreshAll(o, saved){
     if (!cardDone(o) || document.querySelector(`.allq[data-allq="${o}"]`)) return;   // pytanie „Jak ciężko było?” czeka na odpowiedź
     setFold(o, true);
     const next = document.querySelector(`.card[data-card="${o}"]`) && document.querySelector(`.card[data-card="${o}"]`).nextElementSibling;
-    if (next && next.classList.contains('card')) next.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (next && next.classList.contains('card')) next.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
   }, 900);
 }
 /* kolejne serie jak poprzednia: niezrobione serie robocze po tej przejmują jej kg i powt. (tylko pola automatyczne, szare) */
@@ -4632,11 +4640,11 @@ function setState(row, st, pend){
     const q = st ? row.dataset.rate : '';
     lt.innerHTML = lightsHtml(q) + '<small>' + (q ? RATE[q].label : 'oceń') + '</small>';
     lt.classList.toggle('pend', !!pend);
-    lt.setAttribute('aria-label', 'Ocena: ' + (q ? RATE[q].label : 'brak') + (pend ? ' (czeka na zapis)' : '') + ' – dotknij, aby ocenić');
+    lt.setAttribute('aria-label', (q ? RATE[q].label : 'oceń') + ', ocena podejścia' + (pend ? ' (czeka na zapis)' : '') + ' – dotknij, aby ocenić');
     return;
   }
   const ef = row.querySelector('.ef');
-  if (ef) { ef.innerHTML = effInner(row.dataset.rpe, st); ef.setAttribute('aria-label', 'Jak ciężko: ' + effLabel(row.dataset.rpe, st) + ' – dotknij, aby ocenić'); }
+  if (ef) { ef.innerHTML = effInner(row.dataset.rpe, st); ef.setAttribute('aria-label', effAria(row.dataset.rpe, st)); }
   btn.textContent = st === 'x' ? '✕' : '✓';
   btn.classList.toggle('pend', !!pend);
   btn.setAttribute('aria-label', 'Seria ' + STATE_TXT[st] + (pend ? ' (czeka na zapis)' : ''));
