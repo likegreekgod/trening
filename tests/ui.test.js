@@ -5730,3 +5730,21 @@ test('Dolne menu: przełożenie kartki w obie strony, bez ruchu przy reduced-mot
     await ctx.close();
   }
 });
+
+// czytnik ekranu (6.12, przegląd dostępności W8–W13): komunikaty czytane na głos, fokus wraca po oknie, etykiety od widocznego napisu
+test('Czytnik ekranu: komunikat w #say, fokus wraca na „⋯” po zamknięciu okna, etykiety dni i oceny zaczynają się od widocznego napisu', async () => {
+  const { ctx, p } = await page([]);
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
+  assert.equal(await p.getAttribute('#say', 'role'), 'status');
+  await p.evaluate(() => toast('Zapisano'));
+  await p.waitForFunction(() => document.querySelector('#say').textContent === 'Zapisano');
+  await p.focus('#umore'); await p.click('#umore'); await p.waitForSelector('#sheet:not([hidden])');
+  await p.click('#sheet [data-close]'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'umore');
+  const bad = await p.$$eval('.wk-d, .set .ef, .set .lt', bs => bs.map(b => [b.textContent.replace(/\s+/g, ' ').trim(), b.getAttribute('aria-label')])
+    .filter(([t, l]) => t && !l.toLowerCase().startsWith(t.split(' ').slice(0, 2).join(' ').toLowerCase())));
+  assert.deepEqual(bad, []);
+  assert.equal(await p.$('.wl-dots:not([role])'), null);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});

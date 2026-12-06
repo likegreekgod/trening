@@ -292,7 +292,7 @@ function renderDzis(){
     '<div class="cols">' + todo + (reps ? '<section class="pgn rp"><h2>Odpisali</h2><div class="posts">' + reps + '</div></section>' : '') + '</div>' + asyCard();
   document.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => chkSet(b.dataset.ck, !chk(b.dataset.ck)));
   document.querySelectorAll('[data-rvk]').forEach(a => a.onclick = () => { VALL = true; VSEL = a.dataset.rvk; VWIN = true; });   // skomentowany film: lista „Wszystkie”, od razu ten film
-  document.querySelectorAll('[data-asygo]').forEach(b => b.onclick = () => { const c = document.getElementById('asy'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  document.querySelectorAll('[data-asygo]').forEach(b => b.onclick = () => { const c = document.getElementById('asy'); if (c) c.scrollIntoView({ behavior: calmT() ? 'auto' : 'smooth', block: 'start' }); });
   asyBind();
 }
 /* „Od asystenta AI” (Agent.gs trPropozycja): propozycje botów klientów do zatwierdzenia jednym kliknięciem, zgłoszenia do przeczytania.
@@ -464,7 +464,7 @@ function cmpHtml(a, b){
     '<button class="ib" type="button" data-cm="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>' + ik('again') + '</button><span class="sp"></span>' +
     '<button class="ib" type="button" data-cm="sync" title="Ustaw oba filmy małymi paskami na początku powtórzenia"' + dis + '>' + ik('prev2') + ' Wyrównaj start</button><button class="ib" type="button" data-cm="swap">' + ik('swap') + ' Zamień</button><button class="ib" type="button" data-cm="x">' + ik('close') + ' Zakończ</button></div>' +
     '<p class="hint" id="cmm" role="status">Ustaw oba filmy małymi paskami (albo klatkami) na początku powtórzenia i naciśnij „Wyrównaj start”. Wspólny pasek przesuwa wtedy oba filmy.</p></div></div>' +
-    '<div class="cmpt"><table><thead><tr><th></th>' + L.map((v, i) => '<th scope="col"><i class="' + (i ? 'cb' : 'ca') + '"></i>' + esc(dowDm(v.at)) + '</th>').join('') + '</tr></thead><tbody>' +
+    '<div class="cmpt"><table><thead><tr><td></td>' + L.map((v, i) => '<th scope="col"><i class="' + (i ? 'cb' : 'ca') + '"></i>' + esc(dowDm(v.at)) + '</th>').join('') + '</tr></thead><tbody>' +
     row('Seria', v => esc(v.set) + ' · tydz. ' + esc(v.week) + ' ' + esc(v.day)) + row('Ciężar', cmpWhat) + row('Wysiłek', cmpLight) +
     (vbt ? row('Prędkość', v => v.vbt !== undefined && v.vbt !== '' ? pl(v.vbt) + ' m/s' : '–') : '') +
     row('Twoja uwaga', v => v.komT ? esc(TL.komShared(v.komT).split('\n')[0].slice(0, 80)) : '–') + '</tbody></table></div></div>';
@@ -922,7 +922,7 @@ async function renderPomoc(open){
 function renderBloki(){
   const rows = PUL.blocks.map(b => '<tr class="row" data-k="' + esc(b.id) + '"><td><a class="who" href="#k/' + encodeURIComponent(b.id) + '/bloki">' + esc(b.name) + '</a></td><td class="mono">' + esc(b.block) + '</td><td class="nw">' + esc(dm(b.from)) + '–' + esc(dm(b.to)) + '</td><td>' + (b.to < PUL.today ? 'skończony' : 'kończy się ' + esc(dm(b.to))) + '</td><td>' + (b.dlaKlienta ? 'jest' : '<span class="muted">brak</span>') + '</td><td class="nw"><a class="b" href="#k/' + encodeURIComponent(b.id) + '/bloki">Zamknij blok ›</a></td></tr>').join('');
   $('#main').innerHTML = head('Koniec w ciągu 7 dni albo już po, bez wniosków', 'Bloki do zamknięcia') + '<div class="pg"><div class="card">' +
-    (rows ? '<div class="tw"><table><thead><tr><th>Klient</th><th>Blok</th><th>Daty</th><th>Stan</th><th>Dla klienta</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="legend">„Zamknij blok” otwiera kartę klienta: wnioski i notatkę „dla klienta” wpiszesz sam albo zaczniesz od szkicu AI.</p>'
+    (rows ? '<div class="tw"><table><thead><tr><th>Klient</th><th>Blok</th><th>Daty</th><th>Stan</th><th>Dla klienta</th><th><span class="vh">Akcja</span></th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="legend">„Zamknij blok” otwiera kartę klienta: wnioski i notatkę „dla klienta” wpiszesz sam albo zaczniesz od szkicu AI.</p>'
       : '<div class="es"><b>Wszystkie bloki zamknięte</b>Wnioski są wpisane.</div>') + '</div></div>';
 }
 
@@ -1527,7 +1527,7 @@ async function renderKlienci(sub){
       '<td class="nw"><span class="lk">' + (k.on ? cpBtn(k) : '') + '<a class="cp" href="' + kHref(k.id, 'ustawienia') + '">Ustawienia ›</a></span></td></tr>';
   }).join('');
   $('#main').innerHTML = head(on + ' ' + (on === 1 ? 'aktywny' : 'aktywnych') + (off ? ' · ' + off + ' ' + (off === 1 ? 'nieaktywny' : 'nieaktywnych') : ''), 'Klienci', '<a class="b p" href="#klienci/nowy">+ Nowy klient</a>') +
-    '<div class="pg">' + (gone ? '<div class="card"><p class="saved m0" role="status" id="kl-gone">' + esc(gone) + '</p></div>' : '') + '<div class="card">' + (rows ? '<div class="tw"><table class="kl"><thead><tr><th>Klient</th><th>Ustawienia</th><th class="hide-m">Ostatni trening</th><th class="hide-m">Ten tydzień</th><th class="hide-m">Koniec planu</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<div class="pg">' + (gone ? '<div class="card"><p class="saved m0" role="status" id="kl-gone">' + esc(gone) + '</p></div>' : '') + '<div class="card">' + (rows ? '<div class="tw"><table class="kl"><thead><tr><th>Klient</th><th>Ustawienia</th><th class="hide-m">Ostatni trening</th><th class="hide-m">Ten tydzień</th><th class="hide-m">Koniec planu</th><th><span class="vh">Akcje</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<p class="legend">Imię otwiera kartę klienta (plan, sesje, bloki). „Kopiuj link” kopiuje link do aplikacji tej osoby, gotowy do wklejenia w SMS albo WhatsApp. Nieaktywny klient nie wejdzie do aplikacji, ale jego dane zostają.</p>'
       : '<div class="es"><b>Nie ma jeszcze klientów</b>Dodaj pierwszego przyciskiem „+ Nowy klient”.</div>') + '</div>' + (PUL.clients.length ? heatCard() : '') + '</div>';
   klBind();
@@ -1871,8 +1871,8 @@ async function renderKalendarz(a, b){
   const days = []; for (let d = from; d <= to; d = TL.addDays(d, 1)) days.push(d);
   const by = {}; units.forEach(u => { (by[u.date] = by[u.date] || []).push(u); });
   const inM = month ? units.filter(u => u.date.slice(0, 7) === mm) : units, led = inM.filter(u => u.led).length;
-  const seg = '<div class="seg" role="group" aria-label="Widok"><a href="' + kHash('w', month ? (today.slice(0, 7) === mm ? '' : mm + '-01') : a) + '" aria-pressed="' + !month + '">Tydzień</a>' +
-    '<a href="' + kHash('m', (month ? mm : anchor.slice(0, 7))) + '" aria-pressed="' + month + '">Miesiąc</a></div>';
+  const seg = '<div class="seg" role="group" aria-label="Widok"><a href="' + kHash('w', month ? (today.slice(0, 7) === mm ? '' : mm + '-01') : a) + '"' + (month ? '' : ' aria-current="page"') + '>Tydzień</a>' +
+    '<a href="' + kHash('m', (month ? mm : anchor.slice(0, 7))) + '"' + (month ? ' aria-current="page"' : '') + '>Miesiąc</a></div>';
   const prev = month ? kHash('m', TL.addDays(mm + '-01', -1).slice(0, 7)) : kHash('w', TL.addDays(from, -7)), next = month ? kHash('m', TL.addDays(mm + '-01', 32).slice(0, 7)) : kHash('w', TL.addDays(from, 7));
   const isNow = month ? mm === today.slice(0, 7) : from === TL.mondayOf(today);
   const label = month ? MIES[+mm.slice(5) - 1] + ' ' + mm.slice(0, 4) : kRange(from, to);
@@ -2386,7 +2386,7 @@ function pkgCard(d){
 function pkgBind(id){
   const re = () => renderKlient(id, 'przeglad');
   document.querySelectorAll('[data-pkf]').forEach(b => b.onclick = () => { PKF = { id, mode: b.dataset.pkf, n: 10, k: '-1' }; re(); });
-  document.querySelectorAll('[data-pkgo]').forEach(a => a.onclick = e => { e.preventDefault(); const c = $('#pakiet'); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); else location.hash = kHref(id); });
+  document.querySelectorAll('[data-pkgo]').forEach(a => a.onclick = e => { e.preventDefault(); const c = $('#pakiet'); if (c) c.scrollIntoView({ block: 'start', behavior: calmT() ? 'auto' : 'smooth' }); else location.hash = kHref(id); });
   const sh = $('#pk-show');   // licznik u klienta (zakładka Trener): kolumna „widoczny” w wierszu zakupu
   if (sh) sh.onclick = async () => { const on = sh.getAttribute('aria-checked') !== 'true'; sh.disabled = true;
     try { CK[id].pkg = await guard(api('trPakiet', id, { mode: 'widok', show: on })); PKA = null; re(); }
@@ -2486,20 +2486,22 @@ function sesList(d, dates){
   if (!ss.length) return '<div class="card es"><b>Brak sesji</b>Klient nie zakończył jeszcze żadnej jednostki.</div>';
   return '<div class="card"><h2>Sesje (' + ss.length + ')</h2>' + ss.map((x, i) => {
     const p = painOf(x.s), ex = setsOf(d, x.u);
-    return '<details class="ses"' + (i === 0 || TN[x.u] || DR['kd|' + CID + '|' + x.u] ? ' open' : '') + '><summary>' + sesHead(x) +
+    return '<div class="sesw"><details class="ses"' + (i === 0 || TN[x.u] || DR['kd|' + CID + '|' + x.u] ? ' open' : '') + '><summary>' + sesHead(x) +
       '<span class="muted">' + [x.s.czas_min ? x.s.czas_min + ' min' : '', nf(x.s.rpe_sesji) >= 0 ? 'RPE ' + pl(x.s.rpe_sesji) : '', nf(x.s.samopoczucie) > 0 ? 'samopoczucie ' + x.s.samopoczucie + '/5' : '', isFinite(p[1]) && p[1] > 0 ? 'ból ' + pl(p[1]) + (p[0] ? ' ' + p[0] : '') : '', sv(x.s.odpowiedz_klienta) ? { ik: 'reply', t: 'odpowiedź klienta' } : ''].filter(Boolean).map(escI).join(' · ') + '</span></summary>' +
       snBox(x) +
       '<div class="tw"><table><tbody>' + ex.map(e => '<tr><td><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + '</td><td class="sets">' + e.sets.map(setTxt).join(', ') + '</td><td>' + esc(e.note) + '</td></tr>').join('') + '</tbody></table></div>' + ndNote(ex) +
       (x.s.uwagi ? '<p class="note"><span class="eb">Uwagi klienta</span><br>' + esc(x.s.uwagi) + '</p>' : '') +
-      komBox(x.s, ex.length) + '</details>';
+      komBox(x.s, ex.length) + '</details>' + sesRen(x) + '</div>';
   }).join('') + '</div>';
 }
 /* ---------- nazwa sesji (trTytul → Plan.tytul całej jednostki; klient widzi ją w aplikacji); szkic tylko w pamięci strony ---------- */
+const calmT = () => matchMedia('(prefers-reduced-motion: reduce)').matches;   // płynne przewijanie tylko bez „ogranicz ruch”
 const TN = {};                  // tydzień|jednostka → {text, busy, err} (otwarte pole nazwy)
 const TITLE_MAX = 40;
 const ownTitle = t => String(t || '').replace(/^Własny( · )?/, '');
-const sesHead = x => '<span class="sh"><b>' + esc(dowDm(x.day)) + ' · tydz. ' + esc(x.s.tydzien) + ' · ' + esc(x.s.jednostka) + (x.title ? ' · ' + esc(x.title) : '') + '</b>' +
-  '<button type="button" class="sren" data-sren="' + esc(x.u) + '" aria-label="Zmień nazwę sesji" title="Zmień nazwę sesji">' + ik('edit') + '</button></span>';
+const sesHead = x => '<span class="sh"><b>' + esc(dowDm(x.day)) + ' · tydz. ' + esc(x.s.tydzien) + ' · ' + esc(x.s.jednostka) + (x.title ? ' · ' + esc(x.title) : '') + '</b></span>';
+// ✎ obok <details>, nie w <summary>: przycisk w przycisku czytnik ekranu czyta jako jeden przycisk (axe nested-interactive)
+const sesRen = x => '<button type="button" class="sren" data-sren="' + esc(x.u) + '" aria-label="Zmień nazwę sesji" title="Zmień nazwę sesji">' + ik('edit') + '</button>';
 function snBox(x){
   const st = TN[x.u]; if (!st) return '';
   const r0 = (CUR.plan || []).find(r => uKey(r.week, r.day) === x.u) || {};
@@ -2511,7 +2513,7 @@ function snBox(x){
 }
 function snRedraw(u, focus){
   const d = CUR; if (!d) return;
-  const el = [...document.querySelectorAll('details.ses')].find(x => x.querySelector('[data-sren="' + CSS.escape(u) + '"]')); if (!el) return;
+  const b = document.querySelector('[data-sren="' + CSS.escape(u) + '"]'), el = b && b.closest('.sesw').querySelector('details.ses'); if (!el) return;
   const x = sessRows(d, sesDates(d)).find(y => y.u === u); if (!x) return;
   el.querySelector('summary > .sh').outerHTML = sesHead(x);
   const old = el.querySelector('.snm'), html = snBox(x);
@@ -2535,7 +2537,7 @@ document.addEventListener('click', e => {
     e.preventDefault(); e.stopPropagation();
     const u = b.dataset.sren, r0 = (CUR.plan || []).find(r => uKey(r.week, r.day) === u) || {};
     if (!TN[u]) TN[u] = { text: r0.own ? ownTitle(r0.title) : String(r0.title || '') };
-    b.closest('details').open = true; snRedraw(u, true); return;
+    b.closest('.sesw').querySelector('details').open = true; snRedraw(u, true); return;
   }
   const s = e.target.closest('.snm [data-sn]'); if (!s) return;
   const u = s.closest('.snm').dataset.u;
@@ -2889,7 +2891,7 @@ function planView(d, dates, today){
     const mon = ds.length ? TL.mondayOf(ds[0]) : prevMon ? TL.addDays(prevMon, 7) : ''; prevMon = mon || prevMon;
     const dn = us.filter(u => u.st === 'done').length;
     const cell = (k, date) => { const here = us.filter(u => (date ? u.date === date : !u.date));
-      return '<div class="pgc' + (date === today ? ' t' : '') + (here.length ? '' : ' empty') + '"' + (date ? ' data-kday="' + date + '" data-kweek="' + w + '"' : '') + (date ? ' aria-label="' + esc(DOWL[(k + 1) % 7] + ' ' + dm(date)) + '"' : '') + '>' +
+      return '<div class="pgc' + (date === today ? ' t' : '') + (here.length ? '' : ' empty') + '"' + (date ? ' data-kday="' + date + '" data-kweek="' + w + '"' : '') + (date ? ' role="group" aria-label="' + esc(DOWL[(k + 1) % 7] + ' ' + dm(date)) + '"' : '') + '>' +
         here.map(u => pgCard(u, KLIST.indexOf(u))).join('') + '</div>'; };
     return '<div class="pgw"><div class="pgl"><b>Tydz. ' + w + '</b><span>' + (mon ? 'od ' + dm(mon) : 'bez dat') + '</span><span>' + dn + ' z ' + us.length + '</span></div>' +
       DN.map((x, k) => cell(k, mon ? TL.addDays(mon, k) : '')).join('') + (hasUnd ? cell(7, '') : '') + '</div>';
@@ -3273,7 +3275,7 @@ function wgProgress(d, e, x){
   const paths = list.filter(r => sv(r.l.sciezka)).slice(-4).map(r => { let p = []; try { p = JSON.parse(r.l.sciezka); } catch (err) {} return { date: r.date, kg: r.kg, p }; }).filter(q => q.p.length > 1);
   return '<div class="card wgp"><div class="hrow"><h2>Postęp: ' + esc(e.name) + '</h2><span class="muted">' + what + ', najlepsza seria dnia' + (sel !== null ? ' · ' + pl(sel) + ' kg' : '') + '</span></div>' + chips +
     '<div class="wgpc"><div>' + speedChart(pts, what) + '</div><div>' + pathsSVG(paths) + '</div></div>' +
-    '<div class="tw"><table><thead><tr><th>Dzień</th><th>Seria</th><th>Ciężar</th><th>' + what + ' m/s</th><th>v peak</th><th>' + (oly ? 'Uniesienie' : 'Zakres') + '</th><th></th></tr></thead><tbody>' +
+    '<div class="tw"><table><thead><tr><th>Dzień</th><th>Seria</th><th>Ciężar</th><th>' + what + ' m/s</th><th>v peak</th><th>' + (oly ? 'Uniesienie' : 'Zakres') + '</th><th><span class="vh">Akcja</span></th></tr></thead><tbody>' +
     list.slice().reverse().slice(0, 12).map(r => '<tr><td>' + esc(dowDm(r.date)) + '</td><td>' + esc(r.l.seria) + '</td><td>' + (r.kg !== null ? pl(r.kg) + ' kg' : esc(sv(r.l.kg))) + (sv(r.l.powt) ? ' × ' + esc(r.l.powt) : '') + '</td><td><b>' + pl(r.l.vbt_ms) + '</b></td><td>' + (nf(r.l.vbt_peak) > 0 ? pl(r.l.vbt_peak) : '–') + '</td><td>' + (nf(r.l.wysokosc_cm) > 0 ? pl(r.l.wysokosc_cm) + ' cm' : '–') + '</td><td>' +
       (r.l.film_link ? '<a href="' + esc(r.l.film_link) + '" target="_blank" rel="noopener">film</a>' : '') + (sv(r.l.notatka_trenera) ? ' <span class="muted" title="' + esc(sv(r.l.notatka_trenera)) + '">' + ik('edit') + '</span>' : '') + '</td></tr>').join('') + '</tbody></table></div></div>';
 }

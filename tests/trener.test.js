@@ -674,9 +674,9 @@ test('panel: nazwa sesji (✎ przy nagłówku → trTytul, Enter zapisuje, Esc a
     const calls = [];
     const { ctx, p } = await page(calls, Object.assign({ loggedIn: true, scheme }, vp ? { vp } : {}));
     await p.goto(base + 'trener.html#k/ania/sesje'); await p.waitForSelector('details.ses[open] .kedit textarea');
-    const ses = 'details.ses:has-text("tydz. 11 · T2")';
+    const ses = 'details.ses:has-text("tydz. 11 · T2")', ren = '.sesw:has(' + ses + ') > .sren';   // ✎ obok <details>, nie w <summary>
     assert.equal(await p.$eval(ses, d => d.open), false);
-    await p.click(ses + ' .sren');                                                // ✎ otwiera sesję i pole z obecną nazwą, bez zwijania
+    await p.click(ren);                                                // ✎ otwiera sesję i pole z obecną nazwą, bez zwijania
     await p.waitForSelector(ses + '[open] .snm input:focus');
     assert.equal(await p.inputValue(ses + ' .snm input'), 'Góra');
     if (vp) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390));
@@ -689,10 +689,10 @@ test('panel: nazwa sesji (✎ przy nagłówku → trTytul, Enter zapisuje, Esc a
     assert.match(await p.textContent(ses + ' summary b'), /tydz\. 11 · T2 · Trening personalny 2$/);
     assert.equal(await p.$eval(ses, d => d.open), true);
     // Esc zamyka pole bez zapisu; za długa nazwa = komunikat serwera w polu
-    await p.click(ses + ' .sren'); await p.waitForSelector(ses + ' .snm input:focus');
+    await p.click(ren); await p.waitForSelector(ses + ' .snm input:focus');
     assert.equal(await p.inputValue(ses + ' .snm input'), 'Trening personalny 2');
     await p.keyboard.press('Escape'); await p.waitForSelector(ses + ' .snm', { state: 'detached' });
-    await p.click(ses + ' .sren'); await p.waitForSelector(ses + ' .snm input:focus');
+    await p.click(ren); await p.waitForSelector(ses + ' .snm input:focus');
     await p.$eval(ses + ' .snm input', i => { i.removeAttribute('maxlength'); });
     await p.fill(ses + ' .snm input', 'x'.repeat(41)); await p.keyboard.press('Enter');
     await p.waitForSelector(ses + ' .snm .err');
@@ -2351,5 +2351,23 @@ test('panel: samo odświeżanie karty klienta co 60 s (bez „Przelicz”), nie 
   const k1 = n('trKlient'); await p.focus('textarea');
   await p.clock.fastForward(70000); await p.clock.runFor(6000);
   assert.equal(n('trKlient'), k1);
+  await ctx.close();
+});
+
+// czytnik ekranu (6.12, przegląd dostępności W5–W7, W17): bez przycisku w <summary>, link widoku z aria-current, bez pustych nagłówków tabel
+test('panel: czytnik ekranu (✎ poza <summary> w Sesjach, Tydzień / Miesiąc z aria-current, nagłówki tabel z nazwą)', async () => {
+  const { ctx, p } = await page([], { loggedIn: true, pkg: true, agent: true });
+  await p.goto(base + 'trener.html#k/ania/sesje'); await p.waitForSelector('details.ses');
+  assert.equal(await p.$('summary button, summary a, summary input'), null);
+  assert.ok(await p.$$eval('.sesw > .sren', b => b.length) > 1);
+  await p.goto(base + 'trener.html#kalendarz'); await p.waitForSelector('.seg a');
+  assert.equal(await p.$('.seg a[aria-pressed]'), null);
+  assert.equal(await p.textContent('.seg a[aria-current="page"]'), 'Tydzień');
+  for (const r of ['klienci', 'bloki']) {
+    await p.goto(base + 'trener.html#' + r); await p.waitForSelector('#main h1, #main h2'); await p.waitForTimeout(200);
+    assert.deepEqual(await p.$$eval('th', t => t.filter(x => !x.textContent.trim()).length), 0, r);
+  }
+  assert.ok((await p.textContent('#recalc-m')).includes('Przelicz dane teraz'));
+  assert.deepEqual(p.errors, []);
   await ctx.close();
 });
