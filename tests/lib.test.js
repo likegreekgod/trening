@@ -1701,6 +1701,8 @@ test('szkielet: seria, wygładzenie, najniższe pozycje, linia do komentarza', (
   assert.equal(L.poseLine(3.24, 78.4, 41.2), '0:03,2 kolano 78°, tułów 41° od pionu (szkielet)');
   assert.equal(L.poseLine(3.24, 78.4, null, { set: 1, knee: 92 }), '0:03,2 kolano 78° (szkielet; seria 1 najniżej: kolano 92°)');
   assert.equal(L.poseLine(1, null, null), '');
+});
+
 // ---------- frekwencja i tydzień bloku (3.12.2026, karta klienta w panelu) ----------
 const attD = () => {
   // dziś = środa 18.11; tygodnie planu 1–3 od 2.11 (T1 pn, T2 czw), blok B1; zrobione: tyg. 1 T1, T2, tyg. 2 T1, tyg. 3 T1; tyg. 2 T2 opuszczona
