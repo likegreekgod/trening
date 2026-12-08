@@ -685,7 +685,7 @@ test('anchorSec_, commentLines_, fileIdOf_: komentarze Dysku z czasem w filmie',
   assert.deepEqual(plain(C.commentLines_([])), { text: '', raw: '' });
   // kolumny komentarzy zostają na swoich miejscach, odpowiedź klienta dopisana na końcu (stare wiersze się nie przesuwają)
   assert.deepEqual([C.LOG_HEADERS.slice(22), C.SES_HEADERS.slice(16), C.LOG_HEADERS.length, C.SES_HEADERS.length].map(x => plain(x)),
-    [['komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo', 'autor', 'rysunki', 'strony'], ['komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at', 'prowadzil'], 31, 20]);
+    [['komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo', 'autor', 'rysunki', 'strony', 'omowienie'], ['komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at', 'prowadzil'], 32, 20]);
 });
 
 test('filmPart: kawałki filmu tylko dla serii klienta (v98)', () => {
@@ -1805,7 +1805,7 @@ test('Prowadź trening: doPost z biletem trenera i klient_id woła API klienta w
   } finally { Object.assign(C, saved); C.LIVE_ = false; }
   assert.equal(saved.API_FNS.liveNote, undefined);
   for (const k of Object.keys(C.LIVE_FNS)) { assert.equal(C.TR_FNS[k], undefined, k); if (k !== 'liveNote' && k !== 'saveTemplate') assert.ok(C.API_FNS[k], k); }
-  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 5], 'notatka_trenera');       // nowe kolumny na końcu (potem tempo, autor, rysunki, strony)
+  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 6], 'notatka_trenera');       // nowe kolumny na końcu (potem tempo, autor, rysunki, strony, omowienie)
   assert.equal(C.SES_HEADERS[C.SES_HEADERS.length - 1], 'prowadzil');
   try { C.LIVE_ = false; assert.throws(() => C.liveNote('k', {}), /Brak dostępu/); } finally { C.LIVE_ = false; }
 });
@@ -2991,7 +2991,7 @@ test('trening prowadzony (P): poza wykonaniem planu, Blokami, zaległymi i impor
   assert.match(C.ledSetErr_(false, 'P1', { autor: '' }), /zapisał trener/);           // seria trenera (też sprzed znacznika)
   assert.equal(C.ledSetErr_(true, 'P1', { autor: '' }), '');                          // trener w „Prowadź”
   assert.equal(C.ledSetErr_(false, 'S1', { autor: '' }), '');                         // jednostka planu bez zmian
-  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 3], 'autor');                     // nowa kolumna na końcu Logu (po niej rysunki, strony)
+  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 4], 'autor');                     // nowa kolumna na końcu Logu (po niej rysunki, strony, omowienie)
   // tydzień i kod: ciągła numeracja P, tydzień jak ownWeek; otwarta jednostka tego dnia
   const plan2 = [R('S1', 1, { data: '2026-11-17' }), R('S1', 2, { tydzien: 2, data: '2026-11-24' }), led];
   assert.equal(C.ledWeek_(plan2, 'maciek', '2026-11-27'), 2);
@@ -3873,7 +3873,7 @@ test('rysunki trenera na filmie (30.11): rysunkiNorm_ = lib rysNorm, trRysunki, 
   assert.throws(() => C.rysunkiNorm_({ items: Array(60).fill({ k: 'pen', p: Array(400).fill([0.12345, 0.54321, 0.5]) }) }), /za duże/);
   // zapis: tylko Log.rysunki tej serii, komentarz nietknięty, tekst zamiast formuły
   const S = require('./load-code')(), H = Array.from(S.LOG_HEADERS), cr = H.indexOf('rysunki'), ck = H.indexOf('komentarz_trenera');
-  assert.equal(cr, H.length - 2);                                   // nowa kolumna na końcu (po niej strony)
+  assert.equal(cr, H.length - 3);                                   // nowa kolumna na końcu (po niej strony, omowienie)
   const row = set => { const r = H.map(() => ''); r[0] = 'bartek|4|T2|1|' + set; r[ck] = 'Dla klienta.'; return r; };
   const F = fakeSheets({ Klienci: [['klucz', 'klient_id', 'imie'], ['kabc', 'bartek', 'Bartek']], Log: [H, row(1), row(2)] });
   S.SpreadsheetApp = { getActive: () => F.ss };
@@ -3886,12 +3886,71 @@ test('rysunki trenera na filmie (30.11): rysunkiNorm_ = lib rysNorm, trRysunki, 
   assert.ok(C.TR_FNS.trRysunki); assert.ok(!C.API_FNS.trRysunki && !C.LIVE_FNS.trRysunki && !C.AGENT_FNS.trRysunki);
 });
 
+test('omówienie filmu głosem (8.12): omowienieNorm_, omKom_, glosOk_, trOmowienie, glosPart tylko klient', () => {
+  const F1 = 'a'.repeat(25), F2 = 'b'.repeat(25);
+  const raw = { f: F1, dur: 134.04, mime: 'audio/mp4', at: '2026-12-08T20:00:00Z', ev: [
+    { t: 2, k: 'pause', at: 12.345 }, { t: 1, k: 'play', at: 10, r: 0.5 }, { t: 6, k: 'draw', i: { k: 'angle', c: 1, p: [[0, 0], [0.5, 0.5], [1, 0]] } },
+    { t: 7, k: 'rate', r: 2 }, { t: 8, k: 'zly' }, { t: 9, k: 'seek' }, { t: 999, k: 'clear' }, { t: 10, k: 'draw', i: { k: 'zly' } }, { t: 11, k: 'undo' }] };
+  const o = JSON.parse(C.omowienieNorm_(raw));
+  assert.equal(o.v, 1); assert.equal(o.f, F1); assert.equal(o.dur, 134);
+  assert.deepEqual(o.ev.map(e => e.k), ['play', 'pause', 'draw', 'undo', 'clear']);        // po t; złe tempo, nieznany ruch, seek bez chwili i zły rysunek wypadają
+  assert.equal(o.ev[0].r, 0.5); assert.equal(o.ev[1].at, 12.35); assert.equal(o.ev[4].t, 134);   // chwila w nagraniu najwyżej do końca
+  assert.equal(o.ev[2].i.k, 'angle'); assert.equal(o.ev[2].i.p.length, 3);
+  assert.equal(C.omowienieNorm_(''), ''); assert.equal(C.omowienieNorm_(null), '');
+  assert.throws(() => C.omowienieNorm_('{zle'), /zły format/);
+  assert.throws(() => C.omowienieNorm_({ f: 'krotki', dur: 10 }), /brak pliku/);
+  assert.throws(() => C.omowienieNorm_({ f: F1, dur: 0 }), /puste/);
+  assert.throws(() => C.omowienieNorm_({ f: F1, dur: 200 }), /za długie/);
+  assert.throws(() => C.omowienieNorm_({ f: F1, dur: 10, mime: 'video/mp4' }), /zły format nagrania/);
+  assert.throws(() => C.omowienieNorm_({ f: F1, dur: 10, ev: Array(401).fill({ t: 1, k: 'undo' }) }), /najwyżej 400/);
+  const pen = { k: 'pen', p: Array(400).fill([0.12345, 0.54321, 0.5]) };
+  assert.throws(() => C.omowienieNorm_({ f: F1, dur: 100, ev: Array(30).fill({ t: 1, k: 'draw', i: pen }) }), /za duże/);
+  assert.deepEqual(plain(C.omInfo_(C.omowienieNorm_(raw))), { f: F1, dur: 134, n: 5 }); assert.equal(C.omInfo_(''), null); assert.equal(C.omInfo_('{'), null);
+  // linia w komentarzu trenera: na górze, jedna, znika przy usunięciu
+  assert.equal(C.omKom_('', 134), '🎙 Omówienie 2:14');
+  assert.equal(C.omKom_('0:04,2 Kolana na zewnątrz.', 65), '🎙 Omówienie 1:05\n0:04,2 Kolana na zewnątrz.');
+  assert.equal(C.omKom_('🎙 Omówienie 1:05\n0:04,2 Kolana.', 70), '🎙 Omówienie 1:10\n0:04,2 Kolana.');
+  assert.equal(C.omKom_('🎙 Omówienie 1:05\nKolana.', 0), 'Kolana.'); assert.equal(C.omKom_('🎙 Omówienie 1:05', 0), '');
+  // plik głosu
+  assert.equal(C.glosOk_({ size: 1.5e6, mimeType: 'audio/mp4', fileName: 'o.m4a' }), '');
+  assert.equal(C.glosOk_({ size: 1e6, mimeType: '', fileName: 'o.webm' }), '');
+  assert.match(C.glosOk_({ size: 0, mimeType: 'audio/mp4' }), /Puste/);
+  assert.match(C.glosOk_({ size: 30e6, mimeType: 'audio/mp4' }), /za duże/);
+  assert.match(C.glosOk_({ size: 1e6, mimeType: 'video/mp4', fileName: 'x.mov' }), /nie jest nagranie/);
+  // odczyt u klienta: tylko nagranie z folderu klienta, film nie przejdzie jako głos ani odwrotnie
+  assert.equal(C.filmWlasny_({ mimeType: 'audio/mp4', name: 'o.m4a' }, ['ses', 'anna'], ['anna'], 'glos'), '');
+  assert.match(C.filmWlasny_({ mimeType: 'video/mp4', name: 'f.mp4' }, ['ses', 'anna'], ['anna'], 'glos'), /nie jest nagranie/);
+  assert.match(C.filmWlasny_({ mimeType: 'audio/mp4', name: 'o.m4a' }, ['ses', 'anna'], ['anna']), /nie jest film/);
+  assert.match(C.filmWlasny_({ mimeType: 'audio/mp4', name: 'o.m4a' }, ['ses', 'bartek'], ['anna'], 'glos'), /nie ma w Twoim folderze/);
+  assert.ok(C.API_FNS.glosPart); assert.ok(!C.LIVE_FNS.glosPart && !C.TR_FNS.glosPart);
+  assert.ok(C.TR_FNS.trOmowienie && C.TR_FNS.trOmowienieWgraj); assert.ok(!C.API_FNS.trOmowienie && !C.LIVE_FNS.trOmowienie && !C.AGENT_FNS.trOmowienie);
+  // zapis: tylko omowienie i linia w komentarzu tej serii; stare nagranie do kosza
+  const S = require('./load-code')(), H = Array.from(S.LOG_HEADERS), co = H.indexOf('omowienie'), ck = H.indexOf('komentarz_trenera');
+  assert.equal(co, H.length - 1);
+  const row = set => { const r = H.map(() => ''); r[0] = 'bartek|4|T2|1|' + set; r[ck] = 'Dla klienta.'; return r; };
+  const F = fakeSheets({ Klienci: [['klucz', 'klient_id', 'imie'], ['kabc', 'bartek', 'Bartek']], Log: [H, row(1), row(2)] });
+  const trashed = [];
+  S.SpreadsheetApp = { getActive: () => F.ss };
+  S.LockService = { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) };
+  S.DriveApp = { getFileById: id => ({ setTrashed: () => trashed.push(id) }) };
+  let r = S.trOmowienie('bartek', 4, 'T2', 1, 2, raw);
+  assert.equal(r.dur, 134); assert.equal(r.n, 5);
+  assert.equal(F.sheets.Log.grid[2][co], C.omowienieNorm_(raw)); assert.equal(F.sheets.Log.grid[2][ck], '🎙 Omówienie 2:14\nDla klienta.');
+  assert.equal(F.sheets.Log.grid[1][co], ''); assert.equal(trashed.length, 0);
+  S.trOmowienie('bartek', 4, 'T2', 1, 2, Object.assign({}, raw, { f: F2, dur: 30 }), { kom: false });
+  assert.deepEqual(trashed, [F1]); assert.equal(F.sheets.Log.grid[2][ck], '🎙 Omówienie 2:14\nDla klienta.');   // bez zmiany komentarza
+  r = S.trOmowienie('bartek', 4, 'T2', 1, 2, '');
+  assert.equal(r.dur, 0); assert.equal(F.sheets.Log.grid[2][co], ''); assert.equal(F.sheets.Log.grid[2][ck], 'Dla klienta.'); assert.deepEqual(trashed, [F1, F2]);
+  assert.throws(() => S.trOmowienie('bartek', 4, 'T2', 1, 9, raw), /Nie ma tej serii/);
+  assert.equal(F.formulas().length, 0);
+});
+
 test('strony L/P („/str”): sidesNorm_, tonaż L + P, stare wpisy × 2, Claude zapisuje strony', () => {
   assert.deepEqual([undefined, null, '', 'L10 P8', 'l 32,5 p 30', { l: 10, p: '8' }, 'L10', 'zle', { l: '', p: 3 }].map(C.sidesNorm_),
     [undefined, undefined, '', 'L10 P8', 'L32,5 P30', 'L10 P8', '', '', '']);
   assert.deepEqual(C.sidesOf_('L10 P8'), { l: 10, p: 8 }); assert.equal(C.sidesOf_(''), null);
   for (const [v, t] of [['8/str', true], ['30 s/str', true], ['8 na stronę', true], ['8', false], ['6-8', false]]) assert.equal(C.perSide_(v), t, v);
-  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 1], 'strony');                 // nowa kolumna na końcu
+  assert.equal(C.LOG_HEADERS[C.LOG_HEADERS.length - 2], 'strony');                 // nowa kolumna na końcu (po niej omowienie)
   const R = (nr, x) => Object.assign({ klient: 'robert', tydzien: 1, jednostka: 'T1', data: d(1, 0), nr, cwiczenie: 'Wykroki', prio: 'B', serie: 2, powt: '10/str', kg: 20, blok: 'B1' }, x || {});
   const plan = [R(1), R(2, { cwiczenie: 'Przysiad', powt: '5', kg: 100 })];
   const L = (nr, s, kg, powt, cw, strony) => ({ klient: 'robert', tydzien: 1, jednostka: 'T1', data: d(1, 0), nr_cw: nr, cwiczenie: cw, seria: s, kg, powt, rpe: 8, wykonane: 'TAK', typ: '', strony: strony || '' });
