@@ -16,6 +16,10 @@ CH=$(printf %s $V | openssl dgst -sha256 -binary | base64 | tr '+/' '-_' | tr -d
 RU=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback RES=http%3A%2F%2Flocalhost%3A$W%2Fmcp
 curl -s -c "$TMP/cj" "$B/authorize?response_type=code&client_id=$CID&redirect_uri=$RU&state=xyz&code_challenge=$CH&code_challenge_method=S256&resource=$RES&scope=trener" > "$TMP/c.html"
 H=$(grep -o 'name="handle" value="[^"]*"' "$TMP/c.html" | sed 's/.*value="//;s/"//')
+# punkt B przeglądu bezpieczeństwa 3.12: klient z powrotem na obcą stronę dostaje odmowę, bez strony zgody
+EVIL=$(curl -s -X POST $B/oauth/register -H 'Content-Type: application/json' -d '{"client_name":"Claude","redirect_uris":["https://evil.example/cb"],"token_endpoint_auth_method":"none","grant_types":["authorization_code","refresh_token"],"response_types":["code"]}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).client_id')
+EC=$(curl -s -o "$TMP/e.html" -w '%{http_code}' "$B/authorize?response_type=code&client_id=$EVIL&redirect_uri=https%3A%2F%2Fevil.example%2Fcb&state=xyz&code_challenge=$CH&code_challenge_method=S256&resource=$RES&scope=trener")
+[ "$EC" = 400 ] && grep -q 'nie jest obsługiwany' "$TMP/e.html" && ! grep -q 'name="handle"' "$TMP/e.html" || { echo "BŁĄD: obcy adres powrotu przeszedł ($EC)"; exit 1; }
 G=$(curl -s -b "$TMP/cj" -c "$TMP/cj" -o /dev/null -w '%{redirect_url}' -X POST $B/authorize -d "handle=$H&decision=approve")
 ST=$(node -pe "new URL('$G').searchParams.get('state')")
 BACK=$(curl -s -b "$TMP/cj" -o /dev/null -w '%{redirect_url}' "$B/callback?state=$ST&code=kod-google")

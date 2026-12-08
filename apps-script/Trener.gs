@@ -57,6 +57,7 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trMojTrening,
   trNastepna,
   trObwod,
+  trOdhacz,
   trPakiet,
   trPakiety,
   trPlan,
@@ -70,9 +71,11 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trPrzelicz,
   trPrzesun,
   trPulpit,
+  trRaportSzkic,
   trRysunki,
   trSerie,
   trSzablon,
+  trSzablonWstaw,
   trSzablony,
   trSzkic,
   trTytul,
@@ -96,7 +99,7 @@ const TR_ODP_DNI = 14;                // odpowiedzi klientów na komentarze na p
  * Pośrednik woła te same TR_FNS z biletem trenera i dopisuje src: 'mcp'. Zapisy z tej listy trafiają do zakładki API
  * (jak akcje botów klientów), żeby było widać, co zmienił Claude. Odczyty nie są zapisywane.
  */
-const TR_MCP_ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trDopisz', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trWnioskiFilm', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
+const TR_MCP_ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trDopisz', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trSzablonWstaw', 'trUsunJednostke', 'trWczytajPlan', 'trWnioskiFilm', 'trZakoncz', 'trZPlanu'];   // = ZAPIS w mcp/src/tools.js
 /** Czysta: zapytanie → wiersz dziennika API [klient, akcja, ok, opis] albo null (nie z Claude albo odczyt). */
 function mcpLogRow_(req, ok, why) {
   if (!req || req.src !== 'mcp' || TR_MCP_ZAPIS.indexOf(req.fn) < 0) return null;
@@ -191,13 +194,14 @@ function ustawPanel() {
 function trPulpit() {
   const tz = Session.getScriptTimeZone(), localDay = t => Utilities.formatDate(new Date(t), tz, 'yyyy-MM-dd');
   const log = pgTable_('Log', ['klient', 'zapisano', 'tydzien', 'jednostka', 'nr_cw', 'cwiczenie', 'seria', 'kg', 'powt', 'rpe', 'film_link',
-    'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana', 'notatka_trenera', 'rysunki', 'strony']);
+    'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana', 'notatka_trenera', 'rysunki', 'strony', 'tempo']);
   const ses = pgTable_('Sesje', ['klient', 'tydzien', 'jednostka', 'start', 'czas_min', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at']);
-  const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'cwiczenie', 'serie', 'zrodlo', 'pominieta', 'okno']);
+  const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', 'cwiczenie', 'serie', 'zrodlo', 'pominieta', 'okno', 'tempo']);
   const pk = pkgAll_(tableOf_('Pakiety')), kl = tableOf_('Klienci');
   const out = trPulpit_({ prz: tableOf_('Przegląd'), sum: tableOf_('Podsumowanie'), bloki: tableOf_('Bloki'), klienci: kl, log: log, ses: ses, plan: plan },
     { today: today_(), localDay: localDay, at: PropertiesService.getScriptProperties().getProperty('PODSUM_AT') || '' });
   out.ja = trJa_(kl, PropertiesService.getScriptProperties().getProperty('TRENER_KLIENT'));   // „Mój trening” trenera
+  out.odhaczone = odhList_(PropertiesService.getScriptProperties().getProperty('TR_ODHACZ'));   // „Do zrobienia” na ekranie Dziś: sprawy odhaczone przez trenera
   out.dysk = dysk_();                    // miejsce na Dysku: mało = czerwony wpis w „Wymaga uwagi” (Kopia.gs)
   out.clients.forEach(c => { if (pk[c.id]) c.pkg = pk[c.id]; });
   const names = {}; out.clients.forEach(c => { names[c.id] = c.name; });
@@ -280,7 +284,7 @@ function trPulpit_(t, o) {
     return { id: id, name: String(r.imie || names[id] || id), urg: Number(r.pilnosc) || 0, red: nRed, signals: sig,
       last: d10(r.ostatni_trening), ago: num(r.dni_temu), week: frac_(r.ten_tydzien), late: Number(r.zalegle) || 0,
       status: String(r.status_tygodnia || '').replace(/^[^\wąćęłńóśźżĄĆĘŁŃÓŚŹŻ–-]+/, '').trim(), note: String(r.uwagi_klienta || ''),
-      films: Number(r.filmy_7dni) || 0, filmsNew: Number(r.filmy_bez_kom_7dni) || 0, planLeft: num(r.koniec_planu_dni), own: Number(r.wlasne_7dni) || 0,
+      films: Number(r.filmy_7dni) || 0, filmsNew: Number(r.filmy_bez_kom_7dni) || 0, planLeft: num(r.koniec_planu_dni), queue: Number(r.kolejka_bez_daty) || 0, own: Number(r.wlasne_7dni) || 0,
       errors: Number(r.bledy_7dni) || 0, load: load };
   });
 
@@ -291,7 +295,9 @@ function trPulpit_(t, o) {
     .filter(b => b.to && Math.round((day_(b.to) - day_(o.today)) / 864e5) <= 7 && !b.wnioski)
     .sort((a, b) => a.to.localeCompare(b.to));
 
-  // filmy z ostatnich 14 dni (po dniu zapisu), najnowsze pierwsze
+  // filmy z ostatnich 14 dni (po dniu zapisu), najnowsze pierwsze; tempo serii (raport z filmu, 8.12): inne tempo zapisane w Logu albo tempo z planu
+  const tmp = {}; (t.plan || []).forEach(r => { const tp = tempoNorm_(r.tempo).t; if (tp) tmp[[lc(r.klient), Number(r.tydzien), String(r.jednostka || '').trim(), Number(r.nr)].join('|')] = tp; });
+  const tempoOfLog = l => /^[0-9X]{4}$/.test(String(l.tempo || '')) ? String(l.tempo) : String(l.tempo || '') === '-' ? '' : tmp[[lc(l.klient), Number(l.tydzien), String(l.jednostka || '').trim(), Number(l.nr_cw)].join('|')] || '';
   const videos = (t.log || []).filter(l => !blank_(l.film_link) && fileIdOf_(l.film_link)).map(l => ({
     id: lc(l.klient), name: names[lc(l.klient)] || String(l.klient), at: d10(l.zapisano), week: l.tydzien, day: String(l.jednostka || ''),
     order: l.nr_cw, ex: String(l.cwiczenie || ''), set: String(l.seria), kg: l.kg === '' ? '' : l.kg, reps: sidesOf_(l.strony) ? String(l.strony).replace(' ', '/') : String(l.powt === undefined ? '' : l.powt),
@@ -299,7 +305,8 @@ function trPulpit_(t, o) {
     file: fileIdOf_(l.film_link), link: String(l.film_link), kom: [l.komentarz_dysk, l.komentarz_trenera].filter(x => !blank_(x)).map(String).join('\n'),
     komT: blank_(l.komentarz_trenera) ? '' : String(l.komentarz_trenera), komD: blank_(l.komentarz_dysk) ? '' : String(l.komentarz_dysk),
     rep: blank_(l.odpowiedz_klienta) ? '' : String(l.odpowiedz_klienta).trim(), repAt: d10(l.odpowiedz_at),
-    pn: blank_(l.notatka_trenera) ? '' : String(l.notatka_trenera), rys: blank_(l.rysunki) ? '' : String(l.rysunki) }))
+    pn: blank_(l.notatka_trenera) ? '' : String(l.notatka_trenera), rys: blank_(l.rysunki) ? '' : String(l.rysunki),
+    vbt: blank_(l.vbt_ms) ? '' : l.vbt_ms, tempo: tempoOfLog(l) }))   // prędkość z serii: tabela porównania filmów (3.12)
     .filter(v => v.at && Math.round((day_(o.today) - day_(v.at)) / 864e5) < TR_FILM_DNI && Math.round((day_(o.today) - day_(v.at)) / 864e5) >= 0)
     .sort((a, b) => b.at.localeCompare(a.at) || a.name.localeCompare(b.name) || Number(a.order) - Number(b.order) || a.set.localeCompare(b.set));
 
@@ -900,6 +907,59 @@ function trSzkic(id, week, day, opt) {
   return aiCall_(aiReq_(ctx, opt), ['szkic komentarza' + (opt && AI_POPRAW[opt.tweak] ? ' · ' + opt.tweak : ''), id, Number(week), String(day)]);
 }
 
+/* ---------- raport z filmu (8.12.2026, docs/zmiany/2026-12-08-raport-z-filmu.md): „✦ Szkic AI: 3 rzeczy na następny trening”
+ * z liczb raportu (web/lib.js L.filmReport, liczone w przeglądarce trenera) + plan i seria z arkusza. Bez imienia; tekst idzie do pola
+ * komentarza w panelu, klient widzi go dopiero po „Zapisz”. ---------- */
+const TR_RAP_MAX = 2000;
+const AI_SYSTEM_RAPORT = [
+  'Jesteś asystentem trenera personalnego (trening siłowy). Dostajesz pomiary z filmu jednej serii klienta: tor sztangi z jednej kamery, powtórzenie po powtórzeniu, z wnioskami policzonymi przez program, oraz plan tej serii.',
+  'Piszesz szkic: trzy rzeczy na następny trening. Trener przeczyta go, poprawi i dopiero wtedy wyśle klientowi.',
+  'Zasady:',
+  '- Po polsku, w drugiej osobie, jak trener do podopiecznego. Dokładnie 3 punkty, numerowane „1.”, „2.”, „3.”, każdy najwyżej 2 krótkie zdania. Bez wstępu, nagłówków, emoji i podpisu.',
+  '- Wskazówki z uwagą na zewnątrz (na sztangę, podłogę, tor), np. „odpychaj podłogę”, „prowadź sztangę nad barki”, a nie polecenia dla pojedynczych stawów.',
+  '- Opisuj to, co widać w liczbach („ostatnie powtórzenie wolniejsze”), nie przyczyny w ciele. Nie używaj słów straszących urazem (kontuzja, przeciążenie, dysfunkcja, „zapadające się kolana”).',
+  '- Wniosek „Łuk „J”” w wyciskaniu leżąc to norma, nie błąd.',
+  '- Kolejność: najpierw rzecz oznaczona „Za szybko” albo „Ucieka od pionu” albo „Płycej”, potem spadek prędkości, na końcu decyzja o ciężarze na następny raz.',
+  '- Każdy punkt zawiera jedną liczbę z danych (sekundy, cm, procent, kg). Używaj tylko liczb z danych, niczego nie dopisuj.',
+  '- Pomiar z jednej kamery jest przybliżony: nie podawaj dokładności, której nie ma (zaokrąglaj, „ok.”), i nie oceniaj techniki w punktach.',
+  '- Gdy kontrola ma wniosek „W porządku”, „Równo” albo „Zgodnie z tempem”, możesz ją pochwalić jednym zdaniem zamiast uwagi.',
+  '- Nie stawiaj diagnoz i nie mów o kontuzjach. Przy komentarzu klienta o bólu napisz tylko, że trener chce o tym porozmawiać.',
+  '- Zwróć wyłącznie trzy punkty.'
+].join('\n');
+
+/** Treść zapytania „3 rzeczy” (czysta). d = clientData_; raport = tekst L.filmReportTxt z panelu → string albo null (brak serii). */
+function trRaportCtx_(d, week, day, order, set, raport) {
+  const W = Number(week), D = String(day || '').trim(), O = Number(order), S = String(set), str = v => v === undefined || v === null ? '' : String(v).trim();
+  const num = v => str(v).replace('.', ',');
+  const rap = str(raport).replace(/\r\n?/g, '\n');
+  if (!rap) throw new Error('Brak pomiarów z filmu: najpierw „Tor sztangi i prędkość” → Analizuj.');
+  if (rap.length > TR_RAP_MAX) throw new Error('Raport jest za długi (najwyżej ' + TR_RAP_MAX + ' znaków).');
+  const l = (d.logs || []).find(x => Number(x.tydzien) === W && str(x.jednostka) === D && Number(x.nr_cw) === O && str(x.seria) === S);
+  if (!l) return null;
+  const r = (d.plan || []).find(x => Number(x.week) === W && str(x.day) === D && Number(x.order) === O) || {};
+  const plan = r.name ? 'plan ' + r.sets + '×' + str(r.reps) + (str(r.kg) ? ' ' + num(r.kg) + (typeof r.kg === 'number' ? ' kg' : '') : '') +
+    (str(r.rpe) ? ', RPE do ' + num(r.rpe) : '') + (str(r.tempo) ? ', tempo ' + str(r.tempo).split('').join('-') : '') : 'poza planem';
+  const name = str(l.zamiana) ? str(l.zamiana).split('|')[0].split('→').pop().trim() : str(l.cwiczenie) || str(r.name);
+  const out = ['Ćwiczenie: ' + name + ' · ' + plan + '.',
+    'Seria ' + S + ': ' + (str(l.kg) ? num(l.kg) + (isFinite(Number(str(l.kg).replace(',', '.'))) ? ' kg' : '') + ' × ' : '') + str(l.powt) +
+      (str(l.rpe) ? ' @RPE ' + num(l.rpe) : '') + (/FAIL/.test(str(l.typ)) ? ' (nieudana)' : '') + '.'];
+  if (str(l.uwagi)) out.push('Komentarz klienta: „' + str(l.uwagi) + '”.');
+  out.push('', 'Pomiary z filmu (każde powtórzenie po kolei, → wniosek programu):', rap);
+  return out.join('\n');
+}
+
+/** Panel → Filmy → Raport z filmu → „✦ Szkic AI”: trzy rzeczy na następny trening. opt: {tweak: 'krocej', draft}. */
+function trRaportSzkic(id, week, day, order, set, raport, opt) {
+  id = String(id || '').trim().toLowerCase();
+  aiPre_();
+  const ctx = trRaportCtx_(clientData_(clientOf_(trRow_(id)), Date.now()), week, day, order, set, raport);
+  if (!ctx) throw new Error('Nie ma tej serii w zakładce Log.');
+  opt = opt || {};
+  const tw = opt.tweak === 'krocej' && String(opt.draft || '').trim() ? '\n\nPoprzedni szkic:\n' + String(opt.draft).trim().slice(0, TR_KOM_MAX) + '\n\nSkróć każdy punkt do jednego zdania.' : '\n\nNapisz trzy rzeczy na następny trening.';
+  return aiCall_({ model: AI_MODEL, max_tokens: 2000, system: AI_SYSTEM_RAPORT, messages: [{ role: 'user', content: 'Dane serii:\n\n' + ctx + tw }],
+    output_config: { effort: 'low' }, fallbacks: 'default' }, ['raport z filmu' + (opt.tweak === 'krocej' ? ' · krocej' : ''), id, Number(week), String(day)]);
+}
+
 /** Klucz i dzienny limit przed zapytaniem do AI (wspólne dla szkiców). → {key, limit, today} */
 function aiPre_() {
   const props = PropertiesService.getScriptProperties(), key = String(props.getProperty('CLAUDE_API_KEY') || '').trim();
@@ -1433,7 +1493,14 @@ function trImportReport_(rows, m) {
     const u = U[k] = U[k] || { klient: r.klient, tydzien: Number(r.tydzien), jednostka: String(r.jednostka), tytul: '', data: '', blok: '', cwiczen: 0 };
     u.cwiczen++; u.tytul = u.tytul || String(r.tytul || ''); u.data = u.data || String(r.data || ''); u.blok = u.blok || String(r.blok || ''); });
   const units = Object.keys(U).map(k => U[k]).sort((a, b) => a.klient.localeCompare(b.klient) || a.tydzien - b.tydzien || a.jednostka.localeCompare(b.jednostka));
-  return { klienci: m.clients, jednostki: units, bledy: m.errors, uwagi: m.warnings, notatki: m.notes, usunieto: (m.removed || []).map(g => g.text) };
+  units.forEach(u => { if (!u.data) u.bez_daty = true; });
+  return { klienci: m.clients, jednostki: units, bledy: m.errors, uwagi: trUndatedNote_(units).concat(m.warnings || []), notatki: m.notes, usunieto: (m.removed || []).map(g => g.text) };
+}
+/** Czysta: uwaga o jednostkach bez daty (3.12): klient widzi je po jednej, „w dowolnym terminie”, bez stanu „zaległa”. */
+function trUndatedNote_(units) {
+  const by = {};
+  units.filter(u => u.bez_daty).forEach(u => { (by[u.klient] = by[u.klient] || []).push('tydz. ' + u.tydzien + ' ' + u.jednostka); });
+  return Object.keys(by).map(k => k + ': ' + by[k].length + ' jedn. bez daty (' + by[k].join(', ') + '). Klient zobaczy je po jednej, w kolejności tygodni i kodów, „w dowolnym terminie”, bez stanu „zaległa”. Dzień nadasz później przez przesun albo kalendarz.');
 }
 function trImportClients_(rows) {
   const ks = rows.map(r => r.klient).filter((x, i, l) => x && l.indexOf(x) === i);
@@ -1672,6 +1739,42 @@ function trMojTrening(id) {
   return { ja: trJa_(kl, p.getProperty('TRENER_KLIENT')), opcje: opcje };
 }
 
+/* ---------- „Do zrobienia” na ekranie Dziś (4.12.2026, PR 3 kajetu): odhaczone sprawy ----------
+ * Właściwość skryptu TR_ODHACZ = JSON {klucz sprawy: chwila odhaczenia}. Klucz składa panel (dzNotes: rodzaj|tekst sprawy).
+ * Serwer nie liczy spraw, więc panel przy każdym odhaczeniu wysyła klucze spraw, które są teraz na liście (`alive`):
+ * odhaczenie sprawy, której już nie ma, znika, a ta sama sprawa, gdy wróci, jest znowu do zrobienia.
+ */
+const ODH_MAX = 200, ODH_KEY_MAX = 300, ODH_RAW_MAX = 8000;
+/** Czysta funkcja: tekst właściwości → lista odhaczonych kluczy (zły JSON = pusta). */
+function odhList_(raw) {
+  let m = {}; try { m = JSON.parse(raw || '{}') || {}; } catch (e) { m = {}; }
+  return typeof m === 'object' && !Array.isArray(m) ? Object.keys(m) : [];
+}
+/** Czysta funkcja: (tekst właściwości, klucz, on, alive, chwila ISO) → {error} albo {raw: nowy tekst, list} */
+function odhSet_(raw, key, on, alive, at) {
+  key = String(key === undefined || key === null ? '' : key);
+  if (!key.trim()) return { error: 'Brak sprawy do odhaczenia.' };
+  if (key.length > ODH_KEY_MAX) return { error: 'Za długi opis sprawy.' };
+  let m = {}; try { m = JSON.parse(raw || '{}') || {}; } catch (e) { m = {}; }
+  if (typeof m !== 'object' || Array.isArray(m)) m = {};
+  if (Array.isArray(alive)) { const a = new Set(alive.map(String)); Object.keys(m).forEach(k => { if (!a.has(k)) delete m[k]; }); }
+  if (on) m[key] = at; else delete m[key];
+  const keys = Object.keys(m).sort((x, y) => String(m[y]).localeCompare(String(m[x]))).slice(0, ODH_MAX), out = {};
+  keys.forEach(k => { out[k] = m[k]; });
+  while (JSON.stringify(out).length > ODH_RAW_MAX) delete out[keys.pop()];   // limit właściwości skryptu ok. 9 KB: najstarsze odpadają
+  return { raw: JSON.stringify(out), list: Object.keys(out) };
+}
+/** Panel → Dziś → „Do zrobienia”: kwadrat przy sprawie (on = odhaczona) → {odhaczone: [klucze]} */
+function trOdhacz(key, on, alive) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const p = PropertiesService.getScriptProperties(), r = odhSet_(p.getProperty('TR_ODHACZ'), key, !!on, alive, new Date().toISOString());
+    if (r.error) throw new Error(r.error);
+    p.setProperty('TR_ODHACZ', r.raw);
+    return { odhaczone: r.list };
+  } finally { lock.releaseLock(); }
+}
+
 /* ---------- poranny mail (Mail.gs): godzina, wynik dnia, mail próbny do trenera ---------- */
 /** Ustawienia porannego maila dla panelu: godzina, wynik ostatniej wysyłki, ostatni mail każdego klienta, dzienny limit. */
 function trMail() {
@@ -1735,7 +1838,7 @@ function trPlanVal_(f, raw) {
   if (f === 'section') { const x = sekcja_(t); return x === null ? { error: 'Sekcja: Rozgrzewka, Główne, Korekcyjne albo puste.' } : { v: x, c: x }; }
   if (f === 'tempo') { if (!t || t === '-') return { v: '', c: '' }; const x = tempoNorm_(t); return x.err ? { error: x.err } : { v: x.t, c: x.t }; }
   if (f === 'ceil') { const x = sufitPlan_(t); return x.err ? { error: 'Sufit: „plan” (bez dokładania) albo kg ponad plan 0–' + SUFIT_MAX + ', puste = jak u klienta.' } : { v: x.v, c: x.v }; }
-  if (f === 'easy') return t.length <= LATWIEJ_MAX ? { v: latwiej_(t), c: latwiej_(t) } : { error: 'Łatwiejsza wersja: nazwa do ' + LATWIEJ_MAX + ' znaków albo puste.' };
+  if (f === 'easy') { const er = latwiejErr_(t); return er ? { error: er } : { v: latwiej_(t), c: latwiej_(t) }; }
   if (f === 'circuit') return !t || /^[A-Z]$/i.test(t) ? { v: t.toUpperCase(), c: t.toUpperCase() } : { error: 'Obwód: jedna litera A–Z albo puste.' };
   return { error: 'Nieznane pole: ' + f };
 }
@@ -1752,9 +1855,10 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
   const unitOf = w => mine.filter(x => Number(x.r.tydzien) === w && String(x.r.jednostka).trim() === day && !removed_(x.r));
   const cur = unitOf(week);
   if (!(week >= 1) || !day || !cur.length) return { error: 'Nie ma takiej jednostki w planie.' };
+  // live (3.12.2026) = trener w „Prowadź” zmienia też własny trening klienta (W…)
   // soft = same obwody i uwagi ćwiczeń (28.11.2026, Claude: superserie po fakcie): także we własnym treningu klienta i w jednostce zrobionej / w trakcie
   const soft = [].concat(e.ex || []).length > 0 && e.unote === undefined && [].concat(e.ex || []).every(ch => Object.keys(ch || {}).every(k => k === 'order' || k === 'circuit' || k === 'note'));
-  if (cur.some(x => own_(x.r)) && !soft) return { error: 'To własny trening klienta – trener zmienia w nim tylko obwód i uwagi.' };
+  if (cur.some(x => own_(x.r)) && !soft && !e.live) return { error: 'To własny trening klienta – trener zmienia w nim tylko obwód i uwagi.' };
   const done = {}, dk = unitsDone_(plan, ses, log);                                   // zrobiona: Sesje albo seria A/B (unitsDone_)
   Object.keys(dk).forEach(k => { const p = k.split('|'); if (p[0] === clientId) done[Number(p[1]) + '|' + p.slice(2).join('|')] = 1; });
   // live = zmiana z prowadzonego treningu (aplikacja w trybie trenera): bieżąca jednostka może być zaczęta
@@ -2316,7 +2420,7 @@ function trExOps_(plan, done, logged, clientId, e) {
     if (a.section !== undefined && a.section !== null) { const sk = sekcja_(a.section); if (sk === null) return { error: name + ': sekcja Rozgrzewka, Główne, Korekcyjne albo pusta.' }; it.ext.sekcja = sk; }
     if (a.tempo !== undefined && a.tempo !== null) { const t = tempoNorm_(a.tempo); if (t.err) return { error: name + ': ' + t.err + '.' }; it.ext.tempo = t.t; }
     if (a.ceil !== undefined && a.ceil !== null) { const c = sufitPlan_(a.ceil); if (c.err) return { error: name + ': ' + c.err + '.' }; it.ext.sufit = c.v; }   // 1.12.2026: sufit też przy dodawaniu
-    if (a.easy !== undefined && a.easy !== null) it.ext.latwiej = latwiej_(a.easy);
+    if (a.easy !== undefined && a.easy !== null) { const er = latwiejErr_(a.easy); if (er) return { error: name + ': ' + er }; it.ext.latwiej = latwiej_(a.easy); }   // 2.12.2026: błąd zamiast cichego ucięcia
     if (it.after !== null && it.after !== 0 && !list.some(x => !x.isNew && x.order === it.after)) return { error: 'po_nr ' + it.after + ': nie ma takiego ćwiczenia w jednostce (albo je usuwasz).' };
     let j;
     if (it.after === null) j = list.length;
@@ -2462,5 +2566,73 @@ function trKopiuj(id, e) {
     PLAN_HEADERS.forEach(k => { if (h.indexOf(k) < 0) { sh.getRange(1, h.length + 1).setValue(plain_(k)); h.push(k); } });
     planAppend_(sh, h, res.rows);
     return { made: res.made, n: res.rows.length };
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------- Plan z szablonu (4.12.2026, docs/zmiany/2026-12-04-szablony-do-planu.md) ----------
+ * Biblioteka → Szablony → „＋ Do planu klienta”: szablon (zakładka Szablony, tplList_) = nowa jednostka planu trenera T<n> w dniu,
+ * który wybiera trener. Tydzień planu z daty (weekForDate_, jak przesuwanie w Kalendarzu), blok z tego tygodnia, zrodlo = trener
+ * (import pliku jej nie usunie, unitChanged_). kg = najcięższa zaliczona seria robocza z ostatniego treningu klienta z tym ćwiczeniem
+ * (bez rozgrzewki, dropów i nieudanych), bez historii puste. Log i Sesje bez zmian. */
+
+/** Czysta: kg z historii klienta dla ćwiczenia → {kg, date} albo null (logs = wiersze Logu klienta) */
+function tplHistKg_(logs, name) {
+  const nm = String(name || '').trim().toLowerCase(), by = {};
+  (logs || []).forEach(l => {
+    if (String(l.cwiczenie || '').trim().toLowerCase() !== nm || String(l.wykonane || '').trim().toUpperCase() !== 'TAK') return;
+    if (!/^\d+$/.test(String(l.seria).trim()) || Number(l.seria) < 1 || /DROP|FAIL/i.test(String(l.typ || ''))) return;
+    const kg = n_(l.kg); if (!(kg > 0)) return;
+    const u = Number(l.tydzien) + '|' + String(l.jednostka).trim(), at = String(l.zapisano instanceof Date ? l.zapisano.toISOString() : l.zapisano || '');
+    const x = by[u] = by[u] || { kg: 0, at: '', date: '' };
+    x.kg = Math.max(x.kg, kg); if (at > x.at) x.at = at;
+    x.date = x.date || isoDay_(l.data) || at.slice(0, 10);
+  });
+  const last = Object.keys(by).map(k => by[k]).sort((a, b) => b.at.localeCompare(a.at))[0];
+  return last ? { kg: last.kg, date: last.date } : null;
+}
+
+/** Czysta: tpl = {name, ex} (z tplList_), e = {date: RRRR-MM-DD} → {error} albo {week, day, block, date, title, ex: [{name, sets, reps, kg, kgDate, prio}], rows} */
+function tplPlan_(plan, logs, clientId, tpl, e) {
+  e = e || {};
+  const date = String(e.date || '').trim();
+  if (!tpl || !tpl.name || !(tpl.ex || []).length) return { error: 'Nie ma takiego szablonu.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date + 'T12:00:00Z'))) return { error: 'Wybierz dzień.' };
+  const lc = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase();
+  const mine = (plan || []).filter(r => lc(r.klient) === clientId);
+  let week = weekForDate_(mine, date, null);
+  if (week === null) { const ws = mine.map(r => Number(r.tydzien)).filter(w => w > 0); week = ws.length ? Math.max.apply(null, ws) + 1 : 1; }
+  if (!(Number.isInteger(week) && week >= 1 && week <= 200)) return { error: 'Ten dzień wypada przed początkiem planu klienta (tydzień ' + week + '). Wybierz późniejszy.' };
+  const taken = {}; mine.filter(r => Number(r.tydzien) === week).forEach(r => { taken[String(r.jednostka).trim()] = 1; });
+  const day = freeDay_(taken, 'T1');
+  const block = String((mine.filter(x => Number(x.tydzien) === week && !offPlan_(x))[0] || mine.filter(x => !offPlan_(x) && Number(x.tydzien) > 0).pop() || {}).blok || '');
+  const ex = [], rows = [];
+  tpl.ex.forEach((x, i) => {
+    const h = tplHistKg_(logs, x.name), prio = x.prio || (x.section === 'K' ? 'K' : 'B');
+    ex.push({ name: x.name, sets: x.sets, reps: x.reps, kg: h ? h.kg : '', kgDate: h ? h.date : '', prio });
+    rows.push({ klient: clientId, tydzien: week, jednostka: day, tytul: String(tpl.name).slice(0, TR_TITLE_MAX), data: date, nr: i + 1, cwiczenie: x.name, prio,
+      serie: x.sets, powt: x.reps, kg: h ? h.kg : '', rpe_max: x.rpe === undefined ? '' : x.rpe, uwagi: x.note || '', blok: block, zrodlo: 'trener',
+      obwod: x.circuit || '', sekcja: x.section || '', tempo: x.tempo || '' });
+  });
+  return { week, day, block, date, title: rows[0].tytul, ex, rows };
+}
+
+/** Panel → Biblioteka → Szablony: e = {name, date, preview} → podgląd (bez zapisu) albo nowa jednostka w Planie (tplPlan_). */
+function trSzablonWstaw(id, e) {
+  id = String(id || '').trim().toLowerCase();
+  trRow_(id);
+  e = e || {};
+  const nm = String(e.name || '').trim().toLowerCase(), tpl = templates_().find(t => t.name.toLowerCase() === nm);
+  const run = () => tplPlan_(tableOf_('Plan'), readRows_('Log', LOG_HEADERS, id), id, tpl, e);
+  if (e.preview) { const r = run(); if (r.error) throw new Error(r.error); delete r.rows; return r; }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const res = run();
+    if (res.error) throw new Error(res.error);
+    const sh = SpreadsheetApp.getActive().getSheetByName('Plan'), h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(x => String(x).trim());
+    PLAN_HEADERS.forEach(k => { if (h.indexOf(k) < 0) { sh.getRange(1, h.length + 1).setValue(plain_(k)); h.push(k); } });
+    planAppend_(sh, h, res.rows);
+    delete res.rows;
+    return res;
   } finally { lock.releaseLock(); }
 }

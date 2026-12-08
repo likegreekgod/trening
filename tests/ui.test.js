@@ -16,10 +16,16 @@ const DATA = {
 };
 
 let server, base, browser;
+// atrapa sieci dla testów service workera: SRV.slow = opóźnienie każdego pliku (ms, „słaby zasięg”), SRV.ovr = podmieniona treść
+// pliku (np. sw.js z inną VERSION = nowa publikacja), SRV.hits = pobrane ścieżki
+const SRV = { slow: 0, ovr: {}, hits: [] };
 test.before(async () => {
   server = http.createServer((req, res) => {
-    const p = path.join(WEB, decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html'));
-    fs.readFile(p, (e, b) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[path.extname(p)] || 'text/plain' }); res.end(b); });
+    const u = decodeURIComponent(req.url.split('?')[0]), p = path.join(WEB, u.replace(/\/$/, '/index.html'));
+    SRV.hits.push(u);
+    const send = (e, b) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[path.extname(p)] || 'text/plain' }); res.end(b); };
+    const go = () => SRV.ovr[u] != null ? send(null, SRV.ovr[u]) : fs.readFile(p, send);
+    SRV.slow ? setTimeout(go, SRV.slow) : go();
   }).listen(0);
   base = 'http://localhost:' + server.address().port + '/';
   browser = await chromium.launch();
@@ -37,11 +43,12 @@ async function page(calls, offline, opt = {}) {
         : { ok: true, result: b.fn === 'getData' ? (typeof data === 'function' ? data(b) : data) : (opt.api && opt.api(b)) || { ok: true } }) });
   });
   // podpowiedzi przy pierwszym użyciu zasłaniają część karty: domyślnie obejrzane, opt.tips je włącza
-  if (!opt.tips) await ctx.addInitScript(() => { try { ['kabc', 'k0123456789a', 'kABCDEF01234'].forEach(k => { localStorage.setItem('tip_' + k, '["seria","wiecej","kamera","dzien","pomoc","stoper","latwiej","skupienie","odpowiedz"]'); localStorage.setItem('nw_' + k, '["*"]'); }); } catch (e) {} });
+  if (!opt.tips) await ctx.addInitScript(() => { try { ['kabc', 'k0123456789a', 'kABCDEF01234'].forEach(k => { localStorage.setItem('tip_' + k, '["seria","boj","wiecej","kamera","dzien","pomoc","stoper","latwiej","skupienie","odpowiedz"]'); localStorage.setItem('nw_' + k, '["*"]'); }); } catch (e) {} });
   // ekran powitalny przy wejściu z linku (?k=) zasłania aplikację: domyślnie obejrzany, opt.wel go włącza
   if (!opt.wel) await ctx.addInitScript(() => { try { ['kabc', 'k0123456789a', 'kABCDEF01234'].forEach(k => localStorage.setItem('wel_' + k, '1')); } catch (e) {} });
   // ekran „Dziś” (zakładka Trening, gdy na dziś nie ma nic do zrobienia) zależy od prawdziwej daty: domyślnie wyłączony, opt.home go włącza
   if (!opt.home) await ctx.addInitScript(() => { try { localStorage.setItem('dz_off', '1'); } catch (e) {} });
+  if (!opt.ar) await ctx.addInitScript(() => { try { localStorage.setItem('ar_off', '1'); } catch (e) {} });   // samo odświeżanie: { ar: true }
   // animacja otwarcia zasłania ekran przez 3 s: domyślnie aplikacja „była na ekranie przed chwilą” (znacznik z roku 2100 działa też w testach z przestawionym zegarem),
   // opt.intro ją włącza (pokazuje się tylko z opt.motion)
   if (!opt.intro) await ctx.addInitScript(() => { try { localStorage.setItem('intro', '4102444800000'); } catch (e) {} });
@@ -52,6 +59,21 @@ async function page(calls, offline, opt = {}) {
 }
 // start Treningu (1.12): nowe komentarze trenera są jedną linią „Trener skomentował · n nowe”; dotknięcie rozwija kartę w miejscu
 const notesOpen = async p => { const b = await p.$('#cn-open'); if (b) { await b.click(); await p.waitForSelector('.cnote .cn-l'); } };
+// data dnia w strefie czasowej komputera (tak liczy aplikacja), RRRR-MM-DD (3.12): toISOString() daje datę UTC, która w Polsce
+// między 0:00 a 1:00 (latem do 2:00) jest wczorajsza, więc testy z „dziś” padały u Damiana po północy, a w CI (UTC) nie
+const isoLocal = d => { const z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
+const dayRel = (n, from) => { const x = from ? new Date(from) : new Date(); x.setDate(x.getDate() + n); return isoLocal(x); };
+// czeka, aż atrapa API dostanie co najmniej n wywołań funkcji fn (3.12): okno i komunikat pokazują się przed odpowiedzią serwera,
+// a pod obciążeniem (CI, kilka przebiegów naraz) zapytanie dochodzi do atrapy później; stały waitForTimeout tego nie gwarantuje
+const callsOf = async (calls, fn, n = 1, ms = 5000) => {
+  for (const t0 = Date.now(); ;) {
+    const c = calls.filter(x => x.fn === fn); if (c.length >= n) return c.map(x => x.args[0]);
+    if (Date.now() - t0 > ms) assert.fail(fn + ': ' + c.length + ' z ' + n + ' wywołań po ' + ms + ' ms');
+    await new Promise(z => setTimeout(z, 20));
+  }
+};
+// „Zakończ i zapisz”: przy niezapisanych seriach pierwsze dotknięcie tylko ostrzega (4.12, U20), drugie zapisuje
+const endSess = async p => { await p.click('#saveSess'); if (await p.$('.s-warn')) await p.click('#saveSess'); };
 // pole serii: wartość wpisana albo propozycja (placeholder z planu / poprzedniej serii)
 const fval = (p, sel) => p.$eval(sel, i => i.value || i.dataset.ph || '');
 // telefon chowa aplikację (inna aplikacja, blokada ekranu) albo pokazuje ją z powrotem: przeglądarka testowa sama tego nie robi,
@@ -110,6 +132,35 @@ test('bez klucza: sam kod też działa', async () => {
   await ctx.close();
 });
 
+test('bez klucza: „Wklej skopiowany link” (pusty schowek = komunikat, wiadomość z komunikatora = wejście) i wklejenie w pole', async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls);
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base.replace(/\/$/, '') });
+  await p.goto(base); await p.waitForSelector('#key-paste');
+  await p.evaluate(() => navigator.clipboard.writeText(''));
+  await p.click('#key-paste');
+  await p.waitForFunction(() => /Schowek jest pusty/.test(document.querySelector('#key-err').textContent));
+  assert.equal(calls.length, 0);
+  await p.fill('#key-in', ''); await p.click('#key-go');
+  assert.match(await p.textContent('#key-err'), /Pole jest puste/);
+  // tak kopiuje WhatsApp kilka wiadomości: data, nadawca, niewidoczne znaki kierunku pisma
+  await p.evaluate(() => navigator.clipboard.writeText('\u200e[10:24, 4.12.2026] Trener: https://trener.example/trening/?k=k0123456789a\nTen sam link tam wklej'));
+  await p.click('#key-paste'); await p.waitForSelector('.set[data-o="1"]');
+  assert.equal(calls.find(c => c.fn === 'getData').key, 'k0123456789a');
+  assert.equal(await p.evaluate(() => localStorage.getItem('key')), 'k0123456789a');
+  await ctx.close();
+  // przytrzymaj pole → Wklej: bez szukania przycisku
+  const c2 = [], b = await page(c2);
+  await b.p.goto(base); await b.p.waitForSelector('#key-in');
+  await b.p.focus('#key-in');
+  await b.p.evaluate(() => { const i = document.querySelector('#key-in'); i.value = 'https://trener.example/trening/?k=kABCDEF01234';
+    i.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste', bubbles: true })); });
+  await b.p.waitForSelector('.set[data-o="1"]');
+  assert.equal(c2.find(c => c.fn === 'getData').key, 'kABCDEF01234');
+  assert.deepEqual([...p.errors, ...b.p.errors], []);
+  await b.ctx.close();
+});
+
 test('z kluczem: plan, tryb prosty, kompleks 1+1 = 2, zapis serii przez API', async () => {
   const calls = [];
   const { ctx, p } = await page(calls);
@@ -149,12 +200,22 @@ test('Nagłówek: chowa się przy przewijaniu w dół, wraca przy przewijaniu w 
   await ctx.close();
 });
 
+test('błąd serwera przy kopii w pamięci: „wczytuję…”, potem „błąd serwera”, nie „offline”', async () => {
+  let fail = false;
+  const { ctx, p } = await page([], false, { deny: () => fail });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+  fail = true;
+  await p.goto(base); await p.waitForSelector('.set[data-o="1"]');
+  await p.waitForFunction(() => /Błąd serwera · dane z \d\d:\d\d/.test(document.querySelector('#sync').textContent));
+  assert.doesNotMatch(await p.textContent('#sync'), /Brak połączenia|Bez sieci/);
+  await ctx.close();
+});
 test('offline: po wcześniejszym otwarciu plan z pamięci telefonu', async () => {
   const { ctx, p } = await page([]);
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.goto(base); await p.waitForSelector('.set[data-o="1"]');          // bez ?k= – klucz z pamięci
-  assert.match(await p.textContent('#sync'), /offline/);
+  await p.waitForFunction(() => /Brak połączenia · dane z \d\d:\d\d/.test(document.querySelector('#sync').textContent));   // najpierw „wczytuję…”, „offline” dopiero po nieudanym zapytaniu
   await ctx.close();
 });
 
@@ -176,7 +237,7 @@ test('Plan: dolne menu, pasek tygodnia (taśma dni), tydzień bloku, lżejszy ty
   assert.match(await p.textContent('#stats'), /tydzień lżejszy/);
   assert.ok(await p.$$eval('#plan .wk-d', d => d.length) > 7);                   // taśma dni: kilka tygodni
   await p.click('#plan [data-wkd="-1"]');                                         // ◀ przewija taśmę o tydzień, po zatrzymaniu lista bierze ten tydzień
-  await p.waitForFunction(() => /tydz\. bloku 1/.test(document.querySelector('#title').textContent));
+  await p.waitForFunction(() => /tydz\. bloku 1/.test(document.querySelector('#plan .wk-t').textContent));   // tydzień tylko w pasku dni (kajet, 5.12)
   assert.ok(await p.$('#plan .wk-d[data-date="2026-10-05"] .wk-u.st-done'));
   assert.ok(await p.$('#plan .wk-d[data-date="2026-10-07"] .wk-u.st-late'));          // po terminie, bez sesji
   assert.ok(await p.$('#plan .wk-d[data-date="2026-10-06"].free'));
@@ -276,13 +337,14 @@ test('Plan: zmiana dnia jednostki (widoczne dni, komunikat), „przesuń też ko
 });
 
 // Pomost: tokeny jasny/ciemny, czcionki lokalne, etykiety ≥ 12 px, cele dotyku ≥ 44 px; zrzuty do tests/screens/
-const BG = { light: 'rgb(237, 244, 242)', dark: 'rgb(15, 22, 18)' };
+// tło ekranu Trening = kartka zeszytu (kajet, 5.12): jasny --paper, ciemny --board
+const BG = { light: 'rgb(243, 241, 232)', dark: 'rgb(37, 51, 43)' };
 const a11y = p => p.evaluate(() => {
   const out = [], vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden]'); };
   for (const e of document.querySelectorAll('body *')) {
     if (!vis(e) || e.classList.contains('sr') || ![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
     const fs = parseFloat(getComputedStyle(e).fontSize);
-    if (fs < 12) out.push('etykieta ' + fs + 'px: ' + e.textContent.trim().slice(0, 20));
+    if (fs > 0 && fs < 12) out.push('etykieta ' + fs + 'px: ' + e.textContent.trim().slice(0, 20));   // 0 = tekst schowany (np. ✓ w kwadracie kajetu), jak w tests/a11y.js
   }
   for (const e of document.querySelectorAll('button, select, input:not([type=file]), textarea, label.btn, summary')) {
     if (!vis(e)) continue;
@@ -387,7 +449,7 @@ test('Serie: dotknięcie numeru zwykła → drop → nieudana, drop zapisuje typ
   const row = '.set[data-o="1"][data-s="2"]';
   await p.click(row + ' .nt'); await p.waitForTimeout(100);
   assert.equal(calls.filter(c => c.fn === 'logSet').length, 0);           // niezapisana: tylko zmiana typu
-  assert.match(await p.textContent(row + ' .nt'), /S2/);
+  assert.match(await p.textContent(row + ' .nt'), /^2/);
   assert.equal(await p.$eval(row, r => r.classList.contains('t-d')), true);
   await p.click(row + ' .ok'); await p.waitForTimeout(100);
   assert.equal(lastSet(calls).typ, 'DROP');
@@ -479,7 +541,7 @@ test('Serie: zapisane z siecią zostają po odświeżeniu bez sieci; usunięcie 
   await p.evaluate(() => send('deleteSet', { week: 1, day: 'T1', order: 1, set: 2 }));             // np. „Wyczyść trening”: usunięcie też przetrwa
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.goto(base); await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
-  assert.match(await p.textContent('#sync'), /offline/);
+  await p.waitForFunction(() => /Brak połączenia · dane z \d\d:\d\d/.test(document.querySelector('#sync').textContent));   // najpierw „wczytuję…”, „offline” dopiero po nieudanym zapytaniu
   assert.equal(await p.getAttribute('.set[data-o="1"][data-s="1"]', 'data-st'), 'ok');
   assert.equal(await p.$eval('.set[data-o="1"][data-s="1"] .ok', b => b.classList.contains('pend')), false);   // wysłana: nie żółta
   assert.notEqual(await p.getAttribute('.set[data-o="1"][data-s="2"]', 'data-st'), 'ok');
@@ -487,7 +549,7 @@ test('Serie: zapisane z siecią zostają po odświeżeniu bez sieci; usunięcie 
   await ctx.unroute('**/macros/**');
   await ctx.route('**/macros/**', async r => { const b = JSON.parse(r.request().postData() || '{}');
     await r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }, body: JSON.stringify({ ok: true, result: b.fn === 'getData' ? PRO : { ok: true } }) }); });
-  await p.goto(base); await p.waitForFunction(() => /gotowe|zsynchronizowano/.test(document.querySelector('#sync').textContent));
+  await p.goto(base); await p.waitForFunction(() => document.querySelector('#sync').dataset.st === 'ok');
   assert.equal(await p.evaluate(() => localStorage.getItem('qs_kabc')), null);
   assert.deepEqual(p.errors, []);
   await ctx.close();
@@ -506,7 +568,7 @@ test('Przerwa: start po ✓ (A 2:00, K 1:00), ±15 s, Pomiń, koniec z wibracją
   await p.click('.set[data-o="1"][data-s="1"] .ok');
   assert.equal(await p.isVisible('#rest'), true);
   assert.equal(await p.textContent('#rtime'), '2:00');
-  assert.match(await p.textContent('#rlbl'), /Wyciskanie/);
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');
   await p.click('[data-r="15"]'); assert.equal(await p.textContent('#rtime'), '2:15');
   await p.click('[data-r="-15"]'); await p.click('[data-r="-15"]'); assert.equal(await p.textContent('#rtime'), '1:45');
   await p.clock.runFor(30300); assert.equal(await p.textContent('#rtime'), '1:15');   // wyświetlacz odświeża się co 250 ms
@@ -514,7 +576,7 @@ test('Przerwa: start po ✓ (A 2:00, K 1:00), ±15 s, Pomiń, koniec z wibracją
   assert.equal(await p.textContent('#rtime'), '1:15');
   await p.click('[data-r="0"]'); assert.equal(await p.isHidden('#rest'), true);
   await p.click('.set[data-o="1"][data-s="2"] .ok');
-  assert.equal(await p.textContent('#rlbl'), 'Przerwa · Wyciskanie sztangi na ławce płaskiej');   // ćwiczenie trwa: bez „dalej”
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');   // ćwiczenie trwa: bez „dalej” i bez nazwy ćwiczenia (5.12)
   await p.click('.set[data-o="1"][data-s="3"] .ok');                             // ostatnia seria: w napisie następne niezrobione
   assert.equal(await p.textContent('#rlbl'), 'Dalej: Zarzut i podrzut');
   await p.click('[data-r="0"]');
@@ -539,7 +601,7 @@ test('Wake Lock: ekran nie gaśnie od pierwszego wpisu do „Zakończ”', async
   assert.deepEqual(await p.evaluate(() => window.__wl), []);
   await p.click('.set[data-o="1"][data-s="1"] .ok'); await p.click('.set[data-o="1"][data-s="2"] .ok'); await p.waitForTimeout(100);
   assert.deepEqual(await p.evaluate(() => window.__wl), ['request:screen']);
-  await p.click('#saveSess'); await p.waitForTimeout(200);
+  await endSess(p); await p.waitForTimeout(200);
   assert.deepEqual(await p.evaluate(() => window.__wl), ['request:screen', 'release']);
   await ctx.close();
 });
@@ -782,7 +844,7 @@ test('Film: kamera przy każdej serii (nie przy rozgrzewce), wgranie do wybranej
   assert.equal(await p.$('[data-vo]'), null);                                    // nie ma już „Dodaj film” na ćwiczenie
   await p.click('.set[data-o="1"][data-s="2"] .ok'); await p.waitForTimeout(80);
   await p.click('.set[data-o="1"][data-s="2"] .cam');
-  assert.match(await p.textContent('#sheet-t'), /Film · seria S2/);
+  assert.match(await p.textContent('#sheet-t'), /Film · seria 2/);
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'film.png') }); }
   await p.fill('#cam-vbt', '0,85'); await p.click('#cam-vsave'); await p.waitForTimeout(80);
@@ -798,11 +860,49 @@ test('Film: kamera przy każdej serii (nie przy rozgrzewce), wgranie do wybranej
   assert.equal(calls.find(c => c.fn === 'startUpload').args[0].set, 2);
   assert.deepEqual(calls.find(c => c.fn === 'logVideo').args[0], { link: 'https://drive.google.com/file/d/f1/view', week: 1, day: 'T1', order: 1, set: 2, name: calls.find(c => c.fn === 'startUpload').args[0].name, date: calls.find(c => c.fn === 'startUpload').args[0].date });
   assert.deepEqual((({ set, vbt, done }) => ({ set, vbt, done }))(lastSet(calls)), { set: 2, vbt: 0.85, done: true });   // film nie kasuje prędkości ani ✓
-  assert.equal(await p.$eval('.set[data-o="1"][data-s="2"] .cam', b => b.className), 'cam has');
+  // „pend” (żółte) znika, gdy przyjdzie odpowiedź na logVideo: pod obciążeniem chwilę po komunikacie „Film wysłany”
+  await p.waitForFunction(() => document.querySelector('.set[data-o="1"][data-s="2"] .cam').className === 'cam has', null, { timeout: 5000 });
   await p.click('.set[data-o="1"][data-s="2"] .ok'); await p.waitForTimeout(80);         // ✓ → ✕ zachowuje film
   assert.equal(lastSet(calls).video, 'https://drive.google.com/file/d/f1/view');
   await p.click('.set[data-o="1"][data-s="2"] .cam');
   assert.equal(await p.getAttribute('#sheet a.btn', 'href'), 'https://drive.google.com/file/d/f1/view');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('Film: duży plik = karta z rozmiarem i „Jak przyciąć film” przed wysyłką, ponad 1 GB bez „Wyślij”', async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls, false, { data: PRO, api: DRIVE });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+  await p.evaluate(() => { TL.FILM_BIG = 1000; });                               // 2000 B = „duży” (prawdziwy próg: 300 MB)
+  await p.click('.set[data-o="1"][data-s="1"] .cam');
+  await p.setInputFiles('#cam-file', MP4);
+  await p.waitForSelector('#cam-big .bigf');
+  assert.match(await p.textContent('#cam-big .bt'), /^Duży film: 1 MB/);
+  assert.match(await p.textContent('#cam-big'), /bez Wi‑Fi zużyje ok\. 1 MB/);
+  assert.equal(await p.isVisible('#cam-rec'), false);
+  assert.equal(await p.$eval('#cam-rec', i => i.parentElement.hidden), true);   // „Nagraj film” schowane: jeden główny przycisk
+  assert.equal(await p.getAttribute('#cam-big label.btn', 'for'), 'cam-file');
+  assert.equal(await p.$eval('#cam-big details', d => d.open), false);
+  await p.click('#cam-big summary'); assert.match(await p.textContent('#cam-big ol'), /Zapisz jako nowy film/);
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'film-duzy.png') }); }
+  assert.equal(calls.filter(c => c.fn === 'startUpload').length, 0);            // nic nie poszło przed decyzją
+  await p.click('#bf-go'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  await callsOf(calls, 'startUpload', 1);
+  // ponad limit: czerwona karta, bez „Wyślij”, instrukcja otwarta, nic do kolejki
+  await p.evaluate(() => { TL.FILM_MAX = 1500; });
+  await p.click('.set[data-o="1"][data-s="2"] .cam');
+  await p.setInputFiles('#cam-file', MP4);
+  await p.waitForSelector('#cam-big .bigf.over');
+  assert.match(await p.textContent('#cam-big .bt'), /^Za duży film/);
+  assert.equal(await p.$('#bf-go'), null);
+  assert.equal(await p.$eval('#cam-big details', d => d.open), true);
+  assert.equal(await p.$eval('#cam-big label.btn', l => l.classList.contains('p')), true);
+  // mały film po dużym: karta znika, przyciski wracają, film idzie od razu
+  await p.evaluate(() => { TL.FILM_MAX = 1024 ** 3; TL.FILM_BIG = 300 * 1048576; });
+  await p.setInputFiles('#cam-file', MP4); await p.waitForSelector('#sheet', { state: 'hidden' });
+  await callsOf(calls, 'startUpload', 2);
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
@@ -901,8 +1001,10 @@ test('Okno kamery: „Film + ścieżka + VBT” na nagranym pliku → wynik, zap
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'vbt.png'), fullPage: false }); }
   await p.click('#vsave'); await p.waitForSelector('#sheet', { state: 'hidden', timeout: 15000 });
+  for (const t0 = Date.now(); !calls.some(c => c.fn === 'logSet' && c.args[0].path) && Date.now() - t0 < 5000;) await new Promise(z => setTimeout(z, 20));   // zapis analizy dochodzi po zamknięciu okna
   const sets = calls.filter(c => c.fn === 'logSet').map(c => c.args[0]);
   const an = sets.find(s => s.path), last = sets[sets.length - 1];
+  assert.ok(an, 'brak zapisu analizy (logSet z path)');
   assert.ok(an.vbt > 1.2 && an.vbtPeak >= an.vbt && an.height > 80 && JSON.parse(an.path).length > 5);
   assert.deepEqual((({ ocena, rpe, done }) => ({ ocena, rpe, done }))(an), { ocena: 'S', rpe: 8, done: true });   // ocena boju zachowana
   await p.waitForFunction(() => /Film wysłany/.test(document.querySelector('#toast').textContent), null, { timeout: 15000 });
@@ -1039,6 +1141,7 @@ test('CMJ z filmu: instrukcja, odbicie i lądowanie → czas lotu → wysokość
   await p.click('#cmj-vid');
   assert.match(await p.textContent('.cmj-how'), /pierwsza klatka, na której oba palce są już nad podłożem/);
   assert.equal(await p.$$eval('svg.cmj-ex', e => e.length), 2);
+  await p.evaluate(() => { TL.FILM_BIG = 1000; });                               // film skoku „duży”: dopisek przy „Wyślij film trenerowi”
   await p.evaluate(async () => {                                                // krótki film nagrany w przeglądarce (treść bez znaczenia)
     const c = document.createElement('canvas'); c.width = 160; c.height = 120; const g = c.getContext('2d');
     const rec = new MediaRecorder(c.captureStream(30), { mimeType: 'video/webm;codecs=vp8' }), parts = [];
@@ -1060,6 +1163,8 @@ test('CMJ z filmu: instrukcja, odbicie i lądowanie → czas lotu → wysokość
   const t = await p.evaluate(() => { const v = document.querySelector('#cmj-v'); return v.currentTime; });
   const kv = await p.$$eval('#cmj-out .kv b', b => b.map(x => parseFloat(x.textContent.replace(',', '.'))));
   assert.ok(Math.abs(kv[1] - t) < 0.002 && kv[1] > kv[0]);
+  assert.match(await p.textContent('#cmj-big'), /^Film ma \d+ MB: bez Wi‑Fi wysyłka zużyje/);
+  assert.equal(await p.isDisabled('#cmj-send'), false);
   const flight = kv[1] - kv[0], h = 1.22625 * flight * flight * 100;
   assert.ok(Math.abs(parseFloat((await p.textContent('#cmj-h')).replace(',', '.')) - h) <= 0.3, 'wysokość ' + h.toFixed(1));   // czasy na ekranie zaokrąglone do 0,001 s
   assert.deepEqual(await a11y(p), []);
@@ -1166,7 +1271,7 @@ for (const scheme of ['light', 'dark']) test(`Postęp ${scheme}: siła z rekorda
 
 // plan z trzema tygodniami bloku B1 i jednym B2; flaga „edycja” włącza zmiany w jednostce trenera
 // data jednostki tygodnia n = dziś + (n − 1) dni: tydzień 1 jest zawsze „dzisiejszy” (stałe daty 1–4.12 psuły test od 2.12, bo aplikacja wybierała tydzień 2)
-const EDDAY = week => new Date(Date.now() + (week - 1) * 864e5).toISOString().slice(0, 10);
+const EDDAY = week => dayRel(week - 1);
 const EDROW = (week, order, name) => ({ week, day: 'T1', title: 'Siła – dół', date: EDDAY(week), order, name, prio: order === 1 ? 'A' : 'B', sets: 3, reps: '5', pct: null, kg: 100, rpe: 8, note: '', extra: null, drop: 0, block: week <= 3 ? 'B1' : 'B2', group: '', swaps: [], infos: [], parts: [] });
 const EDIT = Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { edit: true, swap: 'DOWOLNA' }), removed: [],
   plan: [].concat(...[1, 2, 3, 4].map(w => [EDROW(w, 1, 'Przysiad ze sztangą'), EDROW(w, 2, 'Wypychanie nóg na suwnicy')])) });
@@ -1228,7 +1333,6 @@ for (const scheme of ['light', 'dark']) test(`Zmiany w jednostce ${scheme}: doda
   const calls = [];
   const { ctx, p } = await page(calls, false, { data: EDIT, scheme, api: b => b.fn === 'getExNames' ? EXNAMES : null });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
-  const edits = () => calls.filter(c => c.fn === 'editPlan').map(c => c.args[0]);
   // 1. dodanie ćwiczenia z bazy, na stałe: ten trening i dwa kolejne tygodnie bloku B1 (tydz. 4 to już B2)
   await p.click('#ed-add'); await p.waitForSelector('#ed-q');
   assert.equal(await p.$eval('#ed-ok', b => b.disabled), true);
@@ -1244,14 +1348,14 @@ for (const scheme of ['light', 'dark']) test(`Zmiany w jednostce ${scheme}: doda
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `edycja-dodaj-${scheme}.png`) }); }
   await p.click('#ed-ok'); await p.waitForSelector('.card[data-card="51"]');
   assert.equal(await p.textContent('#toast'), 'Dodano: Wykroki z hantlami (ten trening i 2 kolejne).');
-  const add = edits()[0];
+  const add = (await callsOf(calls, 'editPlan', 1))[0];
   assert.deepEqual([add.op, add.week, add.day, add.name, add.sets, add.reps, add.kg, add.forever], ['add', 1, 'T1', 'Wykroki z hantlami', '2', '10', '12,5', true]);
   assert.deepEqual(await p.evaluate(() => PLAN.filter(r => r.added).map(r => [r.week, r.order, r.sets, r.kg])), [[1, 51, 2, 12.5], [2, 51, 2, 12.5], [3, 51, 2, 12.5]]);
   assert.ok(await p.$('.card[data-card="51"] .infb'));                              // film „Jak wykonać” z bazy od razu
   assert.equal(await p.textContent('#st-sets'), '0/8');                             // 3 + 3 + 2 serie
   // serię dodanego ćwiczenia zapisuje się jak każdą inną
-  await p.click('.set[data-o="51"][data-s="1"] .ok'); await p.waitForTimeout(100);
-  const ls = calls.filter(c => c.fn === 'logSet').pop().args[0];
+  await p.click('.set[data-o="51"][data-s="1"] .ok');
+  const ls = (await callsOf(calls, 'logSet', 1)).pop();
   assert.deepEqual([ls.order, ls.set, ls.name, ls.kg, ls.reps], [51, 1, 'Wykroki z hantlami', 12.5, 10]);
   await p.evaluate(() => stopRest());
   // 2. usunięcie ćwiczenia z planu, tylko ten trening: karta znika, na dole „Przywróć”
@@ -1260,21 +1364,21 @@ for (const scheme of ['light', 'dark']) test(`Zmiany w jednostce ${scheme}: doda
   if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, `edycja-usun-${scheme}.png`) });
   await p.click('#ed-del'); await p.waitForSelector('.ed-rm');
   assert.equal(await p.$('.card[data-card="2"]'), null);
-  assert.deepEqual(edits()[1], { op: 'del', week: 1, day: 'T1', order: 2, forever: false });
+  assert.deepEqual((await callsOf(calls, 'editPlan', 2))[1], { op: 'del', week: 1, day: 'T1', order: 2, forever: false });
   assert.match(await p.textContent('.ed-rm'), /Usunięte z tego treningu\s*Wypychanie nóg na suwnicy\s*Przywróć/);
   assert.equal(await p.evaluate(() => PLAN.filter(r => r.name === 'Wypychanie nóg na suwnicy').length), 3);   // w kolejnych tygodniach zostało
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') { await p.$eval('.ed-rm', e => { document.querySelector('#toast').style.display = 'none'; e.scrollIntoView({ block: 'center' }); }); await p.screenshot({ path: path.join(SCREENS, `edycja-usuniete-${scheme}.png`) }); }
   await p.click('[data-undel="2"]'); await p.waitForSelector('.card[data-card="2"]');
   assert.equal(await p.$('.ed-rm'), null);
-  assert.deepEqual(edits()[2], { op: 'undel', week: 1, day: 'T1', order: 2 });
+  assert.deepEqual((await callsOf(calls, 'editPlan', 3))[2], { op: 'undel', week: 1, day: 'T1', order: 2 });
   // 3. zamiana na stałe: dziś przez Log (jak dotąd), w kolejnych tygodniach bloku inna nazwa w planie
   await p.click('.card[data-card="1"] [data-more]'); await p.click('#sheet [data-swap]'); await p.waitForSelector('#sw-q');
   await p.fill('#sw-q', 'gob'); await p.dispatchEvent('#sw-q', 'input'); await p.click('#sw-res [data-to="Goblet squat"]');
   await p.click('#sheet [data-why]'); await p.click('#sheet [data-len="1"]'); await p.click('#sw-ok');
   await p.waitForSelector('#sheet', { state: 'hidden' });
   assert.match(await p.textContent('#toast'), /Zamieniono na: Goblet squat\. Także w kolejnych tygodniach: 2\./);
-  const sw = edits()[3];
+  const sw = (await callsOf(calls, 'editPlan', 4))[3];
   assert.deepEqual([sw.op, sw.week, sw.day, sw.order, sw.to, sw.forever], ['swap', 1, 'T1', 1, 'Goblet squat', true]);
   assert.deepEqual(await p.evaluate(() => PLAN.filter(r => r.order === 1).map(r => r.week + ':' + r.name)), ['1:Przysiad ze sztangą', '2:Goblet squat', '3:Goblet squat', '4:Przysiad ze sztangą']);
   assert.match(await p.textContent('.card[data-card="1"] .cn'), /Goblet squat/);    // bieżąca jednostka: zamiana jak dotąd
@@ -1411,7 +1515,7 @@ for (const scheme of ['light', 'dark']) test(`Ekran Dziś ${scheme}: po zapisie 
   assert.equal(await p.$('#main .dz'), null);                                        // dziś jest trening do zrobienia: zwykły widok
   await light(p, '.set[data-o="1"][data-s="1"]', 'S');
   await p.evaluate(() => stopRest());
-  await p.click('#saveSess'); await p.waitForSelector('#sheet .dn-t');
+  await endSess(p); await p.waitForSelector('#sheet .dn-t');
   assert.match(await p.textContent('#sheet'), /Nic więcej nie musisz robić/);
   assert.equal((await p.textContent('#sheet [data-close]')).trim(), 'Gotowe');
   await p.click('#sheet [data-close]'); await p.waitForSelector('#main .dz-ok');
@@ -1425,7 +1529,7 @@ for (const scheme of ['light', 'dark']) test(`Ekran Dziś ${scheme}: po zapisie 
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `dzis-${scheme}.png`) }); }
   await p.click('#dz-done'); await p.waitForSelector('#main .set[data-o="1"]');       // zapisany trening da się obejrzeć i poprawić
-  assert.match(await p.textContent('#eyebrow'), /zrobiona ✓/);
+  assert.match(await p.textContent('#eyebrow'), /zrobiona\u00a0✓/);   // twarda spacja: ✓ nie przechodzi do nowej linii (5.12)
   await p.click('#nav [data-tab="trening"]'); await p.waitForSelector('#main .dz-ok');   // drugie dotknięcie „Trening” = ekran Dziś
   await p.click('#dz-next'); await p.waitForSelector('#main .set[data-o="1"]');
   assert.equal(await p.textContent('#title'), 'FBW B');
@@ -1454,7 +1558,7 @@ for (const scheme of ['light', 'dark']) test(`Trening zrobiony ${scheme}: okno p
   assert.match(await p.textContent('#eyebrow'), /tydz\. 4 · T1/);                    // tydz. 8 = 4. tydzień bloku B2
   for (const n of [1, 2, 3]) await light(p, `.set[data-o="1"][data-s="${n}"]`, 'S');
   await p.evaluate(() => stopRest());
-  await p.click('#saveSess'); await p.waitForSelector('#sheet .dn-t');
+  await endSess(p); await p.waitForSelector('#sheet .dn-t');
   assert.equal(calls.filter(c => c.fn === 'logSession').length, 1);
   assert.match(await p.textContent('#sheet-t'), /Trening zrobiony/);
   const tiles = await p.$$eval('#sheet .dn-t div', d => d.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
@@ -1472,7 +1576,7 @@ for (const scheme of ['light', 'dark']) test(`Trening zrobiony ${scheme}: okno p
   assert.equal(await p.$eval('#sheet', e => e.hidden), true);
   assert.equal(await p.$eval('[data-pt="tyd"]', b => b.getAttribute('aria-selected')), 'true');
   // poprawka zapisanej jednostki: bez okna, sam komunikat
-  await p.click('#nav [data-tab="trening"]'); await p.fill('#smin', '62'); await p.click('#saveSess'); await p.waitForTimeout(200);
+  await p.click('#nav [data-tab="trening"]'); await p.fill('#smin', '62'); await endSess(p); await p.waitForTimeout(200);
   assert.equal(await p.$eval('#sheet', e => e.hidden), true);
   assert.equal(await p.textContent('#toast'), 'Zmiany zapisane.');
   assert.deepEqual(p.errors, []);
@@ -1497,10 +1601,10 @@ test('kolejka offline: zapis w trakcie wysyłania zostaje, jedna wysyłka naraz,
   const r1 = await p.evaluate(async s4 => {
     const a = flush(); await new Promise(z => setTimeout(z, 50));
     const b = flush(), c = send('logSet', s4).then(() => 'ok', e => 'błąd: ' + e.message);
-    await Promise.all([a, b]); return { c: await c, q: JSON.parse(localStorage.getItem('q_kabc')), sync: document.querySelector('#sync').textContent };
+    await Promise.all([a, b]); return { c: await c, q: JSON.parse(localStorage.getItem('q_kabc')), sync: document.querySelector('#sync').dataset.st };
   }, set(4, 50));
   assert.deepEqual(sent, ['1:50', '2:50', '3:50', '4:50']);         // każda seria raz, w kolejności; seria 4 nie przepadła
-  assert.equal(r1.c, 'ok'); assert.deepEqual(r1.q, []); assert.equal(r1.sync, 'zsynchronizowano ✓');
+  assert.equal(r1.c, 'ok'); assert.deepEqual(r1.q, []); assert.equal(r1.sync, 'ok');
   // 2) sieć gaśnie przy serii 2: wysyłka staje, 2 i 3 zostają w kolejce w tej samej kolejności; poprawka serii 2 (85 kg) idzie za starszym 80 kg
   sent.length = 0; down = new Set([2]);
   await p.evaluate(q => localStorage.setItem('q_kabc', JSON.stringify(q)), [[1, 80], [2, 80], [3, 80]].map(([s, kg]) => ({ fn: 'logSet', payload: set(s, kg), t: Date.now() })));
@@ -1539,7 +1643,7 @@ test('Trening zrobiony bez sieci: okno z dopiskiem, zapis w kolejce; pierwsza je
   await p.click('.set[data-o="1"][data-s="1"] .ok'); await p.waitForTimeout(100);
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.evaluate(() => stopRest());
-  await p.click('#saveSess'); await p.waitForSelector('#sheet .dn-t');
+  await endSess(p); await p.waitForSelector('#sheet .dn-t');
   assert.match(await p.textContent('#sheet'), /Brak sieci: zapiszę, gdy wróci połączenie\./);
   assert.equal(await p.$('#sheet .kv'), null);
   assert.equal(await p.$$eval('#sheet .dn-t small', x => x.length), 0);
@@ -1657,6 +1761,24 @@ test('Postęp: bez historii czytelne komunikaty zamiast pustych wykresów', asyn
   await ctx.close();
 });
 
+// 4.12 (nagranie z Androida): przewinięty pasek zakładek dostawał klasę „fl” (zanikanie z lewej), a .fl to też etykieta pola
+// z display:grid; pasek przeskakiwał flex ↔ grid przy każdym przewinięciu, zakładki uciekały spod palca i dotknięcie nic nie zmieniało
+test('Postęp: przewinięty pasek zakładek zostaje w rzędzie i reaguje na dotknięcie', async () => {
+  const { ctx, p } = await page([], false, { data: PRO, touch: true });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
+  await p.tap('#nav [data-tab="postep"]');
+  await p.$eval('#postep .tabs', t => { t.scrollLeft = t.scrollWidth; });
+  await p.waitForTimeout(100);
+  const st = await p.$eval('#postep .tabs', t => [getComputedStyle(t).display, t.scrollLeft > 2, t.classList.contains('fdl')]);
+  assert.deepEqual(st, ['flex', true, true]);                                         // dalej rząd, przewinięty, zanika z lewej
+  await p.tap('[data-pt="dys"]');
+  assert.equal(await p.$eval('[data-pt="dys"]', b => b.getAttribute('aria-selected')), 'true');
+  await p.tap('[data-pt="sila"]');
+  assert.equal(await p.$eval('[data-pt="sila"]', b => b.getAttribute('aria-selected')), 'true');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 // --- uwagi klientów 12.10: „Wszystko jak w planie” i przypadkowy start czasu ---
 test('„Wszystko jak w planie”: znika po ręcznym odhaczeniu serii, wraca po wyczyszczeniu, nigdy „0 serii”', async () => {
   const calls = [];
@@ -1672,6 +1794,12 @@ test('„Wszystko jak w planie”: znika po ręcznym odhaczeniu serii, wraca po 
   assert.equal(await p.textContent('#toast'), 'Zapisano 1 serię.');
   assert.equal(calls.filter(c => c.fn === 'logSet').length, before + 1);
   assert.equal(await p.isHidden('[data-all="1"]'), true);
+  // U25: zaraz potem jedno pytanie „Jak ciężko było?”; Średnio = RPE 8 na tej serii
+  assert.match(await p.textContent('.allq[data-allq="1"] p'), /Jak ciężko było\? Jedna ocena dla 1 serii/);
+  await p.click('.allq[data-allq="1"] [data-q="S"]');
+  const rs = (await callsOf(calls, 'logSet', before + 2)).slice(-1)[0];
+  assert.deepEqual([rs.set, String(rs.rpe), rs.done], [2, '8', true]);
+  assert.equal(await p.$('.allq'), null);
   await p.reload(); await p.waitForSelector('.set[data-o="1"]');
   assert.deepEqual(p.errors, []);
   await ctx.close();
@@ -1697,13 +1825,13 @@ test('Czas treningu: przypadkowy start 2 h wcześniej → liczy od pierwszej zap
   await p.click('#t-reset'); assert.match(await p.textContent('#t-reset'), /Na pewno/);
   await p.click('#t-reset'); await p.clock.fastForward(5 * 60000); await p.clock.runFor(1100);
   assert.match(await p.textContent('#stats .clock'), /^05:0\d$/);
-  await p.click('#saveSess'); await p.waitForTimeout(0); await p.clock.runFor(300);
-  assert.equal(calls.find(c => c.fn === 'logSession').args[0].minutes, 5);
+  await endSess(p); await p.waitForTimeout(0); await p.clock.runFor(300);
+  assert.equal((await callsOf(calls, 'logSession', 1))[0].minutes, 5);
   // po zapisaniu: poprawka minut ręcznie
   await p.click('#sheet [data-close]');                                          // okno „Trening zrobiony”
   await p.waitForSelector('#smin'); assert.equal(await p.inputValue('#smin'), '5');
   assert.equal(await p.$('#t-reset'), null);
-  await p.fill('#smin', '62'); await p.click('#saveSess'); await p.clock.runFor(300);
+  await p.fill('#smin', '62'); await endSess(p); await p.clock.runFor(300);
   assert.equal(calls.filter(c => c.fn === 'logSession').pop().args[0].minutes, 62);
   assert.deepEqual(await a11y(p), []);
   assert.deepEqual(p.errors, []);
@@ -1773,6 +1901,78 @@ test('offline: czcionki i lib.js z pamięci service workera', async () => {
   for (const f of ['/lib.js', '/fonts/big-shoulders-display-latin-wght-normal.woff2', '/fonts/instrument-sans-latin-ext-wght-normal.woff2'])
     assert.ok(cached.includes(f), 'w pamięci: ' + f);
   await ctx.close();
+});
+
+// W1 przeglądu dostępności (3.12): przy słabym zasięgu „sieć najpierw” czekała na każdy plik (start 72 s)
+const swPub = v => fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8').replace("const VERSION = 'dev';", "const VERSION = '" + v + "';");   // jak pages.yml
+const swReady = async p => { await p.evaluate(() => navigator.serviceWorker.ready); if (!(await p.evaluate(() => !!navigator.serviceWorker.controller))) await p.reload(); await p.waitForFunction(() => !!navigator.serviceWorker.controller); };
+test('słaby zasięg: aplikacja startuje z pamięci telefonu, sieć nie blokuje plików', async () => {
+  SRV.ovr = { '/sw.js': swPub('v1-test') };
+  const { ctx, p } = await page([]);
+  try {
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]'); await swReady(p);
+    SRV.slow = 8000; SRV.hits = [];   // każdy plik ze strony odpowiada po 8 s
+    const t0 = Date.now();
+    await p.reload({ waitUntil: 'commit' }); await p.waitForSelector('.set[data-o="1"]', { timeout: 4000 });
+    const ms = Date.now() - t0;
+    assert.ok(ms < 3000, 'start ' + ms + ' ms (dawniej 8 s × każdy plik)');
+    assert.deepEqual(SRV.hits.filter(h => h !== '/sw.js'), [], 'pliki aplikacji bez sieci (sprawdzana tylko nowa wersja sw.js)');
+    // adres z kluczem nie trafia do pamięci telefonu jako osobny wpis
+    const keys = await p.evaluate(async () => { const c = await caches.open((await caches.keys())[0]); return (await c.keys()).map(r => r.url); });
+    assert.deepEqual(keys.filter(u => /[?&]k=/.test(u)), []);
+  } finally { SRV.slow = 0; SRV.ovr = {}; await ctx.close(); }
+});
+
+test('nowa publikacja dociera: nowa VERSION w sw.js = komplet świeżych plików, stara pamięć usunięta', async () => {
+  SRV.ovr = { '/sw.js': swPub('v1-test') };
+  const { ctx, p } = await page([]);
+  try {
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]'); await swReady(p);
+    // bez publikacji ta sama wersja z pamięci, nawet gdy plik na serwerze się zmienił
+    const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
+    SRV.ovr['/index.html'] = SRV.ovr['/'] = html.replace('</body>', '<i id="nowa-wersja" hidden></i></body>');
+    await p.reload(); await p.waitForSelector('.set[data-o="1"]');
+    assert.equal(await p.$('#nowa-wersja'), null);
+    // numer wersji w Pomocy (z service workera)
+    await p.click('#help-b'); await p.waitForFunction(() => /v1-test/.test((document.querySelector('#sheet [data-ver]') || {}).textContent || ''));
+    await p.evaluate(() => closeSheet());
+    // publikacja: nowa VERSION → przeglądarka pobiera nowy sw.js, on komplet plików do nowej pamięci i czeka (3.12, U4: bez cichej podmiany)
+    SRV.ovr['/sw.js'] = swPub('v2-test');
+    await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
+    await p.waitForSelector('#nv:not([hidden])');                                // pasek „Jest nowa wersja · Odśwież”
+    const keys = () => p.evaluate(async () => (await caches.keys()).sort().join());
+    assert.equal(await keys(), 'trening-v1-test,trening-v2-test', 'nowa wersja czeka, stara jeszcze działa');
+    assert.equal(await p.$('#nowa-wersja'), null);
+    // przy otwartej klawiaturze pasek znika (nie zasłania wpisywania)
+    await p.focus('.set[data-o="1"][data-s="1"] .kg'); assert.equal(await p.isVisible('#nv'), false);
+    await p.evaluate(() => document.activeElement.blur()); await p.waitForSelector('#nv:not([hidden])');
+    await Promise.all([p.waitForEvent('load'), p.click('#nv-go')]);
+    await p.waitForSelector('.set[data-o="1"]');
+    assert.ok(await p.$('#nowa-wersja'), 'nowa wersja po „Odśwież”');
+    for (let i = 0; i < 100 && (await keys()) !== 'trening-v2-test'; i++) await p.waitForTimeout(100);
+    assert.equal(await keys(), 'trening-v2-test', 'stara pamięć usunięta');
+    // bez dotknięcia paska: nowa wersja wchodzi sama przy następnym otwarciu
+    SRV.ovr['/index.html'] = SRV.ovr['/'] = html.replace('</body>', '<i id="wersja-3" hidden></i></body>');
+    SRV.ovr['/sw.js'] = swPub('v3-test');
+    await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
+    await p.waitForSelector('#nv:not([hidden])'); await p.click('#nv-x'); assert.equal(await p.isVisible('#nv'), false);
+    await p.reload(); await p.waitForSelector('#wersja-3', { state: 'attached', timeout: 15000 });
+    assert.deepEqual(p.errors, []);
+  } finally { SRV.ovr = {}; await ctx.close(); }
+});
+test('nowa publikacja po starym sw.js bez paska „Jest nowa wersja”: wchodzi od razu jak dawniej', async () => {
+  const old = swPub('v1-stary').replace('c.put(PROMPT, new Response(\'1\'))', 'Promise.resolve()');   // jak sw.js sprzed 3.12: bez znacznika PROMPT
+  assert.notEqual(old, swPub('v1-stary'));
+  SRV.ovr = { '/sw.js': old };
+  const { ctx, p } = await page([]);
+  try {
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]'); await swReady(p);
+    SRV.ovr['/sw.js'] = swPub('v2-test');
+    await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
+    const keys = () => p.evaluate(async () => (await caches.keys()).join());
+    for (let i = 0; i < 100 && (await keys()) !== 'trening-v2-test'; i++) await p.waitForTimeout(100);
+    assert.equal(await keys(), 'trening-v2-test', 'bez czekania: stara wersja nie umie pokazać paska');
+  } finally { SRV.ovr = {}; await ctx.close(); }
 });
 
 test('blokada obcych skryptów (CSP, punkt 14 przeglądu v80): bez skryptów w HTML, wstrzyknięty kod i obcy adres zablokowane', async () => {
@@ -1900,6 +2100,49 @@ test('Komentarze trenera: przeczytane na serwerze widać na innym urządzeniu, o
   await d.ctx.close();
 });
 
+// 5.12: przeczytane z odpowiedzią albo starsze niż 2 tyg. w zwiniętej karcie „Archiwum” na dole (lib noteArch)
+test('Komentarze trenera: archiwum przeczytanych na dole, nowe i bez odpowiedzi na górze, „Wszystko przeczytane”', async () => {
+  const L = require('../web/lib.js'), n7 = PROG.sessions.length - 1;            // tydzień 7 = ostatni zrobiony (8 dni temu)
+  const logs = PROG.logs.map(l => l.id === 'robert|7|T1|1|1' ? Object.assign({}, l, { komentarz_trenera: 'Kolana na zewnątrz' })
+    : l.id === 'robert|1|T1|1|1' ? Object.assign({}, l, { komentarz_trenera: 'Stary bez odpowiedzi' }) : l);
+  const ses = PROG.sessions.map((s, i) => i === n7 - 1 ? Object.assign({}, s, { komentarz_trenera: 'Lżejszy tydzień ok', odpowiedz_klienta: 'Ok', odpowiedz_at: s.data }) : s);
+  const read = L.coachNotes(logs, ses).map(n => n.key);
+  const mk = (sess, cnRead) => Object.assign({}, PROG, { logs, sessions: sess, cfg: Object.assign({}, PROG.cfg, { cnRead }) });
+  const { ctx, p } = await page([], false, { data: mk(ses, read) });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
+  await p.click('#nav [data-tab="trener"]'); await p.waitForSelector('#trener #cn-arch');
+  const top = await p.$$eval('#trener > details.cw:not(.cw-ar) .cn-l li p', a => a.map(e => e.textContent));
+  assert.deepEqual(top, ['Kolana na zewnątrz']);                                 // przeczytany bez odpowiedzi z 8 dni: na górze
+  assert.equal(await p.$eval('#cn-arch', d => d.open), false);
+  assert.match(await p.textContent('#cn-arch summary'), /Archiwum\s*2 komentarze · przeczytane/);
+  assert.deepEqual(await p.$$eval('#cn-arch .cn-l li p', a => a.map(e => e.textContent)), ['Lżejszy tydzień ok', 'Ok', 'Stary bez odpowiedzi']);
+  await p.click('#cn-arch summary');
+  assert.equal(await p.$$eval('#cn-arch details.cw.in', d => d.every(x => !x.open)), true);   // tygodnie w archiwum zwinięte
+  assert.deepEqual(await a11y(p), []);
+  for (const dark of [false, true]) {
+    await p.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'trener-archiwum-' + (dark ? 'ciemny' : 'jasny') + '.png') }); }
+  }
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+  // wszystko przeczytane i z odpowiedzią: „Wszystko przeczytane” zamiast starego komentarza na górze
+  const lg2 = logs.map(l => l.komentarz_trenera ? Object.assign({}, l, { odpowiedz_klienta: 'Dzięki', odpowiedz_at: l.data }) : l);
+  const t2 = await page([], false, { data: Object.assign(mk(ses, read), { logs: lg2 }) });
+  await t2.p.goto(base + '?k=kabc'); await t2.p.waitForSelector('.set');
+  await t2.p.click('#nav [data-tab="trener"]'); await t2.p.waitForSelector('#trener .cw-ok');
+  assert.match(await t2.p.textContent('#trener .cw-ok'), /Wszystko przeczytane/);
+  assert.equal(await t2.p.$$eval('#trener > details.cw:not(.cw-ar)', d => d.length), 0);
+  assert.match(await t2.p.textContent('#cn-arch summary'), /3 komentarze/);
+  await t2.ctx.close();
+  // nowy (nieprzeczytany) z odpowiedzią zostaje na górze z „NOWE”
+  const t3 = await page([], false, { data: mk(ses, []) });
+  await t3.p.goto(base + '?k=kabc'); await t3.p.waitForSelector('.set');
+  await t3.p.click('#nav [data-tab="trener"]'); await t3.p.waitForSelector('#trener .cw-new');
+  assert.equal(await t3.p.$('#cn-arch'), null);
+  assert.equal(await t3.p.$$eval('#trener .cw-new', a => a.length), 3);
+  await t3.ctx.close();
+});
+
 test('Film z komentarza trenera: ▶ Film i chwile otwierają odtwarzacz (filmPart kawałkami), przewijanie, bez sieci komunikat', async () => {
   const FILMB = fs.readFileSync(path.join(__dirname, 'fixtures', 'film.webm')), half = Math.ceil(FILMB.length / 2);
   const data = Object.assign({}, PROG, { logs: PROG.logs.map((l, i) => i === 0 ? Object.assign({}, l, { komentarz_trenera: '0:01,5 Kolano do środka\nBez czasu', film_link: 'https://drive.google.com/file/d/abcdefghijklmnopqrstuv/view' }) : l) });
@@ -1920,8 +2163,8 @@ test('Film z komentarza trenera: ▶ Film i chwile otwierają odtwarzacz (filmPa
   await p.click('.cnote .cn-fb'); await p.waitForSelector('#fv-v:not([hidden])');
   assert.equal(calls.filter(c => c.fn === 'filmPart').length, 2);                 // drugi raz z pamięci strony
   await p.click('#sheet [data-close]');
-  // komentarz bez filmu albo do treningu: bez przycisków
-  await p.click('#nav [data-tab="trener"]'); await p.waitForSelector('#trener .cn-l');
+  // komentarz bez filmu albo do treningu: bez przycisków; obejrzany film = przeczytany, a komentarz z tygodnia 1 jest starszy niż 2 tyg.: archiwum (5.12)
+  await p.click('#nav [data-tab="trener"]'); await p.click('#cn-arch > summary'); await p.click('#cn-arch .cw.in > summary'); await p.waitForSelector('#trener .cn-l');
   assert.equal(await p.$$eval('#trener .cn-fb', b => b.length), 1);
   await ctx.setOffline(true);
   await p.evaluate(() => { FVC.clear(); });
@@ -1980,7 +2223,7 @@ test('Odpowiedź na komentarz trenera: pisanie, wysyłka (replyNote), zmiana, us
   await p.click(rep('S|' + sesId) + ' [data-rep-x]');
   assert.equal(calls.filter(c => c.fn === 'replyNote').length, 1);
   await p.click(rep('S|' + sesId) + ' [data-rep-ed]'); await p.click(rep('S|' + sesId) + ' [data-rep-del]');
-  assert.deepEqual(calls.filter(c => c.fn === 'replyNote').pop().args[0], { kind: 'S', id: sesId, text: '' });
+  assert.deepEqual((await callsOf(calls, 'replyNote', 2)).pop(), { kind: 'S', id: sesId, text: '' });
   assert.equal((await p.textContent(rep('S|' + sesId) + ' button')).trim(), 'Odpowiedz');
   // pusta odpowiedź nic nie wysyła
   await p.click(rep('S|' + sesId) + ' [data-rep-ed]'); await p.click(rep('S|' + sesId) + ' [data-rep-go]');
@@ -2057,6 +2300,7 @@ test('Karta ćwiczenia: wiersze „+”, kg → talerze, zmiana na kolejne serie
   assert.equal(await p.textContent('#stats .clock'), '–');
   await p.click('[data-all="1"]');
   assert.match(await p.textContent('#stats .clock'), /^00:0\d$/);                 // pierwsza zapisana seria liczy od teraz
+  await p.click('.allq [data-q=""]');                                              // „Jak ciężko było?” → Pomiń: serie bez oceny
   await p.waitForSelector('.card[data-card="1"].fold', { timeout: 3000 });        // ostatnia seria → ćwiczenie się zwija
   assert.match(await p.textContent('.card[data-card="1"] .fsum'), /^3 z 3 serii · [\d ]+ kg · ✓ · {2}pierwszy wynik$/);
   assert.equal(await p.getAttribute('.card[data-card="1"] .fold-b', 'aria-expanded'), 'false');
@@ -2177,6 +2421,13 @@ test('Własny trening: Plan → wyszukiwarka z bazy, własna nazwa, zapis W1, tr
   await p.click('#ow-list [data-tm="3"]');
   assert.equal(await p.inputValue('#ow-list [data-i="3"][data-f="reps"]'), '30');
   assert.match(await p.textContent('#ow-list .ow-it:last-child'), /sek\./);
+  // kolejne dotknięcie: dystans (3.12, np. Carry) → „metry”, 20; następne wraca do powtórzeń; zostaje na czas
+  await p.click('#ow-list [data-tm="3"]');
+  assert.equal(await p.inputValue('#ow-list [data-i="3"][data-f="reps"]'), '20');
+  assert.match(await p.textContent('#ow-list .ow-it:last-child'), /metry/);
+  await p.click('#ow-list [data-tm="3"]');
+  assert.equal(await p.inputValue('#ow-list [data-i="3"][data-f="reps"]'), '10');
+  await p.click('#ow-list [data-tm="3"]');
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, 'wlasny-partie-czas.png') });
   await p.click('#ow-save'); await p.waitForSelector('#sheet', { state: 'hidden' });
@@ -2213,10 +2464,11 @@ test('Błędy aplikacji: zgłoszenie do arkusza, ten sam błąd raz dziennie', a
   const { ctx, p } = await page(calls);
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   await p.evaluate(() => { setTimeout(() => { throw new Error('test błędu'); }, 0); setTimeout(() => { throw new Error('test błędu'); }, 5); });
-  await p.waitForTimeout(300);
+  await callsOf(calls, 'logError'); await p.waitForTimeout(300);   // drugie zgłoszenie miałoby czas dojść
   const e = calls.filter(c => c.fn === 'logError').map(c => c.args[0]);
   assert.equal(e.length, 1);
   assert.equal(e[0].kind, 'js'); assert.match(e[0].msg, /test błędu/);
+  assert.equal(typeof e[0].ver, 'string');   // numer wersji z sw.js (pusty, gdy strona bez service workera)
   await ctx.close();
 });
 
@@ -2527,7 +2779,7 @@ for (const scheme of ['light', 'dark']) test(`Obwód ${scheme}: ramka A1–A3, �
   assert.equal(await p.textContent('.grp-now'), 'Teraz: A3 · Plank. Potem przerwa.');
   await p.click('.set[data-o="4"][data-s="1"] .ok'); await p.waitForTimeout(80);
   assert.equal(await p.isVisible('#rest'), true);                                // koniec rundy → przerwa 1:30
-  assert.equal(await p.textContent('#rlbl'), 'Przerwa · Obwód A · przed rundą 2');
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa · przed rundą 2');
   assert.match(await p.textContent('#rtime'), /^1:(30|29)$/);
   assert.equal(await p.textContent('.grp-r'), 'runda 2 z 2 · przerwa po rundzie');
   assert.deepEqual(await now(), ['2/2']);
@@ -2539,13 +2791,13 @@ for (const scheme of ['light', 'dark']) test(`Obwód ${scheme}: ramka A1–A3, �
   await p.click('.set[data-o="2"][data-s="1"] .ok');
   for (const o of [2, 3, 4]) { await p.click(`.set[data-o="${o}"][data-s="2"] .ok`); await p.waitForTimeout(60); }
   assert.equal(await p.textContent('.grp-r'), 'zrobione ✓');
-  assert.equal(await p.textContent('#rlbl'), 'Przerwa · Obwód A');
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');
   await p.click('#rest [data-r="0"]');
   await p.click('.set[data-o="5"][data-s="1"] .ok'); await p.waitForTimeout(80);   // poza obwodem jak dotąd: przerwa B 1:30 po każdej serii
-  assert.equal(await p.textContent('#rlbl'), 'Przerwa · Hammer Curl');
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');
   const sets = calls.filter(c => c.fn === 'logSet').map(c => c.args[0]);
   assert.deepEqual((({ week, day, order, set, name, reps, kg, done }) => ({ week, day, order, set, name, reps, kg, done }))(sets.find(x => x.order === 4 && x.set === 1)),
-    { week: 1, day: 'T1', order: 4, set: 1, name: 'Plank', reps: 30, kg: '', done: true });       // payload serii jak w zwykłym ćwiczeniu
+    { week: 1, day: 'T1', order: 4, set: 1, name: 'Plank', reps: 30, kg: 'BW', done: true });     // payload serii jak w zwykłym ćwiczeniu (5.12: plan bez kg → BW)
   assert.deepEqual(p.external, []); assert.deepEqual(p.errors, []);
   await ctx.close();
 });
@@ -2822,17 +3074,17 @@ test('Timer przerwy: pasek na górnej krawędzi, ostatnie 10 s na czerwono z „
   await p.click('.set[data-o="1"][data-s="1"] .ok'); await p.waitForSelector('#rest:not([hidden])');
   const g = await p.evaluate(() => { const r = document.querySelector('#rest').getBoundingClientRect(), b = document.querySelector('.rbar').getBoundingClientRect(); return [Math.round(b.top - r.top), Math.round(b.height), Math.round(b.width - r.width)]; });
   assert.deepEqual(g, [0, 8, 0]);                                              // pasek: sama góra, 8 px, cała szerokość
-  assert.match(await p.textContent('#rlbl'), /^Przerwa · /);
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');
   assert.equal(await p.$eval('#rest', e => e.classList.contains('end')), false);
   const amber = await p.$eval('#rtime', e => getComputedStyle(e).color);
   await p.evaluate(() => { REST.end = Date.now() + 8400; restTick(); });       // zostało 8 s
   assert.equal(await p.$eval('#rest', e => e.classList.contains('end')), true);
-  assert.match(await p.textContent('#rlbl'), /^Zaraz koniec · /);
+  assert.equal(await p.textContent('#rlbl'), 'Zaraz koniec');
   assert.notEqual(await p.$eval('#rtime', e => getComputedStyle(e).color), amber);
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.$eval('#toast', e => e.style.display = 'none'); await p.screenshot({ path: path.join(SCREENS, 'przerwa-koniec.png'), clip: { x: 0, y: 844 - 170, width: 390, height: 170 } }); }
   await p.click('#rest [data-r="15"]');                                        // +15 s → znów zwykła przerwa
   assert.equal(await p.$eval('#rest', e => e.classList.contains('end')), false);
-  assert.match(await p.textContent('#rlbl'), /^Przerwa · /);
+  assert.equal(await p.textContent('#rlbl'), 'Przerwa');
   await p.click('#rest [data-r="0"]');
   assert.equal(await p.$eval('#rest', e => e.classList.contains('end')), false);
   assert.deepEqual(p.errors, []);
@@ -3281,6 +3533,32 @@ test('Animacja otwarcia: przy ograniczeniu ruchu i bez dostępu do pamięci tele
   await c.ctx.close();
 });
 
+// obwódka podpowiedzi przy ? i „⋯” w górnym pasku (5.12): przyciski stoją przy prawej krawędzi (margines −10 px), więc
+// obwódka na zewnątrz 44-pikselowego pola wychodziła za ekran (iPad: ucięta z prawej i z góry); teraz cała w ekranie i w pasku
+for (const [vp, w, h] of [['tel', 390, 844], ['ipad', 820, 1180], ['ipad-poziomo', 1180, 820]])
+test(`podpowiedź w górnym pasku (${vp}): obwódka przy ? i „⋯” mieści się w ekranie`, async () => {
+  const { ctx, p } = await page([], false, { tips: true, scheme: 'dark' });
+  await p.setViewportSize({ width: w, height: h });
+  await p.addInitScript(() => { try { localStorage.setItem('tip_kabc', '["seria","boj","wiecej","kamera","dzien","stoper","latwiej","odpowiedz"]'); localStorage.setItem('nw_kabc', '["*"]'); } catch (e) {} });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#tip:not([hidden])');
+  const ring = () => p.evaluate(() => {
+    const el = document.querySelector('.tipring'), on = x => { const c = getComputedStyle(x); return c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0; };
+    const o = [el, ...el.querySelectorAll('*')].find(on), c = getComputedStyle(o), r = o.getBoundingClientRect(), d = parseFloat(c.outlineWidth) + parseFloat(c.outlineOffset);
+    const hb = document.querySelector('header').getBoundingClientRect(), t = document.querySelector('#tip').getBoundingClientRect();
+    return { id: el.id, l: r.left - d, r: r.right + d, t: r.top - d, b: r.bottom + d, vw: document.documentElement.clientWidth, hb: hb.bottom, tl: t.left, tr: t.right, tt: t.top };
+  });
+  for (const id of ['help-b', 'umore']) {
+    const g = await ring();
+    assert.equal(g.id, id);
+    assert.ok(g.l >= 0 && g.r <= g.vw && g.t >= 0 && g.b <= g.hb, JSON.stringify(g));         // cała obwódka w ekranie i w pasku
+    assert.ok(g.tl >= 0 && g.tr <= g.vw && g.tt >= g.b, JSON.stringify(g));                  // dymek w ekranie, pod obwódką
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `podpowiedz-pasek-${id}-${vp}.png`) }); }
+    await p.click('#tip-ok');
+  }
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 for (const [mode, data] of [['prosty', DATA], ['pro', PRO]]) for (const scheme of ['light', 'dark'])
 test(`podpowiedzi przy pierwszym użyciu (${mode}, ${scheme}): po kolei, każda raz, „Rozumiem” albo użycie elementu`, async () => {
   const calls = [];
@@ -3438,7 +3716,7 @@ test('PROSTY bez żargonu: „Podniesione” zamiast „Tonaż”, zakładka „
 
 for (const [mode, simple, scheme] of [['pro', false, 'light'], ['prosty', true, 'dark']])
 test(`„★ Pierwszy wynik” (${mode}, ${scheme}): ćwiczenie główne bez historii, bez porównania; nie trafia do rekordów w „Trening zrobiony”`, async () => {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = isoLocal(new Date());
   const R = (o, name, x) => Object.assign({ week: 1, day: 'T1', title: 'Boje', date: today, order: o, name, prio: 'A', sets: 2, reps: '3', pct: null, kg: 90, rpe: '', note: '', extra: 0, drop: 0 }, x || {});
   const data = { cfg: { name: 'Robert', pain: false, simple, extra: 1 }, plan: [R(1, 'Hang Power Clean'), R(2, 'Wiosłowanie', { reps: '8', kg: 60 })], logs: [], sessions: [] };
   const { ctx, p } = await page([], false, { data, scheme });
@@ -3596,6 +3874,26 @@ test('Tryb skupienia: przesunięcie palcem zmienia ćwiczenie; zrzuty PROSTY / P
   }
 });
 
+// 5.12 nagranie Damiana: pasek dni schowany w trybie skupienia (display:none) po chwili „przewijał się” do pierwszego tygodnia
+// taśmy (szerokość 0 → środek = pierwszy dzień), wracał jako nowy element bez fx-off i stawał między „Od trenera” a ćwiczeniem
+test('Tryb skupienia: schowany pasek dni nie wraca i nie zmienia tygodnia', async () => {
+  const data = Object.assign({}, PLANNED, { plan: PLANNED.plan.concat(ROW(8, 'T2', '2026-10-14', 2, 40)) });   // tryb skupienia: co najmniej 2 ćwiczenia
+  const { ctx, p } = await page([], false, { data });
+  await ctx.addInitScript(() => { try { localStorage.setItem('fx_kabc', '1'); } catch (e) {} });
+  await p.clock.setFixedTime(new Date('2026-10-14T09:00:00'));                    // jednostka 8 T2, taśma od 28.09
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#fx');
+  const wk = () => p.$$eval('#main > .wk', w => w.map(e => (e.offsetParent !== null) + '|' + e.querySelector('.wk-t small').textContent));
+  const before = await wk();
+  await p.$eval('#main .wk-s', s => { s.dispatchEvent(new Event('scroll')); s.dispatchEvent(new Event('scrollend')); });   // jak po odświeżeniu w Chrome na Androidzie
+  await p.waitForTimeout(400);
+  assert.deepEqual(await wk(), before);
+  assert.ok(before.every(x => x.startsWith('false|')), 'pasek dni schowany w trybie skupienia');
+  await p.click('#fx-list'); await p.waitForTimeout(300);
+  assert.ok((await wk()).every(x => x.startsWith('true|')), 'na całej liście pasek widać');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 // „karty w ręku”: karta idzie za palcem po łuku, spod spodu sąsiednia (kopia bez id), po puszczeniu stara odjeżdża, nowa wjeżdża; kopie znikają
 for (const scheme of ['light', 'dark']) test(`Tryb skupienia ${scheme}: przejście po łuku jak karty w ręku`, async () => {
   const { ctx, p } = await page([], false, { scheme, motion: true });
@@ -3646,6 +3944,13 @@ for (const scheme of ['light', 'dark']) test(`Trener ${scheme}: „Panel trenera
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }
+  // „Mój trening” trenera bez tr_dev (aplikacja z ikony na iPadzie ma osobną pamięć): przycisk z cfg.coach od serwera
+  const { ctx, p } = await page([], false, { scheme, data: Object.assign({}, DATA, { cfg: Object.assign({}, DATA.cfg, { coach: true }) }) });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.card');
+  await p.click('#nav [data-tab="trener"]');
+  assert.equal(await p.getAttribute('#trener .trp', 'href'), 'trener.html');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
 });
 
 // 30.11: urządzenie trenera z „Mój trening” (tr_own): link klienta = „Widok klienta” bez nadpisania klucza, bez linku = plan trenera
@@ -3855,7 +4160,7 @@ for (const [mode, scheme] of [['PRO', 'light'], ['PROSTY', 'dark']]) test(`Rozgr
   await ctx.close();
 });
 test('Prowadź: ćwiczenie z masą ciała i na czas (+ Ćwiczenie, zmień plan), − / + seria robocza', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (order, name, prio, kg, reps) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets: 3, reps, pct: null, kg, rpe: '', note: '', extra: 1, drop: 0, block: 'B2' });
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
     plan: [ex(1, 'Przysiad tylny', 'A', 85, '5'), ex(2, 'Plank', 'B', 'BW', '30 s')],
@@ -3883,9 +4188,12 @@ test('Prowadź: ćwiczenie z masą ciała i na czas (+ Ćwiczenie, zmień plan),
     // zmień plan: Plank ma już BW i czas
     await p.click('[data-tplan="2"]');
     assert.equal(await p.getAttribute('[data-kbw="bw"]', 'aria-pressed'), 'true');
-    assert.equal(await p.getAttribute('[data-ktm="1"]', 'aria-pressed'), 'true');
+    assert.equal(await p.getAttribute('[data-ktm="s"]', 'aria-pressed'), 'true');
     assert.equal(await p.inputValue('#tp-reps'), '30'); assert.equal(await p.isDisabled('#tp-kg'), true);
     assert.equal(await p.textContent('#tp-rl'), 'Sekundy');
+    await p.click('[data-ktm="m"]'); assert.equal(await p.textContent('#tp-rl'), 'Metry');   // dystans (3.12)
+    assert.equal(await p.getAttribute('[data-ktm="s"]', 'aria-pressed'), 'false');
+    await p.click('[data-ktm="s"]');
     // priorytet i połączenie z poprzednim (obwód: oba ćwiczenia dostają tę samą literę)
     assert.equal(await p.getAttribute('[data-kpr="B"]', 'aria-pressed'), 'true');
     await p.click('[data-kpr="K"]'); await p.click('[data-klink]'); await p.click('#tp-ok');
@@ -3893,7 +4201,7 @@ test('Prowadź: ćwiczenie z masą ciała i na czas (+ Ćwiczenie, zmień plan),
     assert.deepEqual(calls.filter(c => c.fn === 'trPlan')[1].args[1].ex, [{ order: 2, prio: 'K', circuit: 'A' }, { order: 1, circuit: 'A' }]);
     // + Ćwiczenie: Squat Hold, masa ciała, na czas 3 × 20 s
     await p.click('#fx-add'); await p.fill('#ed-q', 'squat h'); await p.waitForSelector('#ed-res [data-n]'); await p.click('#ed-res [data-n]');
-    await p.click('[data-kbw="bw"]'); await p.click('[data-ktm="1"]'); await p.fill('#ed-reps', '20');
+    await p.click('[data-kbw="bw"]'); await p.click('[data-ktm="s"]'); await p.fill('#ed-reps', '20');
     assert.equal(await p.getAttribute('[data-kpr="A"]', 'aria-pressed'), 'true');
     await p.click('[data-klink]');
     assert.equal(await p.textContent('#ed-rl'), 'Sekundy');
@@ -3927,7 +4235,7 @@ test('Rozgrzewka: „+ rozgrzewka” podsuwa kolejny krok propozycji, potem pust
 });
 
 test('Prowadź trening (tryb trenera): bilet trenera zamiast klucza, notatka, zmiana planu, + Ćwiczenie; bez biletu logowanie', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (week, date, order, name, prio, kg) => ({ week, day: 'T1', title: 'Nogi', date, order, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
     plan: [ex(12, day(-7), 1, 'Przysiad tylny', 'A', 82.5), ex(12, day(-7), 2, 'Martwy ciąg rumuński', 'B', 70), ex(13, day(0), 1, 'Przysiad tylny', 'A', 85), ex(13, day(0), 2, 'Martwy ciąg rumuński', 'B', 70)],
@@ -3952,7 +4260,7 @@ test('Prowadź trening (tryb trenera): bilet trenera zamiast klucza, notatka, zm
     assert.equal(await p.isHidden('#nav [data-tab="dysp"]'), true);
     assert.equal(await p.isHidden('#nav [data-tab="trener"]'), true);
     await p.click('.set[data-o="1"][data-s="1"] .ok');
-    await p.waitForFunction(() => document.querySelector('.tnote textarea'));
+    await p.click('.tnote [data-tno]');                                            // notatka zwinięta do jednej linii (U8): dotknięcie otwiera pole
     await p.fill('.tnote textarea', 'Kolana lepiej. Zostajemy na 85.'); await p.click('[data-tnp="1"]'); await p.click('[data-tns]');
     await p.click('[data-tplan="1"]'); await p.fill('#tp-kg', '87,5'); await p.click('#tp-ok');
     await p.waitForTimeout(300);
@@ -3973,7 +4281,7 @@ test('Prowadź trening (tryb trenera): bilet trenera zamiast klucza, notatka, zm
 });
 
 test('Prowadź: „wstecz” telefonu zamyka okno (np. „⋯” ćwiczenia) i zostaje przy kliencie, a nie wraca do panelu', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (order, name, prio, kg) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
     plan: [ex(1, 'Przysiad tylny', 'A', 85), ex(2, 'Martwy ciąg rumuński', 'B', 70)], logs: [], sessions: [] };
@@ -4002,8 +4310,132 @@ test('Prowadź: „wstecz” telefonu zamyka okno (np. „⋯” ćwiczenia) i z
   await ctx.close();
 });
 
+test('napis stanu (3.12, U2/U3/U24): godzina danych, brak połączenia z kolejką, okno „Połączenie”; w „Prowadź” seria zapisana przez klienta', async () => {
+  const day = n => dayRel(n);
+  const ex = (order, name, prio, kg) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
+  const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
+    plan: [ex(1, 'Przysiad tylny', 'A', 85), ex(2, 'Martwy ciąg rumuński', 'B', 70)], logs: [], sessions: [] };
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const JWT = b64({ alg: 'none' }) + '.' + b64({ exp: Math.floor(Date.now() / 1000) + 3600, email: 't@example.com' }) + '.sig';
+  const calls = []; let down = false;
+  const { ctx, p } = await page(calls, false, { data: () => JSON.parse(JSON.stringify(LD)) });
+  await ctx.addInitScript(j => { try { localStorage.setItem('tr_tok', j); } catch (e) {} }, JWT);
+  await ctx.route('**/macros/**', r => down ? r.abort() : r.fallback());
+  await p.goto(base + '?prowadz=ania&j=13%7CT1'); await p.waitForSelector('.set[data-o="1"]');
+  // na bieżąco: kropka i godzina, bez pigułki ostrzeżenia
+  await p.waitForFunction(() => document.querySelector('#sync').dataset.st === 'ok');
+  assert.match(await p.innerText('#sync'), /^● \d\d:\d\d$/);                 // telefon: bez „Na bieżąco · ”
+  assert.equal(await p.$eval('#sync', e => e.classList.contains('warn')), false);
+  // klient zapisał serię u siebie: po odświeżeniu obwódka i dopisek przy tej serii
+  LD.logs.push({ id: 'ania|13|T1|1|1', tydzien: 13, jednostka: 'T1', data: day(0), nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: 1, kg: 85, powt: 5, rpe: 8, wykonane: 'TAK', typ: '', autor: 'klient' });
+  await p.evaluate(() => refreshData());
+  await p.waitForSelector('.set.fresh[data-o="1"][data-s="1"] + .fresh-n');
+  assert.match(await p.textContent('.fresh-n'), /Ania · zapisane u siebie \d\d:\d\d/);
+  // brak połączenia: zapis idzie do kolejki, napis = pigułka z liczbą zapisów
+  down = true;
+  await p.click('.set[data-o="1"][data-s="2"] .ok');
+  await p.waitForFunction(() => document.querySelector('#sync').dataset.st === 'queue');
+  assert.match(await p.textContent('#sync'), /^ ?1 zapis czeka$/);
+  assert.equal(await p.$eval('#sync', e => e.classList.contains('warn')), true);
+  // dotknięcie: okno z wyjaśnieniem; „Spróbuj teraz” bez sieci = komunikat, zapis dalej w kolejce
+  await p.click('#sync'); await p.waitForSelector('#sheet:not([hidden]) #cn-try');
+  assert.match(await p.textContent('#sheet'), /Zapisy czekają[\s\S]*1 zapis jest w telefonie[\s\S]*Wersja aplikacji/);
+  await p.click('#cn-try'); await p.waitForFunction(() => /Spróbuj za chwilę/.test(document.querySelector('#toast').textContent));
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('q_L_ania')).length), 1);
+  // sieć wraca: kolejka wysłana, znowu kropka
+  down = false;
+  await p.click('#sync'); await p.click('#cn-try');
+  await p.waitForFunction(() => document.querySelector('#sync').dataset.st === 'ok');
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('q_L_ania') || '[]').length), 0);
+  // iPad: z podpisem
+  await p.setViewportSize({ width: 1180, height: 820 });
+  assert.match(await p.textContent('#sync'), /Na bieżąco · \d\d:\d\d/);
+  assert.ok(await p.isVisible('#sync .syl'));
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('PR 2 przeglądu UX (4.12): „⋯ → Popraw zapisane serie” i „Zmień plan…”, „seria w planie”, notatka przed 1. serią, „Zakończ” z niezapisanymi', async () => {
+  const day = n => dayRel(n);
+  const ex = (order, name, prio, kg, reps) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets: 3, reps, pct: null, kg, rpe: '', note: '', extra: 1, drop: 0, block: 'B2' });
+  const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
+    plan: [ex(1, 'Przysiad tylny', 'A', 85, '5'), ex(2, 'Wykroki', 'B', 20, '8')],
+    logs: [1, 2, 3].map(s => ({ id: 'ania|13|T1|1|' + s, tydzien: 13, jednostka: 'T1', data: day(0), nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: s, kg: 85, powt: 5, rpe: 8, wykonane: 'TAK', typ: '', zapisano: day(0) + 'T07:00:00.000Z' })),
+    sessions: [] };
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const JWT = b64({ alg: 'none' }) + '.' + b64({ exp: Math.floor(Date.now() / 1000) + 3600, email: 't@example.com' }) + '.sig';
+  const calls = []; const { ctx, p } = await page(calls, false, { data: LD });
+  await ctx.addInitScript(j => { try { localStorage.setItem('tr_tok', j); } catch (e) {} }, JWT);
+  await p.goto(base + '?prowadz=ania&j=13%7CT1'); await p.waitForSelector('.set[data-o="2"]');
+  if (await p.$('#fx')) await p.click('#fx-list');                                         // cała lista (przycisk w pasku kroków; w „⋯” tylko włączenie trybu skupienia)
+  assert.match(await p.textContent('[data-tsets="2"][data-d="1"]'), /\+ seria w planie/);   // U7: zmiana planu, nie seria klienta
+  // U1: przysiad ma zapisane serie → „Popraw zapisane serie” na górze „⋯”; wykroki bez zapisanych serii → tylko „Zmień plan…”
+  await p.click('[data-more="1"]');
+  assert.deepEqual(await p.$$eval('#sheet .opts .opt', a => a.slice(0, 2).map(b => b.dataset.mfix ? 'fix' : b.dataset.mplan ? 'plan' : b.textContent)), ['fix', 'plan']);
+  await p.click('[data-mfix]');
+  await p.waitForSelector('.card.fix[data-card="1"] .fixb');
+  assert.equal(await p.$$eval('.card.fix .set:not([data-st=""]) input', a => a.filter(i => getComputedStyle(i).outlineStyle === 'dashed').length > 0), true);
+  await p.click('[data-fixok]'); assert.equal(await p.$('.card.fix, .fixb'), null);
+  await p.click('[data-more="2"]'); assert.equal(await p.$('[data-mfix]'), null);
+  await p.click('[data-mplan]'); await p.waitForSelector('#tp-ok'); await p.click('#sheet [data-close]');
+  // UX-07: notatka przed pierwszą serią czeka i idzie sama po zapisie serii (za logSet)
+  await p.click('.tnote[data-tn="2"] [data-tno]');
+  await p.fill('.tnote[data-tn="2"] textarea', 'kolano do środka');
+  assert.equal(await p.textContent('.tnote[data-tn="2"] .tn-s'), 'Zapisze się razem z pierwszą serią.');
+  await p.click('.tnote[data-tn="2"] [data-tns]');
+  assert.match(await p.textContent('.tnote[data-tn="2"]'), /czeka na 1\. serię/);   // po zapisie zwinięta, z dopiskiem
+  assert.equal(calls.some(c => c.fn === 'liveNote'), false);
+  await p.click('.set[data-o="2"][data-s="1"] .ok');
+  const ln = (await callsOf(calls, 'liveNote', 1))[0];
+  assert.deepEqual([ln.order, ln.text, ln.pub], [2, 'kolano do środka', false]);
+  assert.ok(calls.findIndex(c => c.fn === 'logSet') < calls.findIndex(c => c.fn === 'liveNote'));
+  // U20: „Zakończ” przy niezapisanych seriach: najpierw co zostało i „Wróć do”, drugie dotknięcie zapisuje
+  await p.click('#saveSess');
+  await p.waitForSelector('.s-warn');
+  assert.match(await p.textContent('.s-warn'), /Wykroki: 2 z 3 serii/);
+  assert.equal(await p.textContent('#saveSess'), 'Zakończ mimo to');
+  assert.equal(calls.some(c => c.fn === 'logSession'), false);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'zakoncz-ostrzezenie-light.png') }); }
+  await p.click('#sw-back'); assert.equal(await p.$('.s-warn'), null);
+  assert.match(await p.textContent('#saveSess'), /^Zakończ i zapisz/);
+  await p.click('#saveSess'); await p.click('#saveSess');
+  await callsOf(calls, 'logSession', 1);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('PR 2 przeglądu UX (4.12): dystans w zwiniętej karcie, „Panel trenera” w „⋯”, „wstecz” przy zmianach w oknie', async () => {
+  const day = n => dayRel(n);
+  const D = { cfg: { name: 'Ola', pain: true, simple: false, extra: 1, scale: 'RPE', coach: true },
+    plan: [{ week: 13, day: 'T1', title: 'Nogi', date: day(0), order: 1, name: 'Sanki', prio: 'B', sets: 2, reps: '20 m', pct: null, kg: 60, rpe: '', note: '', extra: 0, drop: 0, block: 'B2' },
+      { week: 13, day: 'T1', title: 'Nogi', date: day(0), order: 2, name: 'Przysiad tylny', prio: 'A', sets: 3, reps: '5', pct: null, kg: 80, rpe: '', note: '', extra: 0, drop: 0, block: 'B2' }],
+    logs: [1, 2].map(s => ({ id: 'ola|13|T1|1|' + s, tydzien: 13, jednostka: 'T1', data: day(0), nr_cw: 1, cwiczenie: 'Sanki', seria: s, kg: 60, powt: 20, rpe: 8, wykonane: 'TAK', typ: '', zapisano: day(0) + 'T07:00:00.000Z' })),
+    sessions: [] };
+  const calls = []; const { ctx, p } = await page(calls, false, { data: D });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="2"]');
+  // UX-02: 2 × 20 m = 40 m, nie 60 kg × metry
+  assert.match(await p.textContent('.card[data-card="1"] .fsum'), /2 z 2 serii · 40 m/);
+  assert.doesNotMatch(await p.textContent('.card[data-card="1"] .fsum'), /kg/);
+  assert.equal(await p.getAttribute('.set[data-o="1"][data-s="1"] .reps', 'aria-label'), 'metry');
+  // U14: trener w swoim treningu ma „Panel trenera” także w „⋯”
+  await p.click('#umore'); assert.equal(await p.getAttribute('#u-panel', 'href'), 'trener.html'); await p.click('#sheet [data-close]');
+  // U22: „wstecz” przy wpisanym tekście nie zamyka okna od razu
+  await p.click('[data-more="2"]'); await p.click('[data-mnote]'); await p.fill('#nt', 'bolało kolano');
+  await p.evaluate(() => history.back());
+  await p.waitForFunction(() => /„Wstecz” jeszcze raz/.test(document.querySelector('#toast').textContent));
+  assert.equal(await p.isVisible('#nt'), true);
+  await p.evaluate(() => history.back());
+  await p.waitForFunction(() => document.querySelector('#sheet').hidden);
+  assert.equal(calls.some(c => c.fn === 'logNote'), false);
+  // bez zmian „wstecz” zamyka od razu
+  await p.click('[data-more="2"]'); await p.evaluate(() => history.back());
+  await p.waitForFunction(() => document.querySelector('#sheet').hidden);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 test('Prowadź, trening bez planu (P): „Zmień ćwiczenie” zmienia nazwę w jednostce (editUnit), także po dawnej zamianie, bez powodu', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const LD = { cfg: { name: 'Kasia', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
     plan: [{ week: 1, day: 'P2', title: 'Trening z trenerem', date: day(0), order: 1, name: '3/4 Sit-Up', prio: 'A', sets: 3, reps: '12', pct: null, kg: 12, rpe: '', note: '', extra: 1, drop: 0, block: '', led: true }],
     logs: [{ id: 'kasia|1|P2|1|1', tydzien: 1, jednostka: 'P2', nr_cw: 1, cwiczenie: 'Goblet Squat', seria: 1, kg: 12, powt: 12, rpe: 7, wykonane: 'TAK', typ: '', zamiana: '3/4 Sit-Up → Goblet Squat | Inny powód' }], sessions: [] };
@@ -4029,7 +4461,7 @@ test('Prowadź, trening bez planu (P): „Zmień ćwiczenie” zmienia nazwę w 
 });
 
 test('Pakiet treningów: „Zdejmij 1 trening z pakietu” w podsumowaniu prowadzonego treningu (logSession pkg), licznik u klienta tylko z cfg.pkg', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (order, name, prio, kg) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const PK = { n: 10, left: 3, used: 7, from: day(-30), to: day(20), show: false };
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
@@ -4045,7 +4477,7 @@ test('Pakiet treningów: „Zdejmij 1 trening z pakietu” w podsumowaniu prowad
     assert.match(await p.textContent('#pk-on'), /Zdejmij 1 trening z pakietu\s*zostanie 2 z 10 · ważny do/);
     if (!on) { await p.click('#pk-on'); assert.match(await p.textContent('#pk-on'), /nie zdejmuję/); assert.equal(await p.getAttribute('#pk-on', 'aria-pressed'), 'false'); }
     if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.locator('#pk-on').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(SCREENS, `pakiet-prowadz-${scheme}.png`) }); }
-    await p.click('#saveSess'); await p.waitForTimeout(300);
+    await endSess(p); await p.waitForTimeout(300);
     const s = calls.filter(c => c.fn === 'logSession').pop().args[0];
     assert.equal(s.pkg, on ? 1 : 0); assert.equal(s.title, 'Nogi');
     assert.deepEqual(p.errors, []);
@@ -4058,7 +4490,7 @@ test('Pakiet treningów: „Zdejmij 1 trening z pakietu” w podsumowaniu prowad
     await p.goto(base + '?prowadz=ania&j=13%7CT1'); await p.waitForSelector('.set[data-o="1"]');
     await p.click('.set[data-o="1"][data-s="1"] .ok'); await p.evaluate(() => stopRest());
     assert.match(await p.textContent('.pkt-no'), /nie ma pakietu/);
-    await p.click('#saveSess'); await p.waitForTimeout(300);
+    await endSess(p); await p.waitForTimeout(300);
     assert.equal(calls.filter(c => c.fn === 'logSession').pop().args[0].pkg, undefined);
     await ctx.close();
   }
@@ -4085,7 +4517,7 @@ test('Pakiet treningów: „Zdejmij 1 trening z pakietu” w podsumowaniu prowad
 });
 
 test('Prowadź → „Zaplanuj następną”: po zakończeniu ta sama jednostka w tyg. + 1, +2,5 kg po samych 🟢, poprawka, zapis w planie', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (week, date, order, name, prio, kg) => ({ week, day: 'T1', title: 'Nogi', date, order, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const lg = (o, name, s, kg, rpe) => ({ id: 'ania|13|T1|' + o + '|' + s, tydzien: 13, jednostka: 'T1', data: day(0), nr_cw: o, cwiczenie: name, seria: s, kg, powt: 5, rpe, wykonane: 'TAK', typ: '', zapisano: day(0) + 'T17:00:00.000Z', notatka_trenera: '', komentarz_trenera: '' });
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
@@ -4097,18 +4529,18 @@ test('Prowadź → „Zaplanuj następną”: po zakończeniu ta sama jednostka 
     const calls = []; const { ctx, p } = await page(calls, false, { data: LD, scheme, api: b => b.fn === 'trNastepna' ? { mode: 'new', week: 14, n: 3 } : null });
     await ctx.addInitScript(j => { try { localStorage.setItem('tr_tok', j); } catch (e) {} }, JWT);
     await p.goto(base + '?prowadz=ania&j=13%7CT1'); await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
-    await p.evaluate(() => document.querySelector('#saveSess').click());
+    await p.evaluate(() => { const b = document.querySelector('#saveSess'); b.click(); if (document.querySelector('.s-warn')) b.click(); });
     await p.waitForSelector('#sheet .nu');
     assert.match(await p.textContent('#sheet-t'), /Zaplanuj następną/);
     assert.match(await p.textContent('#sheet .sub'), /tydz\. 14/);
     assert.deepEqual(await p.$$eval('#sheet .nu', a => a.map(x => [x.querySelector('b').textContent, x.querySelector('.ch').textContent, x.querySelector('small').textContent])), [
-      ['Przysiad tylny', '+2,5', '3×5 · 85 → 87,5 kg · RPE 8 · dziś same 🟢'],
-      ['Martwy ciąg rumuński', '=', '3×5 · 70 kg · RPE 8 · dziś 🟢 🔴'],
-      ['Dead bug', '=', '3×5 · BW · RPE 8']]);
+      ['Przysiad tylny', '+2,5 kg', '3×5 · 85 → 87,5 kg · RPE 8 · dziś same 🟢'],
+      ['Martwy ciąg rumuński', 'bez zmian', '3×5 · 70 kg · RPE 8 · dziś 🟢 🔴'],
+      ['Dead bug', 'bez zmian', '3×5 · BW · RPE 8']]);
     assert.match(await p.textContent('#sheet'), /jeszcze nie ma: dopiszę ją do planu/);
     await p.click('#sheet .nu[data-nu="1"] > button'); await p.fill('#sheet .nu[data-nu="1"] input[data-f="kg"]', '72,5'); await p.fill('#sheet .nu[data-nu="1"] input[data-f="sets"]', '4');
     await p.press('#sheet .nu[data-nu="1"] input[data-f="sets"]', 'Tab');
-    assert.equal(await p.textContent('#sheet .nu[data-nu="1"] .ch'), '+2,5');                     // różnica po poprawce
+    assert.equal(await p.textContent('#sheet .nu[data-nu="1"] .ch'), '+2,5 kg');                     // różnica po poprawce
     assert.match(await p.textContent('#sheet .nu[data-nu="1"] small'), /^4×5 · 72,5 kg/);
     if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `zaplanuj-nastepna-${scheme}.png`) }); }
     assert.ok((await p.$$eval('#sheet .nu > button, #sheet .btn, #sheet .nu input', a => a.map(x => x.getBoundingClientRect().height))).every(h => h >= 44));   // cele dotyku
@@ -4123,13 +4555,13 @@ test('Prowadź → „Zaplanuj następną”: po zakończeniu ta sama jednostka 
   // klient (bez trybu trenera) tego okna nie widzi
   const calls = []; const { ctx, p } = await page(calls, false, { data: Object.assign({}, LD, { cfg: Object.assign({}, LD.cfg, { live: false }) }) });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
-  await p.evaluate(() => document.querySelector('#saveSess').click()); await p.waitForSelector('#sheet .dn-t');
+  await p.evaluate(() => { const b = document.querySelector('#saveSess'); b.click(); if (document.querySelector('.s-warn')) b.click(); }); await p.waitForSelector('#sheet .dn-t');
   assert.equal(await p.$('#sheet .nu'), null);
   await ctx.close();
 });
 
 test('Trening z trenerem (P…): serie trenera 🔒, klient dopisuje swoją, tag w Planie, nie wybiera go na start', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (d, date, order, name, kg, o) => Object.assign({ week: 1, day: d, title: 'Dół', date, order, name, prio: 'A', sets: 2, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B1' }, o);
   const D = { cfg: { name: 'Maciek', pain: false, simple: true, extra: 1, swap: false, scale: 'RPE', edit: true, own: true },
     plan: [ex('S1', day(1), 1, 'Przysiad tylny', 80), ex('P1', day(0), 1, 'Z-Press', 30, { title: 'Trening z trenerem', block: '', led: true, sets: 5, reps: '12,12,9,8' })],
@@ -4160,7 +4592,7 @@ test('Trening z trenerem (P…): serie trenera 🔒, klient dopisuje swoją, tag
 });
 
 test('Jednostka pominięta przez trenera: klient tylko ogląda, nie wybiera jej na start, ⊘ w pasku tygodnia i tag w Planie', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (d, date, order, name, kg, o) => Object.assign({ week: 1, day: d, title: 'Dół', date, order, name, prio: 'A', sets: 2, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B1' }, o);
   const why = 'regeneracja · przeniesiono do tyg. 1 T1';
   const D = { cfg: { name: 'Ania', pain: false, simple: false, extra: 1, swap: false, scale: 'RPE', edit: true, own: true },
@@ -4184,7 +4616,7 @@ test('Jednostka pominięta przez trenera: klient tylko ogląda, nie wybiera jej 
 });
 
 test('Prowadź bez planu na dziś: „Jak ostatnio”, szablon z kg z historii, pusty; „⋯ → Zapisz jako szablon”', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (week, d, date, order, name, kg, o) => Object.assign({ week, day: d, title: 'Dół', date, order, name, prio: 'A', sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' }, o);
   const lg = (o, name, s, kg) => ({ id: 'ania|7|T1|' + o + '|' + s, tydzien: 7, jednostka: 'T1', data: day(-3), nr_cw: o, cwiczenie: name, seria: s, kg, powt: 5, rpe: 8, wykonane: 'TAK', typ: '', zapisano: day(-3) + 'T17:00:00.000Z', notatka_trenera: '', komentarz_trenera: '' });
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
@@ -4281,7 +4713,7 @@ test('Kolejność i nazwa ćwiczenia: strzałki i ✎ w kreatorze (obwód w cał
     await ctx.close();
   }
   // 2) zapisana jednostka w trybie „Prowadź”: przysiad ma zapisane serie (stoi), plank przeskakuje superserię, nowa nazwa przysiadu
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (order, name, x) => Object.assign({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio: 'A', sets: 3, reps: '8', pct: null, kg: 40, rpe: '', note: '', extra: 1, drop: 0, block: 'B2', circuit: '' }, x || {});
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
     plan: [ex(1, 'Przysiad tylny'), ex(2, 'Plank', { kg: 'BW', reps: '30 s' }), ex(3, 'Wiosłowanie hantlem', { circuit: 'A' }), ex(4, 'Pompki', { circuit: 'A', kg: 'BW' })],
@@ -4311,7 +4743,7 @@ test('Kolejność i nazwa ćwiczenia: strzałki i ✎ w kreatorze (obwód w cał
     assert.deepEqual(await p.evaluate(() => curExs().map(e => e.name)), ['Przysiad tylny z pauzą', 'Wiosłowanie hantlem', 'Pompki', 'Plank']);
     assert.match(await p.textContent('.card[data-card="1"]'), /Przysiad tylny z pauzą/);
     // pomyłka przy dodaniu: „✎ zmień plan” przełącza ćwiczenie z ciężarem na masę ciała i na czas
-    await p.click('[data-tplan="2"]'); await p.click('[data-kbw="bw"]'); await p.click('[data-ktm="1"]'); await p.fill('#tp-reps', '20');
+    await p.click('[data-tplan="2"]'); await p.click('[data-kbw="bw"]'); await p.click('[data-ktm="s"]'); await p.fill('#tp-reps', '20');
     await p.click('#tp-ok'); await p.waitForSelector('#sheet', { state: 'hidden' });
     const tp = calls.find(c => c.fn === 'trPlan').args[1];
     assert.deepEqual(tp.ex, [{ order: 2, reps: '20 s', kg: 'BW' }]);
@@ -4496,7 +4928,7 @@ for (const scheme of ['light', 'dark']) test(`PRO kalkulator kg z RPE i PROSTY D
   await s.ctx.close();
 });
 test('Prowadź na tablecie: lista ćwiczeń obok karty, światła od razu pod serią, przerwa i historia w prawej kolumnie; telefon i klient bez zmian', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const log = (w, d, s, kg, rpe) => ({ id: 'ania|' + w + '|T1|1|' + s, tydzien: w, jednostka: 'T1', data: day(d), nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: s, kg, powt: 5, rpe, wykonane: 'TAK', typ: '', zapisano: day(d) + 'T07:00:00.000Z' });
   const LD = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
@@ -4540,7 +4972,7 @@ test('Prowadź na tablecie: lista ćwiczeń obok karty, światła od razu pod se
     await p.setViewportSize({ width: 820, height: 1180 });
     await p.waitForFunction(() => document.querySelector('#rest').parentNode === document.body);
     const [sb, cb] = [await p.$eval('#tl', e => e.getBoundingClientRect().bottom), await p.$eval('.card[data-card="2"]', e => e.getBoundingClientRect().top)];
-    assert.ok(sb < cb, 'pasek ćwiczeń nad kartą');
+    assert.ok(sb < cb, 'pasek ćwiczeń nad kartą: ' + sb + ' / ' + cb);
     if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, `prowadz-tablet-pion-${scheme}.png`) });
     // telefon: bez kolumn
     await p.setViewportSize({ width: 390, height: 844 });
@@ -4561,8 +4993,38 @@ test('Prowadź na tablecie: lista ćwiczeń obok karty, światła od razu pod se
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
-test('iPad klienta (1.12, PR 6 przeglądu): tryb skupienia domyślnie, zrobiony krok z ✓, dwie kolumny kart od 1024 px, telefon bez zmian', async () => {
+// tryb skupienia (domyślny od 768 px): karta „Trener skomentował” widoczna na kroku, na którym klient wszedł, i na pierwszym kroku (jak „Od trenera"),
+// schowana po przejściu dalej; wcześniej fxDraw chowała ją zawsze, więc klient z iPada widział nowe komentarze tylko na ekranie „Dziś” i jako kropkę w menu
+test('iPad klienta: nowe komentarze trenera w trybie skupienia', async () => {
   const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
+  const D = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true },
+    plan: [ex(1, 'Przysiad tylny', 'A', 85, '5', 2), ex(2, 'Rumuński martwy ciąg', 'A', 70, '8'), ex(3, 'Plank', 'K', 'BW', '30 s')],
+    logs: [1, 2].map(s => ({ id: 'ania|13|T1|1|' + s, tydzien: 13, jednostka: 'T1', data: day(0), nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: s, kg: 85, powt: 5, rpe: 8, wykonane: 'TAK', typ: '',
+      zapisano: day(0) + 'T07:00:00.000Z', komentarz_trenera: s === 1 ? 'Kolana na zewnątrz w dole, reszta bardzo dobrze.' : '' })), sessions: [] };
+  for (const scheme of ['light', 'dark']) {
+    const { ctx, p } = await page([], false, { data: D, scheme, touch: true });
+    await p.setViewportSize({ width: 820, height: 1180 });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('#tl .tl-i');
+    const vis = () => p.$eval('#main > .cnote', e => !e.classList.contains('fx-off') && e.offsetParent !== null).catch(() => false);
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `ipad-komentarze-skupienie-${scheme}.png`) }); }
+    assert.match(await p.textContent('#fx-title'), /Ćwiczenie 2 z 3/);               // wejście: pierwszy niezrobiony krok
+    assert.ok(await vis(), 'krok, na którym klient wszedł: karta z komentarzem');
+    // od 5.12 (kajet): w trakcie treningu jedna linia „Trener skomentował”, treść po dotknięciu
+    assert.match(await p.textContent('#main > .cnote'), /Trener skomentował/);
+    await p.click('#cn-open'); assert.match(await p.textContent('#main > .cnote'), /Kolana na zewnątrz/);
+    if (scheme === 'light') {
+      await p.evaluate(() => fxGo(2)); assert.equal(await vis(), false, 'klient przeszedł dalej: karta schowana');
+      await p.evaluate(() => fxGo(0)); assert.ok(await vis(), 'pierwszy krok: karta wraca (jak „Od trenera”)');
+      await p.click('#cn-ok'); assert.equal(await p.$('#main > .cnote'), null);
+    }
+    assert.deepEqual(await a11y(p), []);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
+test('iPad klienta (1.12, PR 6 przeglądu): tryb skupienia domyślnie, zrobiony krok z ✓, dwie kolumny kart od 1024 px, telefon bez zmian', async () => {
+  const day = n => dayRel(n);
   const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const D = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true },
     plan: [ex(1, 'Przysiad tylny', 'A', 85, '5', 2), ex(2, 'Rumuński martwy ciąg', 'A', 70, '8'), ex(3, 'Plank', 'K', 'BW', '30 s')],
@@ -4602,7 +5064,7 @@ test('iPad klienta (1.12, PR 6 przeglądu): tryb skupienia domyślnie, zrobiony 
 test('Postęp na tablecie w poziomie: Pulpit (kafle, siła, kalendarz, tonaż, wykonanie) domyślnie; telefon bez Pulpitu', async () => {
   // stała data w środku miesiąca: Pulpit pokazuje tylko bieżący miesiąc, a dzień sprzed 7 dni w dniach 1–7 leżałby w poprzednim
   const NOW = new Date('2026-11-19T12:00:00');
-  const day = n => { const x = new Date(NOW); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n, NOW);
   const ex = (w, d, order, name, prio, kg) => ({ week: w, day: 'T1', title: 'Nogi', date: day(d), order, name, prio, sets: 3, reps: '5', pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const plan = [], logs = [], sessions = [];
   [[10, -21, 77.5], [11, -14, 80], [12, -7, 82.5]].forEach(([w, d, kg]) => {
@@ -4640,7 +5102,7 @@ test('Postęp na tablecie w poziomie: Pulpit (kafle, siła, kalendarz, tonaż, w
   }
 });
 test('Klient na tablecie w trybie skupienia: trzy kolumny, wykres siły, „Od trenera”, postęp jednostki; bez sygnałów dla trenera', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2', infos: order === 1 ? [{ n: 'Przysiad', u: 'https://example.com/film' }] : [] });
   const log = (w, d, s, kg, x) => Object.assign({ id: 'kabc|' + w + '|T1|1|' + s, tydzien: w, jednostka: 'T1', data: day(d), nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: s, kg, powt: 5, rpe: 8, wykonane: 'TAK', typ: '', zapisano: day(d) + 'T07:00:00.000Z' }, x || {});
   const D = { cfg: { name: 'Ola', pain: true, simple: false, extra: 1 },
@@ -4699,7 +5161,7 @@ test('Klient na tablecie w trybie skupienia: trzy kolumny, wykres siły, „Od t
 });
 
 test('Prowadź parę: dwie zakładki z osobnymi ramkami, przerwa klienta w tle widoczna na pasku, koniec przerwy miga i „Przełącz”; zamykanie i druga osoba z listy', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });
   const D = name => ({ cfg: { name, pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
     plan: name === 'Ania' ? [ex(1, 'Przysiad tylny', 'A', 85, '5', 4), ex(2, 'Plank', 'K', 'BW', '30 s')] : [ex(1, 'Wyciskanie leżąc', 'A', 60, '6'), ex(2, 'Wiosłowanie', 'B', 40, '10')],
@@ -4736,7 +5198,7 @@ test('Prowadź parę: dwie zakładki z osobnymi ramkami, przerwa klienta w tle w
     await fb.waitForSelector('.set[data-o="1"]');
     if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `prowadz-para-obok-${scheme}.png`) }); }
     assert.equal(await p.isVisible('#p-side'), false, 'opcje schowane pod pływającym ⋯');
-    assert.deepEqual(await p.$eval('#p-fab', b => { const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; }), [590, 410]);   // na kresce między osobami
+    assert.deepEqual(await p.$eval('#p-fab', b => { const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; }), [590, 28]);    // na kresce między osobami, w pasku nagłówków (U11)
     await p.click('#p-fab'); assert.equal(await p.isVisible('.psc [data-sc="RIR"]'), true);
     if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, `prowadz-para-obok-opcje-${scheme}.png`) });
     await p.click('#p-fab'); assert.equal(await p.isVisible('#p-side'), false);   // drugi raz zwija
@@ -4827,6 +5289,50 @@ test('okno tygodnia: karta „Ten tydzień”, kolejka w pasku, „Wolisz inny?�
   }
 });
 
+// --- 3.12: plan bez daty = kolejka „w dowolnym terminie” ---
+test('plan bez daty: jedna jednostka „Dowolny termin” (A), po zapisie A przychodzi B, bez „zaległa” (PRO i PROSTY)', async () => {
+  const plan = ['A', 'B'].flatMap(day => [['Przysiad tylny', 'A', 60], ['Dead bug', 'K', 'BW']].map(([name, prio, kg], i) => ({ week: 1, day, title: 'Trening ' + day, date: '', order: i + 1, name, prio, sets: 3, reps: '8', pct: null, kg, rpe: 8, note: '', extra: 0, drop: 0, block: 'B1', group: '', swaps: [], infos: [] })));
+  for (const [simple, scheme, sfx] of [[false, 'light', 'pro-jasny'], [true, 'dark', 'prosty-ciemny']]) {
+    const { ctx, p } = await page([], false, { data: { cfg: { name: 'Ola', pain: true, simple, extra: 0 }, plan, logs: [], sessions: [], readiness: [], stan: [] }, scheme });
+    await p.clock.install({ time: new Date('2026-12-09T10:00:00') });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('#today:not([hidden]) .td-e');
+    assert.match(await p.textContent('#today .td-e'), /^Dowolny termin$/);
+    assert.match(await p.textContent('#today .td-t'), /Trening A/);
+    assert.deepEqual(await p.$$eval('#main .wk-ok [data-wu]', a => a.map(e => e.dataset.wu)), ['1|A']);   // tylko następna, B czeka
+    assert.equal(await p.locator('#main .wk-u.st-late, #main .wk-u.st-today').count(), 0);                // żadnej w dniach paska
+    await p.screenshot({ path: path.join(SCREENS, 'bez-daty-' + sfx + '.png') });
+    await p.click('#nav [data-tab="plan"]'); await p.waitForSelector('#plan .unit');
+    assert.equal(await p.locator('#plan .unit').count(), 1);
+    await p.screenshot({ path: path.join(SCREENS, 'bez-daty-plan-' + sfx + '.png') });
+    assert.match(await p.textContent('#plan .unit .dd'), /dowolny termin/);
+    assert.match(await p.textContent('#plan .unit .ut small'), /w dowolnym terminie/);
+    assert.doesNotMatch(await p.textContent('#plan'), /zaległa/);
+    assert.equal(await p.locator('#plan .unit [data-mv], #plan .unit [data-cal]').count(), 0);         // dzień nadaje trener
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+  // A zrobiona w poniedziałek (Sesje.start): w środę klient dostaje B; w dniu A ekran „Dziś”: zrobiony A + „Następny · dowolny termin”
+  const logs = [1, 2, 3].map(s => ({ id: 'ola|1|A|1|' + s, tydzien: 1, jednostka: 'A', data: '2026-12-07', nr_cw: 1, cwiczenie: 'Przysiad tylny', seria: String(s), kg: 60, powt: 8, rpe: 8, wykonane: 'TAK', typ: '', zapisano: '2026-12-07T17:30:00.000Z' }));
+  const sessions = [{ id: 'ola|1|A', tydzien: 1, jednostka: 'A', data: '2026-12-07', start: '2026-12-07T17:00:00.000Z', czas_min: 45, rpe_sesji: 6, samopoczucie: 4 }];
+  const data = { cfg: { name: 'Ola', pain: true, simple: false, extra: 0 }, plan: plan.map(r => r.day === 'A' ? Object.assign({}, r, { date: '2026-12-07' }) : r), logs, sessions, readiness: [], stan: [] };
+  let { ctx, p } = await page([], false, { data });
+  await p.clock.install({ time: new Date('2026-12-09T10:00:00') });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#today:not([hidden]) .td-e');
+  assert.match(await p.textContent('#today .td-t'), /Trening B/);
+  assert.match(await p.textContent('#today .td-e'), /^Dowolny termin$/);
+  assert.match(await p.textContent('#main .wk-d[data-date="2026-12-07"]'), /A/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+  ({ ctx, p } = await page([], false, { data, home: true }));
+  await p.clock.install({ time: new Date('2026-12-07T20:00:00') });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.dz-nx');
+  assert.match(await p.textContent('.dz-ok'), /Trening zrobiony/);
+  assert.match(await p.textContent('.dz-nx .td-e'), /Następny · dowolny termin/);
+  assert.match(await p.textContent('.dz-nx .td-t'), /Trening B/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 // --- 29.11: stoper serii na czas ---
 test('Stoper: ▶ przy serii „45 s”, przygotowanie, odliczanie, dalej na plusie, Stop → ±1 s i światło zapisuje sekundy; strony L/P = krótsza; „Wpiszę ręcznie”', async () => {
   const calls = [];
@@ -4849,7 +5355,8 @@ test('Stoper: ▶ przy serii „45 s”, przygotowanie, odliczanie, dalej na plu
   await p.click('.set[data-o="1"][data-s="1"] .stw');
   await p.clock.runFor(29000);                                                              // 50 s: 5 s ponad cel
   assert.equal(await p.getAttribute('#stfs', 'class'), 'over');
-  assert.match(await p.textContent('#stfs .sw-t'), /^\+0:0[4-6]$/);
+  assert.match(await p.textContent('#stfs .sw-t'), /^0:(49|50|51)$/);                              // na plusie duże cyfry = cały czas (cel + nadwyżka), ten idzie do zapisu
+  assert.match(await p.textContent('#stfs .sw-l'), /cel 45 s ✓ · \+0:0[4-6] ponad cel/);
   await p.click('[data-sw="stop"]'); await p.waitForSelector('#stfs.end');
   const t50 = parseInt(await p.textContent('#stfs .sw-t'));
   assert.ok(t50 >= 49 && t50 <= 51, String(t50));
@@ -4944,7 +5451,7 @@ test('Zakres powtórzeń i łatwiejsza wersja: „8–12” jako podpowiedź, �
 });
 
 test('„Dodaj ćwiczenie”: rodzaj obciążenia z ciężarem / masa ciała / guma (kolor gumy zamiast kg)', async () => {
-  const day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const day = n => dayRel(n);
   const D = Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { edit: true, swap: 'DOWOLNA' }), logs: [], sessions: [],
     plan: [{ week: 1, day: 'T1', title: 'Góra', date: day(0), order: 1, name: 'Pompki', prio: 'B', sets: 3, reps: '10', pct: null, kg: 'BW', rpe: '', note: '', extra: 0, drop: 0 }] });
   const api = b => b.fn === 'getExNames' ? [['Podciąganie', '', 'plecy'], ['Pompki', '', 'klatka']] : null;
@@ -5098,8 +5605,13 @@ test('styl.html = aplikacja: przycisk główny, zwykły i cichy wyglądają tak 
   for (const scheme of ['light', 'dark']) {
     const { ctx, p } = await page([], false, { scheme });
     await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
+    // Trening ma od 5.12 wygląd kajetu (body.zs: obłe przyciski, docs/wyglad.md „Kajet (aplikacja klienta)”); styl.html „Przyciski” pokazuje podstawę
+    assert.equal((await look(p, '.adds .ghost')).borderTopLeftRadius, '22px', 'kajet: przycisk cichy obły');
+    await p.evaluate(() => document.body.classList.remove('zs'));
     const app = { main: await look(p, '#td-go'), quiet: await look(p, '.adds .ghost') };
+    await p.evaluate(() => document.body.classList.add('zs'));
     await p.click('#nav [data-tab="plan"]'); await p.waitForSelector('.uact .btn:not(.go)');
+    await p.evaluate(() => document.body.classList.remove('zs'));   // Plan też w kajecie (karteczki); styl.html „Przyciski” = podstawa
     app.std = await look(p, '.uact .btn:not(.go)');
     await p.goto(base + 'styl.html'); await p.waitForSelector('#s-main');
     assert.deepEqual(await look(p, '#s-main'), app.main, scheme + ': przycisk główny');
@@ -5126,4 +5638,113 @@ test('Czytelność aplikacji: Trening, Dyspozycja, Plan, Postęp, Trener (PROSTY
   }
   if (process.env.A11Y_DUMP) fs.writeFileSync(process.env.A11Y_DUMP, [...new Set(bad)].join('\n'));   // pełna lista do przejrzenia
   assert.deepEqual([...new Set(bad)], []);
+});
+
+test('samo odświeżanie: „Prowadź” co 20 s (nie przy wpisywaniu), własny trening klienta z „zmień plan”, „⋯ → Odśwież dane”', async () => {
+  const day = n => dayRel(n);
+  const ex = (order, name, kg, reps) => ({ week: 1, day: 'W2', title: 'Własny', date: day(0), order, name, prio: 'A', sets: 4, reps, pct: null, kg, rpe: '', note: '', extra: 0, drop: 0, block: '', own: true });
+  const LD = { cfg: { name: 'Hania', pain: false, simple: false, extra: 0, swap: 'DOWOLNA', scale: 'RPE', edit: true, own: true, live: true },
+    plan: [ex(1, 'Lunge', '', '26'), ex(2, 'Step-up', 12, '20')],
+    logs: [{ id: 'hania|1|W2|1|1', tydzien: 1, jednostka: 'W2', data: day(0), nr_cw: 1, cwiczenie: 'Lunge', seria: 1, kg: '', powt: 26, rpe: 7, wykonane: 'TAK', typ: '', zapisano: day(0) + 'T07:00:00.000Z' }],
+    sessions: [] };
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const JWT = b64({ alg: 'none' }) + '.' + b64({ exp: Math.floor(Date.now() / 1000) + 3600, email: 't@example.com' }) + '.sig';
+  const calls = []; const { ctx, p } = await page(calls, false, { data: LD, ar: true });
+  await ctx.addInitScript(j => { try { localStorage.setItem('tr_tok', j); localStorage.setItem('fx_L_hania', '0'); } catch (e) {} }, JWT);   // cała lista
+  await p.clock.install();
+  await p.goto(base + '?prowadz=hania&j=1%7CW2'); await p.waitForSelector('.set[data-o="2"]');
+  const gd = () => calls.filter(c => c.fn === 'getData').length;
+  // własny trening klienta: trener w „Prowadź” zmienia plan (bez „kolejnych tygodni”)
+  assert.ok(await p.$('[data-tplan="2"]'), 'zmień plan we własnym treningu');
+  await p.click('[data-tplan="2"]'); await p.waitForSelector('#tp-ok');
+  assert.equal(await p.$('#tp-next'), null);
+  await p.click('#sheet [data-close]');
+  // nic nie robisz → po 20 s świeże dane
+  const n0 = gd();
+  await p.clock.fastForward(26000); await p.clock.runFor(6000);
+  await callsOf(calls, 'getData', n0 + 1);
+  // wpisana, a niezapisana liczba w serii → bez przerysowania (wpis zostaje)
+  const n1 = gd();
+  await p.fill('.set[data-o="2"][data-s="2"] .kg', '14'); await p.evaluate(() => document.activeElement.blur());
+  await p.clock.fastForward(40000); await p.clock.runFor(6000);
+  assert.equal(gd(), n1);
+  assert.equal(await p.inputValue('.set[data-o="2"][data-s="2"] .kg'), '14');
+  // ręcznie: „⋯ → Odśwież dane”
+  await p.fill('.set[data-o="2"][data-s="2"] .kg', '');
+  await p.click('#umore'); await p.click('#u-ref');
+  await callsOf(calls, 'getData', n1 + 1);
+  await ctx.close();
+});
+
+test('Masa ciała (4.12): plan bez kg → „BW” z ostatniego razu albo z „⋯ → Masa ciała (BW)”, zapisane serie dostają BW', async () => {
+  const day = n => dayRel(n);
+  const ex = (order, name, kg) => ({ week: 13, day: 'T1', title: 'Góra', date: day(0), order, name, prio: 'B', sets: 3, reps: '10', pct: null, kg, rpe: '', note: '', extra: 1, drop: 0, block: 'B2' });
+  const lg = (w, order, name, s, kg) => ({ id: 'ania|' + w + '|T1|' + order + '|' + s, tydzien: w, jednostka: 'T1', data: day(w === 13 ? 0 : -7), nr_cw: order, cwiczenie: name, seria: s, kg, powt: 10, rpe: 7, wykonane: 'TAK', typ: '', zapisano: day(w === 13 ? 0 : -7) + 'T07:00:00.000Z' });
+  const D = { cfg: { name: 'Ania', pain: true, simple: false, extra: 1, swap: 'DOWOLNA', scale: 'RPE' },
+    plan: [ex(1, 'Dips', ''), ex(2, 'Pompki', ''), ex(3, 'Wyciskanie', 60), ex(4, 'Bulgarian Split Squat', ''), { ...ex(5, 'Band pull-apart', ''), prio: 'K' }],
+    logs: [lg(12, 1, 'Dips', 1, 'BW'), lg(12, 2, 'Pompki', 1, 10), lg(13, 2, 'Pompki', 1, ''), lg(12, 4, 'Bulgarian Split Squat', 1, '')], sessions: [] };
+  const calls = []; const { ctx, p } = await page(calls, false, { data: D });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="2"]');
+  if (await p.$('#fx')) await p.click('#fx-list');                                         // cała lista (przycisk w pasku kroków; w „⋯” tylko włączenie trybu skupienia)
+  const ph = sel => p.$eval(sel + ' .kg', i => i.placeholder);
+  assert.equal(await ph('.set[data-o="1"][data-s="1"]'), 'BW', 'ostatnio BW → podpowiedź BW');
+  assert.equal(await ph('.set[data-o="2"][data-s="2"]'), 'kg', 'ostatnio z kg (kamizelka) → kg');
+  assert.equal(await ph('.set[data-o="4"][data-s="1"]'), 'BW', '5.12: plan bez kg, historia bez kg → domyślnie BW');
+  assert.equal(await ph('.set[data-o="5"][data-s="1"]'), 'kg', 'korekcyjne K bez BW');
+  // wyciskanie z kg w planie: bez przełącznika; pompki: „Masa ciała (BW)”, dipy: „Z ciężarem (kg)”
+  await p.click('[data-more="3"]'); assert.equal(await p.$('[data-mbw]'), null); await p.click('#sheet [data-close]');
+  await p.click('[data-more="1"]'); assert.equal(await p.getAttribute('[data-mbw]', 'data-mbw'), 'off'); await p.click('#sheet [data-close]');
+  await p.click('[data-more="2"]'); assert.equal(await p.getAttribute('[data-mbw]', 'data-mbw'), 'on');
+  const n0 = calls.filter(c => c.fn === 'logSet').length;
+  await p.click('[data-mbw]');
+  const s = await callsOf(calls, 'logSet', n0 + 1);
+  assert.deepEqual((({ order, set, kg }) => ({ order, set, kg }))(s[s.length - 1]), { order: 2, set: 1, kg: 'BW' }, 'zapisana seria z pustym kg → BW');
+  assert.equal(await ph('.set[data-o="2"][data-s="2"]'), 'BW');
+  assert.equal(await p.evaluate(() => localStorage.getItem('bw_kabc')), '{"pompki":1}');
+  // ✓ na pustym polu zapisuje BW
+  await p.click('.set[data-o="2"][data-s="2"] .ok');
+  const s2 = await callsOf(calls, 'logSet', n0 + 2);
+  assert.equal(s2[s2.length - 1].kg, 'BW');
+  // wybór zostaje po przeładowaniu
+  await p.reload(); await p.waitForSelector('.set[data-o="2"]');
+  if (await p.$('#fx:not([hidden])')) await p.click('#fx-list');
+  assert.equal(await ph('.set[data-o="2"][data-s="3"]'), 'BW');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+// przełożenie kartki (5.12): zmiana zakładki w dolnym menu idzie przez View Transitions, kierunek wg kolejności w menu (f dalej, b wstecz);
+// po animacji znacznik znika; przy ograniczeniu ruchu bez animacji i bez znacznika
+test('Dolne menu: przełożenie kartki w obie strony, bez ruchu przy reduced-motion', async () => {
+  for (const motion of [true, false]) {
+    const { ctx, p } = await page([], false, { motion });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('#nav [data-tab="plan"]');
+    await p.evaluate(() => { window.FLIPS = []; new MutationObserver(() => { const f = document.documentElement.dataset.flip; if (f) window.FLIPS.push(f); })
+      .observe(document.documentElement, { attributes: true, attributeFilter: ['data-flip'] }); });
+    await p.click('#nav [data-tab="postep"]'); await p.waitForSelector('#nav [data-tab="postep"][aria-current="page"]');
+    await p.waitForFunction(() => !document.documentElement.dataset.flip);
+    await p.click('#nav [data-tab="trening"]'); await p.waitForSelector('#nav [data-tab="trening"][aria-current="page"]');
+    await p.waitForFunction(() => !document.documentElement.dataset.flip);
+    assert.deepEqual(await p.evaluate(() => window.FLIPS), motion ? ['f', 'b'] : []);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
+
+// czytnik ekranu (6.12, przegląd dostępności W8–W13): komunikaty czytane na głos, fokus wraca po oknie, etykiety od widocznego napisu
+test('Czytnik ekranu: komunikat w #say, fokus wraca na „⋯” po zamknięciu okna, etykiety dni i oceny zaczynają się od widocznego napisu', async () => {
+  const { ctx, p } = await page([]);
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
+  assert.equal(await p.getAttribute('#say', 'role'), 'status');
+  await p.evaluate(() => toast('Zapisano'));
+  await p.waitForFunction(() => document.querySelector('#say').textContent === 'Zapisano');
+  await p.focus('#umore'); await p.click('#umore'); await p.waitForSelector('#sheet:not([hidden])');
+  await p.click('#sheet [data-close]'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'umore');
+  const bad = await p.$$eval('.wk-d, .set .ef, .set .lt', bs => bs.map(b => [b.textContent.replace(/\s+/g, ' ').trim(), b.getAttribute('aria-label')])
+    .filter(([t, l]) => t && !l.toLowerCase().startsWith(t.split(' ').slice(0, 2).join(' ').toLowerCase())));
+  assert.deepEqual(bad, []);
+  assert.equal(await p.$('.wl-dots:not([role])'), null);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
 });

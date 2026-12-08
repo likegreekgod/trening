@@ -307,6 +307,38 @@ test('analyse: siła → MCV każdego powtórzenia, najlepsze MCV, spadek prędk
   assert.ok(o.vbtPeak >= o.vbt);
 });
 
+test('raport z filmu: zejście, spadek prędkości, zakres i tor powtórzenie po powtórzeniu (filmReport)', () => {
+  const r = L.analyse(SY.squat(), 'PS');
+  assert.equal(r.reps.length, 3);
+  // przysiad zaczyna się od zejścia: zejście przed powtórzeniem; pomiar kończy się na pauzie, więc zaniża (do 0,3 s na gładkim ruchu)
+  L.repDowns(r).forEach((d, i) => assert.ok(d <= SY.SQ_DOWN[i] && d >= SY.SQ_DOWN[i] - 0.3, `zejście ${i + 1}: ${d} vs ${SY.SQ_DOWN[i]}`));
+  assert.deepEqual(L.repDrift(r), SY.SQ_DRIFT.map(v => Math.round(v * 100)));
+  // wyciskanie z synth zaczyna od ruchu w górę: opuszczanie po powtórzeniu (0,8 s)
+  L.repDowns(L.analyse(SY.strength(), 'PS')).forEach(d => assert.ok(Math.abs(d - 0.8) <= 0.15, 'opuszczanie ' + d));
+  const rep = L.filmReport(r, { tempo: '3-0-1-0' }), c = k => rep.checks.find(x => x.k === k);
+  assert.equal(rep.n, 3);
+  assert.equal(c('down').st, 'bad'); assert.deepEqual(c('down').hi, [0, 1, 2]); assert.match(c('down').why, /plan 3 s w dół \(tempo 3010\).*poniżej 2 s/);
+  assert.equal(c('speed').st, 'ok'); assert.match(c('speed').word, /^Spadek \d+%$/);
+  assert.equal(c('depth').st, 'warn'); assert.deepEqual(c('depth').hi, [2]); assert.equal(c('depth').word, 'Płycej: P3');
+  assert.equal(c('path').st, 'warn'); assert.deepEqual(c('path').hi, [2]); assert.equal(rep.kpi.path, 7);
+  // wyciskanie leżąc: łuk „J” to norma, tor tylko jako informacja (bez „Ucieka od pionu”)
+  const arc = L.filmReport(r, { ex: 'Wyciskanie leżąc' }).checks.find(x => x.k === 'path');
+  assert.equal(arc.st, 'info'); assert.deepEqual(arc.hi, []); assert.equal(arc.word, 'Łuk „J”');
+  assert.ok(L.rapArc('Bench press') && L.rapArc('Wyciskanie na ławce skośnej') && !L.rapArc('Wyciskanie żołnierskie') && !L.rapArc('Przysiad'));
+  // tempo 1010: zejście ~1 s mieści się w planie; bez tempa = tylko informacja
+  assert.equal(L.filmReport(r, { tempo: '1010' }).checks[0].st, 'ok');
+  assert.equal(L.filmReport(r, {}).checks[0].st, 'info'); assert.equal(L.filmReport(r, {}).kpi.tempoDown, null);
+  // spadek ≥ 20% = zwróć uwagę na ostatnim powtórzeniu (synth wyciskania: ok. 25%)
+  const b = L.filmReport(L.analyse(SY.strength(), 'PS'), {}).checks.find(x => x.k === 'speed');
+  assert.equal(b.st, 'warn'); assert.deepEqual(b.hi, [2]);
+  // boje i brak powtórzeń: bez raportu
+  assert.equal(L.filmReport(L.analyse(SY.snatch(), 'R'), {}), null);
+  assert.equal(L.filmReport(null, {}), null);
+  const txt = L.filmReportTxt(rep);
+  assert.match(txt, /^Zejście \(s\): \d,\d · \d,\d · \d,\d → Za szybko/);
+  assert.equal(txt.split('\n').length, 4);
+});
+
 test('analyse / vbtOut / pathSVG: brak ruchu i rysunek', () => {
   const still = Array.from({ length: 60 }, (_, k) => ({ t: k / 30, x: 0, y: 0.01 * Math.sin(k) }));
   assert.equal(L.analyse(still, 'PS').reps.length, 0);
@@ -461,6 +493,16 @@ test('notesByWeek: komentarze trenera tygodniami i jednostkami', () => {
   assert.deepEqual(w[0].units.map(u => [u.unit, u.date]), [['T2', '2026-10-20'], ['T1', '2026-10-22']]);
   assert.deepEqual(w[0].units[1].notes.map(n => n.title), ['Trening T1', 'Rwanie · seria 2', 'Rwanie · seria 10', 'Rwanie · seria D1', 'Przysiad · seria 3']);
   assert.deepEqual(L.notesByWeek([], {}), []);
+});
+
+test('noteArch: archiwum w zakładce Trener = przeczytany i z odpowiedzią albo starszy niż 14 dni (5.12)', () => {
+  const t = '2026-12-05';
+  assert.equal(L.noteArch({ date: '2026-12-01', rep: 'Ok' }, false, t), true);           // przeczytany z odpowiedzią
+  assert.equal(L.noteArch({ date: '2026-12-01', rep: 'Ok' }, true, t), false);           // nowy zostaje na górze, choć ma odpowiedź
+  assert.equal(L.noteArch({ date: '2026-12-01', rep: '' }, false, t), false);            // przeczytany bez odpowiedzi czeka na górze
+  assert.equal(L.noteArch({ date: '2026-11-21', rep: ' ' }, false, t), false);           // dokładnie 14 dni: jeszcze na górze
+  assert.equal(L.noteArch({ date: '2026-11-20', rep: '' }, false, t), true);             // starszy niż 14 dni
+  assert.equal(L.noteArch({ date: '', rep: '' }, false, t), false);
 });
 
 test('notesMerge: ta sama uwaga przy kilku seriach = jedna pozycja „serie 1–3” (29.11)', () => {
@@ -703,6 +745,22 @@ test('weekDays i pickUnit: pasek Pn–Nd ze stanami, domyślna jednostka', () =>
   assert.equal(L.keepUnit(null, list, '2026-10-21', at), null);
 });
 
+test('freeQueue: jednostki bez daty po jednej (rotacja A/B), pickUnit i homeInfo', () => {
+  const T = L.addDays(new Date().toISOString().slice(0, 10), 0), u = (week, day, o) => Object.assign({ week, day, title: day, date: '', done: false }, o);
+  const A = u(1, 'A'), B = u(1, 'B'), A2 = u(2, 'A');
+  assert.deepEqual(L.freeQueue([A2, B, A]).map(x => x.week + x.day), ['1A', '1B', '2A']);           // tydzień, potem kod
+  assert.deepEqual(L.freeQueue([A, B, u(1, 'W1', { own: true }), u(1, 'P1', { led: true }), u(1, 'C', { skip: 'x' }), u(1, 'D', { win: L.mondayOf(T) }), u(1, 'E', { date: T })]).map(x => x.day), ['A', 'B']);
+  assert.equal(L.pickUnit([B, A], T).day, 'A');                                                     // klient dostaje A
+  assert.equal(L.homeInfo([A, B], T), null);                                                        // A do zrobienia dziś (bez czerwonego: nie ma daty)
+  const Ad = u(1, 'A', { done: true, date: T });
+  assert.equal(L.pickUnit([Ad, B], T).day, 'B');                                                    // po A przychodzi B
+  assert.deepEqual(L.homeInfo([Ad, B], T), { done: Ad, next: B });                                  // ale nie na ten sam dzień: „Następny · dowolny termin”
+  const late = u(1, 'X', { date: L.addDays(T, -3) }), fut = u(1, 'Y', { date: L.addDays(T, 2) }), today = u(1, 'Z', { date: T });
+  assert.equal(L.pickUnit([A, today], T).day, 'Z');                                                 // jednostka z datą na dziś ma pierwszeństwo
+  assert.equal(L.pickUnit([A, fut], T).day, 'A');                                                   // bez daty przed przyszłą z datą
+  assert.equal(L.weekDays([A, late], L.mondayOf(T), T).flatMap(d => d.items).map(i => i.day).join(), late.date >= L.mondayOf(T) ? 'X' : '');   // bez daty nie ma w pasku dni (ani „zaległa”)
+});
+
 test('homeInfo: ekran „Dziś” tylko, gdy na dziś nie ma nic do zrobienia', () => {
   const T = '2026-11-30', u = (day, date, o) => Object.assign({ week: 8, day, title: day, date, done: false }, o);
   const list = [u('T1', T, { done: true }), u('T2', '2026-12-02'), u('T3', '2026-12-04')];
@@ -772,6 +830,10 @@ test('keyFrom: klucz z linku albo samego kodu', () => {
   assert.equal(L.keyFrom('(https://x/trening/?k=k0123456789a)”'), 'k0123456789a');
   assert.equal(L.keyFrom('https://x/trening/?k=k0123456789a%E2%80%9D'), 'k0123456789a');
   assert.equal(L.keyFrom('k0123'), '');
+  // pole <input> usuwa końce linii: link z wiadomości „…?k=k0123456789a⏎Ten sam link tam wklej” wkleja się sklejony (4.12)
+  assert.equal(L.keyFrom('https://x/trening/?k=k0123456789aTen sam link tam wklej'), 'k0123456789a');
+  assert.equal(L.keyFrom('https://x/trening/?k=k0123456789a\nTen sam link'), 'k0123456789a');
+  assert.equal(L.keyFrom('\u200e[10:24, 4.12.2026] Trener: https://x/trening/?k=k0123456789a'), 'k0123456789a');
   assert.equal(L.keyFrom('https://x/trening/'), '');
   assert.equal(L.keyFrom(''), '');
 });
@@ -1173,6 +1235,18 @@ test('filmOk: telefon odrzuca film > 1 GB i plik, który nie jest filmem, tak sa
   assert.equal(L.FILM_MAX, 1024 ** 3);
 });
 
+test('filmBig / filmSize / filmTime: karta przy dużym filmie (od 300 MB), ponad 1 GB = nie wyśle się', () => {
+  const MB = 1048576;
+  assert.equal(L.FILM_BIG, 300 * MB);
+  assert.deepEqual([0, -1, NaN, undefined, 50 * MB, 300 * MB - 1].map(L.filmBig), ['', '', '', '', '', '']);
+  assert.equal(L.filmBig(300 * MB), 'big');
+  assert.equal(L.filmBig(1024 ** 3), 'big');                                        // dokładnie 1 GB jeszcze przechodzi (jak filmOk)
+  assert.equal(L.filmBig(1024 ** 3 + 1), 'over');
+  for (const n of [1024 ** 3, 1024 ** 3 + 1]) assert.equal(L.filmBig(n) === 'over', L.filmOk({ size: n, mimeType: 'video/mp4' }) !== '');   // ta sama granica
+  assert.deepEqual([0.3 * MB, 640 * MB, 1023.4 * MB, 1.3 * 1024 ** 3].map(L.filmSize), ['1 MB', '640 MB', '1023 MB', '1,3 GB']);
+  assert.deepEqual([72, 45, 125.4, 0, NaN, Infinity].map(L.filmTime), ['1:12 min', '0:45 min', '2:05 min', '', '', '']);
+});
+
 test('nextUnit: „Zaplanuj następną” po prowadzonym treningu (same 🟢 = +2,5 kg dla A i B, inaczej plan)', () => {
   const src = [{ order: 1, name: 'Back Squat', sets: 4, reps: '5', kg: 100, rpe: 8, prio: 'A' }, { order: 2, name: 'RDL', sets: 3, reps: '8', kg: 80, rpe: null, prio: 'B' },
     { order: 3, name: 'Plank', sets: 2, reps: '30 s', kg: 'BW', prio: 'K' }, { order: 4, name: 'Row', sets: 4, reps: '8', kg: 61, prio: 'B' }, { order: 5, name: 'Dip', sets: 3, reps: '8', kg: 'BW', prio: 'B' }];
@@ -1477,6 +1551,24 @@ test('zakres powtórzeń, łatwiejsza wersja i rodzaj obciążenia (30.11.2026)'
   assert.equal(L.loadKg('kg', '22,5'), '22,5');
   assert.ok(L.loadKg('band', 'x'.repeat(40)).length <= L.KG_TXT);
   assert.equal(L.num('guma czerwona'), 'guma czerwona', 'tekst zostaje tekstem (bez tonażu)');
+  // masa ciała w seriach (4.12): plan bez kg → BW z wyboru klienta albo z ostatniego razu
+  assert.equal(L.bwPlan(80, true, true), 80, 'liczba z planu zostaje');
+  assert.equal(L.bwPlan('guma czerwona', true), 'guma czerwona');
+  assert.equal(L.bwPlan('', undefined, false), '');
+  assert.equal(L.bwPlan('', undefined, true), 'BW', 'ostatnio BW');
+  assert.equal(L.bwPlan('', true, false), 'BW', 'wybór klienta');
+  assert.equal(L.bwPlan('', false, true), '', 'klient wybrał kg');
+  assert.equal(L.bwPlan('BW', undefined, false), 'BW');
+  assert.equal(L.bwPlan('BW', false), '', 'BW z planu, klient woli kg');
+  assert.deepEqual(['', null, 'BW', 80, 'guma'].map(L.bwSwitch), [true, true, true, false, false]);
+  // 5.12: plan bez kg i nic nie wiadomo → BW domyślnie (Bulgarian Split Squat); ostatnio liczba → kg
+  assert.equal(L.bwPlan('', undefined, '', true), 'BW', 'bez historii → domyślnie BW');
+  assert.equal(L.bwPlan('', undefined, 'kg', true), '', 'ostatnio z kg → kg');
+  assert.equal(L.bwPlan('', undefined, 'bw', false), 'BW');
+  assert.equal(L.bwPlan('', false, '', true), '', 'wybór klienta wygrywa');
+  assert.equal(L.bwPlan(20, undefined, '', true), 20);
+  assert.deepEqual([['B', '10/str'], ['A', '8'], ['K', '15'], ['B', '30 s'], ['B', '20 m'], ['B', '10 min']].map(([p, r]) => L.bwDefault(p, r)),
+    [true, true, false, true, false, false]);
 });
 
 test('rysunki trenera (30.11): rysNorm, rysAt, kąty, prosta / okrąg z odręcznej kreski, linie w komentarzach', () => {
@@ -1609,4 +1701,102 @@ test('szkielet: seria, wygładzenie, najniższe pozycje, linia do komentarza', (
   assert.equal(L.poseLine(3.24, 78.4, 41.2), '0:03,2 kolano 78°, tułów 41° od pionu (szkielet)');
   assert.equal(L.poseLine(3.24, 78.4, null, { set: 1, knee: 92 }), '0:03,2 kolano 78° (szkielet; seria 1 najniżej: kolano 92°)');
   assert.equal(L.poseLine(1, null, null), '');
+// ---------- frekwencja i tydzień bloku (3.12.2026, karta klienta w panelu) ----------
+const attD = () => {
+  // dziś = środa 18.11; tygodnie planu 1–3 od 2.11 (T1 pn, T2 czw), blok B1; zrobione: tyg. 1 T1, T2, tyg. 2 T1, tyg. 3 T1; tyg. 2 T2 opuszczona
+  const plan = [], logs = [], sessions = [];
+  ['2026-11-02', '2026-11-09', '2026-11-16'].forEach((mon, i) => [['T1', 0], ['T2', 3]].forEach(([day, off]) => {
+    const w = i + 1, date = L.addDays(mon, off);
+    plan.push({ week: w, day, order: 1, prio: 'A', date, block: 'B1', title: day });
+    if (date <= '2026-11-18' && !(w === 2 && day === 'T2')) { logs.push({ tydzien: w, jednostka: day, nr_cw: 1, seria: 1, wykonane: 'TAK', zapisano: date + 'T10:00:00Z' }); sessions.push({ tydzien: w, jednostka: day, start: date + 'T09:00:00Z' }); }
+  }));
+  return { plan, logs, sessions };
+};
+test('attendance: zrobione ÷ (zrobione + zaległe), jeszcze nie zaległa nie obniża', () => {
+  const a = L.attendance(attD(), '2026-11-18', 4);
+  assert.equal(a.weeks.length, 4); assert.equal(a.weeks[3].mon, '2026-11-16');
+  assert.deepEqual(a.weeks.map(w => [w.done, w.miss, w.wait]), [[0, 0, 0], [2, 0, 0], [1, 1, 0], [1, 0, 1]]);
+  assert.equal(a.done, 4); assert.equal(a.due, 5); assert.equal(a.pct, 80); assert.equal(L.attLv(a.pct), 'lv-ok');
+  assert.equal(L.attLv(59), 'lv-bad'); assert.equal(L.attLv(null), '');
+});
+test('attendance: zrobiona później liczy się w tygodniu zrobienia (Sesje.start, bez niej pierwsza seria)', () => {
+  const d = attD(); d.logs.push({ tydzien: 2, jednostka: 'T2', nr_cw: 1, seria: 1, wykonane: 'TAK', zapisano: '2026-11-17T10:00:00Z' });
+  const a = L.attendance(d, '2026-11-18', 4);
+  assert.deepEqual(a.weeks.map(w => [w.done, w.miss]), [[0, 0], [2, 0], [1, 0], [2, 0]]); assert.equal(a.pct, 100);
+});
+test('attendance: okno tygodnia zaległe dopiero po niedzieli; bez daty, pominięta i własne osobno', () => {
+  const d = attD();
+  d.plan.push({ week: 3, day: 'S1', order: 1, prio: 'A', date: '2026-11-16', win: true, block: 'B1' },
+    { week: 2, day: 'S1', order: 1, prio: 'A', date: '2026-11-09', win: true, block: 'B1' },
+    { week: 4, day: 'T1', order: 1, prio: 'A', date: '', block: 'B1' },
+    { week: 3, day: 'T3', order: 1, prio: 'A', date: '2026-11-17', uskip: 'regeneracja', block: 'B1' },
+    { week: 3, day: 'W1', order: 1, prio: 'A', date: '2026-11-17', own: true },
+    { week: 3, day: 'P1', order: 1, prio: 'A', date: '2026-11-18', led: true },
+    { week: 3, day: 'W2', order: 1, prio: 'A', date: '2026-11-18', own: true });          // niezrobiony własny = nic
+  d.logs.push({ tydzien: 3, jednostka: 'W1', nr_cw: 1, seria: 1, wykonane: 'TAK', zapisano: '2026-11-17T10:00:00Z' }, { tydzien: 3, jednostka: 'P1', nr_cw: 1, seria: 1, wykonane: 'TAK', zapisano: '2026-11-18T10:00:00Z' });
+  const a = L.attendance(d, '2026-11-18', 4), w = a.weeks[3];
+  assert.deepEqual([w.done, w.miss, w.wait, w.extra], [1, 0, 2, 2]);
+  assert.deepEqual([a.weeks[2].miss, a.undated, a.skip, a.due], [2, 1, 1, 6]);
+});
+test('attendance i blockWeek: dawne fillDates_ (niezrobione bez daty = dziś) liczą się jak bez daty poza najwcześniejszym tygodniem', () => {
+  const plan = [1, 2, 3].map(w => ({ week: w, day: 'A', order: 1, prio: 'A', date: '2026-11-18', block: 'B1' }));
+  const a = L.attendance({ plan, logs: [], sessions: [] }, '2026-11-18', 2);
+  assert.deepEqual([a.weeks[1].wait, a.undated, a.pct], [1, 2, null]);
+  assert.deepEqual(L.blockWeek({ plan, logs: [], sessions: [] }, '2026-11-18'), { block: 'B1', w: 1, n: 3, week: 1 });
+  plan.forEach(r => { r.date = ''; });                                                      // po poprawce fillDates_
+  assert.deepEqual(L.blockWeek({ plan, logs: [], sessions: [] }, '2026-11-18'), { block: 'B1', w: 1, n: 3, week: 1 });
+});
+test('blockWeek: bieżący tydzień, start następnego bloku, blok skończony', () => {
+  const d = attD();
+  assert.deepEqual(L.blockWeek(d, '2026-11-18'), { block: 'B1', w: 3, n: 3, week: 3 });
+  assert.deepEqual(L.blockWeek(d, '2026-11-25'), { block: 'B1', w: 3, n: 3, week: 3, ended: true });
+  d.plan.push({ week: 4, day: 'T1', order: 1, prio: 'A', date: '2026-12-01', block: 'B2' }, { week: 5, day: 'T1', order: 1, prio: 'A', date: '2026-12-08', block: 'B2' });
+  assert.deepEqual(L.blockWeek(d, '2026-11-25'), { block: 'B2', w: 1, n: 2, week: 4, start: '2026-12-01' });
+  assert.deepEqual(L.blockWeek(d, '2026-12-02'), { block: 'B2', w: 1, n: 2, week: 4 });
+  assert.deepEqual(L.blockWeek({ plan: d.plan.slice(-1), logs: [], sessions: [] }, '2026-11-18'), { block: 'B2', w: 1, n: 1, week: 5, start: '2026-12-08' });
+  assert.equal(L.blockWeek({ plan: [], logs: [], sessions: [] }, '2026-11-18'), null);
+});
+
+test('draftMerge, draftPrune, draftText: autozapis szkiców w panelu', () => {
+  const s1 = L.draftMerge({}, { 'kd|a': { text: 'x' }, 'kf|f': null }, 100);
+  assert.deepEqual(s1, { 'kd|a': { v: { text: 'x' }, at: 100 } });                     // null = brak szkicu
+  const s2 = L.draftMerge(s1, { 'kd|a': { text: 'x' }, 'pn|g': { text: 'y' } }, 200);
+  assert.equal(s2['kd|a'].at, 100);                                                      // bez zmian: chwila zostaje
+  assert.equal(s2['pn|g'].at, 200);
+  assert.equal(L.draftMerge(s2, { 'kd|a': { text: 'xy' } }, 300)['kd|a'].at, 300);       // zmiana: nowa chwila
+  assert.deepEqual(L.draftMerge(s2, {}, 300), {});                                       // zapisane / anulowane znika
+  const h = 36e5;
+  assert.deepEqual(Object.keys(L.draftPrune({ a: { v: 1, at: 0 }, b: { v: 1, at: 20 * h }, c: 'zły', d: { at: 'x', v: 1 } }, 25 * h, 24)), ['b']);
+  assert.deepEqual(L.draftPrune(null, 0, 24), {});
+  assert.equal(L.draftText('  ', ''), null);
+  assert.equal(L.draftText('Dobrze ', 'Dobrze'), null);                                   // to samo co zapisane
+  assert.equal(L.draftText('Nowe', 'Stare'), 'Nowe');
+  assert.equal(L.draftText(undefined, 'x'), null);
+});
+
+test('cmpCands, cmpRange, cmpDrift: porównanie dwóch filmów w panelu', () => {
+  const V = (o) => Object.assign({ id: 'ania', ex: 'Przysiad tylny', file: 'f', set: '1', week: 13, day: 'T1', at: '2026-11-30' }, o);
+  const cur = V({ file: 'c', set: '3' });
+  const vids = [cur, V({ file: 'u1', set: '1' }), V({ file: 'p1', set: '3', week: 12, at: '2026-11-23' }), V({ file: 'p2', set: '2', week: 11, at: '2026-11-16' }),
+    V({ file: 'x', ex: 'Martwy ciąg', week: 12, at: '2026-11-23' }), V({ file: 'o', id: 'ola', week: 12, at: '2026-11-23' }), V({ file: 'n', set: '1', week: 14, at: '2026-12-02' }),
+    V({ file: 'c', set: '3' })];
+  const r = L.cmpCands(vids, cur);
+  assert.deepStrictEqual(r.map(x => x.v.file + ':' + x.tag), ['p1:poprzedni', 'p2:', 'u1:ta jednostka', 'n:później']);   // bez innego ćwiczenia, klienta i tego samego filmu
+  assert.deepStrictEqual(L.cmpCands(vids, V({ ex: ' przysiad TYLNY ', file: 'z' })).length, 6);
+  assert.deepStrictEqual(L.cmpCands([], cur), []); assert.deepStrictEqual(L.cmpCands(vids, null), []);
+  assert.deepStrictEqual(L.cmpRange(1.2, 0.4, 5, 3), { lo: -0.4, hi: 2.6 });
+  assert.deepStrictEqual(L.cmpRange(0, 0, 4, 6), { lo: -0, hi: 4 });
+  assert.ok(Math.abs(L.cmpDrift(2, 1.3, 1, 0.4) - (-0.1)) < 1e-9);
+});
+
+test('histBars: słupki do okna „Historia” dla ćwiczeń bez ciężaru i na czas', () => {
+  const U = (date, kg, reps, rpe) => ({ date, day: 'T1', top: { kg, reps, rpe, ocena: '' } });
+  // od najnowszej (jak exHistory) → słupki od najstarszej, światło z RPE
+  const b = L.histBars([U('2026-11-28', 'BW', 8, 8), U('2026-11-21', 'BW', 7, 9), U('2026-11-14', 'BW', '6', '')]);
+  assert.deepEqual(b.pts.map(p => [p.date, p.v, p.q]), [['2026-11-14', 6, ''], ['2026-11-21', 7, 'W'], ['2026-11-28', 8, 'S']]);
+  assert.equal(b.same, false); assert.equal(b.max, 8);
+  assert.equal(L.histBars([U('2026-11-28', 'BW', 8, 7), U('2026-11-21', 'BW', 8, 7)]).same, true);
+  assert.equal(L.histBars([U('2026-11-28', 100, 5, 8), U('2026-11-21', 'BW', 8, 7)]), null);   // z ciężarem: linia siły
+  assert.equal(L.histBars([U('2026-11-28', 'BW', 8, 7), { date: '2026-11-21', day: 'T1', top: null }]), null);   // jeden punkt = bez wykresu
+  assert.equal(L.histBars([]), null);
 });

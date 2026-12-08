@@ -60,6 +60,22 @@ Notatki i karty informacyjne („Od trenera”, „Trener skomentował”, „Na
 
 `--r-s` 6 px (drobne: plakietki), `--r` 10 px (kontrolki), `--rc` 18 px (karty), `--r-pill` (pigułki). Odstęp między kartami `--gap` 14 px.
 
+Róg w ramce (5.12): gdy przycisk albo pole leży blisko rogu ramki (odstęp do 8 px), jego róg = róg ramki − odstęp, żeby oba łuki szły równo. Obłe przyciski kajetu (róg 22 px) w ramce: ramka dostaje róg pół przycisku + odstęp (`calc(var(--h) / 2 + 6px)`, pasek kg `.step` i pasek rozgrzewki `.wu` w `web/zeszyt.css`). Przy większym odstępie rogi oko widzi osobno, więc zasada nie obowiązuje. Ramka, która przycina środek (`overflow: hidden`, np. przełączniki `.seg`), też się nie liczy. Pilnuje tego `tests/a11y.js` (opis „róg … w ramce …”).
+
+### Odstępy (5.12)
+
+Jedna skala odstępów w kajecie: `--s1` 4 · `--s2` 8 · `--s3` 12 · `--s4` 16 · `--s5` 24 px (`web/tokens.css`, reguły w `web/zeszyt.css` „ODSTĘPY”). Innych wartości odstępów w kajecie nie wpisuj.
+1. Treść 16 px od brzegu ekranu (wcięcie strony), karty bez dodatkowego wcięcia z boku.
+2. Strona zeszytu (ćwiczenie, sekcja): 16 nad treścią · linia · 16 pod nią.
+3. Karteczka (uwaga trenera, komentarz): 24 nad i pod, 16 w środku.
+4. Pasek kroków, pasek tygodnia, przyciski pod listą: 24 od reszty; „Ćwiczenie n z m” 16 pod nagłówkiem.
+5. W środku strony: 12 między blokami (recepta → „Ostatnio”, seria → „+ seria”), 8 między wierszami i przyciskami, 4 w wierszu serii.
+6. Nagłówek: 8 między rzędami (eyebrow, tytuł z RPE / RIR, liczby).
+
+### Przełożenie kartki (5.12)
+
+Zmiana zakładki w dolnym menu = przełożenie kartki „podniesienie” (wariant D wybrany przez Damiana): stara strona unosi się, przechyla o kilka stopni i odjeżdża w lewo z cieniem, nowa wychodzi spod niej (lekko powiększa się i rozjaśnia); wstecz w menu (zakładka bardziej w lewo) to samo w odwrotnym kierunku. Fiszki: dół zawsze przy krawędzi ekranu, wybrana rośnie w górę, poprzednia zsuwa się w dół; napisy zostają na tej samej wysokości. Okładka (górny pasek) i tło menu stoją. View Transitions API (`document.startViewTransition`, `html[data-flip]`), bez niej i przy `prefers-reduced-motion` zmiana bez ruchu.
+
 ## Słowa
 
 - Klient widzi „trening”, trener (panel, „Prowadź”, arkusz) „jednostka”: `unitWord(klient, trener)` w `app.js`.
@@ -120,6 +136,102 @@ Sekcja „Szkielet: kąt kolana i tułowia” pod odtwarzaczem, jak „Tor sztan
 - Znak ? (`hq(id, co)`, `.hq`): tylko przy karcie, w której coś działa bez widocznego przycisku (przeciąganie, Shift, klawisze, gesty rysika). Widoczne kółko 24 px, cel dotyku 44 px, `aria-label` „Pomoc: …”. Nowy ukryty gest = temat w pliku + znak ? przy jego karcie.
 - „Pierwsze kroki” (`web/pierwsze-kroki.html`): zwykła strona dla nowego klienta, bez skryptów i bez klucza, na tokenach; zrzuty w `web/pk/` rysuje `tools/pk-zrzuty.js` (dane przykładowe, 2×). Zmiana wyglądu karty ćwiczenia, świateł, podsumowania albo ekranu powitalnego = uruchom narzędzie ponownie.
 
+## Porównanie filmów (panel)
+
+- W odtwarzaczu Filmów przycisk zwykły „Porównaj” (ikona `side`), tylko gdy klient ma inny film tego ćwiczenia z 14 dni. Wybór drugiego filmu w karcie `.cmpk` w prawej kolumnie okna: lista `.cmpi` (zaznaczony = obwódka akcentu), jeden przycisk główny „Porównaj obok siebie”.
+- Widok porównania zajmuje całą szerokość okna: dwa filmy obok siebie, na iPadzie w pionie jeden nad drugim, ale dwa filmy pionowe zawsze obok siebie (`.cmps.tall`). Lewy film = `--k3`, prawy = `--k1` (te same tokeny co kolory klientów w kalendarzu): kropka w plakietce `.ctag`, kolor małego paska i kropka w tabeli. Wspólny pasek w kolorze akcentu, jak w zwykłym odtwarzaczu; kreska `.cst0` na małym pasku = start filmu po „Wyrównaj start”.
+- Pod filmami tabela `.cmpt` (seria, ciężar, wysiłek słowem ze światłem, prędkość, gdy jest, Twoja uwaga). Bez rysowania i pełnego ekranu w porównaniu.
+
+## Raport z filmu (panel)
+
+- Pod „Tor sztangi i prędkość” w odtwarzaczu Filmów, po „Analizuj”: rozwijana sekcja `.rap` „Raport z filmu · n powtórzeń”. Najpierw zdanie, skąd liczby, potem 4 kafle `.kp` w dwóch kolumnach (MCV najlepsze, spadek prędkości, zejście, tor od pionu), potem lista kontroli `.rck`.
+- Kontrola = nazwa (pogrubiona), z prawej status `.rs[data-st]` słowem z kropką w kolorze `--ok` / `--warn` / `--bad` / `--muted` (dla czytnika ekranu przed słowem ukryte „w porządku: / zwróć uwagę: / popraw: / informacja:”), pod spodem wartości powtórzeń w kafelkach `P1…Pn` (font mono, tło `--surface-2`, wyróżnione `.hl` = `--bad`), na końcu „skąd to wiem” małym szarym.
+- Bez oceny w punktach i bez koloru tła całej kontroli: kolor tylko w kropce, słowie i wyróżnionej wartości.
+- Przycisk „Szkic AI: 3 rzeczy na następny trening” jak inne szkice AI (`.b.ai` z iskrą `SPARK`); po szkicu karta `.rai` (tło `--surface-2`) z „Wstaw do komentarza” (główny), „Krócej” (zwykły), „Odrzuć” (cichy). „Wstaw tabelę do wniosków” = zwykły z kłódką. Nic nie zapisuje się samo.
+
+## Duży film
+
+- Okno kamery (`openCam`) przed wysyłką filmu ≥ 300 MB (lib `FILM_BIG`, `filmBig`) pokazuje kartę `.bigf` w `#cam-big`: tło `--surface-2`, kreska z lewej `--warn` (ponad 1 GB `.over` = `--bad`), nagłówek „Duży film: 640 MB · 1:12 min” (lib `filmSize`, `filmTime`; długość z nagłówka pliku), jedno zdanie, rozwijane „Jak przyciąć film” (iPhone, Android, 1080p zamiast 4K; ponad 1 GB otwarte od razu) i przyciski „Wyślij taki” (główny) + „Wybierz inny film” (zwykły, etykieta pola pliku). Na czas karty „Nagraj film” i „Wybierz film z telefonu” są schowane, żeby na ekranie był jeden główny przycisk. Ponad 1 GB bez „Wyślij”, „Wybierz inny film” staje się główny.
+- Film skoku CMJ: zamiast karty jedno zdanie `.hint` `#cmj-big` nad „Wyślij film trenerowi” (analiza skoku działa z każdym plikiem); ponad 1 GB przycisk wysyłki wyłączony. `docs/zmiany/2026-12-03-duzy-film.md`.
+
+## Napis stanu i nowa wersja
+
+- Górny pasek aplikacji ma jeden napis stanu `#sync` (`setSync(stan)` w `web/app.js`): na bieżąco „● 18:42” (godzina ostatniego połączenia; od 768 px „● Na bieżąco · 18:42”, `.syl`), „wczytuję…” (ikona `again`), „zapisuję…”. Ostrzeżenie to pigułka `.warn` > `.sp` z ikoną `warn` (przycisk dalej 44 px wysokości) (obrys `--warn`, tło `--warn` 22%): „2 zapisy czekają”, „Bez sieci · dane z 18:40” (`navigator.onLine` = false), „Brak połączenia · …” (sieć jest, serwer nie odpowiada na fetch), „Błąd serwera · …”. Nigdy wersaliki i nigdy wygląd przycisku głównego, bo to stan, nie akcja.
+- Dotknięcie napisu otwiera okno „Połączenie” (`openConn`): co się dzieje jednym zdaniem, godzina danych z serwera, kolejka, numer wersji, „Spróbuj teraz” / „Odśwież teraz”.
+- Nowa wersja (`sw.js` czeka, wzorzec „prompt for reload”): pasek `#nv` nad dolnym menu, warstwa `--z-menu`, z „Odśwież” (główny) i ✕; schowany przy otwartej klawiaturze. Numer wersji jest na końcu Pomocy (`.ver`). `docs/zmiany/2026-12-04-stan-polaczenia.md`.
+- Panel: w menu po lewej dwie godziny, „odświeżone 23:58” (ostatnie pobranie pulpitu) i „podsumowania z 06:10 · przelicz”.
+
+## Poprawki i bezpieczne zakończenie
+
+- Poprawka zapisanych serii ma jedno wejście: „⋯” karty → „Popraw zapisane serie” (pierwsza pozycja, tylko gdy są zapisane serie). Tryb `.card.fix` = przerywana ramka akcentu na polach zapisanych serii i pasek `.fixb` (przerywany obrys akcentu, tło `--surface-2`) „Dotknij liczby, zmiana zapisze się od razu” ze zwykłym przyciskiem „Gotowe”. Zapis bez zmian (od razu). W „Prowadź” druga pozycja „Zmień plan…” = to samo okno co „✎ zmień plan”.
+- „Zakończ i zapisz” przy niezapisanych seriach z planu nie pyta okienkiem: nad przyciskiem karta `.s-warn` (kreska `--warn` z lewej jak `.wl-warn`) z listą i zwykłym „Wróć do: …”, a przycisk główny zmienia napis na „Zakończ mimo to”. Pominięte ćwiczenia się nie liczą.
+- Okno ze zmianami: dotknięcie obok i Esc nie zamykają (drgnięcie), „wstecz” telefonu najpierw ostrzega tym samym drgnięciem i komunikatem, drugie „wstecz” zamyka bez zapisu.
+- Napisy: przyciski zmieniające plan w „Prowadź” mówią „− seria w planie / + seria w planie”, żeby nie myliły się z „+ seria (n)” klienta.
+
+## „Prowadź” i para: mniej szumu
+
+- Notatka trenera przy ćwiczeniu („Prowadź”) jest zwinięta do jednej linii `.tnote.min` w tej samej karcie co komentarz do ćwiczenia (`.exn`, tło `--surface`): „Twoja notatka · tylko Ty / dla klienta” i ołówek. Dotknięcie otwiera pole z cichym „Zwiń” i zwykłym „Zapisz”; niezapisany tekst nie zwija się po cichu.
+- W „Prowadź” napisy mówią do trenera: „Twoja notatka do tej jednostki”, na tablecie „Twój komentarz” (`unitWord`).
+- Para obok siebie: okrągły „⋯” (`.pfab`, 44 px) stoi na górze, w pasku nagłówków, na kresce między osobami; nagłówki mają po 30 px z boków. Przerwa (`#rest`) w jednej linii: czas `--fs-6` przed nazwą.
+- PROSTY: po „✓ Wszystko jak w planie” pod przyciskiem jedno pytanie `.allq` „Jak ciężko było?” (Lekko / Średnio / Ciężko / Pomiń, bez „Nieudana”), ocena trafia do wszystkich tych serii; karta zwija się po odpowiedzi.
+- „Zaplanuj następną”: zmiana ciężaru słowami z jednostką („+2,5 kg”, „bez zmian”).
+
+## Autozapis szkiców (panel)
+
+- Pole panelu, w którym trener pisze dłuższy tekst albo zmienia plan (komentarz sesji i filmu, wnioski, blok, „Edytuj” w Planie, następny blok, edytor jednostki), zapisuje szkic sam w `sessionStorage` karty (`DR_KINDS` w `web/trener.js`). Nowe takie pole = wpis w `DR_KINDS` + `drMark(id)` pod polem + `drBan(id, st, 'niezapisany …')` nad nim.
+- Pod polem dopisek `.dft` „✓ Szkic zachowany w tej karcie · 15:52” (13 px, `--muted`, pusty = schowany). Po odświeżeniu nad polem pasek `.rst` (tło `--surface-2`, kreska akcentu z lewej jak `.aiflag`) „Przywrócono …” z cichym przyciskiem „Odrzuć szkic”. Okno, które znika przy odświeżeniu (edytor jednostki), ma zamiast tego pasek `.drk` nad kalendarzem z „Wróć do edycji” (główny) i „Odrzuć”.
+- Bez okienek „Czy na pewno?”: Safari na iPhonie i iPadzie ich nie pokazuje, więc zapis idzie w czasie pisania.
+
+## Szablony do planów (panel)
+
+- Okno jednostki (Kalendarz, siatka Planu) ma na dole kartę „Zapisz jako szablon” (`#kw-sz`, `.kwsz`): pole nazwy i zwykły przycisk „Zapisz szablon” (główny w oknie zostaje jeden). Ta sama nazwa = zdanie „zostanie zastąpiony”, po zapisie `.saved` z linkiem do Biblioteki.
+- Biblioteka → Szablony: przy każdym szablonie zwykły „Do planu klienta” (ikona `add`), pod nim wysuwana ramka `.szw` (tło `--surface-2`, kreska akcentu z lewej jak `.rst`): klient, dzień, podpowiedź „→ tydz. · blok · nowa jednostka T<n>”, podgląd ćwiczeń `.szwp` z kg i „z historii dd.mm”, „Anuluj” i „Wstaw do planu” (zwykły, bo na ekranie jest już główny „+ Nowy szablon”). `docs/zmiany/2026-12-04-szablony-do-planu.md`.
+
+## Kajet (panel trenera)
+
+Styl panelu trenera od 4.12.2026 (szkic zatwierdzony przez Damiana krok po kroku, `/mnt/project-files/dzis-panel-szkic/`): zeszyt z fiszkami i karteczkami. Tokeny w `web/tokens.css`, wygląd ekranów w `web/kajet.css` (ładowany po `trener.css`, wszystkie reguły pod `.app`; kartka = `#main.sheet`, klasa `.sx` na ekranach poza „Dziś”). Aplikacja klienta: sekcja niżej, „Kajet (aplikacja klienta)”. Para bez zmian.
+
+| Token | Kolor | Do czego |
+| --- | --- | --- |
+| `--paper` | #f3f1e8 kreda | kartka w jasnym motywie, na zielonej okładce `--bar` |
+| `--note`, `--note-ink` | #fbe7a1, #26302a | żółta karteczka (odpowiedź klienta, komentarz trenera); jasna w obu motywach |
+| `--flag-a`, `--flag-b`, `--flag-ink` | bursztyn #e0a34a, szałwia #a3ab86, #17221c | fiszki: menu „praca” (Dziś, Kalendarz, Klienci, Filmy) i „warsztat”, zakładki, filtr klientów („Wszyscy” = `--flag-a`) |
+| `--board` | #25332b | kartka w ciemnym motywie: zielona tablica bez ramy |
+| `--chalk`, `--chalk-title`, `--chalk-num`, `--chalk-cap`, `--chalk-bad` | #efece2, #f1c27a, #9fd3b2, #c3cba5, #ee8f78 | kreda wg roli: odhaczenie i zwykły tekst, tytuły, liczby, podpisy, zła liczba (5,6:1 na tablicy) |
+
+Zasady:
+1. Kartka: jasny `--paper`, ciemny `--board`. Karteczki i fiszki wyglądają tak samo w obu motywach (w środku tokeny jasnego motywu).
+2. Czcionka tekstu (`--f-body`) zamiast mono; wersaliki tylko w przycisku głównym; bez podpisów nad tytułami (wyjątek: „Blok · tydz.” w karcie klienta).
+3. Menu na komputerze: fiszki na brzegu kartki, bez listy klientów; telefon: dolne menu jako fiszki (aktywna wyższa, w `--flag-a`).
+4. Najwyżej jeden rząd fiszek na kartce (poza menu). Wybór z dwóch-trzech (Tydzień / Miesiąc, Siatka / Lista, bloki planu) to przełącznik `.seg`.
+5. Kolor klienta (`kColor`, `--k0…--k7`) niesie karteczka (post-it na Dziś, w Kalendarzu, w Klientach, w siatce Planu), nie kropka.
+6. Linie tylko ciągłe i delikatne (`--line`, 1 px). Przerywane wyłącznie jako znaczenie: zaplanowany, pole upuszczania, pominięta jednostka.
+7. Do odhaczenia: kwadrat z polem dotyku 44 px, odhaczone przekreślone; akcja sprawy jako ikona w kółku. Bez markera pod tekstem (wyglądał jak przekreślenie).
+8. Jeden główny „Prowadź” na ekranie, reszta zwykłe.
+9. Przyciski na karteczkach są obłe (22 px) z grubszym obrysem; krój, wersaliki i kolory jak w zwykłym i głównym przycisku. Karteczka i jej przyciski w kolorach jasnego motywu także na tablicy.
+10. Czytelność jak wszędzie (`tests/a11y.js`): tekst na karteczce w kolorze klienta ma kontrast ≥ 4,5 (stan „trwa” = akcent zmieszany z `--note-ink`), kwadrat odhaczenia i fiszki mają pole dotyku ≥ 44 px.
+11. Nowa reguła kajetu: najpierw sprawdź, czy wcześniejsza reguła o tym samym selektorze już nie ustawia tej własności (bez warstw nadpisań i bez `!important`, gdy wystarczy kolejność).
+
+## Kajet (aplikacja klienta)
+
+Styl aplikacji klienta od 5.12.2026: ten sam kajet co w panelu, w wersji „zeszyt treningowy” (szkic zatwierdzony przez Damiana 5.12, kierunek 1 z 3, `/mnt/project-files/aplikacja-kajet-szkic/`). Tokeny bez zmian (te same co w panelu, tabela wyżej). Wygląd ekranów wchodzi osobnym plikiem `web/zeszyt.css` ładowanym po `app.css` (w `SHELL` w `sw.js`), ekran po ekranie: Trening, potem Dziś, Plan i Trener, na końcu Postęp i Dyspozycja. Do czasu przejścia ekranu obowiązuje dla niego styl Pomost (sekcje wyżej).
+
+Zasady (wspólne z panelem: 1, 2, 6, 9, 10 i 11 z sekcji „Kajet (panel trenera)”; poniżej to, co dochodzi w aplikacji):
+1. Okładka i kartka: górny pasek to zielona okładka `--bar`, pod nim kartka `--paper` w kropki (jasny) albo tablica `--board` (ciemny). Kropki są tłem strony, nie karty.
+2. Ćwiczenie i sekcja ekranu to strona zeszytu, nie karta: bez ramki, zaokrąglenia i cienia; sekcje rozdziela jedna ciągła linia `--line`. Przypięty nagłówek ćwiczenia ma tło kartki.
+3. Seria to linijka zeszytu (linia `--line` pod wierszem). Odhaczenie serii to kwadrat jak „Do zrobienia” w panelu: widoczny 32 px, pole dotyku 44 px, zrobiona = ptaszek w kolorze akcentu (na tablicy kreda `--chalk-title`), nieudana = ✕ w `--bad`, w kolejce = kwadrat przerywany (przerywana linia tylko jako znaczenie: „jeszcze nie zapisane”). Światła wysiłku, kolory talerzy i `.ef` bez zmian znaczenia.
+4. Wszystko, co pisze trener (uwaga do treningu `uwagi_jedn`, komentarze, „Od trenera” po bloku), to żółta karteczka `--note` z `--note-ink`, lekko przekrzywiona, z cieniem pod spodem; taka sama w obu motywach. W trakcie treningu na ekranie jest najwyżej jedna karteczka z komentarzami (pierwszy nowy + „jeszcze n”), reszta w zakładce Trener.
+5. Trening w Planie i „Następny” to karteczka kremowa `#fffdf3` z przyciętym rogiem (jak jednostka w siatce Planu w panelu); dzisiejszy = karteczka zabarwiona `--flag-a`.
+6. „Trening zrobiony” na ekranie Dziś = pieczątka (kwadrat z obrysem w kolorze akcentu, obrócony o kilka stopni) jak licznik tygodnia w panelu, nie zielone kółko.
+7. Dolne menu to fiszki jak menu panelu na telefonie: zakładki w `--flag-a` zmieszanym z kartką, wybrana pełny `--flag-a`, wyższa o 12 px; w ciemnym motywie przyciemnione. Kropka nowych komentarzy zostaje.
+8. Bez etykiet wersalikami nad tytułami („Od trenera do tego treningu”, „Dziś · pt 04.12”, „Ćwiczenia”, nagłówki kolumn serii): zwykły krój tekstu, zwykła wielkość liter. Tytuły ekranów, ćwiczeń i sekcji krojem nagłówkowym bez wersalików; wersaliki tylko w przycisku głównym.
+9. Liczby (kg, serie, czas, tonaż) krojem nagłówkowym albo tekstu, nie mono; na tablicy kredą `--chalk-num`, tytuły `--chalk-title`, podpisy `--chalk-cap`. Nazwa ćwiczenia (`.cn`) na tablicy białą kredą `--chalk` jak tekst (5.12, decyzja Damiana: bursztyn odcinał nazwę od reszty strony).
+10. Przyciski zwykłe i ciche w aplikacji są obłe (22 px), jak na karteczkach w panelu; przycisk główny bez zmian (`--cta`, jeden na ekranie).
+11. Tryb skupienia, tablet (pasek kroków, `#tr`), EMOM, stoper i przerwa zachowują układ; zmienia się tylko tło, karteczki i krój etykiet. Cele dotyku i kontrast pilnuje `tests/a11y.js` jak dotąd (lista wyjątków bez zmian).
+12. Otwarte ćwiczenie to temat lekcji (5.12, wariant A z trzech, `/mnt/project-files/historia-wykres-szkic/naglowek/`): z lewej przy nazwie czerwony margines zeszytu `--bad` (tablica `--chalk-bad`), pod nazwą jedna linia akcentu przez całą szerokość (tablica `--chalk-title`). Uwaga trenera z planu (`.note`) to żółta karteczka „Od trenera” (zasada 4) nad „Ostatnio”, bo ważniejsza.
+13. Okno „Historia” ćwiczenia: ćwiczenie z ciężarem ma linię siły (jak Postęp → Siła), bez ciężaru (BW, guma) i na czas słupki najlepszej serii w treningu w kolorach świateł (`--e-g` / `--e-y` / `--e-r`, bez oceny `--line`) z liczbą nad słupkiem; gdy wszystkie równe, zamiast słupków jedno zdanie „Bez zmian: …”. Wykres tylko, gdy coś mówi.
+14. Boje (5.12, wariant A z trzech, `/mnt/project-files/swiatla-przerwa-szkic/`): ocena podejścia `.lt` to nie czarna pigułka, tylko obła ramka `--line` jak „oceń” przy zwykłych seriach; światła to kółka kredą (zapalone białe = wypełnione `--ink`, czerwone `--e-r`, zgaszone = sam obrys), słowo zwykłymi literami. Podpowiedź ciężaru `.sug` to dopisek ołówkiem: kursywa z „↳” na marginesie, kolor strzałki wg poziomu (up `--ok`, down `--warn`, drop `--bad`), bez kreski z lewej. Przerwa nad menu pisze samo „Przerwa” (ćwiczenie widać na ekranie); po ostatniej serii dalej „Dalej: …”, w obwodzie „przed rundą n”.
+
 ## Szerokości
 
 Dwa progi wspólne dla aplikacji, panelu i pary (od 1.12, PR 5 przeglądu): **768 px** i **1024 px**.
@@ -149,4 +261,4 @@ Skala `--z-*` w `web/tokens.css` (od 2.12, PR 8 przeglądu), od dołu: `--z-tres
 
 ## Czytelność (testy)
 
-Kontrast WCAG 2.2, 1.4.3 (tekst ≥ 4,5:1, duży ≥ 3:1), litery ≥ 12 px, cele ≥ 44 px, bez poziomego przewijania: `tests/a11y.js`, testy „Czytelność aplikacji” i „panel: czytelność” (panel na telefonie i iPadzie jako ekran dotykowy). Listy wyjątków `A11Y_KNOWN_APP` / `A11Y_KNOWN_PANEL` są od 1.12 puste. Mail (`MAIL_C` w `apps-script/Mail.gs`) i karty w Claude (`mcp/src/ui.js`) mają wpisane wartości tokenów; test „kolory maila i kart w Claude” pilnuje, żeby były takie jak w `tokens.css`.
+Kontrast WCAG 2.2, 1.4.3 (tekst ≥ 4,5:1, duży ≥ 3:1), litery ≥ 12 px, cele ≥ 44 px, bez poziomego przewijania, rogi w ciasnej ramce (od 5.12): `tests/a11y.js`, testy „Czytelność aplikacji” i „panel: czytelność” (panel na telefonie i iPadzie jako ekran dotykowy). Listy wyjątków `A11Y_KNOWN_APP` / `A11Y_KNOWN_PANEL` są od 1.12 puste. Mail (`MAIL_C` w `apps-script/Mail.gs`) i karty w Claude (`mcp/src/ui.js`) mają wpisane wartości tokenów; test „kolory maila i kart w Claude” pilnuje, żeby były takie jak w `tokens.css`.

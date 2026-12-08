@@ -12,7 +12,7 @@ const dm = d => d ? d.slice(8, 10) + '.' + d.slice(5, 7) : '';
 const DOW = ['nd', 'pn', 'wt', 'śr', 'cz', 'pt', 'sb'];
 const dowDm = d => d ? DOW[new Date(d + 'T12:00:00Z').getUTCDay()] + ' ' + dm(d) : '';
 const TOKEN = 'tr_tok';
-let PUL = null, CUR = null, CID = '', VSEL = '', VALL = false;
+let PUL = null, PUL_T = 0, CUR = null, CID = '', VSEL = '', VALL = false;
 scrollLockWatch('#kw, .pv.fs, .vids.open .vwin');   // strona pod oknem nie przewija się (okno.js)
 let VWIN = false;               // Filmy od 768 px: lista na całą szerokość, film w oknie nad nią (tylko w pamięci strony)
 const WIN_MQ = matchMedia('(min-width:768px)');
@@ -58,9 +58,10 @@ async function start(){
   if (!tokenGet()) return login();
   $('#login').hidden = true; $('#app').hidden = false;
   $('#main').innerHTML = '<div class="pg"><div class="es">Ładowanie…</div></div>';
-  try { PUL = await guard(api('trPulpit')); } catch (e) { if (!e.auth) $('#main').innerHTML = errBox(e); return; }
+  try { PUL = await guard(api('trPulpit')); PUL_T = Date.now(); } catch (e) { if (!e.auth) $('#main').innerHTML = errBox(e); return; }
   try { localStorage.setItem('tr_dev', '1'); } catch (e) {}   // to urządzenie trenera: aplikacja pokaże „Panel trenera” (zostaje po wylogowaniu)
   ownSync(PUL.ja);
+  drLoad();
   route();
 }
 /** „Mój trening”: klucz własnego planu trenera na jego urządzeniu (tr_own; aplikacja wraca do niego zamiast do ostatnio otwartego linku klienta) */
@@ -89,9 +90,11 @@ function route(){
   document.querySelectorAll('#bnav a').forEach(a => a.setAttribute('aria-current', a.dataset.v === (WIECEJ.includes(v) ? 'wiecej' : sec) ? 'page' : 'false'));
   const nv = PUL.videos.filter(x => !x.kom).length || '';
   $('#n-filmy').textContent = nv; $('#n-filmy-m').textContent = nv;
-  railDraw(kid);
+  $('#main').classList.toggle('sx', v !== 'dzis');   // kajet: „Dziś” ma własny układ kartki, pozostałe ekrany wspólny (kajet.css .sheet.sx)
   const t = PUL.at ? new Date(PUL.at).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : '';
-  $('#at').textContent = PUL.at ? 'dane z ' + (PUL.at.slice(0, 10) === PUL.today ? '' : dowDm(PUL.at.slice(0, 10)) + ', ') + t : 'jeszcze nie przeliczone';
+  // dwie godziny (U13 przeglądu UX 3.12): kiedy panel ostatnio pobrał dane (samo odświeżanie co 60 s) i kiedy arkusz przeliczył podsumowania
+  $('#at-r').textContent = PUL_T ? 'odświeżone ' + new Date(PUL_T).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : '';
+  $('#at').textContent = PUL.at ? 'podsumowania z ' + (PUL.at.slice(0, 10) === PUL.today ? '' : dowDm(PUL.at.slice(0, 10)) + ', ') + t : 'podsumowania jeszcze nie przeliczone';
   $('#at-m').textContent = PUL.at ? (PUL.at.slice(0, 10) === PUL.today ? t : dm(PUL.at.slice(0, 10))) : '–';
   $('#av').textContent = meInit();
   if (v === 'kalendarz') return renderKalendarz(h[1] || '', h[2] || '');
@@ -107,12 +110,6 @@ function route(){
   renderDzis();
 }
 const WIECEJ = ['wiecej', 'bloki', 'ustawienia', 'rozliczenia', 'biblioteka', 'pomoc'];   // ekrany z „Więcej” na telefonie
-/** lista klientów w menu po lewej (komputer): kropka = najpilniejszy sygnał, alfabetycznie */
-function railDraw(kid){
-  const cl = PUL.clients.slice().sort((a, b) => a.name.localeCompare(b.name, 'pl'));
-  $('#rail-lb').hidden = !cl.length;
-  $('#rail-kl').innerHTML = cl.map(c => '<a href="#k/' + encodeURIComponent(c.id) + '" aria-current="' + (c.id === kid ? 'page' : 'false') + '"><span class="dot ' + lvOf(c) + '"></span>' + esc(c.name) + '</a>').join('');
-}
 /** inicjały zalogowanego trenera z biletu Google (imię i nazwisko, inaczej pierwsza litera adresu) */
 function meInit(){
   try { const q = JSON.parse(decodeURIComponent(escape(atob(tokenGet().split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))));
@@ -127,8 +124,42 @@ document.addEventListener('click', e => {
   const r = e.target.closest('tr.row[data-k]'); if (r && !e.target.closest('a,button')) location.hash = '#k/' + encodeURIComponent(r.dataset.k);
   if (e.target.closest('[data-retry]')) start();
 });
-async function recalc(){ try { PUL = await guard(api('trPrzelicz')); if ('ja' in PUL) ownSync(PUL.ja); Object.keys(CK).forEach(k => delete CK[k]); Object.keys(KAL).forEach(k => delete KAL[k]); PKA = null; SZ = null; route(); } catch (e) { if (!e.auth) alertBox(e); } }
-function logout(){ tokenSet(''); try { google.accounts.id.disableAutoSelect(); } catch (e) {} PUL = null; login('Wylogowano.'); }
+async function recalc(){ try { PUL = await guard(api('trPrzelicz')); PUL_T = Date.now(); if ('ja' in PUL) ownSync(PUL.ja); Object.keys(CK).forEach(k => delete CK[k]); Object.keys(KAL).forEach(k => delete KAL[k]); PKA = null; SZ = null; route(); } catch (e) { if (!e.auth) alertBox(e); } }
+// Samo odświeżanie (3.12.2026, docs/zmiany/2026-12-03-odswiezanie.md): Dziś, Klienci i karta klienta co 60 s i po powrocie do karty
+// przeglądarki, bez przeliczania podsumowań (to dalej „Przelicz”); tylko gdy nic nie robisz, bez nakładki #busy.
+const TR_AR = 60000, TR_AR_IDLE = 10000;
+let TR_TOUCH = 0, TR_AT = Date.now(), TR_RUN = false;
+['pointerdown', 'keydown', 'input'].forEach(t => document.addEventListener(t, () => { TR_TOUCH = Date.now(); }, true));
+/** widok, który da się przerysować bez straty (pusty = nie odświeżać): dzis | klienci | k */
+function trArView(){
+  const h = (location.hash || '#dzis').slice(1).split('/'), v = h[0] || 'dzis';
+  if (v === 'dzis' || v === 'pulpit') return 'dzis';
+  if (v === 'klienci' && !h[1]) return 'klienci';
+  if (v === 'k' && h[1] && (h[2] || 'przeglad') !== 'ustawienia') return 'k';
+  return '';
+}
+function trArBusy(){
+  if (!PUL || TR_RUN || document.hidden || navigator.onLine === false || !$('#busy').hidden) return true;
+  if (Date.now() - TR_TOUCH < TR_AR_IDLE) return true;
+  const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+  return !!($('#kw') || KE || document.querySelector('.pv, .vwin, [role="dialog"]:not([hidden])'));
+}
+async function trArGo(){
+  const v = trArView(); if (!v || trArBusy()) return;
+  TR_RUN = true; TR_AT = Date.now();
+  const hash = location.hash, kid = v === 'k' ? decodeURIComponent(hash.split('/')[1] || '') : '';
+  try {
+    const [p, k] = await Promise.all([api('trPulpit'), kid ? api('trKlient', kid) : null]);
+    TR_RUN = false;
+    if (location.hash !== hash || trArBusy()) return;           // w międzyczasie zmiana widoku albo wpisywanie: następnym razem
+    PUL = p; PUL_T = Date.now(); if (kid && k) CK[kid] = k;
+    const y = window.scrollY; route(); if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y);
+  } catch (e) { /* bez sieci albo wygasłe logowanie: zwykłe działania panelu to pokażą */ }
+  finally { TR_RUN = false; }
+}
+setInterval(() => { if (Date.now() - TR_AT >= TR_AR) trArGo(); }, 5000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - TR_AT > 5000) { TR_TOUCH = 0; trArGo(); } });
+function logout(){ drClear(); tokenSet(''); try { google.accounts.id.disableAutoSelect(); } catch (e) {} PUL = null; login('Wylogowano.'); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && VWIN && !document.querySelector('.pv.fs') && document.querySelector('.vids.open')) { const x = document.querySelector('.vwh [data-vx]'); if (x) x.click(); } });
 window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#filmy')) VWIN = false; });
 WIN_MQ.addEventListener('change', () => { if (location.hash.startsWith('#filmy')) route(); });
@@ -205,52 +236,63 @@ function todoItems(){
   (PUL.agent || []).filter(x => x.pilne).forEach(x => out.push({ k: 'sig', o: 0, lv: 'lv-bad', t: x.name + ': ' + (AG_TEMAT[x.typ] || 'zgłoszenie') + ' od asystenta AI',
     d: x.text + ' · ' + dowDm(x.at), a: '<button class="sb" type="button" data-asygo>Otwórz</button>' }));   // Agent.gs: czerwona flaga od bota; reszta spraw w karcie „Od asystenta AI” (asyCard)
   PUL.blocks.forEach(b => out.push({ k: 'blok', o: 3, lv: 'lv-warn', t: b.name + ': blok ' + b.block + ' do zamknięcia', d: (b.to < PUL.today ? 'skończył się ' : 'kończy się ') + dowDm(b.to) + ' · brak wniosków', a: go(kHref(b.id, 'bloki'), 'Zamknij') }));
+  PUL.clients.forEach(c => { if ((c.signals || []).some(x => /^w kolejce bez daty/.test(x.t))) out.push({ k: 'blok', o: 4, lv: 'lv-warn', t: c.name + ': ' + (c.queue === 1 ? 'został 1 trening' : 'zostały ' + c.queue + ' treningi') + ' bez daty', d: 'plan bez dat kończy się · czas na kolejny blok', a: go(kHref(c.id, 'bloki'), 'Następny') }); });   // Code.gs PRZ.queue
   PUL.clients.forEach(c => { if (c.planLeft !== null && c.planLeft >= 0 && c.planLeft <= 7) out.push({ k: 'blok', o: 4, lv: 'lv-warn', t: c.name + ': plan kończy się ' + (c.planLeft === 0 ? 'dziś' : 'za ' + c.planLeft + ' ' + plN(c.planLeft, 'dzień', 'dni', 'dni')), d: 'czas na kolejny blok', a: go(kHref(c.id, 'bloki'), 'Następny') }); });
   return out.sort((a, b) => a.o - b.o);
 }
-/** „Dziś trenują”: jednostki z datą na dziś albo zaczęte dziś (trPulpit_ → dzis), w trakcie na górze */
-function dzisRow(u, i, all){
-  const c = PUL.clients.find(x => x.id === u.id) || { red: 0, urg: 0 };
-  const exN = u.ex ? u.ex + ' ' + plN(u.ex, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń') : '';
-  const st = u.st === 'done' ? 'zrobiony' + (u.min ? ', ' + pl(u.min) + ' min' : '') + (u.rpe !== null && u.rpe !== undefined ? ', RPE ' + pl(u.rpe) : '')
-    : u.st === 'live' ? 'w trakcie, ' + u.done + (u.sets ? ' z ' + u.sets : '') + ' ' + plN(u.sets || u.done, 'serii', 'serii', 'serii') : 'czeka';
-  const sub = [u.title, u.st === 'wait' ? exN : '', st, c.pkg ? 'pakiet ' + pkgLeft(c.pkg) : ''].filter(Boolean).join(' · ');
-  const bar = u.st === 'live' && u.sets ? '<span class="dbar"><i style="width:' + Math.min(100, Math.round(u.done / u.sets * 100)) + '%"></i></span>' : '';
-  // „▶ Prowadź”: aplikacja klienta w trybie trenera (zapis serii, notatki, ćwiczenia) na tę jednostkę;
-  // przycisk główny (akcent) tylko przy pierwszej niezrobionej (w trakcie są na górze), reszta zwykłe: jeden główny na ekranie
-  const first = all.findIndex(x => x.st !== 'done') === i;
-  const act = u.st === 'done' ? go(kHref(u.id, 'sesje'), 'Sesja') : go(liveHref(u.id, u.week, u.day), ik('play') + ' Prowadź', first ? 'acc' : '');
-  return '<div class="dr" data-dz="' + esc(u.id + '|' + u.week + '|' + u.day) + '"><span class="ini ' + lvOf(c) + '">' + esc((u.name || '?')[0].toUpperCase()) + '<i></i></span>' +
-    '<div class="tx"><b>' + esc(u.name) + '</b><small>' + esc(sub) + '</small>' + bar + '</div>' + act + '</div>';
+/* ---------- Dziś w kajecie (4.12, docs/wyglad.md „Kajet”): post-ity „Dziś na sali”, „Do zrobienia” do odhaczenia, „Odpisali” na karteczkach ---------- */
+/* odhaczone sprawy „Do zrobienia”: na serwerze (trPulpit.odhaczone, trOdhacz → właściwość TR_ODHACZ); CHKP = wysłane, jeszcze bez odpowiedzi */
+const CHKP = {};
+let CHKN = 0;
+const chk = k => k in CHKP ? CHKP[k].on : !!(PUL && (PUL.odhaczone || []).includes(k));
+async function chkSet(k, on){
+  const n = ++CHKN; CHKP[k] = { on, n }; renderDzis();
+  try { const r = await api('trOdhacz', k, on, dzNotes().map(x => x.key)); if (PUL && CHKP[k] && CHKP[k].n === n) PUL.odhaczone = r.odhaczone; }
+  catch (e) { if (e.auth) return guard(Promise.reject(e)).catch(() => {}); if ($('.todo2')) alertBox(new Error('Nie zapisałem odhaczenia: ' + e.message)); }
+  finally { if (CHKP[k] && CHKP[k].n === n) delete CHKP[k]; }
+  if ($('.todo2')) renderDzis();
 }
-let SKF = 'all';                                 // filtr Skrzynki na „Dziś” (tylko w pamięci strony)
-const SK = [['all', 'Wszystko'], ['sig', 'Sygnały'], ['film', 'Filmy'], ['odp', 'Odpowiedzi'], ['blok', 'Bloki i plany'], ['pkg', 'Pakiety']];
+const DZ_ICO = { Filmy: 'play', Pakiet: 'warn', 'Następny': 'cal', Bloki: 'folder', Sesja: 'reply', Film: 'play', Otwórz: 'list', Zamknij: 'folder', Kalendarz: 'cal', Zdecyduj: 'cal', Sprawdź: 'warn' };
+/** akcja sprawy jako ikona w kółku z podpisem (link „sb” z todoItems / Odpisali) */
+const dzIco = a => a.replace(/>([^<>]+)<\/(a|button)>$/, (m, t, tag) => DZ_ICO[t.trim()] ? '>' + ik(DZ_ICO[t.trim()]) + '<span>' + t + '</span></' + tag + '>' : m).replace('class="sb"', 'class="sb szic"');
+/** „Do zrobienia”: sprawy z todoItems jako lista do odhaczenia, bloki do zamknięcia zebrane w jedną linię */
+function dzNotes(){
+  const td = todoItems(), bl = td.filter(t => t.k === 'blok' && /do zamknięcia/.test(t.t)), out = [];
+  const nm = t => (/^([^:]+):/.exec(t.t) || [])[1] || '';
+  td.filter(t => !bl.includes(t)).forEach(t => { const n = nm(t), rest = n ? t.t.slice(n.length + 2) : t.t;
+    out.push({ key: t.k + '|' + t.t, html: (n ? '<b>' + esc(n) + '</b>: ' : '') + esc(rest), d: t.d, a: t.a, bad: t.lv === 'lv-bad' }); });
+  if (bl.length) { const cnt = {}; bl.forEach(t => { const n = nm(t); cnt[n] = (cnt[n] || 0) + 1; });
+    out.push({ key: 'blok|' + bl.length, html: 'zamknąć ' + bl.length + ' ' + plN(bl.length, 'blok', 'bloki', 'bloków'), d: Object.entries(cnt).map(([n, k]) => n + (k > 1 ? ' ×' + k : '')).join(', '), a: go('#bloki', 'Bloki') }); }
+  return out;
+}
+/** post-it „Dziś na sali” w kolorze klienta; główny „Prowadź” tylko przy pierwszej niezrobionej (w trakcie są na górze) */
+function dzPost(u, lead){
+  const i = String(u.title).indexOf(':'), h = i > 0 ? u.title.slice(0, i) : u.title, r = i > 0 ? u.title.slice(i + 1).trim() : '';
+  const c = PUL.clients.find(x => x.id === u.id) || {};
+  const st = [u.st === 'live' ? 'trwa · ' + u.done + ' z ' + u.sets + ' serii' : u.st === 'done' ? 'zrobione' + (u.min ? ', ' + pl(u.min) + ' min' : '') + (u.rpe !== null && u.rpe !== undefined ? ', RPE ' + pl(u.rpe) : '') : u.ex + ' ' + plN(u.ex, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń'),
+    c.pkg ? 'pakiet ' + pkgLeft(c.pkg) : ''].filter(Boolean).join(' · ');
+  const bar = u.st === 'live' && u.sets ? '<i class="pb"><i style="width:' + Math.min(100, Math.round(100 * u.done / u.sets)) + '%"></i></i>' : '';
+  const act = u.st === 'done' ? go(kHref(u.id, 'sesje'), 'Sesja') : go(liveHref(u.id, u.week, u.day), ik('play') + ' Prowadź', lead ? 'acc' : '');
+  return '<div class="r5 ' + u.st + '" data-dz="' + esc(u.id + '|' + u.week + '|' + u.day) + '" style="--c:' + kColor(u.id) + '"><i class="dec" aria-hidden="true"></i><b>' + esc(u.name) + '</b><strong>' + esc(h) + '</strong><small>' + esc(r || ' ') + '</small><span class="stc">' + st + bar + '</span>' + act + '</div>';
+}
 function renderDzis(){
-  const cl = PUL.clients, wk = cl.reduce((a, c) => { const f = frac(c.week); return [a[0] + f[0], a[1] + f[1]]; }, [0, 0]);
-  const red = cl.reduce((a, c) => a + c.red, 0), nov = PUL.videos.filter(v => !v.kom).length, idle = cl.filter(c => c.ago !== null && c.ago >= 7).length;
-  const st = (lv, v, t, href, extra) => { const tag = href ? 'a' : 'div'; return '<' + tag + ' class="st ' + lv + (extra || '') + '"' + (href ? ' href="' + href + '"' : '') + '><b>' + v + '</b><span>' + t + '</span></' + tag + '>'; };
-  const stats = '<div class="stats" aria-label="Ten tydzień w liczbach">' +
-    st('', wk[0] + '/' + wk[1], 'treningi w tym tygodniu') +
-    st(red ? 'lv-bad' : '', red, plN(red, 'czerwony sygnał', 'czerwone sygnały', 'czerwonych sygnałów')) +
-    st(nov ? 'lv-warn' : '', nov, 'filmy bez komentarza', '#filmy') +
-    st(PUL.blocks.length ? 'lv-warn' : '', PUL.blocks.length, 'bloki do zamknięcia', '#bloki') +
-    st(idle ? 'lv-warn' : '', idle, 'bez treningu 7+ dni', '', ' st5') + '</div>';
-  const dz = PUL.dzis || [];
-  const dzIds = [...new Set(dz.filter(u => u.st !== 'done').map(u => u.id))];   // para: dwóch klientów naraz w jednym oknie (para.html)
-  const today = '<div class="card dz-tr"><div class="dz-h"><h2>Dziś trenują · ' + dz.length + '</h2>' + (dzIds.length > 1 ? '<a class="b dz-para" href="' + paraHref([], dzIds) + '">' + ik('pair') + ' Prowadź parę</a>' : '') + '</div>' + (dz.length ? '<div class="drs">' + dz.map(dzisRow).join('') + '</div>'
-    : '<p class="muted">Nikt nie ma dziś treningu w planie i nikt jeszcze nic nie zapisał.</p>') + '</div>';
-  const td = todoItems(), nRep = (PUL.replies || []).length, f = SKF;
-  const n = k => k === 'all' ? td.length + nRep : k === 'odp' ? nRep : td.filter(t => t.k === k).length;
-  const chips = SK.filter(([k]) => k === 'all' || n(k)).map(([k, t]) => '<button type="button" class="chip" data-skf="' + k + '" aria-pressed="' + (k === f) + '">' + t + ' <i>' + n(k) + '</i></button>').join('');
-  const items = f === 'odp' ? [] : td.filter(t => f === 'all' || t.k === f);
-  const todo = '<div class="card todo"><h2>Skrzynka · ' + n('all') + '</h2>' + (n('all') ? '<div class="chips" role="group" aria-label="Pokaż">' + chips + '</div>' : '') + (items.length ? items.map(t =>
-    '<div class="it"><span class="dot ' + t.lv + '"></span><div class="tx"><b>' + esc(t.t) + '</b><small>' + esc(t.d) + '</small></div>' + t.a + '</div>').join('') : f === 'odp' ? '' : '<p class="muted">Nic pilnego.</p>') + '</div>';
-  const d = new Date(PUL.today + 'T12:00:00Z');
-  $('#main').innerHTML = head(DOWL[d.getUTCDay()] + ' ' + dm(PUL.today) + ' · tydzień ' + dm(PUL.weeks[11]) + '–' + dm(TL.addDays(PUL.weeks[11], 6)), 'Dziś') +
-    '<div class="pg">' + stats + '<div class="dz"><div class="stack dz-l">' + today + '</div><div class="stack dz-r">' + todo + (f === 'all' || f === 'sig' ? asyCard() : '') + (f === 'all' || f === 'odp' ? repliesCard() : '') + '</div></div></div>';
-  document.querySelectorAll('[data-skf]').forEach(b => b.onclick = () => { SKF = b.dataset.skf; renderDzis(); });
+  const ord = { live: 0, wait: 1, done: 2 }, dz = (PUL.dzis || []).slice().sort((a, b) => ord[a.st] - ord[b.st]);
+  const wk = PUL.clients.reduce((a, c) => { const f = frac(c.week); return [a[0] + f[0], a[1] + f[1]]; }, [0, 0]);
+  const d = new Date(PUL.today + 'T12:00:00Z'), lead = dz.findIndex(u => u.st !== 'done');
+  const ids = [...new Set(dz.filter(u => u.st !== 'done').map(u => u.id))];   // para: dwóch klientów naraz w jednym oknie (para.html)
+  const ns = dzNotes(), left = ns.filter(n => !chk(n.key)).length;
+  const todo = '<section class="pgn todo2"><h2>Do zrobienia <small>zostało ' + left + ' z ' + ns.length + '</small></h2>' + (ns.length ? ns.map(n => '<div class="ck' + (chk(n.key) ? ' on' : '') + (n.bad ? ' bad' : '') + '"><button type="button" class="box" data-ck="' + esc(n.key) + '" aria-pressed="' + chk(n.key) + '" aria-label="Odhacz: zrobione"></button><div class="tx"><span>' + n.html + '</span><small>' + esc(n.d) + '</small></div>' + dzIco(n.a) + '</div>').join('') +
+    '<p class="leg"><i class="lb"></i> kliknij kwadrat, gdy sprawa jest załatwiona</p>' : '<p>Nic pilnego.</p>') + '</section>';
+  const reps = (PUL.replies || []).slice(0, 4).map((r, i) => '<div class="post" style="--rot:' + (i % 2 ? 1.2 : -1) + 'deg"><b>' + esc(r.name) + '</b> odpisał' + (/a$/.test(r.name) ? 'a' : '') + ':<p>' + esc(r.text) + '</p><small>' + esc(dowDm(r.at)) + ' · ' + esc(r.title) + '</small>' +
+    dzIco('<a class="sb" href="' + (r.film ? '#filmy/' + encodeURIComponent(r.id) : kHref(r.id, 'sesje')) + '"' + (r.film ? ' data-rvk="' + esc(r.file + '|' + r.set) + '"' : '') + '>' + (r.film ? 'Film' : 'Sesja') + '</a>') + '</div>').join('');
+  $('#main').innerHTML = '<div class="date">' + DOWL[d.getUTCDay()] + ', ' + d.getUTCDate() + ' ' + MIESD[d.getUTCMonth()] + '</div>' +
+    '<div class="stamp"><b>' + wk[0] + ' / ' + wk[1] + '</b><small>treningów w tym tygodniu</small></div>' +
+    '<section class="pgn"><h1>Dziś na sali</h1>' + (dz.length ? '<div class="r5g">' + dz.map((u, i) => dzPost(u, i === lead)).join('') + '</div>' : '<p>Nikt nie ma dziś treningu w planie i nikt jeszcze nic nie zapisał.</p>') +
+    (ids.length > 1 ? '<div class="para"><a class="b dz-para" href="' + paraHref([], ids) + '">' + ik('pair') + ' Prowadź parę</a></div>' : '') + '</section>' +
+    '<div class="cols">' + todo + (reps ? '<section class="pgn rp"><h2>Odpisali</h2><div class="posts">' + reps + '</div></section>' : '') + '</div>' + asyCard();
+  document.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => chkSet(b.dataset.ck, !chk(b.dataset.ck)));
   document.querySelectorAll('[data-rvk]').forEach(a => a.onclick = () => { VALL = true; VSEL = a.dataset.rvk; VWIN = true; });   // skomentowany film: lista „Wszystkie”, od razu ten film
-  document.querySelectorAll('[data-asygo]').forEach(b => b.onclick = () => { const c = document.getElementById('asy'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  document.querySelectorAll('[data-asygo]').forEach(b => b.onclick = () => { const c = document.getElementById('asy'); if (c) c.scrollIntoView({ behavior: calmT() ? 'auto' : 'smooth', block: 'start' }); });
   asyBind();
 }
 /* „Od asystenta AI” (Agent.gs trPropozycja): propozycje botów klientów do zatwierdzenia jednym kliknięciem, zgłoszenia do przeczytania.
@@ -332,14 +374,6 @@ function renderWiecej(){
 }
 /** odpowiedź klienta na komentarz trenera (Log / Sesje odpowiedz_klienta), pokazywana pod komentarzem */
 const repBox = (text, at, name) => text ? '<div class="rep"><div class="eb">' + ik('reply') + ' ' + esc(name || 'Klient') + ' odpowiada' + (at ? ' · ' + esc(dowDm(String(at).slice(0, 10))) : '') + '</div><p>' + esc(text) + '</p></div>' : '';
-function repliesCard(){
-  const rs = PUL.replies || [];
-  const go = r => r.film ? '#filmy/' + encodeURIComponent(r.id) : '#k/' + encodeURIComponent(r.id) + '/sesje';
-  return '<div class="card reps"><h2>Odpowiedzi klientów · 14 dni</h2>' + (rs.length ? rs.map(r => '<div class="it"><div class="h"><b>' + esc(r.name) + '</b> <span class="muted">· ' + esc(dowDm(r.at)) + ' · tydz. ' + esc(r.week) + ' · ' + esc(r.title) + '</span></div>' +
-    (r.kom ? '<p class="q">' + esc(r.kom.length > 140 ? r.kom.slice(0, 140) + '…' : r.kom) + '</p>' : '') + '<p class="a">' + esc(r.text) + '</p>' +
-    '<a class="sb" href="' + go(r) + '"' + (r.film ? ' data-rvk="' + esc(r.file + '|' + r.set) + '"' : '') + '>' + (r.film ? 'Film ›' : 'Sesja ›') + '</a></div>').join('')
-    : '<p class="muted">Klienci nie odpowiadali na komentarze w ostatnich 14 dniach.</p>') + '</div>';
-}
 /* ---------- filmy ---------- */
 /* ---------- filmy: własny odtwarzacz (film z Drive API przez bilet trFilm) i komentarz z sekundą (trKomentarzFilm) ---------- */
 const FPS = 30;                                  // krok „klatka” (filmy z telefonu: zwykle 30 kl./s)
@@ -391,20 +425,119 @@ async function filmLoad(file, redraw, blob){
   } catch (e) { if (e.auth) { delete FB[file]; return; } FB[file] = { st: 'err', err: e instanceof TypeError ? 'Nie udało się połączyć z Dyskiem (' + e.message + '). Sprawdź internet i spróbuj ponownie.' : e.message || 'Nie udało się połączyć z Dyskiem.', size: FB[file] && FB[file].size }; }
   redraw();
 }
+/* Porównanie dwóch filmów obok siebie (3.12.2026, docs/zmiany/2026-12-03-porownanie-filmow.md): „Porównaj” w odtwarzaczu → wybór
+ * innego filmu tego klienta i ćwiczenia (TL.cmpCands: domyślnie poprzedni trening) → dwa filmy obok siebie (iPad w pionie: jeden nad
+ * drugim). Wspólna oś czasu liczona od startu każdego filmu (CMP.s, „Wyrównaj start”); mały pasek pod każdym filmem przesuwa tylko ten
+ * film. Lewy film prowadzi, prawy jest poprawiany co klatkę (requestVideoFrameCallback), bo Safari rozjeżdża dwa filmy puszczone razem.
+ * Nic nie zapisuje; stan tylko w pamięci strony. */
+const CMP = { on: false, pick: false, a: '', b: '', flip: false, t: 0, s: {} };
+const cmpLight = v => ({ L: '🟢 lekko', S: '🟡 średnio', W: '🔴 ciężko', X: '✖ nieudana' })[v.ocena && /^[LSWX]$/.test(v.ocena) ? v.ocena : TL.lightOf(v.rpe, v.typ)] || '–';
+const cmpWhat = v => (v.kg !== '' ? pl(v.kg) + ' kg × ' : '') + esc(v.reps);
+function cmpPickHtml(v){
+  const c = TL.cmpCands(PUL.videos, v);
+  return '<div class="cmpk" id="cmpk"><div class="row2"><h3>Porównaj z…</h3><span class="sp"></span><button class="b q" type="button" data-cmpx>Anuluj</button></div>' +
+    '<div class="cmpl" role="radiogroup" aria-label="Drugi film">' + c.map(x => '<button class="cmpi" type="button" role="radio" data-cmpb="' + esc(vKey(x.v)) + '" aria-checked="' + (vKey(x.v) === CMP.b) + '"><b>' + esc(dowDm(x.v.at)) + ' · seria ' + esc(x.v.set) + ' · ' + cmpWhat(x.v) + '</b>' +
+      '<span>' + cmpLight(x.v) + ' · tydz. ' + esc(x.v.week) + ' ' + esc(x.v.day) + (x.v.komT ? ' · Twoja uwaga: „' + esc(TL.komShared(x.v.komT).split('\n')[0].slice(0, 40)) + '”' : '') + '</span>' + (x.tag ? '<em>' + esc(x.tag) + '</em>' : '') + '</button>').join('') + '</div>' +
+    '<p class="hint">Filmy tego klienta i ćwiczenia z ostatnich 14 dni.</p><p class="row2"><button class="b p" type="button" id="cmp-go"' + (CMP.b ? '' : ' disabled') + '>' + ik('side') + ' Porównaj obok siebie</button></p></div>';
+}
+function cmpPickBind(v, redraw){
+  const k = $('#cmpk'); if (!k) return;
+  k.querySelectorAll('[data-cmpb]').forEach(b => b.onclick = () => { CMP.b = b.dataset.cmpb; k.querySelectorAll('[data-cmpb]').forEach(x => x.setAttribute('aria-checked', x === b)); $('#cmp-go').disabled = false; });
+  k.querySelector('[data-cmpx]').onclick = () => { CMP.pick = false; redraw(); };
+  $('#cmp-go').onclick = () => { CMP.on = true; CMP.pick = false; CMP.t = 0; CMP.flip = false; RYSON = false; redraw(); };
+}
+function cmpHtml(a, b){
+  const L = CMP.flip ? [b, a] : [a, b];
+  const stage = (v, i) => { const f = FB[v.file] || { st: 'load' }, c = i ? 'cb' : 'ca';
+    return '<div class="stage cst ' + c + '">' + (f.st === 'ok' ? '<video id="cv' + i + '" src="' + esc(filmUrl(v.file)) + '" playsinline muted preload="auto"></video>'
+      : f.st === 'err' ? '<div class="pmsg"><b>' + esc(f.err) + '</b></div>' : '<div class="pmsg"><b>' + (f.pct ? 'Pobieram film…' : 'Łączę z Dyskiem…') + '</b><span class="ld"><b style="width:' + (f.pct || 0) + '%"></b></span></div>') +
+      '<span class="ctag"><i class="' + c + '"></i>' + esc(dm(v.at)) + ' · seria ' + esc(v.set) + ' · ' + cmpWhat(v) + '</span></div>'; };
+  const ok = L.every(v => FB[v.file] && FB[v.file].st === 'ok'), dis = ok ? '' : ' disabled';
+  const small = (v, i) => '<div class="tl sm"><span class="cl"><i class="' + (i ? 'cb' : 'ca') + '"></i>' + esc(dm(v.at)) + '</span><div class="bar"><input type="range" id="cmr' + i + '" min="0" max="1" step="0.01" value="0" aria-label="Przesuń tylko film z ' + esc(dm(v.at)) + '"' + dis + '><span class="cst0" id="cms' + i + '"></span></div><span id="cmt' + i + '">–</span></div>';
+  const row = (t, f) => '<tr><th scope="row">' + t + '</th>' + L.map(f).map(x => '<td>' + x + '</td>').join('') + '</tr>';
+  const vbt = L.some(v => v.vbt !== undefined && v.vbt !== '');
+  return '<div class="card cmpv"><div class="pv cmp"><div class="cmps">' + L.map(stage).join('') + '</div><div class="ctl">' +
+    '<div class="tl"><span id="cmt">0:00,0</span><div class="bar"><input type="range" id="cmr" min="0" max="1" step="0.01" value="0" aria-label="Chwila obu filmów"' + dis + '></div><span id="cmd">–</span></div>' +
+    L.map(small).join('') +
+    '<div class="btns"><button class="ib" type="button" data-cm="back" aria-label="Klatka wstecz"' + dis + '>‹ klatka</button><button class="ib big" type="button" data-cm="play" aria-label="Odtwarzaj oba"' + dis + '>' + ik('play') + '</button><button class="ib" type="button" data-cm="fwd" aria-label="Klatka naprzód"' + dis + '>klatka ›</button>' +
+    '<div class="spd" role="group" aria-label="Prędkość">' + [[0.25, '¼×'], [0.5, '½×'], [1, '1×']].map(x => '<button class="ib" type="button" data-spd="' + x[0] + '" aria-pressed="' + (VSPD === x[0]) + '"' + dis + '>' + x[1] + '</button>').join('') + '</div>' +
+    '<button class="ib" type="button" data-cm="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>' + ik('again') + '</button><span class="sp"></span>' +
+    '<button class="ib" type="button" data-cm="sync" title="Ustaw oba filmy małymi paskami na początku powtórzenia"' + dis + '>' + ik('prev2') + ' Wyrównaj start</button><button class="ib" type="button" data-cm="swap">' + ik('swap') + ' Zamień</button><button class="ib" type="button" data-cm="x">' + ik('close') + ' Zakończ</button></div>' +
+    '<p class="hint" id="cmm" role="status">Ustaw oba filmy małymi paskami (albo klatkami) na początku powtórzenia i naciśnij „Wyrównaj start”. Wspólny pasek przesuwa wtedy oba filmy.</p></div></div>' +
+    '<div class="cmpt"><table><thead><tr><td></td>' + L.map((v, i) => '<th scope="col"><i class="' + (i ? 'cb' : 'ca') + '"></i>' + esc(dowDm(v.at)) + '</th>').join('') + '</tr></thead><tbody>' +
+    row('Seria', v => esc(v.set) + ' · tydz. ' + esc(v.week) + ' ' + esc(v.day)) + row('Ciężar', cmpWhat) + row('Wysiłek', cmpLight) +
+    (vbt ? row('Prędkość', v => v.vbt !== undefined && v.vbt !== '' ? pl(v.vbt) + ' m/s' : '–') : '') +
+    row('Twoja uwaga', v => v.komT ? esc(TL.komShared(v.komT).split('\n')[0].slice(0, 80)) : '–') + '</tbody></table></div></div>';
+}
+function cmpLoad(a, b, redraw){
+  const L = CMP.flip ? [b, a] : [a, b];
+  L.forEach(v => { if (!FB[v.file]) filmLoad(v.file, redraw); });
+  if (L.every(v => FB[v.file] && FB[v.file].st === 'ok')) cmpBind(L, redraw);
+  const box = document.querySelector('.pv.cmp');
+  box.querySelector('[data-cm="x"]').onclick = () => { CMP.on = false; redraw(); };
+  box.querySelector('[data-cm="swap"]').onclick = () => { CMP.flip = !CMP.flip; redraw(); };
+}
+function cmpBind(L, redraw){
+  const box = document.querySelector('.pv.cmp'), V = [$('#cv0'), $('#cv1')], K = L.map(vKey), r = $('#cmr'), R = [$('#cmr0'), $('#cmr1')];
+  const st = i => CMP.s[K[i]] || 0, dur = i => V[i].duration || 0;
+  const rng = () => TL.cmpRange(st(0), st(1), dur(0), dur(1));
+  const pct = (el, x, lo, hi) => el.style.setProperty('--p', ((x - lo) / ((hi - lo) || 1) * 100) + '%');
+  const draw = () => { if (!V[0].isConnected) return; const g = rng();
+    if (!V[0].paused) CMP.t = V[0].currentTime - st(0);
+    $('#cmt').textContent = (CMP.t < -0.05 ? '−' : '') + tFmt(Math.abs(CMP.t), true); $('#cmd').textContent = tFmt(g.hi, true);
+    r.min = g.lo; r.max = g.hi; r.value = CMP.t; pct(r, CMP.t, g.lo, g.hi);
+    V.forEach((x, i) => { const d = dur(i); R[i].max = d; R[i].value = x.currentTime; pct(R[i], x.currentTime, 0, d); $('#cmt' + i).textContent = tFmt(x.currentTime, true);
+      const m = $('#cms' + i); m.hidden = !st(i); if (d) m.style.left = 'calc(11px + (100% - 22px) * ' + (st(i) / d) + ')'; });
+    const p = box.querySelector('[data-cm="play"]'); p.innerHTML = ik(V[0].paused ? 'play' : 'pause'); p.setAttribute('aria-label', V[0].paused ? 'Odtwarzaj oba' : 'Pauza'); };
+  const seek = t => { const g = rng(); CMP.t = Math.min(g.hi, Math.max(g.lo, t)); V.forEach((x, i) => { x.currentTime = st(i) + CMP.t; }); draw(); };
+  // lewy film prowadzi; prawy poprawiany, gdy odjedzie o więcej niż ok. 2 klatki
+  let on = false;
+  const frame = () => { if (!on || !V[0].isConnected) return; const g = rng(); CMP.t = V[0].currentTime - st(0);
+    if (CMP.t >= g.hi - 0.03 || V[0].ended) { if (VLOOP) { seek(g.lo); V[1].play().catch(() => {}); } else { V[0].pause(); return; } }
+    else if (Math.abs(TL.cmpDrift(V[0].currentTime, V[1].currentTime, st(0), st(1))) > 0.07) V[1].currentTime = st(1) + CMP.t;
+    draw(); next(); };
+  const next = () => V[0].requestVideoFrameCallback ? V[0].requestVideoFrameCallback(frame) : requestAnimationFrame(frame);
+  // rozmiar obrazu wpisany w piksele jak w playerBind (fit): Edge i Chromium potrafią rozciągnąć film mimo object-fit
+  const fit = x => { const sg = x.parentElement, vw = x.videoWidth, vh = x.videoHeight, sw = sg.clientWidth, sh = sg.clientHeight; if (!vw || !vh || !sw || !sh) return;
+    let w = sw, h = sw * vh / vw; if (h > sh) { h = sh; w = sh * vw / vh; } x.style.width = Math.round(w) + 'px'; x.style.height = Math.round(h) + 'px'; };
+  // dwa filmy pionowe (zwykle z telefonu) zawsze obok siebie, także na iPadzie w pionie
+  const tall = () => box.querySelector('.cmps').classList.toggle('tall', V.every(y => y.videoHeight > y.videoWidth));
+  V.forEach(x => { x.playbackRate = VSPD; if (window.ResizeObserver) new ResizeObserver(() => fit(x)).observe(x.parentElement);
+    x.addEventListener('loadedmetadata', () => { fit(x); tall(); if (V.every(y => y.duration > 0)) seek(CMP.t); }); x.addEventListener('seeked', draw); });
+  V[0].addEventListener('play', () => { on = true; const g = rng(); if (CMP.t >= g.hi - 0.03) seek(g.lo); V[1].currentTime = st(1) + CMP.t; V[1].play().catch(() => {}); next(); draw(); });
+  V[0].addEventListener('pause', () => { on = false; V[1].pause(); seek(V[0].currentTime - st(0)); });
+  V.forEach((x, i) => x.addEventListener('error', () => { const f = FB[L[i].file] || {}; if (f.mode === 'sw') filmLoad(L[i].file, redraw, true); }));
+  const step = n => { V[0].pause(); seek(CMP.t + n / FPS); };
+  r.oninput = () => { V[0].pause(); seek(Number(r.value)); };
+  // mały pasek: przesuwa tylko ten film, czyli zmienia jego start względem wspólnej osi
+  R.forEach((el, i) => el.oninput = () => { V[0].pause(); V[i].currentTime = Number(el.value); CMP.s[K[i]] = Math.max(0, Number(el.value) - CMP.t); draw(); });
+  box.querySelectorAll('[data-cm]').forEach(b => { const k = b.dataset.cm; if (k === 'x' || k === 'swap') return; b.onclick = () => {
+    if (k === 'play') V[0].paused ? V[0].play().catch(() => {}) : V[0].pause();
+    if (k === 'back') step(-1); if (k === 'fwd') step(1);
+    if (k === 'loop') { VLOOP = !VLOOP; b.setAttribute('aria-pressed', VLOOP); }
+    if (k === 'sync') { V[0].pause(); V.forEach((x, i) => { CMP.s[K[i]] = x.currentTime; }); CMP.t = 0; draw();
+      $('#cmm').textContent = 'Wyrównane: oba filmy startują razem (' + tFmt(st(0), true) + ' i ' + tFmt(st(1), true) + '). Klatki i wspólny pasek przesuwają teraz oba.'; } }; });
+  box.querySelectorAll('[data-spd]').forEach(b => b.onclick = () => { VSPD = Number(b.dataset.spd); V.forEach(x => { x.playbackRate = VSPD; }); box.querySelectorAll('[data-spd]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+  PVK.v = V[0]; PVK.step = step; PVK.fs = () => {};
+  if (V.every(y => y.duration > 0)) seek(CMP.t); else draw();
+}
 function renderFilmy(who){
   document.body.classList.remove('pvfs'); PVK.v = null; PVK.sk = null;
   const all = PUL.videos.filter(v => !who || v.id === who), list = VALL ? all : all.filter(v => !v.kom || KEEP[vKey(v)]);
-  if (!list.some(v => vKey(v) === VSEL)) VSEL = list.length ? vKey(list[0]) : '';
+  const hasDr = v => DR['kf|' + vKey(v)] || DR['pn|' + vKey(v)];
+  if (!list.some(v => vKey(v) === VSEL)) VSEL = list.length ? vKey(list.find(hasDr) || list[0]) : '';   // po odświeżeniu najpierw film z niezapisanym szkicem
   const ix = list.findIndex(v => vKey(v) === VSEL), cur = list[ix];
+  if (!cur || CMP.a !== vKey(cur)) CMP.on = CMP.pick = false;
+  const cmpB = CMP.on ? PUL.videos.find(x => vKey(x) === CMP.b) : null; if (!cmpB) CMP.on = false;
   const what = v => (v.kg !== '' ? pl(v.kg) + ' kg × ' : '') + esc(v.reps) + (v.ocena ? ' · ocena ' + esc(v.ocena) : v.rpe !== '' ? ' · RPE ' + pl(v.rpe) : '') + (/FAIL/.test(v.typ) ? ' · nieudana' : '');
-  const badge = v => v.kom ? (KEEP[vKey(v)] ? '<span class="new done">✓ skomentowany</span>' : '') : '<span class="new">bez komentarza</span>';
-  const items = list.map(v => '<button class="vi" type="button" data-vk="' + esc(vKey(v)) + '" aria-current="' + (vKey(v) === VSEL) + '"><b>' + esc(v.name) + ' · ' + esc(v.ex) + badge(v) + '</b>' +
+  const badge = v => (v.kom ? (KEEP[vKey(v)] ? '<span class="new done">✓ skomentowany</span>' : '') : '<span class="new">bez komentarza</span>') + (hasDr(v) ? '<span class="new drf">' + ik('edit') + ' szkic</span>' : '');
+  const items = list.map(v => '<button class="vi" type="button" data-vk="' + esc(vKey(v)) + '" aria-current="' + (vKey(v) === VSEL) + '" style="--c:' + kColor(v.id) + '"><b>' + esc(v.name) + ' · ' + esc(v.ex) + badge(v) + '</b>' +
     '<span class="d">' + esc(dowDm(v.at)) + ' · ' + esc(v.day) + ' · seria ' + esc(v.set) + ' · ' + what(v) + '</span></button>').join('');
   const win = WIN_MQ.matches && !!items;
   const who1 = who ? (PUL.clients.find(c => c.id === who) || {}).name || who : '';
   const sw = cur && list.length > 1 ? '<div class="vsw"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t"><b>Film ' + (ix + 1) + ' z ' + list.length + (cur.kom ? '' : ' · bez komentarza') + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span></div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button></div>' : '';
-  const view = cur ? '<div class="card">' + playerHtml(cur) +
-    (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="wgtor" id="pv-tor"><summary>Tor sztangi i prędkość</summary><div id="pv-torb"></div><p class="row2" id="pv-tors" hidden><button class="b p" type="button" id="pv-torsave">Zapisz tor przy serii</button><span class="hint" id="pv-torm" role="status"></span></p></details>' +
+  const view = cmpB ? cmpHtml(cur, cmpB) : cur ? '<div class="card">' + playerHtml(cur) + (CMP.pick ? cmpPickHtml(cur) : '') +
+    (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="wgtor" id="pv-tor"><summary>Tor sztangi i prędkość</summary><div id="pv-torb"></div><p class="row2" id="pv-tors" hidden><button class="b p" type="button" id="pv-torsave">Zapisz tor przy serii</button><span class="hint" id="pv-torm" role="status"></span></p></details><div id="pv-rap"></div>' +
       '<details class="wgtor szkd" id="pv-szk"' + (SKL[cur.file] && (SKL[cur.file].res || SKL[cur.file].busy) ? ' open' : '') + '><summary>Szkielet: kąt kolana i tułowia</summary><div id="pv-szkb"></div></details>' : '') +
     '<h2 class="mt14">' + esc(cur.name) + ' · ' + esc(cur.ex) + '</h2><p class="muted">' + esc(dowDm(cur.at)) + ' · tydz. ' + esc(cur.week) + ' · ' + esc(cur.day) + ' · seria ' + esc(cur.set) + ' · ' + what(cur) + (FB[cur.file] && FB[cur.file].size ? ' · plik ' + pl((FB[cur.file].size / 1048576).toFixed(FB[cur.file].size < 10485760 ? 1 : 0)) + ' MB' : '') + '</p>' +
     (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="pvh" id="pvh"><summary>Czarny obraz, a słychać dźwięk?</summary><div id="pvh-b" class="hint">Sprawdzam plik…</div></details>' : '') +
@@ -417,13 +550,15 @@ function renderFilmy(who){
     : '<div class="card es"><b>' + (all.length ? 'Wszystkie filmy skomentowane' : 'Brak filmów z 14 dni') + '</b>' + (all.length ? 'Przełącz na „Wszystkie”, żeby obejrzeć skomentowane.' : '') + '</div>';
   $('#main').innerHTML = head('Ostatnie 14 dni' + (who1 ? ' · ' + esc(who1) : ''), 'Filmy', '<div class="chips"><button class="chip" type="button" data-vall="0" aria-pressed="' + !VALL + '">Bez komentarza</button><button class="chip" type="button" data-vall="1" aria-pressed="' + VALL + '">Wszystkie</button>' + (who ? '<a class="chip" href="#filmy">Wszyscy klienci</a>' : '') + '<a class="chip wgb" href="#filmy/wgraj' + (who ? '/' + encodeURIComponent(who) : '') + '">' + ik('upload') + ' Wgraj z komputera</a>' + '</div>') +
     '<div class="pg">' + (win ? '' : sw) + '<div class="vids' + (items ? '' : ' one') + (win ? ' win' + (VWIN && cur ? ' open' : '') : '') + '">' + (items ? '<div class="vlist">' + items + '</div>' : '') +
-    (win && cur && !VWIN ? '' : win && cur ? '<div class="vbk" data-vx></div><div class="vwin" role="dialog" aria-modal="true" aria-label="Film"><div class="vwh"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t"><b>Film ' + (ix + 1) + ' z ' + list.length + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span></div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button><button class="ib vxb" type="button" data-vx aria-label="Zamknij film">' + ik('close') + '</button></div>' + view + '</div>' : view) + '</div></div>';
+    (win && cur && !VWIN ? '' : win && cur ? '<div class="vbk" data-vx></div><div class="vwin" role="dialog" aria-modal="true" aria-label="Film"><div class="vwh"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t">' + (cmpB ? '<b>Porównanie · obok siebie</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + '</span>' : '<b>Film ' + (ix + 1) + ' z ' + list.length + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span>') + '</div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button><button class="ib vxb" type="button" data-vx aria-label="Zamknij film">' + ik('close') + '</button></div>' + view + '</div>' : view) + '</div></div>';
   const redraw = () => { if (location.hash.startsWith('#filmy')) renderFilmy(who); };
-  document.querySelectorAll('[data-vk]').forEach(b => b.onclick = () => { VSEL = b.dataset.vk; VWIN = true; redraw(); });
-  document.querySelectorAll('[data-vx]').forEach(b => b.onclick = () => { VWIN = false; redraw(); const c = document.querySelector('.vi[aria-current="true"]'); if (c) c.focus(); });
-  document.querySelectorAll('[data-vgo]').forEach(b => b.onclick = () => { const n = list[ix + Number(b.dataset.vgo)]; if (n) { VSEL = vKey(n); redraw(); if (!win) window.scrollTo(0, 0); } });
+  document.querySelectorAll('[data-vk]').forEach(b => b.onclick = () => { VSEL = b.dataset.vk; VWIN = true; CMP.on = CMP.pick = false; redraw(); });
+  document.querySelectorAll('[data-vx]').forEach(b => b.onclick = () => { VWIN = false; CMP.on = CMP.pick = false; redraw(); const c = document.querySelector('.vi[aria-current="true"]'); if (c) c.focus(); });
+  document.querySelectorAll('[data-vgo]').forEach(b => b.onclick = () => { const n = list[ix + Number(b.dataset.vgo)]; if (n) { VSEL = vKey(n); CMP.on = CMP.pick = false; redraw(); if (!win) window.scrollTo(0, 0); } });
   document.querySelectorAll('[data-vall]').forEach(b => b.onclick = () => { VALL = b.dataset.vall === '1'; redraw(); });
   if (!cur || (win && !VWIN)) return;               // zamknięte okno: filmu nie pobieramy
+  if (cmpB) return cmpLoad(cur, cmpB, redraw);
+  cmpPickBind(cur, redraw);
   const f = FB[cur.file];
   if (!f) filmLoad(cur.file, redraw);
   else if (f.st === 'ok') playerBind(cur, redraw);
@@ -436,13 +571,58 @@ function renderFilmy(who){
         (hevc ? '<li>Film jest w HEVC (H.265). W Edge pomaga rozszerzenie „HEVC Video Extensions” ze Sklepu Microsoft.</li>' : '') + '<li>' + esc(VSRTIP) + '</li><li>' + esc(HWTIP) + '</li><li>„Otwórz na Dysku” zawsze pokaże film.</li></ul>'; };
     draw(null); draw(await filmFmt(cur.file, (FB[cur.file] || {}).size || 0)); };
   const pt = $('#pv-tor'); if (pt) pt.ontoggle = () => { if (!pt.open || pt.dataset.on) return; pt.dataset.on = '1'; let res = null;
-    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '' }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; });
+    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '' }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; rapDraw(cur, who, r); });
     $('#pv-torsave').onclick = async () => { const o = res && TL.vbtOut(res); if (!o) return; const b = $('#pv-torsave'); b.disabled = true; $('#pv-torm').textContent = 'Zapisuję…';
       try { await guard(api('trFilmSeria', cur.id, { week: cur.week, day: cur.day, order: cur.order, set: cur.set, name: cur.ex, vbt: o.vbt, vbtPeak: o.vbtPeak, height: o.height, path: JSON.stringify(o.path) }));
         delete CK[cur.id]; $('#pv-torm').textContent = 'Zapisano: ' + torHead(res) + '. '; }
       catch (e) { if (!e.auth) $('#pv-torm').textContent = 'Nie udało się: ' + e.message; } b.disabled = false; }; };
   const sd = $('#pv-szk'); if (sd) { sd.ontoggle = () => { if (sd.open) szkBind(cur); }; if (sd.open) szkBind(cur); }
   komFilmDraw(cur, who);
+  rapDraw(cur, who);                                  // raport z filmu policzony w tej wizycie zostaje po przerysowaniu
+}
+/* ---------- Raport z filmu (8.12.2026, docs/zmiany/2026-12-08-raport-z-filmu.md): po „Analizuj” w „Tor sztangi i prędkość” kontrole
+ * powtórzenie po powtórzeniu (TL.filmReport: zejście wobec tempa z planu, spadek prędkości, zakres, tor), bez oceny w punktach.
+ * „Szkic AI” (trRaportSzkic) pisze 3 rzeczy na następny trening do pola komentarza; „Wstaw do wniosków” dopisuje tabelę do Twoich wniosków.
+ * Stan tylko w pamięci strony (RAPS), nic nie zapisuje się samo. */
+const RAPS = {};
+const RAP_ST = { ok: 'w porządku', warn: 'zwróć uwagę', bad: 'popraw', info: 'informacja' };
+function rapHtml(v, rep, st){
+  const n = x => x === null ? '–' : pl(x), s1 = x => x === null ? '–' : pl(x.toFixed(1)), k = rep.kpi, dis = st.busy ? ' disabled' : '';
+  const kp = (b, l, sm) => '<div class="kp"><b>' + b + '</b><span>' + l + '</span>' + (sm ? '<small>' + sm + '</small>' : '') + '</div>';
+  return '<details class="rap" open><summary>Raport z filmu · ' + rep.n + ' ' + (rep.n === 1 ? 'powtórzenie' : rep.n < 5 ? 'powtórzenia' : 'powtórzeń') + '</summary>' +
+    '<p class="hint">Z toru sztangi (talerz 450 mm = skala)' + (v.tempo ? ' i tempa z planu ' + esc(v.tempo) : ', w planie bez tempa') + '. Bez oceny w punktach. Klient nie widzi raportu, dopóki nie wstawisz go do komentarza i nie zapiszesz.</p>' +
+    '<div class="kpis rapk">' + kp(n(k.mcv), 'MCV najlepsze', 'm/s, P' + (k.best + 1)) + kp(k.loss === null ? '–' : k.loss + '%', 'spadek prędkości', 'do ' + rep.n + '. powt.') +
+      kp(k.down ? (k.down[0] === k.down[1] ? s1(k.down[0]) : s1(k.down[0]) + '–' + s1(k.down[1])) + ' s' : '–', 'zejście', k.tempoDown ? 'plan ' + k.tempoDown + ' s' : 'bez tempa w planie') + kp(k.path + ' cm', 'tor od pionu', 'najwięcej') + '</div>' +
+    '<ul class="rck">' + rep.checks.map(c => '<li><div class="h"><b>' + esc(c.name) + '</b><span class="rs" data-st="' + c.st + '"><span class="vh">' + RAP_ST[c.st] + ': </span>' + esc(c.word) + '</span></div>' +
+      '<div class="v">' + c.vals.map((x, i) => '<i' + (c.hi.indexOf(i) >= 0 && (c.st === 'warn' || c.st === 'bad') ? ' class="hl"' : '') + '><small>P' + (i + 1) + '</small>' + (c.k === 'down' ? s1(x) : n(x)) + '</i>').join('') + '</div>' +
+      '<span class="why">' + esc(c.why) + '</span></li>').join('') + '</ul>' +
+    (st.text ? '<div class="rai"><div class="eb">' + SPARK + 'Szkic AI · do poprawienia</div><p class="rat">' + esc(st.text) + '</p>' +
+      '<div class="row2"><button class="b p" type="button" data-rap="ins"' + dis + '>Wstaw do komentarza</button><button class="b" type="button" data-rap="short"' + dis + '>' + (st.busy ? 'Piszę…' : 'Krócej') + '</button><button class="b q" type="button" data-rap="drop"' + dis + '>Odrzuć</button></div>' +
+      '<p class="hint">Liczby z tabeli i plan serii, bez imienia' + (st.cost ? ' · koszt ' + pl(st.cost) + ' USD' : '') + '. Klient zobaczy tekst dopiero po „Zapisz” w komentarzu.</p></div>'
+      : '<div class="row2"><button class="b ai" type="button" data-rap="ai"' + dis + '>' + SPARK + (st.busy ? 'Piszę szkic…' : 'Szkic AI: 3 rzeczy na następny trening') + '</button></div>') +
+    '<div class="row2"><button class="b" type="button" data-rap="pn">' + ik('lock') + ' Wstaw tabelę do wniosków</button>' + (st.msg ? '<span class="hint" role="status">' + esc(st.msg) + '</span>' : '') + '</div>' +
+    (st.err ? '<p class="err" role="alert">' + esc(st.err) + '</p>' : '') + '</details>';
+}
+function rapDraw(v, who, res){
+  const box = $('#pv-rap'), k = vKey(v); if (!box) return;
+  if (res !== undefined) { const st = RAPS[k] = RAPS[k] || {}; st.rep = res && TL.filmReport(res, { tempo: v.tempo, ex: v.ex }); st.oly = !!(res && res.kind === 'oly' && res.reps.length); }
+  const st = RAPS[k] || {};
+  if (!st.rep) { box.innerHTML = st.oly ? '<p class="hint mt8">Raport z filmu jest na razie tylko dla ćwiczeń siłowych. W bojach zostają v max i uniesienie powyżej.</p>' : ''; return; }
+  box.innerHTML = rapHtml(v, st.rep, st);
+  const txt = () => TL.filmReportTxt(st.rep), again = () => { if (VSEL === k) rapDraw(v, who); };
+  const ask = async tweak => { st.busy = true; st.err = st.msg = ''; again();
+    try { const r = await guard(api('trRaportSzkic', v.id, v.week, v.day, v.order, v.set, txt(), ...(tweak ? [{ tweak, draft: st.text }] : []))); st.text = r.text; st.cost = r.cost; }
+    catch (e) { if (!e.auth) st.err = e.message; }
+    st.busy = false; again(); };
+  box.querySelectorAll('[data-rap]').forEach(b => b.onclick = () => { const a = b.dataset.rap;
+    if (a === 'ai') ask(); if (a === 'short') ask('krocej');
+    if (a === 'drop') { st.text = ''; st.msg = ''; again(); }
+    if (a === 'ins') { const kf = KF[k] = KF[k] || {}, cur = String(kf.text !== undefined ? kf.text : v.komT || '').replace(/\s+$/, '');
+      kf.text = cur ? cur + '\n' + st.text : st.text; kf.ok = false; komFilmDraw(v, who); st.msg = 'Wstawione do komentarza: popraw i kliknij „Zapisz”.'; again();
+      const ta = $('#kf-txt'); if (ta) { ta.scrollIntoView({ block: 'center' }); ta.focus(); } }
+    if (a === 'pn') { const p = PN[k] = PN[k] || {}, cur = String(p.text !== undefined ? p.text : v.pn || '').replace(/\s+$/, ''), add = 'Raport z filmu, seria ' + v.set + ':\n' + txt();
+      p.text = cur ? cur + '\n\n' + add : add; p.ok = false; const pb = $('#kf-pn'); if (pb) { pb.outerHTML = pnBox(v); pnBind(v); }
+      st.msg = 'Dopisane do Twoich wniosków: kliknij „Zapisz wnioski”.'; again(); } });
 }
 /** format obrazu z początku (256 KB) i końca (3 MB) pliku na Dysku: kodek, wymiary, 10 bitów, HDR (TL.videoCodec); pamięć na czas wizyty */
 const FMT = {};
@@ -493,7 +673,7 @@ function playerHtml(v){
     '<div class="fst" id="pvf" hidden></div><div class="tl"><span id="pvt">0:00,0</span><div class="bar"><input type="range" id="pvr" min="0" max="1" step="0.01" value="0" aria-label="Chwila filmu"' + dis + '><span class="mk" id="pvm"></span></div><span id="pvd">–</span></div>' +
     '<div class="btns"><button class="ib" type="button" data-pv="back" aria-label="Klatka wstecz"' + dis + '>‹ klatka</button><button class="ib big" type="button" data-pv="play" aria-label="Odtwarzaj"' + dis + '>' + ik('play') + '</button><button class="ib" type="button" data-pv="fwd" aria-label="Klatka naprzód"' + dis + '>klatka ›</button><span class="sp"></span>' +
     '<div class="spd" role="group" aria-label="Prędkość">' + [[0.25, '¼×'], [0.5, '½×'], [1, '1×']].map(x => '<button class="ib" type="button" data-spd="' + x[0] + '" aria-pressed="' + (VSPD === x[0]) + '"' + dis + '>' + x[1] + '</button>').join('') + '</div>' +
-    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>' + ik('again') + '</button><button class="ib rysb" type="button" data-pv="draw" aria-pressed="' + (RYSON && f.st === 'ok') + '" title="Rysuj po filmie: linie, kąty, napisy"' + dis + '>' + ik('edit') + ' Rysuj</button><button class="ib szkb" type="button" data-pv="szk" aria-pressed="' + !!(SKL[v.file] && SKL[v.file].res && SKL[v.file].on) + '" title="Szkielet ruchu: kąt kolana i tułowia, liczony na tym urządzeniu"' + dis + '>' + ik('body') + ' Szkielet</button>' + hq('filmy', 'klawisze i gesty w odtwarzaczu') + '<button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">' + ik('close') + '</button></div>' +
+    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>' + ik('again') + '</button><button class="ib rysb" type="button" data-pv="draw" aria-pressed="' + (RYSON && f.st === 'ok') + '" title="Rysuj po filmie: linie, kąty, napisy"' + dis + '>' + ik('edit') + ' Rysuj</button><button class="ib szkb" type="button" data-pv="szk" aria-pressed="' + !!(SKL[v.file] && SKL[v.file].res && SKL[v.file].on) + '" title="Szkielet ruchu: kąt kolana i tułowia, liczony na tym urządzeniu"' + dis + '>' + ik('body') + ' Szkielet</button>' + (TL.cmpCands(PUL.videos, v).length ? '<button class="ib cmpb" type="button" data-pv="cmp" aria-pressed="' + (CMP.pick && CMP.a === vKey(v)) + '" title="Porównaj z innym filmem tego ćwiczenia"' + dis + '>' + ik('side') + ' Porównaj</button>' : '') + hq('filmy', 'klawisze i gesty w odtwarzaczu') + '<button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">' + ik('close') + '</button></div>' +
     '<div class="rtb" id="pvrt" hidden></div>' +
     '<div class="hint tch">Powiększ dwoma palcami, przesuń jednym. Dwa dotknięcia = z powrotem 1×.</div></div></div>';
 }
@@ -555,7 +735,8 @@ function playerBind(v, redraw){
     if (k === 'loop') { VLOOP = !VLOOP; vid.loop = VLOOP; b.setAttribute('aria-pressed', VLOOP); }
     if (k === 'fs') fs();
     if (k === 'draw' && rb) { rb.toggle(); if (RYSON) szkEdit(v, false); }
-    if (k === 'szk') szkGo(v); });
+    if (k === 'szk') szkGo(v);
+    if (k === 'cmp') { CMP.pick = !(CMP.pick && CMP.a === vKey(v)); CMP.a = vKey(v); const c = TL.cmpCands(PUL.videos, v); if (!c.some(x => vKey(x.v) === CMP.b)) CMP.b = c.length ? vKey(c[0].v) : ''; redraw(); } });
   pv.querySelectorAll('[data-spd]').forEach(b => b.onclick = () => { VSPD = Number(b.dataset.spd); vid.playbackRate = VSPD; pv.querySelectorAll('[data-spd]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
   // powiększanie: dwa palce = skala, jeden palec przy powiększeniu = przesunięcie, dwa dotknięcia = 1×; na komputerze kółko myszy
   const P = new Map(); let g = null, lastTap = 0;
@@ -679,7 +860,8 @@ const komRecent = (v, text) => { const have = new Set(String(text || '').split('
     .forEach(x => TL.komShared(x.komT).split('\n').map(l => l.trim()).filter(Boolean).forEach(l => { if (!have.has(l) && out.indexOf(l) < 0) out.push(l); }));
   return out.slice(0, 6); };
 function komFilmDraw(v, who){
-  const k = vKey(v), st = KF[k] = KF[k] || {}, w = $('#kfw'); if (!w) return;
+  const k = vKey(v); drSame(KF, k, x => x.text, v.komT);
+  const st = KF[k] = KF[k] || {}, w = $('#kfw'); if (!w) return;
   const text = (st.text !== undefined ? st.text : v.komT) || '', dis = st.busy ? ' disabled' : '';
   const sibs = komSibs(v), like = komLike(v, sibs), recent = komRecent(v, text);
   if (!st.also) st.also = [];                                                     // nic z góry: zwykle kolejnych filmów jeszcze nie widziałeś
@@ -691,7 +873,7 @@ function komFilmDraw(v, who){
     '<p class="hint">' + (!sel.length ? 'Gdy już obejrzałeś inne serie i błąd jest ten sam, zaznacz je: jeden zapis trafi do wszystkich. Inaczej przy następnym filmie wystarczy „Jak w serii …”.' : !shared && text.trim() ? 'Zostały same linie z chwilą filmu, więc zapiszą się tylko przy tym filmie.' : 'Linie z chwilą (np. „0:01,2 …”) zostają tylko przy tym filmie, bo w innym filmie ta chwila wypada gdzie indziej. Reszta trafi do zaznaczonych serii, a klient zobaczy ją raz, jako „serie ' + esc(TL.setsRange(setSort([v.set].concat(sel.map(x => x.set))))) + '”.') + '</p></div>' : '';
   const likeBig = like && !text.trim();
   w.innerHTML = (likeBig ? '<div class="like" id="kf-likebox"><div class="t">Seria ' + esc(like.set) + ' ma już uwagę</div><p>' + esc(TL.komShared(like.komT) || like.komT) + '</p><button class="b p" type="button" id="kf-like"' + dis + '>' + ik('again') + ' Ten sam błąd: wstaw tę uwagę</button></div>' : '') +
-    '<div class="eb" style="margin:14px 0 6px">Twój komentarz</div><textarea id="kf-txt" aria-label="Twój komentarz do filmu" placeholder="Np. 0:03,5 Łokcie wyżej przy wejściu pod sztangę."' + dis + '>' + esc(text) + '</textarea>' +
+    '<div class="eb" style="margin:14px 0 6px">Twój komentarz</div>' + drBan('kf|' + k, st, 'niezapisany komentarz do filmu') + '<textarea id="kf-txt" aria-label="Twój komentarz do filmu" placeholder="Np. 0:03,5 Łokcie wyżej przy wejściu pod sztangę."' + dis + '>' + esc(text) + '</textarea>' + drMark('kf|' + k) +
     (recent.length ? '<div class="kq" role="group" aria-label="Twoje ostatnie uwagi"><div class="eb">Twoje ostatnie uwagi do ' + esc(v.ex) + ' · dotknij, żeby dopisać</div>' + recent.map((t, i) => '<button type="button" data-kfq="' + i + '"' + dis + '>+ ' + esc(t) + '</button>').join('') + '</div>' : '') +
     sameBox +
     '<div class="row2"><button class="b" type="button" id="kf-ins"' + (FB[v.file] && FB[v.file].st === 'ok' ? '' : ' disabled') + '>' + ik('timer') + ' Wstaw chwilę 0:00,0</button>' +
@@ -735,9 +917,10 @@ const pnRecent = (v, text) => { const have = new Set(String(text || '').split('\
     .forEach(x => String(x.pn).split('\n').map(l => l.trim()).filter(Boolean).forEach(l => { if (!have.has(l) && out.indexOf(l) < 0) out.push(l); }));
   return out.slice(0, 4); };
 function pnBox(v){
+  drSame(PN, vKey(v), x => x.text, v.pn);
   const st = PN[vKey(v)] = PN[vKey(v)] || {}, text = (st.text !== undefined ? st.text : v.pn) || '', dis = st.busy ? ' disabled' : '', rec = pnRecent(v, text);
-  return '<div class="pn" id="kf-pn"><div class="t">' + ik('lock') + ' Twoje wnioski<small>tylko Ty · klient tego nie widzi</small></div>' +
-    '<textarea id="kf-pn-txt" aria-label="Twoje wnioski, niewidoczne dla klienta" placeholder="Np. Łokcie opóźnione w 3 seriach z rzędu. W następnym bloku: high pull i tall snatch."' + dis + '>' + esc(text) + '</textarea>' +
+  return '<div class="pn" id="kf-pn"><div class="t">' + ik('lock') + ' Twoje wnioski<small>tylko Ty · klient tego nie widzi</small></div>' + drBan('pn|' + vKey(v), st, 'niezapisane wnioski') +
+    '<textarea id="kf-pn-txt" aria-label="Twoje wnioski, niewidoczne dla klienta" placeholder="Np. Łokcie opóźnione w 3 seriach z rzędu. W następnym bloku: high pull i tall snatch."' + dis + '>' + esc(text) + '</textarea>' + drMark('pn|' + vKey(v)) +
     (rec.length ? '<div class="kq" role="group" aria-label="Twoje wcześniejsze wnioski"><div class="eb">Wcześniej u ' + esc(v.name) + ' · ' + esc(v.ex) + '</div>' + rec.map((t, i) => '<button type="button" data-pnq="' + i + '"' + dis + '>+ ' + esc(t) + '</button>').join('') + '</div>' : '') +
     '<div class="row2"><span class="sp"></span>' + (st.ok ? '<span class="saved" role="status">✓ Zapisano wnioski</span>' : '') +
     '<button class="b" type="button" id="kf-pn-save"' + dis + '>' + (st.busy ? 'Zapisuję…' : 'Zapisz wnioski') + '</button></div>' +
@@ -788,7 +971,7 @@ async function renderPomoc(open){
 function renderBloki(){
   const rows = PUL.blocks.map(b => '<tr class="row" data-k="' + esc(b.id) + '"><td><a class="who" href="#k/' + encodeURIComponent(b.id) + '/bloki">' + esc(b.name) + '</a></td><td class="mono">' + esc(b.block) + '</td><td class="nw">' + esc(dm(b.from)) + '–' + esc(dm(b.to)) + '</td><td>' + (b.to < PUL.today ? 'skończony' : 'kończy się ' + esc(dm(b.to))) + '</td><td>' + (b.dlaKlienta ? 'jest' : '<span class="muted">brak</span>') + '</td><td class="nw"><a class="b" href="#k/' + encodeURIComponent(b.id) + '/bloki">Zamknij blok ›</a></td></tr>').join('');
   $('#main').innerHTML = head('Koniec w ciągu 7 dni albo już po, bez wniosków', 'Bloki do zamknięcia') + '<div class="pg"><div class="card">' +
-    (rows ? '<div class="tw"><table><thead><tr><th>Klient</th><th>Blok</th><th>Daty</th><th>Stan</th><th>Dla klienta</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="legend">„Zamknij blok” otwiera kartę klienta: wnioski i notatkę „dla klienta” wpiszesz sam albo zaczniesz od szkicu AI.</p>'
+    (rows ? '<div class="tw"><table><thead><tr><th>Klient</th><th>Blok</th><th>Daty</th><th>Stan</th><th>Dla klienta</th><th><span class="vh">Akcja</span></th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="legend">„Zamknij blok” otwiera kartę klienta: wnioski i notatkę „dla klienta” wpiszesz sam albo zaczniesz od szkicu AI.</p>'
       : '<div class="es"><b>Wszystkie bloki zamknięte</b>Wnioski są wpisane.</div>') + '</div></div>';
 }
 
@@ -905,7 +1088,8 @@ async function renderSzablony(){
   szDraw();
 }
 const szDl = () => (CWN || []).slice(0, 2000).map(x => '<option value="' + esc(Array.isArray(x) ? x[0] : x) + '">').join('');
-const szLine = e => esc(e.name) + ' <span class="mono">' + e.sets + ' × ' + esc(e.reps) + '</span>' + (e.circuit ? ' <span class="pill">obwód ' + esc(e.circuit) + '</span>' : '');
+const szLine = e => esc(e.name) + ' <span class="mono">' + e.sets + ' × ' + esc(e.reps) + '</span>' + (e.circuit ? ' <span class="pill">obwód ' + esc(e.circuit) + '</span>' : '') +
+  (e.prio || e.rpe ? ' <small class="muted">' + [e.prio, nf(e.rpe) > 0 ? 'RPE ≤ ' + pl(e.rpe) : ''].filter(Boolean).join(' · ') + '</small>' : '');
 /** Czysta (jak tplRows_): błąd szkicu albo '' */
 function szBad(e, list){
   const name = String(e.name || '').replace(/\s+/g, ' ').trim(), ex = e.ex.filter(x => String(x.name || '').trim());
@@ -936,28 +1120,30 @@ function szForm(){
 function szDraw(){
   const L = SZ || [], m = SZM;
   const list = L.length ? '<ul class="szlst">' + L.map(t => '<li data-szt="' + esc(t.name) + '"><div class="szh"><b>' + esc(t.name) + '</b><small>' + t.ex.length + ' ' + plN(t.ex.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń') + ' · ' + t.ex.reduce((a, x) => a + x.sets, 0) + ' serii</small>' +
-      '<span class="szb"><button class="cp" type="button" data-szed' + (m.busy ? ' disabled' : '') + '>' + ik('edit') + ' Edytuj</button><button class="cp danger" type="button" data-szdel' + (m.busy ? ' disabled' : '') + '>' +
-      (m.busy === 'del:' + t.name ? 'Usuwam…' : m.del === t.name ? 'Na pewno usunąć?' : 'Usuń') + '</button></span></div>' +
+      '<span class="szb"><button class="cp" type="button" data-szw' + (m.busy ? ' disabled' : '') + ' aria-expanded="' + !!(SZW && SZW.name === t.name) + '">' + ik('add') + ' Do planu klienta</button><button class="cp" type="button" data-szed' + (m.busy ? ' disabled' : '') + '>' + ik('edit') + ' Edytuj</button><button class="cp danger" type="button" data-szdel' + (m.busy ? ' disabled' : '') + '>' +
+      (m.busy === 'del:' + t.name ? 'Usuwam…' : m.del === t.name ? 'Na pewno usunąć?' : 'Usuń') + '</button></span></div>' + (SZW && SZW.name === t.name ? szwHtml(t) : '') +
       '<ol class="szex">' + t.ex.map(e => '<li>' + szLine(e) + '</li>').join('') + '</ol></li>').join('') + '</ul>'
     : '<div class="es"><b>Nie masz jeszcze szablonów</b>Zapisz jednostkę w „Prowadź” (⋯ → Zapisz jako szablon) albo dodaj szablon tutaj.</div>';
-  $('#main').innerHTML = head('Biblioteka · jednostki do szybkiego startu w „Prowadź”', 'Szablony', SZE ? '' : '<button class="b p" type="button" id="sz-new"' + (m.busy ? ' disabled' : '') + '>+ Nowy szablon</button>') +
+  $('#main').innerHTML = head('Biblioteka · jednostki do planów klientów i „Prowadź”', 'Szablony', SZE ? '' : '<button class="b p" type="button" id="sz-new"' + (m.busy ? ' disabled' : '') + '>+ Nowy szablon</button>') +
     subTabs('biblioteka', BIB_T, 'szablony', 'Biblioteka') + '<div class="pg"><div class="stack w2">' + (SZE ? szForm() : '') +
     (m.ok ? '<p class="saved" role="status" id="sz-ok">' + esc(m.ok) + '</p>' : '') + (!SZE && m.err ? '<p class="err" role="alert">' + esc(m.err) + '</p>' : '') +
     '<div class="card" id="sz-list"><h2>Twoje szablony' + (L.length ? ' · ' + L.length : '') + '</h2>' + list +
-    '<p class="legend">Szablony są wspólne dla wszystkich klientów i nie mają imion ani kg. Ta sama nazwa zastępuje szablon (także zapis z „Prowadź”). Najwyżej 30 szablonów.</p></div></div></div>';
+    '<p class="legend">Szablony są wspólne dla wszystkich klientów i nie mają imion ani kg. Ta sama nazwa zastępuje szablon (także zapis z „Prowadź” i z okna jednostki w Kalendarzu: „Zapisz jako szablon”). Najwyżej 100 szablonów.</p></div></div></div>';
   szBind();
 }
 function szBind(){
   const re = () => { if (szOn()) szDraw(); };
   const nw = $('#sz-new'); if (nw) nw.onclick = () => { SZE = { name: '', old: '', ex: [szRow()] }; SZM = { busy: '', ok: '', err: '', del: '' }; re(); const n = $('#sz-name'); if (n) n.focus(); };
   document.querySelectorAll('[data-szed]').forEach(b => b.onclick = () => { const t = SZ.find(x => x.name === b.closest('[data-szt]').dataset.szt); if (!t) return;
-    SZE = { name: t.name, old: t.name, ex: t.ex.map(e => ({ name: e.name, sets: e.sets, reps: e.reps, circuit: e.circuit })) }; SZM = { busy: '', ok: '', err: '', del: '' }; re(); scrollTo(0, 0); });
+    SZE = { name: t.name, old: t.name, ex: t.ex.map(e => Object.assign({}, e)) };   /* 4.12: tempo, prio, RPE, uwagi i sekcja zostają po edycji */
+    SZM = { busy: '', ok: '', err: '', del: '' }; re(); scrollTo(0, 0); });
   document.querySelectorAll('[data-szdel]').forEach(b => b.onclick = async () => { const name = b.closest('[data-szt]').dataset.szt;
     if (SZM.del !== name) { SZM = { busy: '', ok: '', err: '', del: name }; re(); return; }
     SZM = { busy: 'del:' + name, ok: '', err: '', del: '' }; re();
     try { SZ = await guard(api('trSzablon', { name, del: true })); SZM = { busy: '', ok: '✓ Usunięto szablon „' + name + '”.', err: '', del: '' }; }
     catch (e) { SZM = { busy: '', ok: '', err: e.auth ? '' : e.message, del: '' }; }
     re(); });
+  szwBind();
   if (!SZE) return;
   const e = SZE;
   $('#sz-name').oninput = ev => { e.name = ev.target.value; };
@@ -971,11 +1157,60 @@ function szBind(){
   $('#sz-cancel').onclick = () => { SZE = null; SZM = { busy: '', ok: '', err: '', del: '' }; re(); };
   $('#sz-save').onclick = async () => {
     const bad = szBad(e, SZ); if (bad) { SZM.err = bad; re(); return; }
-    const t = { name: e.name.replace(/\s+/g, ' ').trim(), old: e.old, ex: e.ex.filter(x => String(x.name || '').trim()).map(x => ({ name: x.name.trim(), sets: Number(x.sets), reps: String(x.reps).trim(), circuit: x.circuit || '' })) };
+    const t = { name: e.name.replace(/\s+/g, ' ').trim(), old: e.old, ex: e.ex.filter(x => String(x.name || '').trim()).map(x => Object.assign({}, x, { name: x.name.trim(), sets: Number(x.sets), reps: String(x.reps).trim(), circuit: x.circuit || '' })) };
     SZM = { busy: 'save', ok: '', err: '', del: '' }; re();
     try { SZ = await guard(api('trSzablon', t)); SZE = null; SZM = { busy: '', ok: '✓ Zapisano szablon „' + t.name + '”. W „Prowadź” jest od następnego otwarcia treningu.', err: '', del: '' }; }
     catch (er) { SZM = { busy: '', ok: '', err: er.auth ? '' : er.message, del: '' }; }
     re();
+  };
+}
+
+/* „＋ Do planu klienta” (4.12.2026, docs/zmiany/2026-12-04-szablony-do-planu.md): szablon = nowa jednostka trenera T<n> w planie klienta
+ * w wybranym dniu (trSzablonWstaw: podgląd z preview, potem zapis; tydzień z daty, blok z tygodnia, kg z historii klienta). Stan SZW tylko w pamięci strony. */
+let SZW = null, SZWN = 0;
+const szwClients = () => ((PUL && PUL.clients) || []).filter(c => c && c.id).slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'pl'));
+function szwHtml(t){
+  const w = SZW, cs = szwClients(), p = w.prev, dis = w.busy ? ' disabled' : '';
+  const opts = '<option value="">Wybierz klienta…</option>' + cs.map(c => '<option value="' + esc(c.id) + '"' + (c.id === w.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('');
+  const lines = p ? '<div class="szwp">' + p.ex.map(x => '<div><b>' + esc(x.name) + ' <small class="muted">' + esc(x.prio) + '</small></b><span class="mono">' + x.sets + ' × ' + esc(x.reps) +
+      (nf(x.kg) > 0 ? ' · ' + pl(x.kg) + ' kg <small class="muted">z historii' + (x.kgDate ? ' ' + esc(dm(x.kgDate)) : '') + '</small>' : '') + '</span></div>').join('') + '</div>' : '';
+  return '<div class="szw" id="szw"><h3>Wstaw „' + esc(t.name) + '” do planu klienta</h3>' +
+    '<div class="szwr"><label class="szl">Klient<select class="inp" id="szw-k"' + dis + '>' + opts + '</select></label>' +
+    '<label class="szl">Dzień<input class="inp" type="date" id="szw-d" value="' + esc(w.date) + '"' + dis + '></label>' +
+    '<p class="hint" id="szw-to">' + (w.load ? 'Sprawdzam plan klienta…' : p ? '→ tydz. ' + p.week + (p.block ? ' · blok ' + esc(p.block) : '') + ' · nowa jednostka ' + esc(p.day) + ' · ' + esc(dowDm(p.date)) : w.id ? '' : 'Wybierz klienta i dzień.') + '</p></div>' + lines +
+    (p ? '<p class="legend">kg = najcięższa zaliczona seria robocza z ostatniego treningu klienta z tym ćwiczeniem; bez historii puste. Po wstawieniu zmienisz wszystko w oknie jednostki („Edytuj”).</p>' : '') +
+    (w.err ? '<p class="err" role="alert">' + esc(w.err) + '</p>' : '') +
+    (w.ok ? '<p class="saved" role="status">' + esc(w.ok) + ' <a class="txl" href="' + kHref(w.okId, 'plan') + '">Otwórz plan klienta ›</a></p>' : '') +
+    '<div class="row2 mt14"><button class="b" type="button" data-szwx' + dis + '>' + (w.ok ? 'Zamknij' : 'Anuluj') + '</button>' +
+    '<button class="b" type="button" data-szwgo' + (w.busy || !p || w.load ? ' disabled' : '') + '>' + (w.busy ? 'Wstawiam…' : 'Wstaw do planu') + '</button></div></div>';
+}
+async function szwPrev(){
+  const w = SZW; if (!w) return;
+  w.prev = null; w.err = ''; w.ok = '';
+  if (!w.id || !w.date) { w.load = false; szDraw(); return; }
+  const n = ++SZWN; w.load = true; szDraw();
+  try { const r = await guard(api('trSzablonWstaw', w.id, { name: w.name, date: w.date, preview: true })); if (n !== SZWN || SZW !== w) return; w.prev = r; }
+  catch (e) { if (n !== SZWN || SZW !== w) return; w.err = e.auth ? '' : e.message; }
+  w.load = false; if (szOn()) szDraw();
+}
+function szwBind(){
+  document.querySelectorAll('[data-szw]').forEach(b => b.onclick = () => { const name = b.closest('[data-szt]').dataset.szt;
+    if (SZW && SZW.name === name) { SZW = null; szDraw(); return; }
+    SZW = { name, id: '', date: (PUL && PUL.today) || '', prev: null, busy: false, load: false, err: '', ok: '' }; szDraw(); const k = $('#szw-k'); if (k) k.focus(); });
+  if (!SZW) return;
+  const k = $('#szw-k'), d = $('#szw-d');
+  if (k) k.onchange = () => { SZW.id = k.value; szwPrev(); };
+  if (d) d.onchange = () => { SZW.date = d.value; szwPrev(); };
+  const x = document.querySelector('[data-szwx]'); if (x) x.onclick = () => { SZW = null; szDraw(); };
+  const g = document.querySelector('[data-szwgo]'); if (g) g.onclick = async () => {
+    const w = SZW; if (!w || !w.prev || w.busy) return;
+    w.busy = true; w.err = ''; szDraw();
+    try { const r = await guard(api('trSzablonWstaw', w.id, { name: w.name, date: w.date }));
+      const c = szwClients().find(c => c.id === w.id) || {};
+      delete CK[w.id]; Object.keys(KAL).forEach(q => delete KAL[q]);
+      Object.assign(w, { ok: '✓ Wstawiono do planu: ' + (c.name || w.id) + ' · tydz. ' + r.week + ' · ' + r.day + ' · ' + dowDm(r.date) + '.', okId: w.id, prev: null }); }
+    catch (e) { w.err = e.auth ? '' : e.message; }
+    w.busy = false; if (szOn()) szDraw();
   };
 }
 
@@ -1333,15 +1568,15 @@ async function renderKlienci(sub){
   const urg = k => { const i = PUL.clients.findIndex(c => c.id === k.id); return i < 0 ? 999 : i; };   // aktywni: najpilniejsi na górze (kolejność Przeglądu)
   const rows = KL.slice().sort((a, b) => (b.on - a.on) || (a.on && urg(a) - urg(b)) || a.name.localeCompare(b.name, 'pl')).map(k => {
     const c = PUL.clients.find(x => x.id === k.id);
-    return '<tr class="' + (k.on ? '' : 'off') + '"><td><a class="who" href="' + kHref(k.id, k.on ? '' : 'ustawienia') + '"><span class="dot ' + (k.on ? (c ? lvOf(c) : 'lv-ok') : '') + '"></span>' + esc(k.name) + (k.ai ? ' <span class="aitag" title="Asystent AI włączony: bot klienta ma klucz">' + SPARK + 'AI</span>' : '') + '</a><div class="flags mono">' + esc(k.id) + '</div>' + (k.on ? '<div class="seen">' + seenTxt(k) + '</div>' : '') +
+    return '<tr class="' + (k.on ? '' : 'off') + '"' + (k.on ? ' style="--c:' + kColor(k.id) + '"' : '') + '><td><a class="who" href="' + kHref(k.id, k.on ? '' : 'ustawienia') + '"><span class="dot ' + (k.on ? (c ? lvOf(c) : 'lv-ok') : '') + '"></span>' + esc(k.name) + (k.ai ? ' <span class="aitag" title="Asystent AI włączony: bot klienta ma klucz">' + SPARK + 'AI</span>' : '') + '</a><div class="flags mono">' + esc(k.id) + '</div>' + (k.on ? '<div class="seen">' + seenTxt(k) + '</div>' : '') +
       (k.on && c ? '<div class="kpl ksg">' + sigPills(c) + '</div>' : '') +
-      (k.on ? '<div class="km">Ostatni trening: <b>' + (c ? agoTxt(c) : '–') + '</b>' + (c && c.week ? ' · ten tydzień <b>' + esc(c.week) + '</b>' : '') + (c && c.planLeft !== null ? ' · plan ' + (c.planLeft < 0 ? '<b>skończony</b>' : 'jeszcze <b>' + c.planLeft + ' ' + plN(c.planLeft, 'dzień', 'dni', 'dni') + '</b>') : '') + '</div>' : '') + '</td>' +
+      (k.on ? '<div class="km">Ostatni trening: <b>' + (c ? agoTxt(c) : '–') + '</b>' + (c && c.week ? ' · ten tydzień <b>' + esc(c.week) + '</b>' : '') + (c && c.queue ? ' · w kolejce <b>' + c.queue + ' ' + plN(c.queue, 'trening', 'treningi', 'treningów') + '</b>' : c && c.planLeft !== null ? ' · plan ' + (c.planLeft < 0 ? '<b>skończony</b>' : 'jeszcze <b>' + c.planLeft + ' ' + plN(c.planLeft, 'dzień', 'dni', 'dni') + '</b>') : '') + '</div>' : '') + '</td>' +
       '<td class="flags">' + klFlagsH(k) + '</td>' +
-      '<td class="nw hide-m">' + (c ? agoTxt(c) : '–') + '</td><td class="nw hide-m mono">' + (c && c.week ? esc(c.week) : '–') + '</td><td class="nw hide-m">' + (!c || c.planLeft === null ? '–' : c.planLeft < 0 ? 'skończony' : 'za ' + c.planLeft + ' dni') + '</td>' +
+      '<td class="nw hide-m">' + (c ? agoTxt(c) : '–') + '</td><td class="nw hide-m mono">' + (c && c.week ? esc(c.week) : '–') + '</td><td class="nw hide-m">' + (c && c.queue ? c.queue + ' ' + plN(c.queue, 'trening', 'treningi', 'treningów') + ' w kolejce' : !c || c.planLeft === null ? '–' : c.planLeft < 0 ? 'skończony' : 'za ' + c.planLeft + ' dni') + '</td>' +
       '<td class="nw"><span class="lk">' + (k.on ? cpBtn(k) : '') + '<a class="cp" href="' + kHref(k.id, 'ustawienia') + '">Ustawienia ›</a></span></td></tr>';
   }).join('');
   $('#main').innerHTML = head(on + ' ' + (on === 1 ? 'aktywny' : 'aktywnych') + (off ? ' · ' + off + ' ' + (off === 1 ? 'nieaktywny' : 'nieaktywnych') : ''), 'Klienci', '<a class="b p" href="#klienci/nowy">+ Nowy klient</a>') +
-    '<div class="pg">' + (gone ? '<div class="card"><p class="saved m0" role="status" id="kl-gone">' + esc(gone) + '</p></div>' : '') + '<div class="card">' + (rows ? '<div class="tw"><table class="kl"><thead><tr><th>Klient</th><th>Ustawienia</th><th class="hide-m">Ostatni trening</th><th class="hide-m">Ten tydzień</th><th class="hide-m">Koniec planu</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<div class="pg">' + (gone ? '<div class="card"><p class="saved m0" role="status" id="kl-gone">' + esc(gone) + '</p></div>' : '') + '<div class="card">' + (rows ? '<div class="tw"><table class="kl"><thead><tr><th>Klient</th><th>Ustawienia</th><th class="hide-m">Ostatni trening</th><th class="hide-m">Ten tydzień</th><th class="hide-m">Koniec planu</th><th><span class="vh">Akcje</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<p class="legend">Imię otwiera kartę klienta (plan, sesje, bloki). „Kopiuj link” kopiuje link do aplikacji tej osoby, gotowy do wklejenia w SMS albo WhatsApp. Nieaktywny klient nie wejdzie do aplikacji, ale jego dane zostają.</p>'
       : '<div class="es"><b>Nie ma jeszcze klientów</b>Dodaj pierwszego przyciskiem „+ Nowy klient”.</div>') + '</div>' + (PUL.clients.length ? heatCard() : '') + '</div>';
   klBind();
@@ -1685,17 +1920,17 @@ async function renderKalendarz(a, b){
   const days = []; for (let d = from; d <= to; d = TL.addDays(d, 1)) days.push(d);
   const by = {}; units.forEach(u => { (by[u.date] = by[u.date] || []).push(u); });
   const inM = month ? units.filter(u => u.date.slice(0, 7) === mm) : units, led = inM.filter(u => u.led).length;
-  const eb = (KFI ? esc(names[KFI]) : 'Wszyscy klienci') + ' · ' + inM.length + ' ' + plN(inM.length, 'jednostka', 'jednostki', 'jednostek') + (led ? ' · ' + led + ' ' + plN(led, 'prowadzona', 'prowadzone', 'prowadzonych') + ' przez Ciebie' : '');
-  const seg = '<div class="seg" role="group" aria-label="Widok"><a href="' + kHash('w', month ? (today.slice(0, 7) === mm ? '' : mm + '-01') : a) + '" aria-pressed="' + !month + '">Tydzień</a>' +
-    '<a href="' + kHash('m', (month ? mm : anchor.slice(0, 7))) + '" aria-pressed="' + month + '">Miesiąc</a></div>';
+  const seg = '<div class="seg" role="group" aria-label="Widok"><a href="' + kHash('w', month ? (today.slice(0, 7) === mm ? '' : mm + '-01') : a) + '"' + (month ? '' : ' aria-current="page"') + '>Tydzień</a>' +
+    '<a href="' + kHash('m', (month ? mm : anchor.slice(0, 7))) + '"' + (month ? ' aria-current="page"' : '') + '>Miesiąc</a></div>';
   const prev = month ? kHash('m', TL.addDays(mm + '-01', -1).slice(0, 7)) : kHash('w', TL.addDays(from, -7)), next = month ? kHash('m', TL.addDays(mm + '-01', 32).slice(0, 7)) : kHash('w', TL.addDays(from, 7));
   const isNow = month ? mm === today.slice(0, 7) : from === TL.mondayOf(today);
   const label = month ? MIES[+mm.slice(5) - 1] + ' ' + mm.slice(0, 4) : kRange(from, to);
   const chips = ids.length > 1 ? '<div class="chips kf"><button class="chip" type="button" data-kf="" aria-pressed="' + !KFI + '">Wszyscy <small>' + ids.length + '</small></button>' +
-    ids.slice().sort((x, y) => names[x].localeCompare(names[y], 'pl')).map(id => '<button class="chip" type="button" data-kf="' + esc(id) + '" aria-pressed="' + (KFI === id) + '"><i class="kdot" style="--c:' + kColor(id) + '"></i>' + esc(names[id]) + '</button>').join('') + '</div>' : '';
-  const bar = '<div class="kbar"><a class="sb kn2" href="' + prev + '" aria-label="' + (month ? 'Poprzedni miesiąc' : 'Poprzedni tydzień') + '">‹</a>' +
-    (isNow ? '' : '<a class="sb" href="' + (month ? kHash('m', today.slice(0, 7)) : '#kalendarz') + '">Dziś</a>') +
-    '<a class="sb kn2" href="' + next + '" aria-label="' + (month ? 'Następny miesiąc' : 'Następny tydzień') + '">›</a><h2 class="klab">' + label + '</h2><span class="sp"></span>' + chips + '</div>';
+    ids.slice().sort((x, y) => names[x].localeCompare(names[y], 'pl')).map(id => '<button class="chip" type="button" data-kf="' + esc(id) + '" aria-pressed="' + (KFI === id) + '" style="--c:' + kColor(id) + '"><i class="kdot"></i>' + esc(names[id]) + '</button>').join('') + '</div>' : '';
+  // góra w kajecie (4.12, wariant B): „‹ data ›” jako tytuł, Dziś, Tydzień / Miesiąc; pod spodem filtr klientów jako fiszki
+  const bar = '<div class="szh szh-B"><div class="szr2 big"><a class="sb kn2" href="' + prev + '" aria-label="' + (month ? 'Poprzedni miesiąc' : 'Poprzedni tydzień') + '">‹</a>' +
+    '<h2 class="klab">' + label + '</h2><a class="sb kn2" href="' + next + '" aria-label="' + (month ? 'Następny miesiąc' : 'Następny tydzień') + '">›</a>' +
+    (isNow ? '' : '<a class="sb" href="' + (month ? kHash('m', today.slice(0, 7)) : '#kalendarz') + '">Dziś</a>') + '<div class="tools">' + seg + hq('kalendarz', 'przeciąganie w kalendarzu') + '</div></div>' + chips + '</div>';
   let grid;
   if (month) {
     grid = '<div class="kalm" role="grid" aria-label="' + esc(label) + '">' + ['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'].map(d => '<div class="kmh">' + d + '</div>').join('') +
@@ -1719,7 +1954,7 @@ async function renderKalendarz(a, b){
   const leg = '<p class="kleg hint"><span><i class="ok">✓</i> zrobiona</span><span><i class="lv">●</i> w trakcie</span><span><i class="la">!</i> zaległa</span><span><i class="sk">⊘</i> pominięta</span><span>kolor paska = klient</span></p>';
   const empty = !inM.length && !und.length && !okn.length ? '<div class="card es"><b>Pusto</b>' + (month ? 'W tym miesiącu' : 'W tym tygodniu') + ' nie ma jednostek z datą.</div>' : '';
   const dnd = !month || units.some(kMovable) ? '<span class="hide-m">przeciągnij niezrobioną jednostkę na inny dzień (inny tydzień: z potwierdzeniem)</span>' : '';
-  $('#main').innerHTML = head(eb, 'Kalendarz', seg + hq('kalendarz', 'przeciąganie w kalendarzu')) + '<div class="pg kpg">' + bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + okH + grid + empty + undH + leg.replace('</p>', dnd + '</p>') + '</div>';
+  $('#main').innerHTML = bar + '<div class="pg kpg"><div id="kmsg">' + kMsgHtml() + '</div>' + drKeHtml() + okH + grid + empty + undH + leg.replace('</p>', dnd + '</p>') + '</div>';
   document.querySelectorAll('[data-kf]').forEach(c => c.onclick = () => { KFI = c.dataset.kf; renderKalendarz(a, b); });
   if (KW) { const j = KW.k ? KLIST.findIndex(u => kKey(u) === KW.k) : KW.i; if (KLIST[j]) kwOpen(j); else kwClose(); }
 }
@@ -1778,8 +2013,40 @@ function kwBody(u, d){
     (kMovable(u) && rows.length ? '<button type="button" class="b" data-kwedit>' + ik('edit') + ' Edytuj</button>' : '') + go(liveHref(u.id, u.week, u.day), ik('play') + ' Prowadź', 'acc') + '</div>' +
     (kMovable(u) && rows.length && !u.done ? '<div class="row kwskf" hidden><label class="pc"><i class="lb">Powód (klient go zobaczy)</i><input data-kwwhy maxlength="120" placeholder="np. regeneracja, część przeniesiona do T1"></label>' +
       '<button type="button" class="b p" data-kwskipgo>Pomiń jednostkę</button></div>' : '') + '<div class="kwmsg">' + kMsgHtml() + '</div>';
+  if (rows.length) h += kszHtml(u, rows);
   return h;
 }
+/* „Zapisz jako szablon” w oknie jednostki (4.12.2026, docs/zmiany/2026-12-04-szablony-do-planu.md): każda jednostka z ćwiczeniami, też własna i prowadzona.
+ * Szablon bez kg i imienia klienta (trSzablon = tplSave_). Stan KSZ tylko w pamięci strony. */
+let KSZ = null;
+const kszEx = rows => rows.filter(r => !r.added || r.coach).map(r => ({ name: r.name, sets: r.sets, reps: String(r.reps || ''), circuit: r.circuit || '', tempo: r.tempo || '',
+  prio: /^[ABK]$/.test(String(r.prio || '').toUpperCase()) ? String(r.prio).toUpperCase() : '', rpe: nf(r.rpe) >= 5 && nf(r.rpe) <= 10 ? nf(r.rpe) : '', note: r.note || '', section: r.section || '' })).filter(x => x.name && x.reps);
+function kszHtml(u, rows){
+  const k = kKey(u); if (!KSZ || KSZ.k !== k) KSZ = { k, name: ownTitle(u.title || '').slice(0, 40), busy: false, ok: '', err: '' };
+  const m = KSZ, n = kszEx(rows).length, dup = (SZ || []).some(t => t.name.toLowerCase() === m.name.trim().toLowerCase());
+  return '<div class="card" id="kw-sz"><h3>Zapisz jako szablon</h3><div class="kwsz"><label class="szl">Nazwa szablonu<input class="inp" id="ksz-n" maxlength="40" value="' + esc(m.name) + '" autocomplete="off"' + (m.busy ? ' disabled' : '') + '></label>' +
+    '<p class="hint">' + n + ' ' + plN(n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń') + ' z serią, powtórzeniami, priorytetem, RPE max, tempem i uwagami. Bez kg i imienia klienta: szablon jest wspólny dla wszystkich.' +
+    (dup ? ' <b>Szablon o tej nazwie już jest i zostanie zastąpiony.</b>' : '') + '</p>' +
+    '<button type="button" class="b" data-kszgo' + (m.busy || !n ? ' disabled' : '') + '>' + (m.busy ? 'Zapisuję…' : 'Zapisz szablon') + '</button></div>' +
+    (m.ok ? '<p class="saved" role="status">' + esc(m.ok) + ' <a class="txl" href="#biblioteka/szablony">Biblioteka → Szablony ›</a></p>' : '') + (m.err ? '<p class="err" role="alert">' + esc(m.err) + '</p>' : '') + '</div>';
+}
+function kszDraw(){
+  const c = $('#kw-sz'), u = KW && KLIST[KW.i]; if (!c || !u || !CUR) return;
+  const rows = (CUR.plan || []).filter(r => uKey(r.week, r.day) === uKey(u.week, u.day)).sort(TL.byPos);
+  c.outerHTML = kszHtml(u, rows);
+}
+document.addEventListener('input', e => { if (e.target.id === 'ksz-n' && KSZ) { KSZ.name = e.target.value; KSZ.ok = ''; KSZ.err = ''; } });
+document.addEventListener('click', async e => {
+  if (!e.target.closest('[data-kszgo]') || !KSZ || KSZ.busy) return;
+  const u = KW && KLIST[KW.i]; if (!u || !CUR) return;
+  const rows = (CUR.plan || []).filter(r => uKey(r.week, r.day) === uKey(u.week, u.day)).sort(TL.byPos);
+  const name = KSZ.name.replace(/\s+/g, ' ').trim();
+  if (!name) { KSZ.err = 'Wpisz nazwę szablonu.'; kszDraw(); return; }
+  Object.assign(KSZ, { busy: true, ok: '', err: '' }); kszDraw();
+  try { SZ = await guard(api('trSzablon', { name, ex: kszEx(rows) })); Object.assign(KSZ, { name, ok: '✓ Zapisano szablon „' + name + '”.' }); }
+  catch (er) { KSZ.err = er.auth ? '' : er.message; }
+  KSZ.busy = false; kszDraw();
+});
 document.addEventListener('click', e => {
   const k = e.target.closest('[data-ku]'); if (k) { e.preventDefault(); kwOpen(+k.dataset.ku); return; }
   const g = e.target.closest('[data-kwgo]'); if (g) { kwOpen(+g.dataset.kwgo); return; }
@@ -2052,15 +2319,39 @@ async function kDel(u){
 /* ---------- karta klienta (v87: nagłówek z sygnałami i „Prowadź trening”, przegląd jak na telefonie) ---------- */
 /** faktyczny dzień jednostki z Sesje.start (klucz tydzień|jednostka) */
 function sesDates(d){ const o = {}; (d.sessions || []).forEach(s => { if (/T/.test(String(s.start || ''))) o[uKey(s.tydzien, s.jednostka)] = TL.localDate(new Date(s.start)); }); return o; }
+/** tydzień bloku w nagłówku i w karcie Frekwencja (lib blockWeek: jednostki bez daty i okno tygodnia liczone jak w Kalendarzu) */
+function bwTxt(b){
+  if (!b) return 'Bez planu';
+  const nm = b.block ? 'Blok ' + esc(b.block) : 'Plan';
+  return b.start ? nm + ' od ' + esc(dm(b.start)) : b.ended ? nm + ' zakończony' : nm + ' · tydz. ' + b.w + ' z ' + b.n;
+}
+/** Frekwencja (3.12.2026): zrobione z zaplanowanych w 8 tygodniach, tydzień po tygodniu (lib attendance) */
+const ATT_ST = { done: ['d', 'zrobiony'], miss: ['m', 'opuszczony'], wait: ['w', 'zaplanowany'], extra: ['x', 'poza planem'] };
+function attCard(d, today){
+  const a = TL.attendance(d, today), lv = TL.attLv(a.pct), b = TL.blockWeek(d, today), now = TL.mondayOf(today);
+  const any = a.weeks.some(w => w.units.length);
+  const cols = a.weeks.map(w => {
+    const plan = w.done + w.miss + w.wait, cur = w.mon === now;
+    const dots = w.units.map(u => { const k = u.kind === 'extra' ? 'extra' : u.st, t = ATT_ST[k];
+      return '<i class="' + t[0] + '" title="' + esc(u.day + (u.title && u.title !== u.day ? ' ' + u.title : '') + ' · ' + t[1] + (u.date ? ' ' + dm(u.date) : '')) + '">' + (k === 'miss' ? '×' : k === 'extra' ? '+' : '') + '</i>'; }).join('');
+    const lbl = (cur ? 'ten tydzień' : 'tydzień od ' + dm(w.mon)) + ': ' + (plan ? w.done + ' z ' + plan + ' z planu' : 'bez planu') + (w.miss ? ', ' + w.miss + ' opuszczone' : '') + (w.extra ? ', ' + w.extra + ' poza planem' : '');
+    return '<li class="' + (cur ? 'now' : '') + '" aria-label="' + esc(lbl) + '"><span class="atd">' + dots + '</span><b class="mono">' + (plan ? w.done + '/' + plan : '–') + '</b><small>' + (cur ? 'teraz' : esc(dm(w.mon))) + '</small></li>'; }).join('');
+  const sub = a.due ? a.done + ' z ' + a.due + ' ' + plN(a.due, 'treningu', 'treningów', 'treningów') + ' z planu · ' + a.weeks.length + ' tyg.' : 'Brak treningów z planu do dziś w ' + a.weeks.length + ' tyg.';
+  const w4 = a.w4.due ? 'ostatnie 4 tyg.: ' + a.w4.pct + '% (' + a.w4.done + ' z ' + a.w4.due + ')' : '';
+  const notes = [a.undated ? a.undated + ' ' + plN(a.undated, 'trening', 'treningi', 'treningów') + ' bez daty ' + plN(a.undated, 'nie liczy', 'nie liczą', 'nie liczy') + ' się do frekwencji.' : '',
+    a.skip ? a.skip + ' ' + plN(a.skip, 'pominięty', 'pominięte', 'pominiętych') + ' przez Ciebie poza frekwencją.' : ''].filter(Boolean).join(' ');
+  return '<div class="card att ' + lv + '" id="att"><div class="hrow"><h2>Frekwencja</h2>' + hq('frekwencja', 'jak liczę frekwencję') + '<span class="atb">' + bwTxt(b) + '</span></div>' +
+    '<div class="atn"><b>' + (a.pct === null ? '–' : a.pct + '%') + '</b><span>' + esc(sub) + (w4 ? '<br>' + esc(w4) : '') + '</span></div>' +
+    (any ? '<ol class="atw" aria-label="Treningi tydzień po tygodniu">' + cols + '</ol>' +
+      '<p class="legend atl"><i class="d"></i> zrobiony <i class="m">×</i> opuszczony <i class="w"></i> zaplanowany <i class="x">+</i> poza planem (własny, z Tobą)</p>' : '') +
+    (notes ? '<p class="legend">' + esc(notes) + '</p>' : '') + '</div>';
+}
 /** nagłówek karty klienta z zakładkami; pełny po trKlient (CK), lekki z listy klientów (ustawienia bez wczytywania karty, też nieaktywny klient) */
 function khHtml(id, tab){
   const c = PUL.clients.find(x => x.id === id), d = CK[id], k = KL && KL.find(x => x.id === id), today = PUL.today;
   let eb = '', pills = '', name = (d && d.cfg.name) || (k && k.name) || (c && c.name) || id;
   if (d) {
-    const dates = sesDates(d);
-    const cur = (d.plan || []).filter(r => !r.own && !r.led).map(r => ({ r, dt: dates[uKey(r.week, r.day)] || r.date })).filter(x => x.dt && x.dt <= today).sort((a, b) => a.dt.localeCompare(b.dt)).pop();
-    const blk = cur && cur.r.block, bw = blk ? [...new Set((d.plan || []).filter(r => r.block === blk && !r.own && !r.led).map(r => r.week))].sort((a, b) => a - b) : [];
-    eb = [blk ? 'Blok ' + esc(blk) + ' · tydz. ' + (bw.indexOf(cur.r.week) + 1) + ' z ' + bw.length : 'Bez bloku', d.cfg.simple ? 'Prosty' : 'PRO']
+    eb = [bwTxt(TL.blockWeek(d, today)), d.cfg.simple ? 'Prosty' : 'PRO']
       .concat(!d.cfg.simple && d.cfg.scale === 'RIR' ? ['RIR'] : []).concat(d.cfg.masters ? ['masters'] : []).concat(d.cfg.active === false ? ['nieaktywny'] : []).join(' · ');
     // sygnały z Przeglądu + dyspozycja z ostatnich 3 dni, gdy nie „OK”
     const rd = (d.readiness || []).slice().sort((a, b) => String(a.data).localeCompare(String(b.data))).pop();
@@ -2144,7 +2435,7 @@ function pkgCard(d){
 function pkgBind(id){
   const re = () => renderKlient(id, 'przeglad');
   document.querySelectorAll('[data-pkf]').forEach(b => b.onclick = () => { PKF = { id, mode: b.dataset.pkf, n: 10, k: '-1' }; re(); });
-  document.querySelectorAll('[data-pkgo]').forEach(a => a.onclick = e => { e.preventDefault(); const c = $('#pakiet'); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); else location.hash = kHref(id); });
+  document.querySelectorAll('[data-pkgo]').forEach(a => a.onclick = e => { e.preventDefault(); const c = $('#pakiet'); if (c) c.scrollIntoView({ block: 'start', behavior: calmT() ? 'auto' : 'smooth' }); else location.hash = kHref(id); });
   const sh = $('#pk-show');   // licznik u klienta (zakładka Trener): kolumna „widoczny” w wierszu zakupu
   if (sh) sh.onclick = async () => { const on = sh.getAttribute('aria-checked') !== 'true'; sh.disabled = true;
     try { CK[id].pkg = await guard(api('trPakiet', id, { mode: 'widok', show: on })); PKA = null; re(); }
@@ -2227,7 +2518,7 @@ function przeglad(d, c, sets, dates, today, rd){
     return '<div class="sg"><div><b>' + esc(r.name) + '</b><small>' + (ser.length > 1 ? 'od ' + esc(dm(f.date)) + ': ' + (dv >= 0 ? '+' : '−') + esc(fmt1(Math.abs(dv))) + ' kg' : 'jeden wynik') + (r.oly ? ' · najlepsze kg' : '') + '</small></div>' +
       spark(ser.map(p => p.v), 110, 32) + '<span class="mono">' + esc(fmt1(l.v)) + ' kg</span></div>'; }).join('') : '<p class="muted">Brak wyników ćwiczeń głównych (prio A).</p>') + '</div>';
   const tonC = '<div class="card"><h2>Tonaż tygodniowy</h2>' + bars(ton.map(x => ({ week: x.week, v: x.ton })), 'Tonaż w 12 tygodniach') + '</div>';
-  return stats + '<div class="kov"><div class="stack">' + pkgCard(d) + sesH + '</div><div class="stack">' + sila + tonC + cialoCard(d, today) + '</div></div>';
+  return stats + '<div class="kov"><div class="stack">' + attCard(d, today) + pkgCard(d) + sesH + '</div><div class="stack">' + sila + tonC + cialoCard(d, today) + '</div></div>';
 }
 /** Ciało (punkt 15 przeglądu v80): masa z wykresem i obwody ze zmianą w 12 tygodniach; tylko klient z Klienci W „cialo” = TAK */
 function cialoCard(d, today){
@@ -2244,20 +2535,22 @@ function sesList(d, dates){
   if (!ss.length) return '<div class="card es"><b>Brak sesji</b>Klient nie zakończył jeszcze żadnej jednostki.</div>';
   return '<div class="card"><h2>Sesje (' + ss.length + ')</h2>' + ss.map((x, i) => {
     const p = painOf(x.s), ex = setsOf(d, x.u);
-    return '<details class="ses"' + (i === 0 || TN[x.u] ? ' open' : '') + '><summary>' + sesHead(x) +
+    return '<div class="sesw"><details class="ses"' + (i === 0 || TN[x.u] || DR['kd|' + CID + '|' + x.u] ? ' open' : '') + '><summary>' + sesHead(x) +
       '<span class="muted">' + [x.s.czas_min ? x.s.czas_min + ' min' : '', nf(x.s.rpe_sesji) >= 0 ? 'RPE ' + pl(x.s.rpe_sesji) : '', nf(x.s.samopoczucie) > 0 ? 'samopoczucie ' + x.s.samopoczucie + '/5' : '', isFinite(p[1]) && p[1] > 0 ? 'ból ' + pl(p[1]) + (p[0] ? ' ' + p[0] : '') : '', sv(x.s.odpowiedz_klienta) ? { ik: 'reply', t: 'odpowiedź klienta' } : ''].filter(Boolean).map(escI).join(' · ') + '</span></summary>' +
       snBox(x) +
       '<div class="tw"><table><tbody>' + ex.map(e => '<tr><td><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + '</td><td class="sets">' + e.sets.map(setTxt).join(', ') + '</td><td>' + esc(e.note) + '</td></tr>').join('') + '</tbody></table></div>' + ndNote(ex) +
       (x.s.uwagi ? '<p class="note"><span class="eb">Uwagi klienta</span><br>' + esc(x.s.uwagi) + '</p>' : '') +
-      komBox(x.s, ex.length) + '</details>';
+      komBox(x.s, ex.length) + '</details>' + sesRen(x) + '</div>';
   }).join('') + '</div>';
 }
 /* ---------- nazwa sesji (trTytul → Plan.tytul całej jednostki; klient widzi ją w aplikacji); szkic tylko w pamięci strony ---------- */
+const calmT = () => matchMedia('(prefers-reduced-motion: reduce)').matches;   // płynne przewijanie tylko bez „ogranicz ruch”
 const TN = {};                  // tydzień|jednostka → {text, busy, err} (otwarte pole nazwy)
 const TITLE_MAX = 40;
 const ownTitle = t => String(t || '').replace(/^Własny( · )?/, '');
-const sesHead = x => '<span class="sh"><b>' + esc(dowDm(x.day)) + ' · tydz. ' + esc(x.s.tydzien) + ' · ' + esc(x.s.jednostka) + (x.title ? ' · ' + esc(x.title) : '') + '</b>' +
-  '<button type="button" class="sren" data-sren="' + esc(x.u) + '" aria-label="Zmień nazwę sesji" title="Zmień nazwę sesji">' + ik('edit') + '</button></span>';
+const sesHead = x => '<span class="sh"><b>' + esc(dowDm(x.day)) + ' · tydz. ' + esc(x.s.tydzien) + ' · ' + esc(x.s.jednostka) + (x.title ? ' · ' + esc(x.title) : '') + '</b></span>';
+// ✎ obok <details>, nie w <summary>: przycisk w przycisku czytnik ekranu czyta jako jeden przycisk (axe nested-interactive)
+const sesRen = x => '<button type="button" class="sren" data-sren="' + esc(x.u) + '" aria-label="Zmień nazwę sesji" title="Zmień nazwę sesji">' + ik('edit') + '</button>';
 function snBox(x){
   const st = TN[x.u]; if (!st) return '';
   const r0 = (CUR.plan || []).find(r => uKey(r.week, r.day) === x.u) || {};
@@ -2269,7 +2562,7 @@ function snBox(x){
 }
 function snRedraw(u, focus){
   const d = CUR; if (!d) return;
-  const el = [...document.querySelectorAll('details.ses')].find(x => x.querySelector('[data-sren="' + CSS.escape(u) + '"]')); if (!el) return;
+  const b = document.querySelector('[data-sren="' + CSS.escape(u) + '"]'), el = b && b.closest('.sesw').querySelector('details.ses'); if (!el) return;
   const x = sessRows(d, sesDates(d)).find(y => y.u === u); if (!x) return;
   el.querySelector('summary > .sh').outerHTML = sesHead(x);
   const old = el.querySelector('.snm'), html = snBox(x);
@@ -2293,7 +2586,7 @@ document.addEventListener('click', e => {
     e.preventDefault(); e.stopPropagation();
     const u = b.dataset.sren, r0 = (CUR.plan || []).find(r => uKey(r.week, r.day) === u) || {};
     if (!TN[u]) TN[u] = { text: r0.own ? ownTitle(r0.title) : String(r0.title || '') };
-    b.closest('details').open = true; snRedraw(u, true); return;
+    b.closest('.sesw').querySelector('details').open = true; snRedraw(u, true); return;
   }
   const s = e.target.closest('.snm [data-sn]'); if (!s) return;
   const u = s.closest('.snm').dataset.u;
@@ -2313,6 +2606,7 @@ const SPARK = ik('ai');
 const kdKey = s => CID + '|' + s.tydzien + '|' + s.jednostka;
 function komBox(s, nSets){
   if (nSets === undefined) nSets = setsOf(CUR, uKey(s.tydzien, s.jednostka)).length;
+  drSame(KD, kdKey(s), x => x.text, s.komentarz_trenera);
   const u = s.tydzien + '|' + s.jednostka, st = KD[kdKey(s)] || {}, saved = String(s.komentarz_trenera || '');
   const box = inner => '<div class="kedit" data-u="' + esc(u) + '"><div class="eb mb6">Twój komentarz do sesji</div>' + inner + (st.err ? '<p class="err" role="alert">' + esc(st.err) + (/Ustawienia/.test(st.err) ? ' <a href="#ustawienia">Otwórz Ustawienia</a>' : '') + '</p>' : '') + '</div>';
   const nm = (PUL && (PUL.clients.find(c => c.id === CID) || {}).name) || (CUR && CUR.cfg && CUR.cfg.name) || '', rp = repBox(s.odpowiedz_klienta, s.odpowiedz_at, nm);
@@ -2323,7 +2617,7 @@ function komBox(s, nSets){
   const chips = st.ai ? '<div class="row"><span class="hint">Popraw szkic:</span><div class="chips">' +
     [['krocej', 'Krócej'], ['cieplej', 'Cieplej'], ['technicznie', 'Bardziej technicznie'], ['inny', 'Inny szkic']].map(c => '<button class="chip" type="button" data-k="ai" data-t="' + c[0] + '"' + dis + '>' + c[1] + '</button>').join('') + '</div></div>' : '';
   const hint = st.busy ? 'AI pisze szkic, to trwa kilka–kilkanaście sekund…' : st.ai && st.cost !== undefined ? 'koszt szkicu ' + pl(st.cost.toFixed(3)) + ' $ · dziś ' + st.n + ' z ' + st.limit : !nSets ? 'Brak zapisanych serii, więc bez szkicu AI. Klient zobaczy komentarz w zakładce Trener.' : 'Klient zobaczy komentarz w aplikacji, w zakładce Trener.';
-  return box(rp + flag + '<textarea aria-label="Komentarz do sesji ' + esc(u.replace('|', ' ')) + '" placeholder="Napisz klientowi, jak poszło…" data-k="txt"' + dis + '>' + esc(text) + '</textarea>' + chips +
+  return box(rp + drBan('kd|' + kdKey(s), st, 'niezapisany komentarz') + flag + '<textarea aria-label="Komentarz do sesji ' + esc(u.replace('|', ' ')) + '" placeholder="Napisz klientowi, jak poszło…" data-k="txt"' + dis + '>' + esc(text) + '</textarea>' + drMark('kd|' + kdKey(s)) + chips +
     '<div class="row">' + (st.ai || !nSets ? '' : '<button class="b ai" type="button" data-k="ai"' + dis + '>' + SPARK + (st.busy ? 'Piszę szkic…' : 'Szkic AI') + '</button>') +
     '<span class="hint">' + hint + '</span><span class="sp"></span>' + (saved ? '<button class="b" type="button" data-k="cancel"' + dis + '>Anuluj</button>' : '') +
     '<button class="b p" type="button" data-k="save"' + dis + '>Zapisz</button></div>' +
@@ -2472,7 +2766,7 @@ function nbCard(d, b){
     '<div class="row"><button class="b p ai" type="button" data-nb="go"' + dis + '>' + SPARK + (st.busy ? 'Układam blok…' : 'Szkic następnego bloku') + '</button><span class="hint">' + (st.busy ? 'to trwa do minuty…' : 'ok. 0,10–0,20 $ za szkic') + '</span></div>' +
     '<details class="ctx"><summary>Co dostaje AI (bez imienia klienta)</summary><ul><li>plan bloku ' + esc(b.blok) + ' tydzień po tygodniu i wykonanie: najlepsza seria, światła, nieudane, pominięte</li><li>ból z miejscem, dyspozycja, RPE sesji, komentarze klienta</li>' +
     '<li>Twoje wnioski po bloku i Twoje zasady: kg w dół do 2,5, po samych 🟢 +2,5 kg (małe ciężary: najpierw powtórzenia), rpe_max to sufit, K = korekcyjne, boje bez serii dodatkowych</li><li>tryb (Prosty / PRO), skala, masters, sufit w bojach</li></ul></details>';
-  return '<div class="card nb" id="nb"><h2>Następny blok</h2><div class="kedit nbk bare">' + inner + err + '</div></div>';
+  return '<div class="card nb" id="nb"><h2>Następny blok</h2><div class="kedit nbk bare">' + drBan('nb|' + CID, st, st.draft ? 'niezapisany szkic bloku' : 'niezapisane wskazówki') + inner + drMark('nb|' + CID) + err + '</div></div>';
 }
 function nextBlok(b){ const m = /^(.*?)(\d+)$/.exec(String(b || '')); return m ? m[1] + (Number(m[2]) + 1) : String(b || 'B') + '2'; }
 function nbDraw(){ const el = document.getElementById('nb'); if (!el || !CUR) return; const b = blokLast(CUR); if (b) el.outerHTML = nbCard(CUR, b); }
@@ -2512,6 +2806,7 @@ document.addEventListener('click', async e => {
 const BD = {};                                   // klient|blok → {w, k, ai, busy, err, ok, edit, cost, n, limit}; tylko w pamięci strony
 const bdKey = b => CID + '|' + b.blok;
 function blokBox(b){
+  drSame(BD, bdKey(b), x => [x.w, x.k], [b.wnioski, b.dla_klienta]);
   const st = BD[bdKey(b)] || {}, sw = String(b.wnioski || '').trim(), sk = String(b.dla_klienta || '').trim(), dis = st.busy ? ' disabled' : '';
   const box = inner => '<div class="kedit bedit" data-b="' + esc(b.blok) + '">' + inner + (st.err ? '<p class="err" role="alert">' + esc(st.err) + (/Ustawienia/.test(st.err) ? ' <a href="#ustawienia">Otwórz Ustawienia</a>' : '') + '</p>' : '') + '</div>';
   if ((sw || sk) && !st.edit) return box('<div class="eb">Wnioski (tylko Ty)</div>' + (sw ? '<p class="kom">' + esc(sw) + '</p>' : '<p class="muted">Brak.</p>') +
@@ -2522,8 +2817,8 @@ function blokBox(b){
   const chips = st.ai ? '<div class="row"><span class="hint">Popraw szkic:</span><div class="chips">' +
     [['krocej', 'Krócej'], ['cieplej', 'Cieplej (dla klienta)'], ['inny', 'Inny szkic']].map(c => '<button class="chip" type="button" data-k="ai" data-t="' + c[0] + '"' + dis + '>' + c[1] + '</button>').join('') + '</div></div>' : '';
   const hint = st.busy ? 'AI pisze szkic, to trwa kilka–kilkanaście sekund…' : st.ai && st.cost !== undefined ? 'koszt szkicu ' + pl(st.cost.toFixed(3)) + ' $ · dziś ' + st.n + ' z ' + st.limit : 'Jeden szkic pisze oba pola.';
-  return box(flag + '<div class="eb mb6">Wnioski (tylko Ty)</div><textarea data-k="w" aria-label="Wnioski z bloku ' + esc(b.blok) + '" placeholder="Co zadziałało, co nie, co zmieniasz w następnym bloku…"' + dis + '>' + esc(w) + '</textarea>' +
-    '<div class="eb" style="margin:10px 0 6px">Dla klienta <span class="muted plain">· zobaczy w aplikacji: Postęp → Blok</span></div><textarea data-k="k" aria-label="Notatka dla klienta do bloku ' + esc(b.blok) + '" placeholder="Kilka zdań do klienta o tym bloku…"' + dis + '>' + esc(k) + '</textarea>' + chips +
+  return box(drBan('bd|' + bdKey(b), st, 'niezapisane wnioski do bloku') + flag + '<div class="eb mb6">Wnioski (tylko Ty)</div><textarea data-k="w" aria-label="Wnioski z bloku ' + esc(b.blok) + '" placeholder="Co zadziałało, co nie, co zmieniasz w następnym bloku…"' + dis + '>' + esc(w) + '</textarea>' +
+    '<div class="eb" style="margin:10px 0 6px">Dla klienta <span class="muted plain">· zobaczy w aplikacji: Postęp → Blok</span></div><textarea data-k="k" aria-label="Notatka dla klienta do bloku ' + esc(b.blok) + '" placeholder="Kilka zdań do klienta o tym bloku…"' + dis + '>' + esc(k) + '</textarea>' + drMark('bd|' + bdKey(b)) + chips +
     '<div class="row">' + (st.ai ? '' : '<button class="b ai" type="button" data-k="ai"' + dis + '>' + SPARK + (st.busy ? 'Piszę szkic…' : 'Szkic AI') + '</button>') +
     '<span class="hint">' + hint + '</span><span class="sp"></span>' + (sw || sk ? '<button class="b" type="button" data-k="cancel"' + dis + '>Anuluj</button>' : '') +
     '<button class="b p" type="button" data-k="save"' + dis + '>Zapisz</button></div>' +
@@ -2645,13 +2940,13 @@ function planView(d, dates, today){
     const mon = ds.length ? TL.mondayOf(ds[0]) : prevMon ? TL.addDays(prevMon, 7) : ''; prevMon = mon || prevMon;
     const dn = us.filter(u => u.st === 'done').length;
     const cell = (k, date) => { const here = us.filter(u => (date ? u.date === date : !u.date));
-      return '<div class="pgc' + (date === today ? ' t' : '') + (here.length ? '' : ' empty') + '"' + (date ? ' data-kday="' + date + '" data-kweek="' + w + '"' : '') + (date ? ' aria-label="' + esc(DOWL[(k + 1) % 7] + ' ' + dm(date)) + '"' : '') + '>' +
+      return '<div class="pgc' + (date === today ? ' t' : '') + (here.length ? '' : ' empty') + '"' + (date ? ' data-kday="' + date + '" data-kweek="' + w + '"' : '') + (date ? ' role="group" aria-label="' + esc(DOWL[(k + 1) % 7] + ' ' + dm(date)) + '"' : '') + '>' +
         here.map(u => pgCard(u, KLIST.indexOf(u))).join('') + '</div>'; };
     return '<div class="pgw"><div class="pgl"><b>Tydz. ' + w + '</b><span>' + (mon ? 'od ' + dm(mon) : 'bez dat') + '</span><span>' + dn + ' z ' + us.length + '</span></div>' +
       DN.map((x, k) => cell(k, mon ? TL.addDays(mon, k) : '')).join('') + (hasUnd ? cell(7, '') : '') + '</div>';
   }).join('');
   const head = '<div class="pgw pgh"><span></span>' + DN.map(x => '<span>' + x + '</span>').join('') + (hasUnd ? '<span>bez dnia</span>' : '') + '</div>';
-  return bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + form + '<div class="card pgg' + (hasUnd ? ' und' : '') + '" style="--c:' + kColor(id) + '">' + head + rows + '</div>' +
+  return bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + drKeHtml() + form + '<div class="card pgg' + (hasUnd ? ' und' : '') + '" style="--c:' + kColor(id) + ';--kc:' + kColor(id) + '">' + head + rows + '</div>' +
     '<p class="legend">Klik = okno jednostki (podgląd i „Edytuj”). Przeciągnij niezrobioną jednostkę na inny dzień tego tygodnia; z Shift = kopia, także do innego tygodnia. Zrobione jednostki stoją.</p>';
 }
 const pgCard = (u, i) => '<button type="button" class="ku st-' + u.st + '" data-ku="' + i + '" draggable="true"><span class="kt"><b>' + esc(pgDay(u.day)) + (u.title ? ' · ' + esc(u.title) : '') + '</b>' + kBadge(u) + '</span><small>' + esc(kMeta(u)) + '</small></button>';
@@ -2727,7 +3022,7 @@ function puInner(x, units, today){
         '<small class="was">' + (chg ? 'było ' + esc(old || '–') : '') + '</small></label>'; };
     return '<div class="per"><span class="pp pp-' + esc(String(r.prio || '').toUpperCase()) + '">' + esc(r.prio || '') + '</span><b class="pn">' + esc(r.name) + (r.appended ? ' <span class="muted">· dopisane przez Ciebie · poza planem</span>' : r.added ? ' <span class="muted">· dodane przez klienta</span>' : '') + '</b>' + PE_F.map(cell).join('') + '</div>';
   }).join('');
-  return hd + un + '<div class="pet' + (ed ? ' ed' : '') + '">' + head + rows + '</div>' + puFoot(x, units, st);
+  return hd + drBan('pd|' + pdKey(x.u), st, 'niezapisane zmiany planu') + un + '<div class="pet' + (ed ? ' ed' : '') + '">' + head + rows + '</div>' + drMark('pd|' + pdKey(x.u)) + puFoot(x, units, st);
 }
 function puFoot(x, units, st){
   const ed = !!st.edit, dis = st.busy ? ' disabled' : '';
@@ -2801,7 +3096,12 @@ function dyspList(d){
 
 start();
 // service worker (ten sam co w aplikacji): filmy strumieniem z nagłówkiem biletu (film-strumien/ w sw.js)
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// panel bez trybu offline: nowa wersja sw.js (strumień filmów) wchodzi od razu, bez paska „Jest nowa wersja” z aplikacji
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(reg => {
+  const go = w => { if (w) w.postMessage({ t: 'skip' }); };
+  go(reg.waiting);
+  reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') go(w); }); });
+}).catch(() => {});
 
 /* ---------- Filmy → Wgraj z komputera: film do serii, tor sztangi i prędkość, wnioski (27.11.2026) ----------
  * Trener (DJI, cięcie w DaVinci) wybiera plik, osobę (też siebie), trening, ćwiczenie i serię (albo nową serię z kg / powt. / RPE).
@@ -3171,7 +3471,7 @@ function wgProgress(d, e, x){
   const paths = list.filter(r => sv(r.l.sciezka)).slice(-4).map(r => { let p = []; try { p = JSON.parse(r.l.sciezka); } catch (err) {} return { date: r.date, kg: r.kg, p }; }).filter(q => q.p.length > 1);
   return '<div class="card wgp"><div class="hrow"><h2>Postęp: ' + esc(e.name) + '</h2><span class="muted">' + what + ', najlepsza seria dnia' + (sel !== null ? ' · ' + pl(sel) + ' kg' : '') + '</span></div>' + chips +
     '<div class="wgpc"><div>' + speedChart(pts, what) + '</div><div>' + pathsSVG(paths) + '</div></div>' +
-    '<div class="tw"><table><thead><tr><th>Dzień</th><th>Seria</th><th>Ciężar</th><th>' + what + ' m/s</th><th>v peak</th><th>' + (oly ? 'Uniesienie' : 'Zakres') + '</th><th></th></tr></thead><tbody>' +
+    '<div class="tw"><table><thead><tr><th>Dzień</th><th>Seria</th><th>Ciężar</th><th>' + what + ' m/s</th><th>v peak</th><th>' + (oly ? 'Uniesienie' : 'Zakres') + '</th><th><span class="vh">Akcja</span></th></tr></thead><tbody>' +
     list.slice().reverse().slice(0, 12).map(r => '<tr><td>' + esc(dowDm(r.date)) + '</td><td>' + esc(r.l.seria) + '</td><td>' + (r.kg !== null ? pl(r.kg) + ' kg' : esc(sv(r.l.kg))) + (sv(r.l.powt) ? ' × ' + esc(r.l.powt) : '') + '</td><td><b>' + pl(r.l.vbt_ms) + '</b></td><td>' + (nf(r.l.vbt_peak) > 0 ? pl(r.l.vbt_peak) : '–') + '</td><td>' + (nf(r.l.wysokosc_cm) > 0 ? pl(r.l.wysokosc_cm) + ' cm' : '–') + '</td><td>' +
       (r.l.film_link ? '<a href="' + esc(r.l.film_link) + '" target="_blank" rel="noopener">film</a>' : '') + (sv(r.l.notatka_trenera) ? ' <span class="muted" title="' + esc(sv(r.l.notatka_trenera)) + '">' + ik('edit') + '</span>' : '') + '</td></tr>').join('') + '</tbody></table></div></div>';
 }
@@ -3198,3 +3498,93 @@ function pathsSVG(list){
     '<text class="axis" x="' + (X(0) + 4).toFixed(1) + '" y="' + (H - 6) + '">pion startu · poziom ×2</text></svg>' +
     '<p class="hint wgleg">' + list.map((q, i) => (i === list.length - 1 ? '<b>' : '') + esc(dm(q.date)) + (q.kg !== null ? ' ' + pl(q.kg) + ' kg' : '') + (i === list.length - 1 ? '</b>' : '')).join(' · ') + '</p>';
 }
+
+/* ---------- autozapis szkiców (3.12.2026, docs/zmiany/2026-12-03-autozapis-szkicow.md) ----------
+ * Niezapisany tekst z pól panelu (komentarz sesji i filmu, wnioski, blok, „Edytuj” w Planie, następny blok, edytor jednostki)
+ * leży w sessionStorage tej karty: przetrwa odświeżenie i wyrzucenie karty z pamięci iPada, znika po zamknięciu karty,
+ * po zapisie, po „Anuluj” / „Odrzuć szkic” i przy wylogowaniu. localStorage zostaje bez danych klientów.
+ * Stan pól dalej w obiektach w pamięci strony (KD, KF, PN, BD, PD, NB, KE); DR_KINDS mówi, co z nich zachować.
+ * Zapis przy każdym wpisaniu (Safari na iPhonie i iPadzie nie zna pytania przed zamknięciem strony) i co 1,5 s (przyciski). */
+const DR_KEY = 'tr_szkice', DR_H = 24;
+let DR = {}, DRKE = null, DR_ON = false;
+try { DR = TL.draftPrune(JSON.parse(sessionStorage.getItem(DR_KEY) || '{}'), Date.now(), DR_H); } catch (e) { DR = {}; }
+const DR_KINDS = {
+  kd: { o: KD, pick: st => !st.ok && TL.draftText(st.text, '') !== null ? { text: st.text } : null, put: v => ({ text: v.text, edit: true }) },
+  kf: { o: KF, pick: st => !st.busy && TL.draftText(st.text, '') !== null ? { text: st.text } : null, put: v => ({ text: v.text }) },
+  pn: { o: PN, pick: st => !st.busy && TL.draftText(st.text, '') !== null ? { text: st.text } : null, put: v => ({ text: v.text }) },
+  bd: { o: BD, pick: st => !st.ok && (TL.draftText(st.w, '') !== null || TL.draftText(st.k, '') !== null) ? { w: st.w, k: st.k, ai: !!st.ai } : null, put: v => Object.assign({ edit: true }, v) },
+  pd: { o: PD, pick: st => st.edit && (Object.keys(st.v || {}).some(n => Object.keys(st.v[n]).length) || st.unote !== undefined) ? { v: st.v, unote: st.unote, next: !!st.next } : null,
+    put: v => Object.assign({ edit: true }, v) },
+  nb: { o: NB, pick: st => !st.done && (st.draft || TL.draftText(st.hint, '') !== null) ? { weeks: st.weeks, start: st.start, hint: st.hint, draft: st.draft, fix: st.fix } : null, put: v => Object.assign({}, v) }
+};
+const drHm = at => { const d = new Date(at); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
+/** szkic przywrócony po odświeżeniu, a jest już taki sam jak zapisany (np. zapis doszedł tuż przed odświeżeniem) = bez szkicu */
+function drSame(o, k, txt, saved){
+  const st = o[k]; if (!st || !st.rs) return;
+  const a = [].concat(txt(st)), b = [].concat(saved);
+  if (a.every((t, i) => t === undefined || TL.draftText(t, b[i]) === null)) delete o[k];
+}
+const drMark = id => '<p class="dft" data-dr="' + esc(id) + '">' + (DR[id] ? '✓ Szkic zachowany w tej karcie · ' + drHm(DR[id].at) : '') + '</p>';
+const drBan = (id, st, what) => !st || !st.rs ? '' : '<div class="rst" role="status"><span class="t"><b>Przywrócono ' + esc(what) + '</b>z ' + drHm(st.rs) +
+  ', sprzed odświeżenia strony. Klient nic nie widzi, dopóki nie zapiszesz.</span><button class="b q" type="button" data-drx="' + esc(id) + '">' + ik('trash') + ' Odrzuć szkic</button></div>';
+function drCur(){
+  const cur = {};
+  Object.keys(DR_KINDS).forEach(n => { const d = DR_KINDS[n]; Object.keys(d.o).forEach(k => { const v = d.o[k] && d.pick(d.o[k]); if (v) cur[n + '|' + k] = v; }); });
+  if (KE && keChanges()) cur['ke|' + KE.k] = Object.assign({}, KE, { busy: false, err: '', sel: {}, q: '' });
+  else if (!KE && DRKE) cur[DRKE.id] = DRKE.v;
+  return cur;
+}
+function drSync(){
+  if (!DR_ON) return;
+  const nx = TL.draftMerge(DR, drCur(), Date.now()), j = JSON.stringify(nx);
+  if (j === JSON.stringify(DR)) return;
+  DR = nx;
+  try { if (Object.keys(DR).length) sessionStorage.setItem(DR_KEY, j); else sessionStorage.removeItem(DR_KEY); } catch (e) {}
+  document.querySelectorAll('.dft[data-dr]').forEach(p => { const e = DR[p.dataset.dr], t = e ? '✓ Szkic zachowany w tej karcie · ' + drHm(e.at) : ''; if (p.textContent !== t) p.textContent = t; });
+}
+/** po zalogowaniu (raz na kartę): szkice z sessionStorage wracają do stanu pól, z oznaczeniem rs = chwila zapisu */
+function drLoad(){
+  if (DR_ON) return; DR_ON = true;
+  Object.keys(DR).forEach(id => { const i = id.indexOf('|'), n = id.slice(0, i), k = id.slice(i + 1), e = DR[id];
+    if (n === 'ke') { if (!DRKE || e.at > DRKE.at) DRKE = { id, k, v: e.v, at: e.at }; return; }
+    const d = DR_KINDS[n]; if (d && !d.o[k]) d.o[k] = Object.assign(d.put(e.v), { rs: e.at }); });
+}
+function drClear(){
+  Object.keys(DR_KINDS).forEach(n => { const o = DR_KINDS[n].o; Object.keys(o).forEach(k => delete o[k]); });
+  KE = null; DRKE = null; DR = {};
+  try { sessionStorage.removeItem(DR_KEY); } catch (e) {}
+}
+/** edytor jednostki: okno zamyka się przy odświeżeniu, więc w Kalendarzu i siatce Planu pasek „Wróć do edycji” */
+function drKeHtml(){
+  if (KE || !DRKE) return '';
+  const j = KLIST.findIndex(u => kKey(u) === DRKE.k), u = KLIST[j]; if (!u) return '';
+  return '<div class="kmsg ask drk" role="status"><span><b>Niezapisane zmiany jednostki</b> ' + esc(u.name + ' · ' + u.day + (u.title ? ' ' + u.title : '') + (u.date ? ' (' + dowDm(u.date) + ')' : '')) +
+    ' z ' + drHm(DRKE.at) + ', sprzed odświeżenia strony.</span><button type="button" class="b p" data-drke="' + j + '">Wróć do edycji</button><button type="button" class="b q" data-drx="' + esc(DRKE.id) + '">Odrzuć</button></div>';
+}
+const drBare = items => JSON.stringify((items || []).map(x => { const o = Object.assign({}, x); delete o.uid; return o; }));
+document.addEventListener('click', async e => {
+  const x = e.target.closest('[data-drx]');
+  if (x) {
+    const id = x.dataset.drx, i = id.indexOf('|'), n = id.slice(0, i), k = id.slice(i + 1);
+    if (n === 'ke') DRKE = null; else if (DR_KINDS[n]) delete DR_KINDS[n].o[k];
+    drSync(); const y = window.scrollY; route(); window.scrollTo(0, y); return;
+  }
+  const g = e.target.closest('[data-drke]'); if (!g || !DRKE) return;
+  const u = KLIST[+g.dataset.drke], d = DRKE; if (!u) return;
+  await kwOpen(+g.dataset.drke); if (!KW || KW.k !== kKey(u) || !CK[u.id]) return;
+  keStart(u);                                                     // plan zmienił się od szkicu (inne urządzenie, Claude) = szkicu nie wstawiamy
+  if (drBare(KE.orig) !== drBare(d.v.orig) || KE.date0 !== d.v.date0 || KE.unote0 !== d.v.unote0) {
+    DRKE = null; KMSG = { err: 'Plan tej jednostki zmienił się od szkicu, więc szkic odrzucony. Poniżej aktualny plan.' };
+  } else {
+    KE = Object.assign({}, d.v, { busy: false, err: '', sel: {}, q: '' }); DRKE = null;
+    KE_UID = Math.max(KE_UID, ...KE.items.concat(KE.orig).map(it => it.uid || 0));
+  }
+  document.querySelectorAll('.drk').forEach(x => x.remove());
+  keDraw(); kMsgDraw(); drSync();
+});
+document.addEventListener('input', () => drSync());
+document.addEventListener('change', () => drSync());
+document.addEventListener('click', () => setTimeout(drSync, 0));
+document.addEventListener('visibilitychange', () => drSync());
+window.addEventListener('pagehide', () => drSync());
+setInterval(drSync, 1500);

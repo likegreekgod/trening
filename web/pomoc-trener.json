@@ -2,9 +2,10 @@
   "_": "Pomoc trenera (panel → Pomoc, #pomoc[/temat]). Tekst zwykły, **pogrubienie** w gwiazdkach, `klawisz` w odwrotnych apostrofach. id = adres #pomoc/<id> i znak ? przy kartach (data-hq), nie zmieniaj. k = słowa do wyszukiwarki.",
   "grupy": [
     { "h": "Codziennie", "tematy": [
-      { "id": "dzis", "h": "Dziś i Skrzynka", "k": "pulpit skrzynka sygnały dziś trenują odpowiedzi przelicz",
-        "t": ["**Dziś trenują** to jednostki klientów z datą na dziś: czeka, w trakcie (z paskiem serii) albo zrobiona. Przy czekającej i trwającej jest **Prowadź**, przy zrobionej **Sesja**.",
-              "**Skrzynka** zbiera to, co wymaga Twojej uwagi: czerwone sygnały, filmy bez komentarza, bloki do zamknięcia, koniec planu, pakiety i propozycje asystenta AI. Filtry nad listą zawężają ją do jednego rodzaju.",
+      { "id": "dzis", "h": "Dziś: na sali, do zrobienia, odpisali", "k": "pulpit skrzynka do zrobienia odhacz sygnały dziś na sali dziś trenują odpisali odpowiedzi przelicz",
+        "t": ["**Dziś na sali** to jednostki klientów z datą na dziś, każda na karteczce w kolorze klienta (tym samym co w Kalendarzu): czeka, trwa (z paskiem serii) albo zrobiona. Przy czekającej i trwającej jest **Prowadź**, przy zrobionej **Sesja**. Licznik u góry to treningi wszystkich klientów w tym tygodniu.",
+              "**Do zrobienia** zbiera to, co wymaga Twojej uwagi: czerwone sygnały, filmy bez komentarza, koniec planu, bloki do zamknięcia, pakiety i flagi asystenta AI. Kółko z ikoną prowadzi do sprawy, kwadrat ją odhacza. Odhaczenie zapisuje się na serwerze, więc widać je też po odświeżeniu i na innym urządzeniu. Gdy sprawa zniknie z listy (np. skomentujesz filmy), jej odhaczenie też znika, a jeśli sprawa wróci, będzie znowu do zrobienia.",
+              "**Odpisali** to odpowiedzi klientów na Twoje komentarze z 14 dni, jako żółte karteczki: **Sesja** albo **Film** otwiera, czego dotyczą.",
               "Liczby i sygnały pochodzą z przeliczenia arkusza. Godzina przeliczenia jest na dole menu („dane z …”). **przelicz** robi to od razu."] },
       { "id": "kalendarz", "h": "Kalendarz i przesuwanie", "k": "kalendarz tydzień miesiąc przeciągnij przesuń dzień bez daty",
         "t": ["Tydzień albo miesiąc wszystkich aktywnych klientów; kolor = klient, filtr nad kalendarzem chowa innych.",
@@ -57,7 +58,11 @@
               "Rozliczenia: miesiąc prowadzonych treningów z **Pobierz CSV** i lista wszystkich pakietów, najmniej zostało na górze."] },
       { "id": "bloki", "h": "Zamknięcie bloku i następny blok", "k": "blok zamknij wnioski dla klienta szkic ai następny blok",
         "t": ["Karta klienta → **Bloki**: **Wnioski (tylko Ty)** i **Dla klienta**. Klient widzi tylko drugie pole, w raporcie po bloku.",
-              "**Szkic AI** pisze propozycję z danych bloku (bez imienia); zapisujesz dopiero Ty. **Następny blok** szkicuje plan, który po **Wczytaj do planu** trafia do planu klienta."] }
+              "**Szkic AI** pisze propozycję z danych bloku (bez imienia); zapisujesz dopiero Ty. **Następny blok** szkicuje plan, który po **Wczytaj do planu** trafia do planu klienta."] },
+      { "id": "frekwencja", "h": "Frekwencja i tydzień bloku", "k": "frekwencja obecność opuszczone zaległe tydzień bloku okno bez daty",
+        "t": ["Karta klienta → **Przegląd** → **Frekwencja**: zrobione treningi z planu z ostatnich 8 tygodni, procent i osobno ostatnie 4 tygodnie. Kwadrat = jednostka: pełny zrobiony, **×** opuszczony, przerywany zaplanowany, **+** poza planem (własny albo z Tobą, nie wchodzi do procentu).",
+              "Opuszczony = niezrobiony, a jego dzień już minął; okno tygodnia dopiero po niedzieli. Zrobiony później liczy się w tygodniu, w którym go zrobiono. Jednostki bez daty i pominięte przez Ciebie nie liczą się wcale.",
+              "**Blok · tydz. X z Y** nad imieniem i w karcie to ostatni tydzień planu, który już się zaczął. Gdy następny blok dopiero ruszy, widać „od” i datę."] }
     ] },
     { "h": "Claude", "tematy": [
       { "id": "claude", "h": "Panel w Claude", "k": "claude mcp konektor narzędzia karta polecenie",

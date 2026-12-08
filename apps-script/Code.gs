@@ -163,6 +163,9 @@ function getData(key, o) {
   let k = null; try { k = pkgOf_(c.id); } catch (e) { d.ms = Object.assign({}, d.ms, { pakietErr: String(e && e.message || e) }); }
   if (LIVE_) d.pkg = pkgShort_(k); else if (k && k.show) d.cfg.pkg = pkgShort_(k);
   if (!LIVE_ && o && o.dev) seen_(c, o.dev);       // „ostatnio otwarta” w panelu (trener prowadzący trening się nie liczy)
+  // „Mój trening” trenera (TRENER_KLIENT): aplikacja pokazuje „Panel trenera ›” także tam, gdzie pamięć telefonu nie ma tr_dev
+  // (aplikacja z ikony na iPhonie / iPadzie ma inną pamięć niż Safari, iOS potrafi ją wyczyścić; 3.12.2026)
+  if (!LIVE_) { try { if (c.id === String(PropertiesService.getScriptProperties().getProperty('TRENER_KLIENT') || '')) d.cfg.coach = true; } catch (e) {} }
   return liveView_(d, LIVE_);
 }
 
@@ -244,7 +247,7 @@ function clientData_(client, t0) {
   const sessions = readRows_('Sesje', SES_HEADERS, client.id), logs = readRows_('Log', LOG_HEADERS, client.id); lap('log');
   logs.forEach(l => dxOf(l.cwiczenie));
   rows.forEach(r => r.swaps.forEach(dxOf));
-  fillDates_(rows, sessions, today_());
+  fillDates_(rows, sessions);
   return { cfg: { name: client.name, pain: client.pain, simple: client.simple, extra: client.extra,
       swap: client.swap, scale: client.scale, olyCeil: client.olyCeil, ceilKg: client.ceilKg === undefined ? null : client.ceilKg, own: client.own, edit: client.edit, body: !!client.body, cnRead: client.read || [] },
     plan: rows, removed: removed, logs: logs, sessions: sessions,
@@ -264,6 +267,7 @@ function blockNotes_(rows, clientId) {
 /** Zapis jednej serii. Idempotentny po id (klient|tydz|jedn|nr|seria). */
 function logSet(key, s) {
   const client = mustClient_(key);
+  if (!filmLink_(s.video)) throw new Error('Zły link do filmu.');
   const who = ledSet_(client.id, s);   // trening z trenerem: klient dopisuje swoje serie, serii trenera nie zmienia
   const id = [client.id, s.week, s.day, s.order, s.set].join('|');
   const tmp = logTempo_(s.tempo), sd = sidesNorm_(s.sides);
@@ -401,7 +405,7 @@ function cmjExcl_(x) {
 /** Link do filmu skoku CMJ w zakładce Dyspozycja (kolumna film_link, kilka filmów rozdzielonych „ ; ”). Brak wpisu z tego dnia → nowy wiersz z samym linkiem. */
 function logReadyVideo(key, v) {
   const client = mustClient_(key);
-  if (!/^https:\/\/drive\.google\.com\//.test(String(v.link || ''))) throw new Error('Zły link do filmu.');
+  if (!v.link || !filmLink_(v.link)) throw new Error('Zły link do filmu.');
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(v.date || '')) ? v.date : today_();
   const id = [client.id, date].join('|'), col = DYS_HEADERS.indexOf('film_link') + 1;
   const lock = LockService.getScriptLock();
@@ -602,6 +606,43 @@ function filmPartRange_(start, size) {
   if (size && a >= size) throw new Error('Poza końcem filmu.');
   return { a: a, b: (size ? Math.min(size, a + FILM_PART) : a + FILM_PART) - 1 };
 }
+/**
+ * Czysta: czy plik z Dysku można oddać klientowi w „▶ Film” (punkt A przeglądu bezpieczeństwa 3.12.2026). Bez tego klient
+ * mógł zapisać przy swojej serii link do cudzego pliku z Dysku trenera i odczytać go przez filmPart.
+ * f = {mimeType, name} z Drive API, up = id folderów nad plikiem od najbliższego (najwyżej FILM_POZIOMY),
+ * own = id folderu klienta „Trening – Klienci/<Imię>” (`clientFolder_`, przypisany do klient_id). '' = wolno, inaczej powód po polsku.
+ * Film serii leży w „<Imię>/<data>_<jednostka>/” (up[1]), film CMJ w „<Imię>/Dyspozycja/<data>/” (up[2]).
+ */
+const FILM_POZIOMY = 3;
+function filmWlasny_(f, up, own) {
+  const t = String(f && f.mimeType || ''), n = String(f && f.name || '');
+  if (!/^video\//i.test(t) && !FILM_EXT.test(n)) return 'To nie jest film.';
+  const ids = [].concat(own || []).map(String).filter(Boolean);
+  if (!ids.length || ![].concat(up || []).slice(0, FILM_POZIOMY).some(id => ids.indexOf(String(id)) >= 0)) return 'Tego filmu nie ma w Twoim folderze na Dysku. Poproś trenera o ponowne wgranie.';
+  return '';
+}
+/** Id folderu klienta w „Trening – Klienci” (przypisany do klient_id, `clientFolder_`; bez tworzenia nowego). */
+function filmFoldery_(client) {
+  const f = clientFolder_(client, false);
+  return f ? [f.getId()] : [];
+}
+/** Id folderów nad plikiem: parents[0], jego rodzic … (najwyżej FILM_POZIOMY, przez Drive API z biletem skryptu). */
+function filmPrzodkowie_(parents, tok) {
+  const up = []; let p = (parents || [])[0];
+  while (p && up.length < FILM_POZIOMY) {
+    up.push(p);
+    if (up.length === FILM_POZIOMY) break;
+    const r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + p + '?fields=parents', { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) break;
+    p = (JSON.parse(r.getContentText()).parents || [])[0];
+  }
+  return up;
+}
+/** Czysta: link do filmu, jaki daje wysyłka na Dysk („https://drive.google.com/file/d/<id>/…”). Pusty = brak filmu. */
+function filmLink_(link) {
+  const s = String(link || '');
+  return !s || /^https:\/\/drive\.google\.com\/file\/d\/[\w-]{20,}(\/|\?|$)/.test(s);
+}
 function filmPart(key, r) {
   const client = mustClient_(key), id = String(r && r.id || '').trim();
   if (id.toLowerCase().indexOf(String(client.id).toLowerCase() + '|') !== 0) throw new Error('Brak dostępu.');
@@ -614,10 +655,12 @@ function filmPart(key, r) {
     if (!hit || hit.getRow() < 2) throw new Error('Nie ma już tej serii.');
     const file = fileIdOf_(sh.getRange(hit.getRow(), LOG_HEADERS.indexOf('film_link') + 1).getValue());
     if (!file) throw new Error('Ta seria nie ma filmu.');
-    const m = UrlFetchApp.fetch(api + file + '?fields=size,mimeType', { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
+    const m = UrlFetchApp.fetch(api + file + '?fields=size,mimeType,name,parents', { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
     if (m.getResponseCode() === 404) throw new Error('Filmu nie ma już na Dysku.');
     if (m.getResponseCode() !== 200) throw new Error('Dysk: ' + m.getResponseCode());
     const j = JSON.parse(m.getContentText());
+    const bad = filmWlasny_(j, filmPrzodkowie_(j.parents, tok), filmFoldery_(client));   // tylko film z folderu tego klienta (przegląd bezpieczeństwa 3.12, punkt A)
+    if (bad) throw new Error(bad);
     meta = { file: file, size: Number(j.size) || 0, type: String(j.mimeType || 'video/mp4') };
     cache.put(ck, JSON.stringify(meta), 3600);
   }
@@ -758,7 +801,7 @@ function uploadStatus(key, url, total) {
 /** Link do filmu przy serii (po wgraniu w tle). Zmienia tylko film_link, a gdy serii nie ma jeszcze w Logu – dopisuje wiersz. */
 function logVideo(key, v) {
   const client = mustClient_(key);
-  if (!/^https:\/\/drive\.google\.com\//.test(String(v.link || ''))) throw new Error('Zły link do filmu.');
+  if (!v.link || !filmLink_(v.link)) throw new Error('Zły link do filmu.');
   const id = [client.id, v.week, v.day, v.order, v.set].join('|');
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -876,8 +919,18 @@ function plainRows_(rows) { return rows.map(plainRow_); }
  * (kg aplikacja dobiera z historii klienta, lib histKg). Wspólne dla wszystkich klientów; getData w trybie trenera zwraca `templates`.
  * Ten sam szablon (nazwa bez względu na wielkość liter) jest nadpisywany; del = usunięcie. Tylko w trybie trenera (LIVE_FNS).
  */
-const SZ_HEADERS = ['szablon', 'nr', 'cwiczenie', 'serie', 'powt', 'obwod', 'zapisano', 'tempo'];
-const SZ_MAX = 30;
+const SZ_HEADERS = ['szablon', 'nr', 'cwiczenie', 'serie', 'powt', 'obwod', 'zapisano', 'tempo', 'prio', 'rpe_max', 'uwagi', 'sekcja'];   // 4.12: prio … sekcja na końcu (plan z szablonu, trSzablonWstaw)
+const SZ_MAX = 100;
+const SZ_NOTE_MAX = 200;
+/** Czysta: dodatkowe pola ćwiczenia szablonu (4.12) → {prio, rpe, note, section} albo {err}; puste = brak */
+function tplExtra_(e) {
+  e = e || {};
+  const prio = String(blank_(e.prio) ? '' : e.prio).trim().toUpperCase(), rpe = blank_(e.rpe) ? '' : n_(e.rpe), section = sekcja_(e.section);
+  if (prio && !/^[ABK]$/.test(prio)) return { err: 'priorytet A, B albo K' };
+  if (rpe !== '' && !(rpe >= 5 && rpe <= 10 && Math.round(rpe * 2) === rpe * 2)) return { err: 'RPE max 5–10 co 0,5' };
+  if (section === null) return { err: 'sekcja Rozgrzewka, Główne, Korekcyjne albo pusta' };
+  return { prio, rpe, note: String(blank_(e.note) ? '' : e.note).replace(/\s+/g, ' ').trim().slice(0, SZ_NOTE_MAX), section };
+}
 
 /** Czysta funkcja: t = {name, ex: [{name, sets, reps, circuit, tempo?}]} → {name, rows} albo {error} (tempo na końcu wiersza, jak kolumna) */
 function tplRows_(t, at) {
@@ -886,21 +939,24 @@ function tplRows_(t, at) {
   if (!name || name.length > 40) return { error: 'Nazwa szablonu: 1–40 znaków.' };
   const ex = [].concat(t.ex || []).map(e => ({ name: String(e && e.name || '').replace(/\s+/g, ' ').trim().slice(0, 80), sets: Math.round(Number(e && e.sets)),
     reps: String(e && e.reps === undefined || e && e.reps === null ? '' : e && e.reps).trim().slice(0, 12), circuit: circuit_(e && e.circuit),
-    tempo: e && !blank_(e.tempo) ? tempoNorm_(e.tempo) : { t: '' } })).filter(e => e.name);
+    tempo: e && !blank_(e.tempo) ? tempoNorm_(e.tempo) : { t: '' }, x: tplExtra_(e) })).filter(e => e.name);
   if (!ex.length) return { error: 'Szablon bez ćwiczeń.' };
   if (ex.length > OWN_MAX) return { error: 'Najwyżej ' + OWN_MAX + ' ćwiczeń.' };
   if (ex.some(e => !(e.sets >= 1 && e.sets <= SETS_MAX) || !e.reps)) return { error: 'Serie 1–' + SETS_MAX + ' i powtórzenia przy każdym ćwiczeniu.' };
   const bad = ex.find(e => e.tempo.err);
   if (bad) return { error: bad.name + ': ' + bad.tempo.err };
-  return { name: name, rows: ex.map((e, i) => [name, i + 1, e.name, e.sets, e.reps, e.circuit || '', at || '', e.tempo.t || '']) };
+  const badX = ex.find(e => e.x.err);
+  if (badX) return { error: badX.name + ': ' + badX.x.err + '.' };
+  return { name: name, rows: ex.map((e, i) => [name, i + 1, e.name, e.sets, e.reps, e.circuit || '', at || '', e.tempo.t || '', e.x.prio, e.x.rpe, e.x.note, e.x.section]) };
 }
 /** Czysta funkcja: wiersze zakładki Szablony → [{name, ex: [{name, sets, reps, circuit, tempo}]}] (alfabetycznie, ćwiczenia wg nr) */
 function tplList_(rows) {
   const T = {};
   (rows || []).forEach(r => { const n = String(r.szablon || '').trim(); if (!n || !String(r.cwiczenie || '').trim()) return;
-    (T[n.toLowerCase()] = T[n.toLowerCase()] || { name: n, ex: [] }).ex.push({ nr: Number(r.nr) || 0, name: String(r.cwiczenie).trim(), sets: Number(r.serie) || 1, reps: String(r.powt === undefined || r.powt === null ? '' : r.powt).trim(), circuit: String(r.obwod || '').trim(), tempo: tempoOf_(r.tempo) }); });
+    (T[n.toLowerCase()] = T[n.toLowerCase()] || { name: n, ex: [] }).ex.push({ nr: Number(r.nr) || 0, name: String(r.cwiczenie).trim(), sets: Number(r.serie) || 1, reps: String(r.powt === undefined || r.powt === null ? '' : r.powt).trim(), circuit: String(r.obwod || '').trim(), tempo: tempoOf_(r.tempo), x: tplExtra_({ prio: r.prio, rpe: r.rpe_max, note: r.uwagi, section: r.sekcja }) }); });
   return Object.keys(T).map(k => T[k]).sort((a, b) => a.name.localeCompare(b.name, 'pl')).slice(0, SZ_MAX)
-    .map(t => ({ name: t.name, ex: t.ex.sort((a, b) => a.nr - b.nr).map(e => ({ name: e.name, sets: e.sets, reps: e.reps, circuit: e.circuit, tempo: e.tempo })) }));
+    .map(t => ({ name: t.name, ex: t.ex.sort((a, b) => a.nr - b.nr).map(e => ({ name: e.name, sets: e.sets, reps: e.reps, circuit: e.circuit, tempo: e.tempo,
+      prio: e.x.err ? '' : e.x.prio, rpe: e.x.err ? '' : e.x.rpe, note: e.x.err ? '' : e.x.note, section: e.x.err ? '' : e.x.section || '' })) }));
 }
 function templates_() {
   try { return tplList_(tableOf_('Szablony')); } catch (e) { return []; }
@@ -929,6 +985,7 @@ function tplSave_(t) {
       const start = sh.getLastRow() + 1;
       sh.getRange(start, 5, res.rows.length, 1).setNumberFormat('@');          // powt jako tekst („6-8”)
       sh.getRange(start, 8, res.rows.length, 1).setNumberFormat('@');          // tempo jako tekst („0030”)
+      sh.getRange(start, 11, res.rows.length, 1).setNumberFormat('@');         // uwagi jako tekst
       sh.getRange(start, 1, res.rows.length, SZ_HEADERS.length).setValues(plainRows_(res.rows));
     }
   } finally { lock.releaseLock(); }
@@ -1022,12 +1079,12 @@ function sesDay_(v) {
   return /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : '';
 }
 
-/** Plan bez dat: jednostka zamknięta → data z Sesji, niezamknięta → dziś. Wiersze z datą bez zmian. */
-function fillDates_(rows, sessions, today) {
+/** Plan bez dat: jednostka zamknięta → data z Sesji, niezamknięta zostaje bez daty (aplikacja: kolejka „w dowolnym terminie”, lib freeQueue). Wiersze z datą bez zmian. */
+function fillDates_(rows, sessions) {
   if (!rows.some(r => !r.date)) return;
   const done = {};
   sessions.forEach(s => { const d = sesDay_(s.data); if (d) done[s.tydzien + '|' + s.jednostka] = d; });
-  rows.forEach(r => { if (!r.date) r.date = done[r.week + '|' + r.day] || today; });
+  rows.forEach(r => { if (!r.date) r.date = done[r.week + '|' + r.day] || ''; });   // niezrobiona bez daty zostaje bez daty (3.12: dawniej dziś)
 }
 
 function rootFolder_() {
@@ -1045,13 +1102,49 @@ function child_(parent, name) {
   return it.hasNext() ? it.next() : parent.createFolder(name);
 }
 
+/*
+ * Folder klienta „Trening – Klienci/<Imię>” przypisany do klient_id (właściwość skryptu KF_<klient_id> = id folderu, 3.12).
+ * Dawniej szukany po imieniu: po zmianie imienia w Klientach filmy trafiały do nowego folderu, a stare przestawały się
+ * otwierać w „▶ Film”; dwie osoby o tym samym imieniu dzieliły folder. Teraz pierwszy dostęp (wysyłka albo „▶ Film”)
+ * zapamiętuje folder, a nowy klient o zajętym imieniu dostaje własny „<Imię> (<klient_id>)”.
+ */
+const KF_PREFIX = 'KF_';
+/**
+ * Czysta: który folder przypisać klientowi bez zapamiętanego folderu. cands = [{id, name}] foldery w „Trening – Klienci”
+ * o nazwie „<Imię>” albo „<Imię> (<klient_id>)”, bound = {id folderu → klient_id} już przypisane.
+ * → {id} istniejący folder albo {create: nazwa} nowy.
+ */
+function folderPick_(client, cands, bound) {
+  const own = String(client.name) + ' (' + client.id + ')', free = c => !bound[c.id] || bound[c.id] === client.id;
+  const hit = (cands || []).find(c => c.name === own && free(c)) || (cands || []).find(c => c.name === client.name && free(c));
+  if (hit) return { id: hit.id };
+  return { create: (cands || []).some(c => c.name === client.name) ? own : String(client.name) };
+}
+/** Folder klienta (Folder z DriveApp); create = false → null, gdy go jeszcze nie ma. */
+function clientFolder_(client, create) {
+  const pr = PropertiesService.getScriptProperties(), key = KF_PREFIX + client.id, fid = pr.getProperty(key);
+  if (fid) { try { const f = DriveApp.getFolderById(fid); if (!f.isTrashed()) return f; } catch (e) { /* folder usunięty: szukamy od nowa */ } }
+  const root = rootFolder_(), cands = [];
+  [String(client.name), client.name + ' (' + client.id + ')'].forEach(n => {
+    const it = root.getFoldersByName(n);
+    while (it.hasNext()) { const f = it.next(); cands.push({ id: f.getId(), name: n, f: f }); }
+  });
+  const bound = {}, all = pr.getProperties();
+  Object.keys(all).forEach(k => { if (k.indexOf(KF_PREFIX) === 0) bound[all[k]] = k.slice(KF_PREFIX.length); });
+  const p = folderPick_(client, cands, bound);
+  if (!p.id && !create) return null;
+  const f = p.id ? cands.find(c => c.id === p.id).f : root.createFolder(p.create);
+  pr.setProperty(key, f.getId());
+  return f;
+}
+
 function sessionFolder_(client, date, day) {
-  return child_(child_(rootFolder_(), client.name), `${date}_${day}`);
+  return child_(clientFolder_(client, true), `${date}_${day}`);
 }
 
 /** Filmy testu CMJ: „Trening – Klienci/<Imię>/Dyspozycja/<RRRR-MM-DD>/”. */
 function readyFolder_(client, date) {
-  return child_(child_(child_(rootFolder_(), client.name), 'Dyspozycja'), String(date));
+  return child_(child_(clientFolder_(client, true), 'Dyspozycja'), String(date));
 }
 
 /** Uruchom raz ręcznie z edytora — nadaje uprawnienia i tworzy zakładki/folder. */
@@ -2198,11 +2291,13 @@ function computeParts_(plan, log, ses, dictRows, opts) {
  * Czerwone (ostatnie 7 dni): ból > 3/10, ≥ 2 FAIL w ćwiczeniu poza bojami w jednej jednostce, dyspozycja „Zmęczenie” (3 dni).
  * Pomarańczowe: samopoczucie ≤ 2, ≥ 2 spalone boje < 85% w jednostce, zamiana z powodu bólu, dyspozycja „Uwaga”,
  * jednostka zaległa (≥ 2 dni po dacie z planu, do 28 dni wstecz), brak treningu ≥ 7 dni, plan kończy się za ≤ 7 dni albo brak planu.
+ * Plan bez dat (kolejka „w dowolnym terminie”, lib freeQueue): koniec planu liczy się w treningach, nie w dniach: kolejka_bez_daty = niezrobione
+ * jednostki bez daty, sygnał „w kolejce bez daty: zostały n treningi” przy ≤ PRZ.queue i bez dalszych jednostek z datą; koniec_planu_dni wtedy puste.
  * filmy_bez_kom_7dni: filmy z 7 dni bez komentarza trenera (komentarz_dysk i komentarz_trenera puste); bez sygnału, klient tego nie widzi.
  */
 const PRZ_HEADERS = ['klient', 'imie', 'pilnosc', 'do_reakcji', 'ostatni_trening', 'dni_temu', 'ten_tydzien', 'zalegle', 'status_tygodnia',
-  'uwagi_klienta', 'filmy_7dni', 'koniec_planu_dni', 'czerwone', 'wlasne_7dni', 'bledy_7dni', 'filmy_bez_kom_7dni'];
-const PRZ = { late: 2, lateMax: 28, window: 7, readyDays: 3, idle: 7, planEnd: 7 };
+  'uwagi_klienta', 'filmy_7dni', 'koniec_planu_dni', 'czerwone', 'wlasne_7dni', 'bledy_7dni', 'filmy_bez_kom_7dni', 'kolejka_bez_daty'];
+const PRZ = { late: 2, lateMax: 28, window: 7, readyDays: 3, idle: 7, planEnd: 7, queue: 2 };
 
 function computeOverview_(plan, log, ses, klienci, dys, sumRows, opts) {
   const today = opts.today, localDay = (opts && opts.localDay) || localDayDefault_;
@@ -2272,8 +2367,11 @@ function computeOverview_(plan, log, ses, klienci, dys, sumRows, opts) {
     const ws_ = winSignals_(units, today, last);
     if (ws_ && ws_.few) amb.push('okno tygodnia: ' + ws_.left + ' ' + (ws_.left < 5 ? 'treningi' : 'treningów') + ' na ' + ws_.days + ' ' + (ws_.days === 1 ? 'dzień' : 'dni'));
     else if (ws_ && ws_.gap) amb.push(ws_.gap + ' dni bez treningu (okno ' + ws_.done + ' z ' + ws_.n + ')');
-    const end = units.map(u => u.date).filter(Boolean).sort().pop() || '', left = end ? diff(end, today) : '';
+    // koniec planu: z dat; zrobiona jednostka bez daty liczy się dniem treningu; kolejka bez daty na końcu planu = licznik treningów zamiast dni
+    const free = units.filter(u => !u.date && !u.done), ahead = units.some(u => !u.done && u.date && u.date >= today);
+    const end = units.map(u => u.date || (u.done ? u.act : '')).filter(Boolean).sort().pop() || '', left = end && !free.length ? diff(end, today) : '';
     if (!units.length) amb.push('brak planu');
+    else if (free.length && !ahead) { if (free.length <= PRZ.queue) amb.push('w kolejce bez daty: ' + (free.length === 1 ? 'został 1 trening' : 'zostały ' + free.length + ' treningi')); }
     else if (left !== '' && left < 0 && !units.some(u => !u.done)) amb.push('plan skończony');
     else if (left !== '' && left >= 0 && left <= PRZ.planEnd) amb.push('plan kończy się za ' + left + ' dni');
     if (units.length && ago !== '' && ago >= PRZ.idle) amb.push('brak treningu od ' + ago + ' dni');
@@ -2286,7 +2384,7 @@ function computeOverview_(plan, log, ses, klienci, dys, sumRows, opts) {
       wk.filter(u => u.done).length + '/' + wk.length, late.length || '', st ? st[SI] + (st[1] === ws ? '' : ' (tydz. od ' + dm(st[1]) + ')') : '',
       note ? dm(note.act) + ': ' + String(note.s.uwagi).replace(/\s+/g, ' ').slice(0, 300) : '',
       films.length || '', left, red.length || '', ownRecent_(plan, ses, c, today, PRZ.window, opts && opts.localDay), errRecent_(opts && opts.errs, c, today, PRZ.window),
-      films.filter(x => blank_(x.l.komentarz_dysk) && blank_(x.l.komentarz_trenera)).length || ''];
+      films.filter(x => blank_(x.l.komentarz_dysk) && blank_(x.l.komentarz_trenera)).length || '', free.length || ''];
   }).sort((a, b) => b[2] - a[2] || a[0].localeCompare(b[0]));
 }
 
@@ -2598,7 +2696,7 @@ function ownRows_(clientId, u, plan, trainer) {
   if (mine.some(r => Number(r.tydzien) === week && String(r.jednostka) === day && (led ? !led_(r) : trainer ? zr_(r) !== 'trener' : !own_(r)))) return { error: trainer ? 'Taka jednostka już jest w planie.' : 'Ta jednostka jest w planie trenera.' };
   const ex = [].concat(u.exercises || []).map(e => ({ name: String(e && e.name || '').trim().replace(/\s+/g, ' ').slice(0, 80),
     sets: Math.round(Number(e && e.sets)), reps: String(e && e.reps === undefined ? '' : e.reps).trim().slice(0, 12), kg: e && e.kg, circuit: circuit_(e && e.circuit),
-    tempo: e && !blank_(e.tempo) ? tempoNorm_(e.tempo) : { t: '' } })).filter(e => e.name);
+    tempo: e && !blank_(e.tempo) ? tempoNorm_(e.tempo) : { t: '' }, x: tplExtra_(e) })).filter(e => e.name);
   if (!ex.length) return { error: 'Dodaj co najmniej jedno ćwiczenie.' };
   const tbad = ex.find(e => e.tempo.err);
   if (tbad) return { error: tbad.name + ': ' + tbad.tempo.err };
@@ -3047,6 +3145,8 @@ const LATWIEJ_MAX = 80;
 /** najdłuższy tekst w kolumnie kg (BW, „guma czerwona”; = lib KG_TXT) */
 const KG_TXT_MAX = 24;
 function latwiej_(v) { return exStr_(v).replace(/\s+/g, ' ').trim().slice(0, LATWIEJ_MAX); }
+/** Czysta (2.12.2026): za długa łatwiejsza wersja = komunikat błędu, inaczej ''. Każdy zapis sprawdza ją przed `latwiej_`, więc nic nie ucina się po cichu. */
+function latwiejErr_(v) { return exStr_(v).replace(/\s+/g, ' ').trim().length > LATWIEJ_MAX ? 'Łatwiejsza wersja: nazwa do ' + LATWIEJ_MAX + ' znaków albo puste.' : ''; }
 /**
  * Plan „sufit” (29.11.2026; = lib sufitNorm): '' = sufit klienta (sufit_kg albo sufit_oly), „plan” (albo 0) = podpowiedź bez dokładania ponad kg z planu
  * (np. lżejszy tydzień), liczba = plan + n kg tylko w tym ćwiczeniu. Dopuszcza „+5”, „5 kg”, „2,5”. → {v} albo {err}.
@@ -3289,7 +3389,7 @@ function validatePlan_(rows) {
     if (!blank_(r.sekcja) && !sekcja_(r.sekcja)) e.push(w + 'sekcja tylko R (rozgrzewka) / G (główne) / K (korekcyjne) albo puste');
     if (!blank_(r.tempo) && tempoNorm_(r.tempo).err) e.push(w + tempoNorm_(r.tempo).err + ' (jest „' + r.tempo + '”)');
     if (!blank_(r.sufit) && sufitPlan_(r.sufit).err) e.push(w + sufitPlan_(r.sufit).err + ' (jest „' + r.sufit + '”)');
-    if (!blank_(r.latwiej) && exStr_(r.latwiej).trim().length > LATWIEJ_MAX) e.push(w + 'latwiej: nazwa łatwiejszej wersji do ' + LATWIEJ_MAX + ' znaków');
+    if (!blank_(r.latwiej) && latwiejErr_(r.latwiej)) e.push(w + 'latwiej: nazwa łatwiejszej wersji do ' + LATWIEJ_MAX + ' znaków');
     if (!blank_(r.obwod) && !blank_(r.tryb)) e.push(w + 'obwod i tryb EMOM nie łączą się w jednym ćwiczeniu');
     PLAN_REQUIRED.forEach(k => { if (r[k] === undefined || r[k] === null || r[k] === '') e.push(w + 'brak „' + k + '”'); });
     if (r.data && !/^\d{4}-\d{2}-\d{2}$/.test(String(r.data))) e.push(w + 'data nie w formacie RRRR-MM-DD');

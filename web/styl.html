@@ -27,6 +27,22 @@
   td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
   th{font-weight:600;color:var(--ink-2)}
   code{font:500 var(--fs-2) var(--f-mono)}
+  .cmpi{display:grid;grid-template-columns:1fr auto;gap:2px 10px;min-height:44px;padding:9px 11px;border:2px solid var(--accent);border-radius:var(--r);background:var(--surface);margin:0 0 8px;max-width:420px}
+  .cmpi b{font-size:14.5px}.cmpi span{grid-column:1;font-size:13px;color:var(--muted)}.cmpi em{grid-column:2;grid-row:1 / span 2;align-self:center;font:600 12px/1 var(--f-body);font-style:normal;padding:6px 9px;border-radius:999px;background:var(--surface-2)}
+  .cdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}.cdot.a{background:var(--k3)}.cdot.b{background:var(--k1)}
+  .dft{font-size:13px;color:var(--muted);margin:4px 0 8px}
+  .bigf{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:var(--r);padding:10px 12px;margin:10px 0;font-size:15px}
+  .bigf.over{border-left-color:var(--bad)}
+  .bigf .bt{display:block;font-size:17px;margin-bottom:4px}
+  .bigf p{margin:4px 0}
+  .rst{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--surface-2);border-left:4px solid var(--accent);border-radius:var(--r);padding:10px 12px;margin:0 0 8px;font-size:14px}
+  .rst .t{flex:1 1 220px}.rst b{display:block}
+  .rck{list-style:none;margin:0;padding:0;max-width:420px}.rck li{padding:10px 0;border-bottom:1px solid var(--line)}
+  .rck .h{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.rck .v{font-family:var(--f-mono);font-size:15px;margin:6px 0 4px;display:flex;gap:4px}
+  .rck .v i{font-style:normal;min-width:44px;padding:2px 6px;border-radius:var(--r-s);background:var(--surface-2);text-align:center}.rck .v i small{display:block;font:600 12px/1.2 var(--f-body);color:var(--muted)}
+  .rck .v i.hl{color:var(--bad);font-weight:700}.rck .why{display:block;font-size:13px;color:var(--muted)}
+  .rs{display:inline-flex;align-items:center;gap:6px;font-weight:700}.rs::before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor}
+  .rs[data-st=ok]{color:var(--ok)}.rs[data-st=warn]{color:var(--warn)}.rs[data-st=bad]{color:var(--bad)}.rs[data-st=info]{color:var(--muted)}
   .sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
   .sw div{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;font-size:var(--fs-2)}
   .sw i{display:block;height:44px}
@@ -77,6 +93,45 @@
   .wk-u.st-done{background:var(--ok);color:var(--surface)}
   .wk-u.st-late{background:var(--bad);color:var(--surface)}
   .wk-u.st-today{background:var(--accent);color:var(--on-accent)}
+  .bar{background:var(--bar);color:var(--bar-muted);border-radius:var(--r);padding:10px 14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:8px 0}
+  .sy{font:600 12px/1.2 var(--f-body);letter-spacing:.02em}
+  .sy.warn{padding:7px 10px;border:1px solid var(--warn);border-radius:999px;background:color-mix(in srgb,var(--warn) 22%,transparent);font-size:13px;color:var(--bar-ink)}
+  .nvd{display:flex;gap:8px;align-items:center;max-width:520px;background:var(--surface);border:1px solid var(--line);border-radius:var(--rc);padding:6px 6px 6px 14px;box-shadow:0 6px 24px rgba(0,0,0,.25);font:600 15px/1.3 var(--f-body)}
+  .fixb{display:flex;align-items:center;gap:10px;max-width:520px;margin:8px 0;padding:6px 6px 6px 12px;border:1px dashed var(--accent);border-radius:var(--r);background:var(--surface-2);font-size:15px}
+  .fixb span{flex:1}.fixb .btn{flex:none;width:auto}
+  .s-warn{max-width:520px;margin:6px 0 10px;background:var(--surface);border-radius:var(--r);box-shadow:inset 5px 0 0 var(--warn),var(--shadow);padding:10px 14px 12px 18px;font-size:15px}
+  .s-warn ul{margin:6px 0 10px;padding-left:18px}
+  .nvd span{flex:1}
+  .zs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+  .zs-p{border-radius:var(--r-s);padding:0 0 0;overflow:hidden;display:grid;align-content:start}
+  .zs-p .zs-k{padding:14px 16px 16px;display:grid;gap:10px;background-image:radial-gradient(var(--zd) 1.1px,transparent 1.3px);background-size:19px 19px}
+  .zs-p.pa{--zd:#d9dccd;--zi:#17221c;--zl:rgba(23,34,28,.2);--zv:var(--accent);background:var(--paper);color:var(--zi)}
+  .zs-p.bo{--zd:#33443a;--zi:var(--chalk);--zl:rgba(239,236,226,.18);--zv:var(--chalk-title);background:var(--board);color:var(--zi)}
+  .zs-t{font:800 var(--fs-6)/1 var(--f-display);margin:0 0 0 -14px;padding:0 0 8px 11px;border-left:3px solid var(--bad);border-bottom:2.5px solid var(--zv)}.bo .zs-t{color:var(--chalk);border-left-color:var(--chalk-bad)}
+  .zs-c{margin:0;font-size:var(--fs-2)}.bo .zs-c{color:var(--chalk-cap)}
+  .zs-s{display:grid;grid-template-columns:30px 1fr 1fr 44px;align-items:center;border-bottom:1px solid var(--zl);min-height:44px;font:700 var(--fs-5) var(--f-display)}
+  .bo .zs-s b{color:var(--chalk-num)}
+  .zs-s i{width:32px;height:32px;border:2.5px solid var(--zi);border-radius:3px;position:relative;justify-self:center;box-sizing:border-box}
+  .zs-s i.on::after{content:"";position:absolute;left:8px;top:-7px;width:9px;height:19px;border:solid var(--zv);border-width:0 4.5px 4.5px 0;transform:rotate(40deg)}
+  .zs-s i.q{border-style:dashed}
+  .zs-n{background:var(--note);color:var(--note-ink);padding:10px 12px;border-radius:2px;box-shadow:0 6px 12px -8px rgba(0,0,0,.45);font-size:var(--fs-3);transform:rotate(-.6deg)}
+  .zs-m{display:flex;gap:4px;align-items:flex-end;background:var(--bar);padding:12px 6px 6px}
+  .zs-m b{flex:1;min-height:40px;display:grid;place-items:center;border-radius:8px 8px 0 0;background:color-mix(in srgb,var(--flag-a) 55%,#f3f1e8);color:var(--flag-ink);font:600 var(--fs-1) var(--f-body)}
+  .zs-m b.on{min-height:52px;background:var(--flag-a);font-weight:800}
+  .bo .zs-m b{filter:brightness(.82)}
+  .kj{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+  .kj-p{border-radius:var(--r-s);padding:16px;display:grid;gap:12px;align-content:start}
+  .kj-p.pa{background:var(--paper);color:var(--flag-ink);box-shadow:0 0 0 10px var(--bar)}
+  .kj-p.bo{background:var(--board);color:var(--chalk)}
+  .kj-t{font:800 var(--fs-6)/1 var(--f-display);margin:0}.bo .kj-t{color:var(--chalk-title)}
+  .kj-f{display:flex;gap:4px;align-items:flex-end;border-bottom:3px solid var(--ink-2)}.bo .kj-f{border-color:var(--chalk-cap)}
+  .kj-f b{min-height:40px;padding:0 12px;display:grid;place-items:center;border-radius:8px 8px 0 0;background:var(--flag-b);color:var(--flag-ink);font:600 var(--fs-2) var(--f-body)}
+  .kj-f b.on{min-height:48px;background:var(--flag-a);font-weight:800}
+  .kj-n{background:var(--note);color:var(--note-ink);padding:10px 12px;border-radius:2px;box-shadow:0 6px 12px -8px rgba(0,0,0,.45);font-size:var(--fs-3)}
+  .kj-row{display:flex;gap:16px;align-items:baseline;border-bottom:1px solid var(--line);padding:6px 0}.bo .kj-row{border-color:rgba(239,236,226,.18)}
+  .kj-row em{font:800 var(--fs-5) var(--f-display);font-style:normal}.bo .kj-row em{color:var(--chalk-num)}.bo .kj-row em.bad{color:var(--chalk-bad)}
+  .pa .kj-f{border-color:var(--flag-ink)}.pa .kj-row{border-color:rgba(23,34,28,.2)}
+  .kj-row span{font-size:var(--fs-2)}.bo .kj-row span{color:var(--chalk-cap)}
 </style>
 </head>
 <body>
@@ -131,6 +186,67 @@
   </section>
 
   <section>
+    <h2>Porównanie dwóch filmów (panel)</h2>
+    <p class="lbl">Wybór drugiego filmu: zaznaczony ma obwódkę akcentu, z prawej znacznik „poprzedni” / „ta jednostka”</p>
+    <div class="cmpi"><b>pn 23.11 · seria 3 · 90 kg × 5</b><span>🔴 ciężko · tydz. 12 T1</span><em>poprzedni</em></div>
+    <p class="lbl">Kolory filmów: lewy <span class="cdot a"></span>bursztyn (--k3), prawy <span class="cdot b"></span>niebieski (--k1), w pasku, plakietce i tabeli</p>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Porównanie filmów”.</p>
+  </section>
+
+  <section>
+    <h2>Raport z filmu (panel)</h2>
+    <p class="lbl">Kontrola: nazwa, status słowem z kropką (w porządku / zwróć uwagę / popraw / informacja), wartości P1…Pn, skąd wniosek</p>
+    <ul class="rck"><li><div class="h"><b>Zejście (s)</b><span class="rs" data-st="bad">Za szybko</span></div><div class="v"><i><small>P1</small>1,9</i><i><small>P2</small>1,7</i><i class="hl"><small>P3</small>1,2</i></div><span class="why">plan 3 s w dół (tempo 3010); alarm poniżej 2,4 s</span></li>
+      <li><div class="h"><b>Tor od pionu startu (cm)</b><span class="rs" data-st="ok">W porządku</span></div><div class="v"><i><small>P1</small>2</i><i><small>P2</small>2</i><i><small>P3</small>3</i></div><span class="why">najwięcej 3 cm; w porządku do 5 cm</span></li></ul>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Raport z filmu”.</p>
+  </section>
+
+  <section>
+    <h2>Duży film (okno kamery)</h2>
+    <p class="lbl">Film od 300 MB: karta z kreską ostrzeżenia, rozmiar i długość, „Jak przyciąć film”, jeden główny przycisk</p>
+    <div class="bigf"><b class="bt">Duży film: 640 MB · 1:12 min</b><p>Wysyłka potrwa dłużej, a bez Wi‑Fi zużyje ok. 640 MB internetu w telefonie.</p><p class="lbl">Jak przyciąć film ▸</p>
+      <div class="row"><button class="btn p" style="flex:1">Wyślij taki</button><button class="btn" style="flex:1">Wybierz inny film</button></div></div>
+    <p class="lbl">Ponad 1 GB: kreska czerwona, bez „Wyślij”</p>
+    <div class="bigf over"><b class="bt">Za duży film: 1,3 GB · 2:05 min</b><p>Limit to 1 GB. Przytnij film do samej serii albo nagraj w 1080p.</p></div>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Duży film”.</p>
+  </section>
+
+  <section>
+    <h2>Napis stanu i nowa wersja</h2>
+    <p class="lbl">Górny pasek: na bieżąco = kropka i godzina (od 768 px z „Na bieżąco”), ostrzeżenie = pigułka; dotknięcie otwiera okno „Połączenie”</p>
+    <div class="bar"><span class="sy">● 18:42</span><span class="sy">● Na bieżąco · 18:42</span><span class="sy">wczytuję…</span><span class="sy warn">2 zapisy czekają</span><span class="sy warn">Bez sieci · dane z 18:40</span></div>
+    <p class="lbl">Pasek nowej wersji nad dolnym menu (nie przy otwartej klawiaturze)</p>
+    <div class="nvd"><span>Jest nowa wersja aplikacji</span><button class="btn p">Odśwież</button><button class="ghost" aria-label="Później">✕</button></div>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Napis stanu i nowa wersja”.</p>
+  </section>
+
+  <section>
+    <h2>Poprawki i bezpieczne zakończenie</h2>
+    <p class="lbl">„⋯ → Popraw zapisane serie”: pasek nad seriami, pola w przerywanej ramce</p>
+    <div class="fixb"><span>Dotknij liczby, zmiana zapisze się od razu.</span><button class="btn sm">Gotowe</button></div>
+    <p class="lbl">„Zakończ i zapisz” z niezapisanymi seriami: pierwsze dotknięcie</p>
+    <div class="s-warn"><b>Nie wszystko zapisane</b><ul><li>Wykroki: 2 z 3 serii</li></ul><button class="btn">Wróć do: Wykroki</button></div>
+    <button class="btn p">Zakończ mimo to</button>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Poprawki i bezpieczne zakończenie”.</p>
+  </section>
+
+  <section>
+    <h2>Autozapis szkiców (panel)</h2>
+    <p class="lbl">Pod polem: dopisek, że szkic leży w tej karcie przeglądarki</p>
+    <p class="dft">✓ Szkic zachowany w tej karcie · 15:52</p>
+    <p class="lbl">Nad polem po odświeżeniu strony: pasek z kreską akcentu i cichym „Odrzuć szkic”</p>
+    <div class="rst"><span class="t"><b>Przywrócono niezapisany komentarz</b>z 15:52, sprzed odświeżenia strony. Klient nic nie widzi, dopóki nie zapiszesz.</span><span class="lbl">Odrzuć szkic</span></div>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Autozapis szkiców”.</p>
+  </section>
+
+  <section>
+    <h2>Szablony do planów (panel)</h2>
+    <p class="lbl">Biblioteka → Szablony → „Do planu klienta”: ramka z kreską akcentu, podgląd z kg z historii klienta</p>
+    <div class="rst"><span class="t"><b>Wstaw „Full body A” do planu klienta</b>→ tydz. 13 · blok B2 · nowa jednostka T3 · wt 17.11<br>Przysiad tylny · 3 × 5 · 85 kg z historii 14.11</span><span class="lbl">Wstaw do planu</span></div>
+    <p class="tip">W panelu klasy <code>.szw</code> / <code>.szwp</code> (<code>web/trener.css</code>). Zasady: <code>docs/wyglad.md</code>, „Szablony do planów”.</p>
+  </section>
+
+  <section>
     <h2>Pasek dni</h2>
     <p class="lbl">Taśma dni · dziś na środku, większe, w ramce akcentu · dzień z treningiem na tle · kreska przed poniedziałkiem</p>
     <div class="wk-s"><span class="wk-d has"><span class="wk-wd">So</span><span class="wk-dd">28</span><span class="wk-u st-done">T2✓</span></span><span class="wk-d free"><span class="wk-wd">Nd</span><span class="wk-dd">29</span></span><span class="wk-d mon free"><span class="wk-wd">Pn</span><span class="wk-dd">30</span></span><span class="wk-d now has"><span class="wk-wd">Dziś</span><span class="wk-dd">01</span><span class="wk-u st-today">S1●</span></span><span class="wk-d has"><span class="wk-wd">Śr</span><span class="wk-dd">02</span><span class="wk-u">T1</span></span><span class="wk-d free"><span class="wk-wd">Cz</span><span class="wk-dd">03</span></span><span class="wk-d has"><span class="wk-wd">Pt</span><span class="wk-dd">04</span><span class="wk-u st-late">S2!</span></span></div>
@@ -149,6 +265,42 @@
       <tr><td><code>--fs-1</code> 12</td><td class="lbl">Etykieta kolumny</td></tr>
     </table>
     <p class="tip">Krój nagłówkowy: tytuły, duże liczby, przycisk główny. Zwykły: tekst i przyciski. Mono: liczby w tabelach i etykiety techniczne. Zegary (stoper, EMOM, przerwa) są większe i nie należą do skali.</p>
+  </section>
+
+  <section>
+    <h2>Kajet (aplikacja klienta)</h2>
+    <div class="zs">
+      <div class="zs-p pa"><div class="zs-k"><p class="zs-t">Przysiad tylny</p><p class="zs-c">4 serie po 5 powtórzeń · 110 kg · ostatnio 110 × 5</p>
+        <div class="zs-n"><b>Od trenera:</b> dziś bez dokładania ponad plan, pilnuj kolan.</div>
+        <div class="zs-s"><span>1</span><b>110</b><b>5</b><i class="on"></i></div><div class="zs-s"><span>2</span><b>110</b><b>5</b><i class="q"></i></div><div class="zs-s"><span>3</span><b>110</b><b>5</b><i></i></div></div>
+        <div class="zs-m"><b class="on">Trening</b><b>Dyspozycja</b><b>Plan</b><b>Postęp</b><b>Trener</b></div></div>
+      <div class="zs-p bo"><div class="zs-k"><p class="zs-t">Przysiad tylny</p><p class="zs-c">4 serie po 5 powtórzeń · 110 kg · ostatnio 110 × 5</p>
+        <div class="zs-n"><b>Od trenera:</b> dziś bez dokładania ponad plan, pilnuj kolan.</div>
+        <div class="zs-s"><span>1</span><b>110</b><b>5</b><i class="on"></i></div><div class="zs-s"><span>2</span><b>110</b><b>5</b><i class="q"></i></div><div class="zs-s"><span>3</span><b>110</b><b>5</b><i></i></div></div>
+        <div class="zs-m"><b class="on">Trening</b><b>Dyspozycja</b><b>Plan</b><b>Postęp</b><b>Trener</b></div></div>
+    </div>
+    <p class="tip">Zeszyt treningowy: ćwiczenie to strona zeszytu (bez karty), seria to linijka, odhaczenie to kwadrat (zrobiona = ptaszek, przerywany = czeka w kolejce), nazwa ćwiczenia to temat lekcji (czerwony margines z lewej, podkreślenie przez całą szerokość), uwagi trenera to żółta karteczka, menu to fiszki. Lewa = jasny motyw, prawa = ciemny (tablica). Zasady: <code>docs/wyglad.md</code>, „Kajet (aplikacja klienta)”.</p>
+  </section>
+
+  <section>
+    <h2>Kajet (panel trenera)</h2>
+    <div class="kj">
+      <div class="kj-p pa"><p class="kj-t">Dziś na sali</p><div class="kj-f"><b class="on">Przegląd</b><b>Plan</b><b>Sesje</b></div>
+        <div class="kj-row"><em>6 / 22</em><span>treningów w tym tygodniu</span></div><div class="kj-n"><b>Ania</b> odpisała: Dzięki! Kolano dziś 1/10.</div></div>
+      <div class="kj-p bo"><p class="kj-t">Dziś na sali</p><div class="kj-f"><b class="on">Przegląd</b><b>Plan</b><b>Sesje</b></div>
+        <div class="kj-row"><em>6 / 22</em><span>treningów w tym tygodniu</span></div><div class="kj-row"><em class="bad">5/10</em><span>ból, kolano</span></div><div class="kj-n"><b>Ania</b> odpisała: Dzięki! Kolano dziś 1/10.</div></div>
+    </div>
+    <div class="sw" style="margin-top:14px">
+      <div><i style="background:var(--paper)"></i><span>--paper · kartka</span></div>
+      <div><i style="background:var(--note)"></i><span>--note · karteczka</span></div>
+      <div><i style="background:var(--flag-a)"></i><span>--flag-a · fiszka praca</span></div>
+      <div><i style="background:var(--flag-b)"></i><span>--flag-b · fiszka warsztat</span></div>
+      <div><i style="background:var(--board)"></i><span>--board · tablica</span></div>
+      <div><i style="background:var(--chalk-title)"></i><span>--chalk-title · tytuł</span></div>
+      <div><i style="background:var(--chalk-num)"></i><span>--chalk-num · liczba</span></div>
+      <div><i style="background:var(--chalk-cap)"></i><span>--chalk-cap · podpis</span></div>
+    </div>
+    <p class="tip">Lewa kartka = jasny motyw panelu, prawa = ciemny (tablica). Karteczki i fiszki są takie same w obu. Zasady: <code>docs/wyglad.md</code>, „Kajet”.</p>
   </section>
 
   <section>

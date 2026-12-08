@@ -60,13 +60,13 @@ let PT = PULPIT_MQ.matches ? 'pulpit' : 'tyd', PEX = '', PWK = null, PBL = null,
 let lastMove = null;   // ostatnie przesunięcie jednostki → propozycja „przesuń też kolejne”
 const $ = s => document.querySelector(s);
 // czyste funkcje z lib.js (testy: tests/lib.test.js)
-const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, localDate,
+const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, filmBig, filmSize, filmTime, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, localDate,
   addDays, dayDiff, ddmm, weekday, monthShort, units, lightWeeks, blockInfo, unitStats,
-  RIR_OPTS, rirOfRpe, rpeOfRir, rirMin, plateZone, lastTop, exHistory, planEdit, restSec, fmtClock, plates,
-  isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, loadKind, bandOf, loadKg, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
+  RIR_OPTS, rirOfRpe, rpeOfRir, rirMin, plateZone, lastTop, exHistory, histBars, planEdit, restSec, fmtClock, plates,
+  isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, loadKind, bandOf, loadKg, bwPlan, bwDefault, bwSwitch, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
-  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, perSide, sidesOf, sidesTxt, sidesShow, tonReps, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
+  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, noteArch, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, perSide, sidesOf, sidesTxt, sidesShow, tonReps, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
   isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, stripWeeks, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
 /** słowo dla jednostki planu: klient widzi „trening”, trener w „Prowadź” „jednostkę” (jak panel i arkusz; przegląd po #195, T1). `t` = tekst dla klienta, `j` = dla trenera */
 const unitWord = (t, j) => LIVE ? j : t;
@@ -136,7 +136,9 @@ function reportErr(kind, msg){
     const day = localDate(), m = JSON.parse(localStorage.getItem(ERK) || '{}'), s = m.day === day ? m : { day, n: 0, seen: [] }, k = kind + '|' + String(msg).slice(0, 120);
     if (s.n >= ERR_DAY || s.seen.indexOf(k) >= 0) return;
     s.n++; s.seen.push(k); localStorage.setItem(ERK, JSON.stringify(s));
-    call('logError', { kind, msg: String(msg).slice(0, 400), ua: navigator.userAgent }).catch(() => {});
+    // wersja z sw.js (kolumna „wersja”): inna niż świeżo opublikowana = telefon wziął stare pliki z pamięci
+    let ver; try { ver = swVer(); } catch (e) { ver = Promise.resolve(''); }   // błąd przed definicją SW_VER (TDZ)
+    ver.catch(() => '').then(v => call('logError', { kind, msg: String(msg).slice(0, 400), ver: v || '', ua: navigator.userAgent })).catch(() => {});
   } catch (e) {}
 }
 window.addEventListener('error', e => reportErr('js', (e.message || 'błąd') + ' @' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || '')));
@@ -153,14 +155,14 @@ const qStop = e => isNet(e) || /^Logowanie: /.test(String(e && e.message || e));
 function qPush(fn, payload){ const q = qGet(), it = { id: qId(), fn, payload, t: Date.now() }; q.push(it); qSet(q); return it; }
 function qWait(id, ok, v){ const w = QW[id]; if (!w) return; delete QW[id]; ok ? w.res(v) : w.rej(v); }
 function send(fn, payload){
-  setSync('zapisywanie…');
+  setSync('save');
   if (qGet().length) {                                            // starsze zapisy czekają: ten idzie za nimi
     const { id } = qPush(fn, payload), pr = new Promise((res, rej) => QW[id] = { res, rej });
     flush(true); return pr;
   }
   const t = Date.now();
-  return call(fn, payload).then(r => { qsAdd(fn, payload, t); setSync('zapisano ✓'); return r; })
-    .catch(err => { qPush(fn, payload); setSync('offline – w kolejce (' + qGet().length + ')');
+  return call(fn, payload).then(r => { qsAdd(fn, payload, t); setSync(qGet().length ? 'queue' : 'ok'); return r; })
+    .catch(err => { qPush(fn, payload); setSync('queue');
       if (!isNet(err)) reportErr('zapis', fn + ': ' + err.message); throw err; });
 }
 /** wysyła kolejkę; drugie wywołanie w trakcie nie startuje drugiej wysyłki, tylko zamawia jeszcze jedno przejście (quick = z send(): bez pozycji odrzuconych w tej wizycie) */
@@ -193,7 +195,7 @@ async function qPass(skipBad){
 function qAfter(){
   const rest = qGet();
   rest.forEach(it => qWait(it.id, false, new Error('offline – w kolejce')));   // send() czekający na pozycję, która nie przeszła = „w kolejce”
-  setSync(rest.length ? 'offline – w kolejce (' + rest.length + ')' : 'zsynchronizowano ✓');
+  setSync(rest.length ? 'queue' : 'ok');
   const old = rest.filter(it => it.t && Date.now() - it.t > 864e5);           // zapis, który nie przechodzi od ponad doby mimo sieci
   if (old.length && navigator.onLine !== false) reportErr('kolejka', old.length + ' zapisów czeka od ' + Math.round((Date.now() - Math.min(...old.map(it => it.t))) / 36e5) + ' h: ' + [...new Set(old.map(it => it.fn))].join(', '));
   // wysłane serie przestają być żółte
@@ -203,8 +205,103 @@ function qAfter(){
   });
 }
 window.addEventListener('online', () => flush());
-function setSync(t){ const e = $('#sync'); e.textContent = t; e.classList.toggle('quiet', /^(gotowe|zapisywanie…|zapisano ✓|zsynchronizowano ✓)?$/.test(t)); }   // quiet = nic do zrobienia (para obok siebie chowa)
-function toast(t){ const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', 2500); }
+/* ---------- napis stanu w górnym pasku (3.12, PR 1 przeglądu UX, docs/zmiany/2026-12-04-stan-polaczenia.md) ----------
+ * setSync(stan): 'ok' = „● 23:58” (godzina ostatnich danych z serwera, `sa_<klucz>`), 'save' zapisuję, 'load' wczytuję,
+ * 'queue' zapisy czekają, 'net' brak połączenia, 'srv' błąd serwera (oba z godziną danych), 'err' bez danych, '' pusto;
+ * inny tekst (filmy) idzie bez zmian. Ostrzeżenia (.warn) są pigułką; dotknięcie napisu = okno „Połączenie” (openConn). */
+const SAK = 'sa_' + KEY;
+let SYNC_ST = '', SYNC_AT = 0, SYNC_OK = 0;   // SYNC_AT = ostatnie dane z serwera (getData), SYNC_OK = ostatnia udana rozmowa z serwerem (też zapis)
+try { SYNC_AT = +localStorage.getItem(SAK) || 0; } catch (e) {}
+function syncAt(){ SYNC_AT = Date.now(); try { localStorage.setItem(SAK, String(SYNC_AT)); } catch (e) {} }
+const hmTxt = t => new Date(t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+/** „23:58”, z innego dnia „2.12, 23:58”, bez znanej chwili '' */
+function atTxt(t){ if (!t) return ''; const d = new Date(t); return (localDate(d) === localDate() ? '' : d.getDate() + '.' + (d.getMonth() + 1) + ', ') + hmTxt(t); }
+const offNet = () => navigator.onLine === false;
+function syncLabel(st){
+  const q = qGet().length, at = atTxt(SYNC_AT), data = at ? ' · dane z ' + at : ' · ostatnie dane';
+  const qs = q + ' ' + plural(q, 'zapis czeka', 'zapisy czekają', 'zapisów czeka'), W = ik('warn') + ' ';
+  switch (st) {
+    case 'ok': return ['● <span class="syl">Na bieżąco · </span>' + esc(atTxt(SYNC_OK)), ''];
+    case 'save': return ['zapisuję…', ''];
+    case 'load': return [ik('again') + ' wczytuję…', ''];
+    case 'queue': return [W + (offNet() ? 'Bez sieci · ' : '') + esc(qs), 'warn'];
+    case 'net': return [W + (offNet() ? 'Bez sieci' : 'Brak połączenia') + esc(data), 'warn'];
+    case 'srv': return [W + 'Błąd serwera' + esc(data), 'warn'];
+    case 'err': return [W + 'Błąd', 'warn'];
+    case '': return ['', ''];
+    default: return [esc(st), /niewysłany|brak sieci/.test(st) ? 'warn' : ''];
+  }
+}
+function setSync(st){
+  if (st === 'ok') SYNC_OK = Date.now();
+  SYNC_ST = st;
+  const e = $('#sync'), [h, k] = syncLabel(st);
+  e.innerHTML = h ? '<span class="sp">' + h + '</span>' : ''; e.hidden = !h; e.dataset.st = st;   // pigułka (.warn) w środku: cel dotyku zostaje 44 px
+  e.classList.toggle('warn', k === 'warn');
+  e.classList.toggle('quiet', /^(ok|save)?$/.test(st));        // quiet = nic do zrobienia (para obok siebie chowa)
+}
+/** okno „Połączenie” po dotknięciu napisu: co się dzieje, godzina danych, kolejka, wersja, „Odśwież teraz” */
+function openConn(){
+  const q = qGet().length, w = /^(queue|net|srv|err)$/.test(SYNC_ST);
+  const head = SYNC_ST === 'queue' || (q && offNet()) ? (offNet() ? 'Bez sieci' : 'Zapisy czekają') : SYNC_ST === 'net' ? (offNet() ? 'Bez sieci' : 'Brak połączenia') : SYNC_ST === 'srv' ? 'Błąd serwera' : 'Połączenie';
+  const say = q ? q + ' ' + plural(q, 'zapis jest', 'zapisy są', 'zapisów jest') + ' w telefonie. Wyślą się same, gdy wróci połączenie, możesz trenować dalej.'
+    : w ? 'Pokazuję ostatnie dane z telefonu. Zapisy trafią do kolejki i wyślą się same.' : 'Wszystko wysłane.';
+  openSheet(`<h2 id="sheet-t">${head}</h2>
+    <p>${esc(say)}</p>${verHtml()}
+    <button type="button" class="btn${w ? ' p' : ''}" id="cn-try">${w ? 'Spróbuj teraz' : 'Odśwież teraz'}</button><div class="sp8"></div>
+    <button type="button" class="btn" data-close>Zamknij</button>`);
+  verFill();
+  $('#cn-try').onclick = () => { closeSheet(); syncTry(); };
+}
+/** ręczne odświeżenie (okno „Połączenie”, „⋯ → Odśwież dane”): kolejka, potem świeże dane; bez odpowiedzi komunikat */
+function syncTry(){
+  setSync('load'); AR_AT = Date.now();
+  return refreshData().then(() => { if (SYNC_ST !== 'ok') toast(offNet() ? 'Brak sieci. Spróbuj za chwilę.' : 'Serwer nie odpowiada. Spróbuj za chwilę.'); });
+}
+$('#sync').onclick = () => openConn();
+window.addEventListener('offline', () => { if (/^(ok|load)$/.test(SYNC_ST)) setSync('net'); else if (SYNC_ST === 'queue') setSync('queue'); });
+window.addEventListener('online', () => { if (SYNC_ST === 'net') refreshData(); });
+/** „Prowadź”: serie, które klient zapisał u siebie (Log autor = klient), po odświeżeniu dostają obwódkę i dopisek do następnego rysowania (U24) */
+const kSets = () => new Set(Object.values(LOGS).filter(l => l.autor === 'klient' && l.wykonane === 'TAK' && !/^local/.test(l.id)).map(l => l.id));
+function freshMark(ids){
+  ids.forEach(id => {
+    const [, w, d, o, st] = id.split('|'); if (w !== String(cur.week) || d !== cur.day) return;
+    const r = document.querySelector(`.set[data-o="${o}"][data-s="${st}"]`); if (!r || r.classList.contains('fresh')) return;
+    r.classList.add('fresh');
+    r.insertAdjacentHTML('afterend', `<p class="fresh-n">↓ ${esc((DATA.cfg && DATA.cfg.name) || 'Klient')} · zapisane u siebie ${hmTxt(Date.now())}</p>`);
+  });
+}
+/* ---------- nowa wersja aplikacji (U4): wzorzec „prompt for reload” (Workbox, handling-service-worker-updates) ----------
+ * Nowy sw.js czeka (bez skipWaiting), aplikacja pokazuje pasek #nv „Jest nowa wersja · Odśwież” (nie przy otwartej klawiaturze);
+ * „Odśwież” = {t:'skip'} → controllerchange → przeładowanie. Bez dotknięcia nowa wersja wchodzi przy następnym otwarciu (reg.waiting przy starcie). */
+let SW_NEW = null, SW_GO = false, SW_LATER = false, SW_VER = '';
+function nvDraw(){
+  let b = $('#nv');
+  const a = document.activeElement, on = !!SW_NEW && !EMB && !SW_LATER && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  if (!on) { if (b) b.hidden = true; return; }
+  if (!b) {
+    document.body.insertAdjacentHTML('beforeend', `<div id="nv" role="status"><span>Jest nowa wersja aplikacji</span><button type="button" class="btn p" id="nv-go">Odśwież</button><button type="button" class="ghost" id="nv-x" aria-label="Później">${ik('close')}</button></div>`);
+    b = $('#nv'); $('#nv-go').onclick = swApply; $('#nv-x').onclick = () => { SW_LATER = true; nvDraw(); };
+  }
+  b.hidden = false;
+}
+function swApply(){
+  if (!SW_NEW) return location.reload();
+  SW_GO = true; SW_NEW.postMessage({ t: 'skip' });
+  setTimeout(() => location.reload(), 4000);                        // zapas, gdyby controllerchange nie przyszło
+}
+/** numer wersji z service workera (publikacja nadaje v<numer>-<commit>; lokalnie „dev”) */
+function swVer(){
+  const c = navigator.serviceWorker && navigator.serviceWorker.controller;
+  if (SW_VER || !c) return Promise.resolve(SW_VER);
+  return new Promise(res => { const ch = new MessageChannel(), t = setTimeout(() => res(''), 1500);
+    ch.port1.onmessage = e => { clearTimeout(t); SW_VER = String(e.data || ''); res(SW_VER); }; c.postMessage({ t: 'ver' }, [ch.port2]); });
+}
+const verHtml = () => `<p class="ver">Wersja aplikacji: <b class="mono" data-ver>${esc(SW_VER || '…')}</b><br>${SYNC_AT ? 'Dane z serwera: ' + esc(atTxt(SYNC_AT)) : 'Jeszcze bez danych z serwera'} · w kolejce: ${qGet().length}</p>`;
+function verFill(){ swVer().then(v => document.querySelectorAll('[data-ver]').forEach(e => { e.textContent = v || 'nieznana'; })); }
+document.addEventListener('focusin', () => nvDraw());
+document.addEventListener('focusout', () => setTimeout(nvDraw, 0));
+function toast(t){ const e = $('#toast'), s = $('#say'); if (s) { s.textContent = ''; setTimeout(() => { s.textContent = t; }, 50); } e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', 2500); }
 
 /* ---------- czas jednostki: od pierwszego wpisu do „Zakończ” ---------- */
 const TK = 't_' + KEY;
@@ -314,20 +411,25 @@ function startRest(ex, sec, label){
   if (REST) clearTimeout(REST.to);
   // ćwiczenie zrobione → w napisie następne niezrobione („Dalej: Farmer Carry”) zamiast zrobionego, żeby przerwa po poprzednim nie myliła
   const nx = !label && cardDone(ex.order) ? curExs().find(e => e.order !== ex.order && !cardDone(e.order)) : null;
-  REST = { end: Date.now() + total * 1000, total, pre: false, name: label || ex.name, next: nx ? swName(nx) : '', last: null };
+  REST = { end: Date.now() + total * 1000, total, pre: false, name: label || ex.name, round: label && / · (przed rundą \d+)$/.test(label) ? label.match(/ · (przed rundą \d+)$/)[1] : '', next: nx ? swName(nx) : '', last: null };
   REST.to = setTimeout(restTick, total * 1000 + 30);                  // pojedynczy budzik: w tle mniej przycinany niż interwał
   $("#rest").hidden = false; document.body.classList.add("resting");
   wake(true);
   restTick(); embRest();
 }
 function stopRest(){ if (REST) clearTimeout(REST.to); REST = null; $("#rest").hidden = true; $("#rest").classList.remove("end"); document.body.classList.remove("resting"); embRest(); }
+/** napis nad zegarem przerwy (5.12): bez nazwy ćwiczenia (widać ją na ekranie); po ostatniej serii „Dalej: …”, w obwodzie numer rundy */
+function restLabel(r, last){
+  if (r.next) return (last ? 'Zaraz koniec · dalej: ' : 'Dalej: ') + r.next;
+  return (last ? 'Zaraz koniec' : 'Przerwa') + (r.round ? ' · ' + r.round : '');
+}
 function restTick(){
   if (!REST) return;
   const left = (REST.end - Date.now()) / 1000;
   if (left <= 0) { stopRest(); embRest(true); restSignal(); toast("Koniec przerwy."); return; }
   if (SG.pre && !REST.pre && left <= 10 && REST.total > 15) { REST.pre = true; vib(150); beep(1, 660, 0.12); }
   const last = left <= REST_END;                                       // ostatnie 10 s: czerwone cyfry i pasek, „Zaraz koniec”
-  if (REST.last !== last) { REST.last = last; $("#rest").classList.toggle("end", last); $("#rlbl").textContent = (last ? "Zaraz koniec · " : REST.next ? "" : "Przerwa · ") + (REST.next ? (last ? "dalej: " : "Dalej: ") + REST.next : REST.name); }
+  if (REST.last !== last) { REST.last = last; $("#rest").classList.toggle("end", last); $("#rlbl").textContent = restLabel(REST, last); }
   $("#rtime").textContent = fmtClock(left);
   $("#rfill").style.width = Math.min(100, 100 * left / REST.total) + "%";
 }
@@ -608,7 +710,7 @@ function stwTick(draw){
   if ((v.phase === 'prep') !== d.classList.contains('prep') || (v.over > 0) !== d.classList.contains('over')) { if (!draw) return stwDraw(); }
   const t = d.querySelector('.sw-t'), l = d.querySelector('.sw-l'), bar = d.querySelector('.sw-bar'); if (!t) return;
   if (v.phase === 'prep') { l.textContent = 'Przygotuj się' + (STW.sides ? ' · ' + (STW.side ? 'strona P' : 'strona L') : ''); t.textContent = Math.ceil(v.prep); bar.style.width = Math.round((1 - v.prep / STW_PREP) * 100) + '%'; }
-  else if (v.over > 0) { l.textContent = `cel ${STW.goal} s ✓ · liczę dalej`; t.textContent = '+' + fmtClock(Math.floor(v.over)); bar.style.width = '100%'; }
+  else if (v.over > 0) { l.textContent = `cel ${STW.goal} s ✓ · +${fmtClock(Math.floor(v.over))} ponad cel`; t.textContent = fmtClock(Math.floor(v.sec)); bar.style.width = '100%'; }   // duże cyfry = cały czas serii (ten idzie do zapisu), nadwyżka w podpisie (5.12)
   else { l.textContent = v.phase === 'pause' ? 'Pauza · zostało' : 'Zostało'; t.textContent = fmtClock(v.left); bar.style.width = Math.round(v.sec / STW.goal * 100) + '%'; }
 }
 setInterval(() => stwTick(false), 200);
@@ -665,36 +767,42 @@ scrollLockWatch('#sheet:not([hidden]), #emfs, #stfs, #wel:not([hidden])');   // 
 /* Okno ma własny wpis w historii: „wstecz” telefonu (gest, przycisk) zamyka okno zamiast wychodzić z aplikacji
    (w trybie „Prowadź” wychodziło do panelu trenera). SH_HIST = nasz wpis jest na wierzchu; SH_SKIP = ile zdarzeń popstate
    z własnego history.back() (zamknięcie przyciskiem) zignorować; okno otwarte w międzyczasie dostaje wpis po tym zdarzeniu. */
-let SH_HIST = false, SH_SKIP = 0;
+let SH_HIST = false, SH_SKIP = 0, SH_BACK = false;   // SH_BACK: „wstecz” przy zmianach już raz ostrzegło (4.12, U22)
 function shPush(){ if (SH_HIST || SH_SKIP) return; try { history.pushState({ sh: 1 }, ''); SH_HIST = true; } catch (e) {} }
+let SH_FROM = null;   // przycisk, który otworzył okno: po zamknięciu wraca na niego fokus (klawiatura, czytnik ekranu)
 function openSheet(html){
+  if ($("#sheet").hidden) SH_FROM = document.activeElement;
   const t0 = $("#sheet").hidden ? null : ($("#sheet-t") || {}).textContent;
   $("#sheet-in").innerHTML = html; $("#sheet").hidden = false; shPush(); scrollLockSync();
-  if (t0 !== ($("#sheet-t") || {}).textContent) SH_DIRTY = false;   // nowe okno; to samo przerysowane (kolejny krok, wybór) trzyma zmiany
+  if (t0 !== ($("#sheet-t") || {}).textContent) SH_DIRTY = SH_BACK = false;   // nowe okno; to samo przerysowane (kolejny krok, wybór) trzyma zmiany
   const f = $("#sheet-in input, #sheet-in button"); if (f) f.focus();
 }
 let SHEET_ON_CLOSE = null;
 function closeSheet(pop){
-  SH_DIRTY = false;
+  SH_DIRTY = SH_BACK = false;
   const f = SHEET_ON_CLOSE; SHEET_ON_CLOSE = null; if (f) f(); $("#sheet").hidden = true; $("#sheet-in").innerHTML = ""; scrollLockSync();
+  const b = SH_FROM; SH_FROM = null; if (b && b !== document.body && document.contains(b) && document.activeElement === document.body) try { b.focus({ preventScroll: true }); } catch (e) {}
   if (SH_HIST) { SH_HIST = false; if (!pop) { SH_SKIP++; history.back(); } }
 }
 addEventListener("popstate", () => {
   if (SH_SKIP) { SH_SKIP--; if (!$("#sheet").hidden) shPush(); return; }
-  if (!$("#sheet").hidden) closeSheet(true);
+  if ($("#sheet").hidden) return;
+  // okno ze zmianami (Android „wstecz”, 4.12, U22): pierwsze „wstecz” zostawia okno i ostrzega, drugie zamyka bez zapisu
+  if (SH_DIRTY && !SH_BACK && !$("#sheet-in [data-free]")) { SH_HIST = false; shPush(); SH_BACK = true; sheetNudge("Masz zmiany w tym oknie. „Wstecz” jeszcze raz zamknie je bez zapisu."); return; }
+  closeSheet(true);
 });
 /* Okno z wpisanym albo wybranym czymś (30.11, wybór Damiana) nie zamyka się od dotknięcia obok ani Esc: zamyka je tylko
-   jego przycisk (Zapisz / Anuluj / ✕ = [data-close] albo własny), „wstecz” telefonu dalej zamyka. Zmiana = zdarzenie input / change
+   jego przycisk (Zapisz / Anuluj / ✕ = [data-close] albo własny); „wstecz” telefonu najpierw ostrzega, drugie zamyka (4.12). Zmiana = zdarzenie input / change
    albo dotknięcie przełącznika (aria-pressed, radio, checkbox) w oknie; okno z [data-free] (np. Talerze: ustawienia zapisują się od razu)
    zamyka się zawsze. Tak samo działa okno jednostki w panelu (szkic KE). */
 let SH_DIRTY = false;
 const shMark = () => { SH_DIRTY = true; };
 $("#sheet-in").addEventListener("input", shMark); $("#sheet-in").addEventListener("change", shMark);
 $("#sheet-in").addEventListener("click", e => { if (e.target.closest('[aria-pressed], [role="radio"], [role="checkbox"], [aria-checked]')) shMark(); });
+function sheetNudge(msg){ const i = $("#sheet-in"); i.classList.remove("nudge"); void i.offsetWidth; i.classList.add("nudge"); toast(msg); }
 function sheetSoftClose(){
   if (!SH_DIRTY || $("#sheet-in [data-free]")) return closeSheet();
-  const i = $("#sheet-in"); i.classList.remove("nudge"); void i.offsetWidth; i.classList.add("nudge");
-  toast("Masz zmiany w tym oknie: zapisz albo zamknij przyciskiem.");
+  sheetNudge("Masz zmiany w tym oknie: zapisz albo zamknij przyciskiem.");
 }
 $("#sheet").addEventListener("click", e => { if (e.target.closest("[data-close]")) closeSheet(); else if (e.target.id === "sheet") sheetSoftClose(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#sheet").hidden) sheetSoftClose(); else if (e.key === "Escape" && WEL) welClose(); });
@@ -766,7 +874,7 @@ function load(){
   if (LIVE && !liveTok()) { liveLogin(); return; }
   let cached = null;
   try { cached = JSON.parse(localStorage.getItem(DK) || 'null'); } catch (e) {}
-  if (cached) { useData(cached); pickDefault(); render(); setSync('offline – ostatnie dane'); welMaybe(); }
+  if (cached) { useData(cached); pickDefault(); render(); setSync('load'); welMaybe(); }   // dane z pamięci telefonu, serwer jeszcze nie odpowiedział (nie „offline”: 3.12)
   const t0 = Date.now();
   call('getData', ...dataArgs()).then(d => {
     try { localStorage.setItem(DK, JSON.stringify(d)); } catch (e) {} qsTrim(t0);
@@ -776,7 +884,7 @@ function load(){
       if (!HOME && !unitStarted(cur)) homeGo();   // pamięć telefonu była starsza (np. bez zapisanej jednostki): ekran „Dziś” według świeżych danych
     } else pickDefault();
     LIVE_J = '';
-    render(); setSync('gotowe'); flush(); vqRun(); welMaybe();
+    syncAt(); render(); setSync('ok'); flush(); vqRun(); welMaybe();
     cnMark([]);                                                // przeczytane tylko w tej przeglądarce (np. sprzed 1.12) → na serwer
     if (NOPLAN_ASK) { NOPLAN_ASK = false; const t = localDate();   // „Prowadź” bez jednostki na dziś: trening bez planu
       if (!unitList().some(u => !u.own && u.date === t)) openNoPlan(true); }
@@ -785,19 +893,55 @@ function load(){
     if (!cached && !LIVE && /^Brak dostępu/.test(e.message)) {   // zły albo nieaktualny klucz: z powrotem do wklejenia linku, zamiast ślepego „Błąd”
       try { if (localStorage.getItem('key') === KEY) localStorage.removeItem('key'); if (localStorage.getItem('tr_own') === KEY) localStorage.removeItem('tr_own'); } catch (x) {}
       askKey(); setSync(''); $('#key-err').textContent = 'Ten link nie działa (niepełny albo nieaktualny). Skopiuj cały link od trenera jeszcze raz albo poproś o nowy.'; return; }
-    if (!cached) { $('#main').innerHTML = '<div class="empty">Błąd: ' + esc(e.message) + '</div>'; setSync('błąd'); }
-    else setSync('offline – ostatnie dane');
+    if (!cached) { $('#main').innerHTML = '<div class="empty">Błąd: ' + esc(e.message) + '</div>'; setSync('err'); }
+    else setSync(e instanceof TypeError ? 'net' : 'srv');   // TypeError = bez połączenia (fetch; navigator.onLine rozróżnia „Bez sieci”), reszta = odpowiedź z błędem
   });
 }
 /** świeże dane z serwera bez zmiany ekranu i bieżącej jednostki (najpierw wysyła kolejkę) */
-function refreshData(){
+function refreshData(skip){
   let t0;
   return flush().then(() => { t0 = Date.now(); return call('getData', ...dataArgs()); }).then(d => {
+    if (skip && skip()) return;                                  // samo odświeżanie: w międzyczasie zaczęło się wpisywanie → bez śladu, następnym razem
     try { localStorage.setItem(DK, JSON.stringify(d)); } catch (e) {} qsTrim(t0);
     const w = cur.week, dd = cur.day;
-    useData(d); cur.week = w; cur.day = dd; render(); setSync('gotowe');
-  }).catch(() => {});
+    const was = LIVE ? kSets() : null;
+    useData(d); syncAt(); cur.week = w; cur.day = dd; render(); setSync(qGet().length ? 'queue' : 'ok');
+    if (was) freshMark([...kSets()].filter(i => !was.has(i)));
+  }).catch(e => { if (!/^Logowanie: /.test(String(e && e.message))) setSync(qGet().length ? 'queue' : e instanceof TypeError ? 'net' : 'srv'); });
 }
+// Samo odświeżanie (3.12.2026, docs/zmiany/2026-12-03-odswiezanie.md): „Prowadź” co 20 s, klient w trakcie treningu co 30 s,
+// każdy po powrocie z tła; tylko gdy nic nie robisz, bo render() przerysowuje Trening (niezapisane wiersze i wybory żyją tylko w DOM).
+const AR_LIVE = 20000, AR_CLIENT = 30000, AR_IDLE = 10000;
+let AR_TOUCH = 0, AR_AT = Date.now(), AR_RUN = false, AR_SESS = false;
+['pointerdown', 'keydown', 'input'].forEach(t => document.addEventListener(t, e => {
+  AR_TOUCH = Date.now(); if (e.target && e.target.closest && e.target.closest('.sess')) AR_SESS = true; }, true));
+/** powód, dla którego nie odświeżać teraz (pusty = można) */
+function arBusy(){
+  if (!DATA || AR_RUN || document.hidden || navigator.onLine === false) return 'stan';
+  if (Date.now() - AR_TOUCH < AR_IDLE) return 'dotyk';
+  const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return 'pole';
+  if (!$('#sheet').hidden || $('#emfs') || $('#stfs') || $('#wel:not([hidden])')) return 'okno';
+  if (document.querySelector('#main .efp:not(.auto), #main .rate, #main .del.arm, #main .card.fix, #main .s-warn')) return 'wybór';
+  if (AR_SESS) return 'podsumowanie';
+  for (const r of document.querySelectorAll('#main .set[data-st=""]')) {      // niezapisany wiersz: dodany (R / x / D) albo z wpisaną liczbą
+    if (r.dataset.k !== 'p') return 'wiersz';
+    for (const i of r.querySelectorAll('input')) if (i.value.trim() !== '') return 'wiersz';
+  }
+  return '';
+}
+/** czy w tym miejscu w ogóle odświeżać co chwilę (po powrocie z tła zawsze) */
+function arOn(){
+  if (TAB !== 'trening' || HOME || !cur.day) return false;
+  return !!LIVE || (unitEntries().length > 0 && !sessDone(cur.week, cur.day));
+}
+function arGo(){
+  if (arBusy()) return;
+  AR_RUN = true; AR_AT = Date.now(); const y = window.scrollY;
+  refreshData(() => { AR_RUN = false; const w = arBusy(); AR_RUN = true; return !!w; }).then(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }).finally(() => { AR_RUN = false; });
+}
+const AR_OFF = (() => { try { return localStorage.getItem('ar_off') === '1'; } catch (e) { return false; } })();   // tylko testy UI: atrapa API nie pamięta zapisów, więc odświeżanie cofałoby stare scenariusze
+if (!AR_OFF) setInterval(() => { if (arOn() && Date.now() - AR_AT >= (LIVE ? AR_LIVE : AR_CLIENT)) arGo(); }, 5000);
+document.addEventListener('visibilitychange', () => { if (!AR_OFF && document.visibilityState === 'visible' && Date.now() - AR_AT > 5000) { AR_TOUCH = 0; arGo(); } });
 /** brak klucza (np. iOS: aplikacja z ekranu głównego ma osobną pamięć i startuje bez ?k=) → wklejenie linku albo kodu */
 function askKey(){
   const paste = !!(navigator.clipboard && navigator.clipboard.readText);
@@ -807,16 +951,32 @@ function askKey(){
     <label class="fl">Link od trenera lub kod<input id="key-in" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…?k=… albo k…"></label>
     <div class="hint" id="key-err" role="alert"></div>
     <button type="button" class="btn${paste ? '' : ' p'}" id="key-go">Otwórz aplikację</button></section>`;
-  const go = () => {
-    const k = TL.keyFrom($('#key-in').value);
-    if (!k) { $('#key-err').textContent = 'Nie rozpoznaję linku ani kodu. Skopiuj cały link od trenera.'; return; }
+  const err = t => { $('#key-err').textContent = t; };
+  const go = raw => {
+    const k = TL.keyFrom(typeof raw === 'string' ? raw : $('#key-in').value);   // raw = tekst ze schowka z końcami linii (pole <input> je usuwa)
+    if (!k) { err($('#key-in').value.trim() ? 'Nie rozpoznaję linku ani kodu. Skopiuj cały link od trenera.' : 'Pole jest puste. Wklej link od trenera.'); return; }
     try { localStorage.setItem('key', k); } catch (e) {}
     location.replace(location.pathname + '?k=' + encodeURIComponent(k));
   };
-  $('#key-go').onclick = go;
+  $('#key-go').onclick = () => go();
+  // 4.12 (docs/zmiany/2026-12-04-wklejanie-linku.md): iPhone po „Wklej skopiowany link” pokazuje mały dymek „Wklej” nad przyciskiem
+  // i czeka; bez podpowiedzi wyglądało to jak „nic się nie dzieje”. Link skopiowany z komunikatora bywa w schowku tylko jako adres
+  // (bez zwykłego tekstu), wtedy readText daje pusty tekst: druga próba przez clipboard.read() i text/uri-list.
+  const clipText = () => navigator.clipboard.readText().then(t => TL.keyFrom(t) || !navigator.clipboard.read ? t
+    : navigator.clipboard.read().then(items => Promise.all(items.flatMap(it => ['text/uri-list', 'text/plain'].filter(y => it.types.includes(y))
+      .map(y => it.getType(y).then(b => b.text())))).then(a => a.find(x => TL.keyFrom(x)) || t)).catch(() => t));
   const kp = $('#key-paste');
-  if (kp) kp.onclick = () => navigator.clipboard.readText().then(t => { $('#key-in').value = t; go(); })
-    .catch(() => { $('#key-err').textContent = 'Nie udało się wkleić. Przytrzymaj pole niżej i wybierz „Wklej”.'; $('#key-in').focus(); });
+  if (kp) kp.onclick = () => {
+    if (TL.welPlatform(navigator.userAgent, navigator.maxTouchPoints) === 'ios') err('Dotknij „Wklej” w małym dymku nad przyciskiem.');
+    clipText().then(t => {
+      t = String(t || ''); $('#key-in').value = t.trim();
+      if (!t.trim()) { err('Schowek jest pusty. Najpierw w wiadomości od trenera przytrzymaj link i wybierz „Kopiuj”, potem wróć tutaj.'); return; }
+      go(t);
+    }).catch(() => { err('Nie udało się wkleić. Przytrzymaj pole niżej i wybierz „Wklej”.'); $('#key-in').focus(); });
+  };
+  // wklejenie prosto w pole (przytrzymaj → Wklej): rozpoznany link otwiera aplikację od razu, bez szukania przycisku
+  $('#key-in').oninput = e => { if (e.inputType === 'insertFromPaste' && TL.keyFrom($('#key-in').value)) go(); };
+  $('#key-in').onpaste = e => { const t = e.clipboardData && e.clipboardData.getData('text'); if (t && TL.keyFrom(t)) { e.preventDefault(); $('#key-in').value = t.replace(/\s+/g, ' ').trim(); go(t); } };
   $('#key-in').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 // ostatnio otwarta jednostka (cu_<klucz>): po zamknięciu aplikacji w tle wraca do niej tego samego dnia, a nie do dzisiejszej (lib keepUnit)
@@ -879,7 +1039,7 @@ function renderHome(h){
   if (n) {
     const rows = PLAN.filter(r => r.week === n.week && r.day === n.day);
     const t = todayInfo(rows.map(r => ({ order: r.order, name: r.name, prio: r.prio, sets: +r.sets || 0, done: 0 })), n.date || n.win, today, false);
-    const when = n.date ? weekday(n.date) + ' ' + ddmm(n.date) : 'tydzień od ' + ddmm(n.win), dd = n.date ? Math.round((Date.parse(n.date) - Date.parse(today)) / 864e5) : 0;
+    const when = n.date ? weekday(n.date) + ' ' + ddmm(n.date) : n.win ? 'tydzień od ' + ddmm(n.win) : 'dowolny termin', dd = n.date ? Math.round((Date.parse(n.date) - Date.parse(today)) / 864e5) : 0;
     x += `<section class="dz dz-nx" aria-label="Następny trening"><div class="td-e">${d ? 'Następny' : 'Dziś wolne · następny'} · ${esc(when)}${dd > 0 ? ' · ' + (dd === 1 ? 'jutro' : 'za ' + dd + ' dni') : ''}</div>
       <div class="td-t">${esc(n.title || n.day)}</div>
       <div class="td-s"><b>${t.n}</b> ${plural(t.n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} · <b>${t.all}</b> ${plural(t.all, 'seria', 'serie', 'serii')} · ok. <b>${t.min} min</b></div>
@@ -966,14 +1126,14 @@ function welDraw(){
   } else {
     body = `<h2 id="wel-t">Jak wygląda trening</h2>
       ${ol(['Aplikacja sama otwiera <b>dzisiejszy trening</b>. Inny dzień wybierzesz w pasku tygodnia na górze.',
-            'Szare liczby w polach to <b>plan</b>. Zrobione tak samo? Dotknij <b>✓</b>. Inaczej? Wpisz swoją liczbę.',
+            'Szare liczby w polach to <b>plan</b>. Zrobione tak samo? Dotknij <b>✓</b>. Inaczej? Wpisz swoją liczbę. W bojach zamiast ✓ dotknij <b>„oceń”</b>.',
             `Oceń, jak było: <span class="nw"><span class="wl-lt g"></span>Lekko</span> <span class="nw"><span class="wl-lt y"></span>Średnio</span> <span class="nw"><span class="wl-lt r"></span>Ciężko</span>.${SIMPLE ? '' : ' Dokładniej: RPE albo RIR.'}`,
             'Na koniec <b>„Zakończ i zapisz trening”</b>. Trener widzi wszystko u siebie.'])}
       <p class="wl-note">Przy pierwszym treningu podpowiedzi pokażą resztę. Ten ekran otworzysz ponownie w zakładce <b>Trener</b>.</p>`;
     foot = `<button type="button" class="btn p" id="wl-end">Zaczynamy</button>`;
   }
   $('#wel').innerHTML = `<div class="wl-top"><img src="icons/favicon.svg" alt=""><b>Siła z Ruchu</b>${w.step < n - 1 ? '<button type="button" class="wl-skip" id="wl-skip">Pomiń</button>' : ''}</div>
-    <div class="wl-in"><div class="wl-dots" aria-label="Krok ${w.step + 1} z ${n}">${Array.from({ length: n }, (_, i) => `<i class="${i <= w.step ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="wl-in"><div class="wl-dots" role="img" aria-label="Krok ${w.step + 1} z ${n}">${Array.from({ length: n }, (_, i) => `<i class="${i <= w.step ? 'on' : ''}"></i>`).join('')}</div>
     ${body}<div class="wl-foot">${foot}</div></div>`;
   $('#wel').scrollTop = 0;
   $('#wel').querySelectorAll('[data-wl]').forEach(b => b.onclick = () => { w.step = +b.dataset.wl; welDraw(); });
@@ -998,6 +1158,9 @@ const TIPK = 'tip_' + KEY;
 const TIPS = [
   { id: 'seria', up: true, sel: '.card[data-card]:not(.fold) .set[data-k="p"][data-st=""] .ok', h: 'Zrobione? Dotknij ✓',
     t: 'Szare liczby to plan. Zrobiłeś tak samo, dotknij ✓. Inaczej, wpisz swoją liczbę. Drugie dotknięcie ✓ = seria nieudana (✕).' },
+  // boje nie mają ✓ (UX-08): osobna podpowiedź, gdy trening zaczyna się od boju (pierwsza karta jednostki)
+  { id: 'boj', up: true, when: () => !!document.querySelector('#main .card[data-card] .set.oly') && document.querySelector('#main .card[data-card]') === document.querySelector('#main .card[data-card] .set.oly').closest('.card'), sel: '.card[data-card]:not(.fold) .set.oly[data-k="p"][data-st=""] .lt', h: 'Podejście? Oceń je',
+    t: 'W bojach nie ma ✓: dotknij „oceń” i wybierz Łatwo, Średnio, Walka albo Spalone. Ocena zapisuje podejście.' },
   { id: 'wiecej', sel: '.card[data-card]:not(.fold) [data-more]', h: 'Więcej pod „⋯”', t: 'Komentarz do ćwiczenia, zamiana na inne i „Pomiń”.' },
   { id: 'kamera', up: true, sel: '.card[data-card]:not(.fold) .set button.cam', h: 'Nagraj serię', t: 'Film trafi do trenera razem z tą serią. Najlepiej krótki, w 720p. Potrzebny zasięg.' },
   { id: 'dzien', sel: '.wk[data-wk="t"] .wk-d.cur, .wk[data-wk="t"] .wk-d:not(.free)', h: 'Inny dzień?', t: 'Przytrzymaj dzień w pasku, żeby przenieść trening. Dotknięcie otwiera trening z tego dnia.' },
@@ -1016,7 +1179,7 @@ const tipEl = t => [...document.querySelectorAll(t.sel)].find(e => e.offsetParen
 function tipDraw(go){
   let box = $('#tip');
   if (TIP) { TIP.el.classList.remove('tipring'); TIP = null; }
-  const avail = !LIVE && !EMB ? TIPS.filter(t => (t.tab || 'trening') === TAB && tipEl(t)).map(t => t.id) : [];
+  const avail = !LIVE && !EMB ? TIPS.filter(t => (t.tab || 'trening') === TAB && (!t.when || t.when()) && tipEl(t)).map(t => t.id) : [];
   const id = nextTip(TIPS.map(t => t.id), tipSeen(), avail);
   if (!id) { if (box) box.hidden = true; return; }
   const tip = TIPS.find(t => t.id === id), el = tipEl(tip);
@@ -1106,7 +1269,9 @@ function openHelp(open){
           <div class="hp-b">${hpPs(ps)}${t.wel ? `<button type="button" class="btn" data-wel>${esc(t.wel)}</button>` : ''}</div></details>`; }).join('')}</div>` : ''; }).join('')}
       <div class="hp-gr"><h3 class="hp-g">Słowniczek</h3><dl class="hp-dl">${words.map(w => `<div data-k="${esc(low(w.s + ' ' + w.t))}"><dt>${esc(w.s)}</dt><dd>${esc(w.t)}</dd></div>`).join('')}</dl></div></div>
     <p class="tip" id="hp-none" hidden>Nic nie znalazłem. Zapytaj trenera w komentarzu do treningu.</p>
+    ${verHtml()}
     <button type="button" class="btn" data-close>Zamknij</button>`);
+  verFill();
   $('#sheet-t').focus({ preventScroll: true });                   // bez klawiatury na start: wyszukiwarka dopiero po dotknięciu
   if (cards.length) { nwMark(cards.map(n => n.id)); helpDot(); nwDraw(); }
   const wb = $('#sheet-in [data-wel]'); if (wb) wb.onclick = () => { closeSheet(); welOpen(); };
@@ -1124,14 +1289,21 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-help
 helpLoad();
 
 /* ---------- render ---------- */
+const ZS_TABS = new Set(['trening', 'dysp', 'plan', 'postep', 'trener']);   // kajet (docs/wyglad.md „Kajet (aplikacja klienta)”): zakładki na kartce zeszytu (wszystkie od PR 4)
 function render(){
   $('#help-b').hidden = !!(LIVE || EMB);                         // pomoc dla klienta, nie w „Prowadź” i w ramce pary
   $('#nav').hidden = !PLAN.length && !ownOn();                  // bez planu, ale z własnymi treningami: menu jest
+  document.body.classList.toggle('zs', ZS_TABS.has(TAB));        // kartka zeszytu (web/zeszyt.css): wszystkie zakładki klienta (kajet, 5.12)
   document.querySelectorAll('#nav [data-tab]').forEach(b => {
     b.setAttribute('aria-current', b.dataset.tab === TAB ? 'page' : 'false');
     b.onclick = () => { if (b.dataset.tab === 'trener' && TAB !== 'trener') CNEW = new Set();
       if (b.dataset.tab === 'trening' && TAB === 'trening' && !HOME) homeGo();   // drugie dotknięcie „Trening”: ekran „Dziś”, jeśli dziś nic do zrobienia
-      TAB = b.dataset.tab; WK = null; render(); window.scrollTo(0, 0); };
+      const go = () => { TAB = b.dataset.tab; WK = null; render(); window.scrollTo(0, 0); };
+      // przełożenie kartki (5.12, web/zeszyt.css „Przełożenie kartki”): View Transitions, kierunek wg kolejności w menu; bez ruchu przy reduced-motion
+      if (b.dataset.tab === TAB || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return go();
+      const ord = t => [...document.querySelectorAll('#nav [data-tab]')].findIndex(x => x.dataset.tab === t), h = document.documentElement;
+      h.dataset.flip = ord(b.dataset.tab) > ord(TAB) ? 'f' : 'b';
+      document.startViewTransition(go).finished.finally(() => { delete h.dataset.flip; }); };
   });
   if (TAB !== 'trening') tlDraw();
   document.body.classList.toggle('ontr', TAB === 'trening');      // para obok siebie: na Treningu bez dolnego menu (Plan / Postęp w „⋯”)
@@ -1139,7 +1311,7 @@ function render(){
   if (TAB === 'plan') renderPlan(); else if (TAB === 'dysp') renderDysp(); else if (TAB === 'postep') renderPostep(); else if (TAB === 'trener') renderTrener(); else renderTrening();
   navDot();
   if (TAB !== 'trening') tipDraw();
-  curKeep();
+  curKeep(); AR_SESS = false;
 }
 /** pusty stan: karta z ikoną; btn = [id albo atrybut, napis] */
 const ES_ICON = {
@@ -1211,14 +1383,19 @@ function winPick(W){
   openSheet(`<h2 id="sheet-t">Który trening dziś?</h2><div class="opts">${other.map((u, i) => `<button type="button" class="opt" data-i="${i}"><b>${esc(window.TL.dayLabel(u.day, u.title))}</b> ${esc(u.title || '')}</button>`).join('')}</div><button type="button" class="btn" data-close>Anuluj</button>`);
   document.querySelectorAll('#sheet [data-i]').forEach(b => b.onclick = () => { closeSheet(); go(other[+b.dataset.i]); });
 }
+/** bieżąca jednostka z kolejki „w dowolnym terminie” (plan bez daty, lib freeQueue) albo null */
+function freeCur(){
+  const u = unitList().find(x => x.week === cur.week && x.day === cur.day);
+  return u && !u.date && !u.win && !u.done && !u.skip && !u.own && !u.led ? u : null;
+}
 function todayDraw(){
   $('#main').classList.remove('slim');
   const box = $('#today'); if (!box) return;
   const exs = curExs(); if (!exs.length) return;
   const t = todayInfo(exs.map(ex => ({ order: ex.order, name: swName(ex), prio: ex.prio, sets: ex.skip && !ex.sets ? 0 : ex.sets,
     done: document.querySelectorAll(`.set[data-o="${ex.order}"][data-k="p"]:not([data-st=""])`).length })), curDate(), localDate(), unitList().some(u => u.date === localDate()));
-  const d = weekday(curDate()) + ' ' + ddmm(curDate()), W = winCur();
-  const eye = W ? `<span>Ten tydzień</span><em>${W.info.done} z ${W.info.n}</em>`
+  const d = weekday(curDate()) + ' ' + ddmm(curDate()), W = winCur(), F = freeCur();
+  const eye = W ? `<span>Ten tydzień</span><em>${W.info.done} z ${W.info.n}</em>` : F ? 'Dowolny termin'
     : { today: 'Dziś · ' + d, late: 'Zaległy · ' + d, free: 'Dziś wolne · najbliższy: ' + d, plan: 'Zaplanowany · ' + d }[t.when];
   const line = !t.next ? 'Wszystkie serie zrobione. Zostało podsumowanie.'
     : t.done ? `Zrobione <b>${t.done} z ${t.all}</b> ${plural(t.all, 'serii', 'serii', 'serii')} · zostało ok. <b>${t.min} min</b>`
@@ -1466,7 +1643,7 @@ async function readMoov(file){
 }
 /** skok CMJ z filmu: pierwsza klatka w powietrzu i pierwsza klatka kontaktu → czas lotu → h = g·t²/8; film idzie do trenera (Dysk) */
 function openCMJ(rd, done){
-  let fileFps = NaN, realFps = 240, tk = null, tl = null, url = null, vid = null, file = null, send2 = true;
+  let fileFps = NaN, realFps = 240, tk = null, tl = null, url = null, vid = null, file = null, send2 = true, fb = '';
   // skok do zapisu: pierwszy pusty, inaczej najbardziej odstający (pomyłka do poprawienia), inaczej 1.; klient może zmienić
   const sp0 = cmjSpread(rd.cmj, rd.excl || []), far = i => Math.abs(num(rd.cmj[i]) - sp0.median);
   let slot = rd.cmj.findIndex(x => !isNum(num(x))); if (slot < 0) slot = sp0.out.length ? sp0.out.reduce((a, b) => far(b) > far(a) ? b : a) : 0;
@@ -1491,7 +1668,9 @@ function openCMJ(rd, done){
       <div class="metrics"><div class="metric"><span>Czas lotu</span><b id="cmj-t">${tF > 0 ? Math.round(tF * 1000) : '–'}</b><small>ms</small></div><div class="metric"><span>Wysokość</span><b id="cmj-h">${hh > 0 ? fmtKg(Math.round(hh * 10) / 10) : '–'}</b><small>cm</small></div><div class="metric"><span>Skok</span><b>${slot + 1}</b><small>z 3</small></div></div>
       ${hh > 90 ? '<p class="hint">Ponad 90 cm: film jest pewnie zwolniony. Sprawdź klatkaż nagrania powyżej.</p>' : ''}
       <div class="plbl">Zapisz jako</div><div class="seg" id="cmj-slot" role="group" aria-label="Zapisz jako">${[0, 1, 2].map(i => `<button type="button" data-slot="${i}" aria-pressed="${i === slot}">Skok ${i + 1}${isNum(num(rd.cmj[i])) ? ' · ' + fmtKg(num(rd.cmj[i])) : ''}</button>`).join('')}</div>
-      <button type="button" class="btn tg" id="cmj-send" aria-pressed="${send2}">Wyślij film trenerowi</button>
+      ${fb ? `<p class="hint" id="cmj-big">${fb === 'over' ? 'Film ma ' + filmSize(file.size) + ', a limit to 1 GB: do trenera nie pójdzie. Wysokość skoku zapiszesz normalnie.'
+        : 'Film ma ' + filmSize(file.size) + ': bez Wi‑Fi wysyłka zużyje tyle internetu w telefonie. Możesz ją wyłączyć albo przyciąć film do samego skoku.'}</p>` : ''}
+      <button type="button" class="btn tg" id="cmj-send" aria-pressed="${send2}"${fb === 'over' ? ' disabled' : ''}>Wyślij film trenerowi</button>
       <button type="button" class="btn p" id="cmj-save" ${ok ? '' : 'disabled'}>Zapisz jako skok ${slot + 1}</button>`;
     $('#cmj-send').onclick = () => { send2 = !send2; upd(); };
     document.querySelectorAll('#cmj-slot [data-slot]').forEach(b => b.onclick = () => { slot = +b.dataset.slot; upd(); });
@@ -1503,6 +1682,7 @@ function openCMJ(rd, done){
   $('#cmj-file').onchange = $('#cmj-rec').onchange = async e => {
     file = e.target.files[0]; if (!file) return;
     if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(file); tk = tl = null; fileFps = NaN;
+    fb = filmBig(file.size); send2 = fb !== 'over';                 // ponad 1 GB: film zostaje w telefonie, skok się zapisze
     let det = { fps: NaN, capture: NaN }; try { const m = await readMoov(file); if (m) det = mp4Fps(m); } catch (er) {}
     fileFps = det.fps; realFps = det.capture > 0 ? det.capture : det.fps > 0 ? det.fps : 240;
     const opts = [...new Set(CMJ_FPS.concat(isFinite(det.fps) ? [Math.round(det.fps)] : [], isFinite(det.capture) ? [Math.round(det.capture)] : []))].sort((a, b) => a - b);
@@ -1559,6 +1739,15 @@ function chartBars(ws, o){
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}">${g}<line class="grid" x1="${L0}" x2="${W - R0}" y1="${base}" y2="${base}"/>` + ws.map(bar).join('') +
     lab(0) + lab(Math.floor(ws.length / 2)) + lab(ws.length - 1) +
     ws.map((w, i) => `<rect class="hit" x="${(L0 + i * bw).toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${base}" data-tip="tydzień od ${ddmm(w.week)} · ${w.ton.toLocaleString('pl-PL')} kg"/>`).join('') + '</svg>';
+}
+/** okno „Historia”: słupki najlepszej serii w treningu (powt. / sekundy) dla ćwiczeń bez ciężaru, kolor = światło wysiłku, liczba nad słupkiem */
+function chartReps(pts, o){
+  const W = 358, H = 132, T0 = 22, B0 = 24, n = pts.length, bw = W / n, hi = Math.max(...pts.map(p => p.v)), base = H - B0;
+  const Y = v => T0 + (1 - v / hi) * (base - T0 - 6), col = { L: 'g', S: 'y', W: 'r' };
+  return `<svg class="chart hb" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}"><line class="grid" x1="0" x2="${W}" y1="${base}" y2="${base}"/>` +
+    pts.map((p, i) => { const ww = Math.min(44, bw - 12), x = i * bw + (bw - ww) / 2, y = Y(p.v), r = Math.min(4, ww / 2, base - y), cx = (x + ww / 2).toFixed(1);
+      return `<path class="hbar ${col[p.q] || ''}" d="M${x.toFixed(1)},${base} V${(y + r).toFixed(1)} Q${x.toFixed(1)},${y.toFixed(1)} ${(x + r).toFixed(1)},${y.toFixed(1)} H${(x + ww - r).toFixed(1)} Q${(x + ww).toFixed(1)},${y.toFixed(1)} ${(x + ww).toFixed(1)},${(y + r).toFixed(1)} V${base} Z"/>` +
+        `<text class="axis mid hv" x="${cx}" y="${(y - 6).toFixed(1)}">${kgTxt(p.v)}</text><text class="axis mid" x="${cx}" y="${H - 6}">${p.date ? ddmm(p.date) : esc(p.day)}</text>`; }).join('') + '</svg>';
 }
 const tableOf = (heads, rows) => `<details class="tbl"><summary>Dane w tabeli</summary><table class="reps"><thead><tr>${heads.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>` +
   rows.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('') + '</tbody></table></details>';
@@ -1876,7 +2065,7 @@ function renderPostep(){
   if (PT === 'cialo' && bodyOn()) cialoBind(today);
   const on = document.querySelector('#postep .tabs .on'), tb = on && on.parentNode;   // wybrana zakładka widoczna, gdy pasek się przewija
   if (tb && (on.offsetLeft + on.offsetWidth > tb.scrollLeft + tb.clientWidth || on.offsetLeft < tb.scrollLeft)) tb.scrollLeft = on.offsetLeft - 16;
-  if (tb) { const fade = () => { tb.classList.toggle('fl', tb.scrollLeft > 2); tb.classList.toggle('fr', tb.scrollLeft + tb.clientWidth < tb.scrollWidth - 2); }; tb.onscroll = fade; fade(); }   // zanikanie na krawędzi = dalej są zakładki
+  if (tb) { const fade = () => { tb.classList.toggle('fdl', tb.scrollLeft > 2); tb.classList.toggle('fdr', tb.scrollLeft + tb.clientWidth < tb.scrollWidth - 2); }; tb.onscroll = fade; fade(); }   // zanikanie na krawędzi = dalej są zakładki; nie „fl” / „fr”: .fl to etykieta pola (display:grid), pasek przestawiał się w siatkę i zakładki uciekały spod palca (4.12)
   document.querySelectorAll('#postep [data-pb]').forEach(b => b.onclick = () => { PBL = b.dataset.pb; renderPostep(); });
   document.querySelectorAll('#postep [data-pw]').forEach(b => b.onclick = () => {
     const d = +b.dataset.pw, now = mondayOf(localDate()), m = d ? addDays(PWS || PWK || now, 7 * d) : now;
@@ -1911,7 +2100,7 @@ const curDate = () => { const u = unitList().find(x => x.week === cur.week && x.
 const inWk = (u, mon) => (u.date && u.date >= mon && u.date <= addDays(mon, 6)) || (!u.date && u.win === mon);
 const wkMon = () => WK || mondayOf(curDate() || localDate());
 function wkTitle(mon, list){
-  const inW = list.filter(u => inWk(u, mon) && !u.own && !u.led), first = inW[0];
+  const inW = list.filter(u => inWk(u, mon) && !u.own && !u.led), first = inW[0] || (mon === mondayOf(localDate()) ? TL.freeQueue(list)[0] : null);   // plan bez daty: blok następnej z kolejki
   const b = first ? blockInfo(PLAN, first.week) : null, end = addDays(mon, 6);
   const range = mon.slice(5, 7) === end.slice(5, 7) ? mon.slice(8, 10) + '–' + ddmm(end) : ddmm(mon) + '–' + ddmm(end);
   return { t: b ? 'Blok ' + b.block + ' · tydz. bloku ' + b.n : first ? 'Tydz. ' + first.week : 'Bez treningów w planie', range, week: first ? first.week : null };
@@ -1928,12 +2117,13 @@ function weekBar(mode){
       <button type="button" class="btn sm wk-now" data-wkd="0" ${mon === mondayOf(today) ? 'aria-pressed="true"' : ''}>Dziś</button></div>
     <div class="wk-s" role="group" aria-label="Dni · przesuń palcem">${stripWeeks(list.map(u => u.date), today, mon).map(m => weekDays(list, m, today).map((d, i) => {
       const curIn = mode === 't' && d.items.some(it => it.week === cur.week && it.day === cur.day);
-      const lbl = (d.date === today ? 'Dziś, ' : '') + weekday(d.date) + ' ' + ddmm(d.date) + (d.items.length ? ': ' + d.items.map(it => window.TL.dayLabel(it.day, it.title) + ' ' + WK_TXT[it.st]).join(', ') : ': wolne');
+      // etykieta zaczyna się od widocznego napisu „Wt 06 T1” (WCAG 2.5.3), potem stan i pełna data
+      const lbl = (d.date === today ? 'Dziś' : WD[i]) + ' ' + d.date.slice(8, 10) + ' ' + (d.items.length ? d.items.map(it => window.TL.dayLabel(it.day, it.title) + ' ' + WK_TXT[it.st]).join(', ') : 'wolne') + ', ' + (+d.date.slice(8, 10)) + ' ' + MON_D[+d.date.slice(5, 7) - 1];
       return `<button type="button" class="wk-d ${i ? '' : 'mon'} ${d.date === today ? 'now' : ''} ${d.items.length ? 'has' : 'free'} ${d.items.length && d.items.every(it => it.st === 'done') ? 'dn' : ''} ${curIn ? 'cur' : ''} ${m === mon ? 'in' : ''}" data-date="${d.date}" aria-label="${esc(lbl)}" ${d.items.length ? '' : 'tabindex="-1"'}>
-        <span class="wk-wd">${d.date === today ? 'Dziś' : WD[i]}</span><span class="wk-dd">${d.date.slice(8, 10)}</span>
+        <span class="wk-wd">${d.date === today ? 'Dziś' : WD[i]}</span> <span class="wk-dd">${d.date.slice(8, 10)}</span>
         ${d.items.map(it => `<span class="wk-u st-${it.st}">${esc(window.TL.dayLabel(it.day, it.title))}<i aria-hidden="true">${WK_MARK[it.st]}</i></span>`).join('')}</button>`; }).join('')).join('')}</div>
-    ${wkWin(list, mon, today, mode)}
-    ${mode === 't' ? '' : '<p class="wk-hint">Dotknij dnia, aby otworzyć trening · przytrzymaj, aby zmienić dzień</p>'}${offer}</section>`;
+    ${wkWin(list, mon, today, mode)}${wkFree(list, mon, today, mode)}
+    ${offer}</section>`;   /* bez stałej podpowiedzi „Dotknij dnia…” (kajet, 5.12): jest w Pomocy i w podpowiedzi przy pierwszym użyciu */
 }
 /** okno tygodnia pod dniami paska: niezrobione jednostki „dowolny dzień” (Plan.okno), następna z kolejki obwiedziona */
 function wkWin(list, mon, today, mode){
@@ -1942,6 +2132,12 @@ function wkWin(list, mon, today, mode){
   return `<div class="wk-ok"><span>${past ? 'Nie zrobione w tym tygodniu:' : 'Dowolny dzień do niedzieli:'}</span>${q.map((u, i) => {
     const on = mode === 't' && u.week === cur.week && u.day === cur.day;
     return `<button type="button" class="wk-u ${i || past ? '' : 'nx'} ${on ? 'cur' : ''}" data-wu="${u.week}|${esc(u.day)}" aria-label="${esc(window.TL.dayLabel(u.day, u.title) + ' ' + (u.title || '') + (i || past ? '' : ', następny'))}">${esc(window.TL.dayLabel(u.day, u.title))}</button>`; }).join('')}</div>`;
+}
+/** kolejka „w dowolnym terminie” pod dniami paska (plan bez daty, 3.12): tylko następna jednostka, w bieżącym tygodniu */
+function wkFree(list, mon, today, mode){
+  const u = TL.freeQueue(list)[0]; if (!u || mon !== mondayOf(today)) return '';
+  const on = mode === 't' && u.week === cur.week && u.day === cur.day;
+  return `<div class="wk-ok"><span>W dowolnym terminie:</span><button type="button" class="wk-u nx ${on ? 'cur' : ''}" data-wu="${u.week}|${esc(u.day)}" aria-label="${esc(window.TL.dayLabel(u.day, u.title) + ' ' + (u.title || '') + ', następny, w dowolnym terminie')}">${esc(window.TL.dayLabel(u.day, u.title))}</button></div>`;
 }
 function bindWeekBar(){
   const bar = document.querySelector((TAB === 'plan' ? '#plan' : '#main') + ' .wk'); if (!bar) return;
@@ -1980,6 +2176,9 @@ function bindWeekBar(){
   const cu = list.find(u => u.week === cur.week && u.day === cur.day && u.date);
   center(WKF && mondayOf(WKF) === mon ? WKF : mondayOf(today) === mon ? today : cu && mondayOf(cu.date) === mon ? cu.date : addDays(mon, 3));
   const settle = () => {
+    // schowana taśma (tryb skupienia: fx-off = display:none) ma szerokość 0, więc „środek” wypadłby na pierwszy dzień taśmy
+    // i pasek wróciłby jako nowy, widoczny element z dawnym tygodniem (nagranie 5.12)
+    if (!sEl.isConnected || !sEl.clientWidth) return;
     const mid = sEl.scrollLeft + sEl.clientWidth / 2; let best = null, bd = 1e9;
     sEl.querySelectorAll('.wk-d').forEach(c => { const dd = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (dd < bd) { bd = dd; best = c; } });
     if (!best) return; WKF = best.dataset.date; const m = mondayOf(WKF);
@@ -2012,23 +2211,24 @@ function openMove(u){
 /* ---------- ekran Plan: pasek tygodnia, jednostki tego tygodnia, zmiana dnia ---------- */
 function renderPlan(){
   const light = lightWeeks(PLAN), today = localDate(), list = unitList(), mon = wkMon(), t = wkTitle(mon, list);
-  head(NAME ? 'Plan · ' + NAME : 'Plan', t.t, t.week !== null && light.has(t.week) ? '<span class="tag">tydzień lżejszy</span>' : '');
-  const us = list.filter(u => inWk(u, mon)), byKey = {};
+  head(NAME || 'Plan', 'Plan', t.week !== null && light.has(t.week) ? '<span class="tag">tydzień lżejszy</span>' : '');   // tydzień i blok są w pasku dni (kajet, 5.12)
+  const fq = mon === mondayOf(today) ? TL.freeQueue(list).slice(0, 1) : [];   // plan bez daty: tylko następna, w bieżącym tygodniu
+  const us = list.filter(u => inWk(u, mon)).concat(fq), byKey = {};
   units(PLAN).forEach(u => { byKey[u.week + '|' + u.day] = u; });
   const state = u => u.done ? 'done' : u.skip ? 'skip' : u.date === today ? 'today' : '';
   let h = weekBar('p');
   if (!us.length) h += `<p class="empty">W tym tygodniu nie ma treningów. ${list.some(u => u.date > addDays(mon, 6)) ? 'Następne ' + ik('next') : ''}</p>`;
   us.forEach(u => {
     const k = u.week + '|' + u.day, exs = byKey[k].rows.slice().sort(byPos);
-    const fl = !u.date && u.win;                       // okno tygodnia: dowolny dzień do niedzieli
-    const cls = fl ? 'okno ' + (u === us.find(x => !x.date && x.win && !x.done && !x.skip) && addDays(u.win, 6) >= today ? 'today' : '') : state(u);
+    const fl = !u.date && u.win, fr = fq.indexOf(u) >= 0;   // okno tygodnia: dowolny dzień do niedzieli; bez daty: dowolny termin
+    const cls = fr ? 'okno today' : fl ? 'okno ' + (u === us.find(x => !x.date && x.win && !x.done && !x.skip) && addDays(u.win, 6) >= today ? 'today' : '') : state(u);
     h += `<section class="unit ${cls}" id="u-${u.week}-${esc(u.day)}">
-      <div class="uh"><div class="dd">${fl ? '<b>—</b><small>do nd ' + ddmm(addDays(u.win, 6)) + '</small>' : `<b>${u.date.slice(8, 10)}</b><small>${weekday(u.date)} · ${monthShort(u.date)}</small>`}</div>
-        <div class="ut"><strong>${esc(window.TL.dayLabel(u.day, u.title))}</strong> ${esc(u.title)}${u.own ? ' <span class="tag">własny</span>' : u.led ? ' <span class="tag">' + TL.LED_TAG + '</span>' : u.skip && !u.done ? ' <span class="tag">pominięta</span>' : ''}<small>${exs.length} ${plural(exs.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} · ${u.done ? 'zrobiona ✓' : u.skip ? 'trener ją pominął: ' + esc(u.skip) : fl ? (addDays(u.win, 6) < today ? 'nie zrobiona w tym tygodniu' : 'dowolny dzień') : u.date === today ? 'dziś' : u.date < today ? 'zaległa' : 'zaplanowana'}</small></div>
+      <div class="uh"><div class="dd">${fr ? '<b>—</b><small>dowolny termin</small>' : fl ? '<b>—</b><small>do nd ' + ddmm(addDays(u.win, 6)) + '</small>' : `<b>${u.date.slice(8, 10)}</b><small>${weekday(u.date)} · ${monthShort(u.date)}</small>`}</div>
+        <div class="ut"><strong>${esc(window.TL.dayLabel(u.day, u.title))}</strong> ${esc(u.title)}${u.own ? ' <span class="tag">własny</span>' : u.led ? ' <span class="tag">' + TL.LED_TAG + '</span>' : u.skip && !u.done ? ' <span class="tag">pominięta</span>' : ''}<small>${exs.length} ${plural(exs.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} · ${u.done ? 'zrobiona ✓' : u.skip ? 'trener ją pominął: ' + esc(u.skip) : fr ? 'w dowolnym terminie' : fl ? (addDays(u.win, 6) < today ? 'nie zrobiona w tym tygodniu' : 'dowolny dzień') : u.date === today ? 'dziś' : u.date < today ? 'zaległa' : 'zaplanowana'}</small></div>
         ${calOk(u) && !u.skip ? `<button type="button" class="btn cal" data-cal="${k}" title="Dodaj do kalendarza" aria-label="Dodaj do kalendarza: ${esc(u.day)}">${CAL_ADD_SVG}</button>` : ''}</div>
       <details><summary>Ćwiczenia</summary><ol>${exs.map(ex => `<li><b>${esc(ex.name)}</b><span>${SIMPLE ? rxSimple(ex) : rxPro(ex)}</span></li>`).join('')}</ol></details>
       <div class="uact"><button class="btn${/today/.test(cls) ? ' go' : ''}" data-go="${k}">Przejdź do treningu</button>
-        ${u.done ? '<span class="sub">Zrobiona — dnia nie zmienisz.</span>' : u.led && !LIVE ? '<span class="sub">Trening z trenerem.</span>' : u.skip ? '<span class="sub">Pominięta przez trenera.</span>' : fl ? '<span class="sub">Zrób w dowolny dzień tego tygodnia.</span>' : `<button type="button" class="btn" data-mv="${k}">Zmień dzień</button>`}
+        ${u.done ? '<span class="sub">Zrobiona — dnia nie zmienisz.</span>' : u.led && !LIVE ? '<span class="sub">Trening z trenerem.</span>' : u.skip ? '<span class="sub">Pominięta przez trenera.</span>' : fr ? '<span class="sub">Zrób, kiedy Ci pasuje. Następny pojawi się po tym.</span>' : fl ? '<span class="sub">Zrób w dowolny dzień tego tygodnia.</span>' : `<button type="button" class="btn" data-mv="${k}">Zmień dzień</button>`}
 </div></section>`;
   });
   if (ownOn()) h += `<button type="button" class="ghost own-new" id="own-new">${LIVE ? '+ nowa jednostka' : '+ własny trening'}</button>`;
@@ -2284,11 +2484,12 @@ function bindLen(){
   return () => v;
 }
 /** rodzaj ćwiczenia w oknie dodawania / zmiany planu: ciężar (kg albo masa ciała „BW”) i miara (powtórzenia albo sekundy „30 s”) */
-const secOf = reps => timeUnit(reps) === 's' ? String(reps).replace(/^\s*(\d+(?:[.,]\d+)?).*$/, '$1') : String(reps === undefined || reps === null ? '' : reps);
+const tmOf = reps => { const u = timeUnit(reps); return u === 's' || u === 'm' ? u : ''; };   // '' / 's' / 'm' dla przełączników
+const secOf = reps => timeUnit(reps) === 's' || timeUnit(reps) === 'm' ? String(reps).replace(/^\s*(\d+(?:[.,]\d+)?).*$/, '$1') : String(reps === undefined || reps === null ? '' : reps);
 /** rodzaj obciążenia (lib loadKind): Z ciężarem / Masa ciała (BW) / Guma (pomoc: kolor gumy jako tekst, bez tonażu) */
 const LOAD_SEG = [['kg', 'Z ciężarem'], ['bw', 'Masa ciała'], ['band', 'Guma (pomoc)']];
 const kindSeg = (lk, tm) => `<div class="ed-k"><div class="seg" role="group" aria-label="Ciężar">${LOAD_SEG.map(([k, t]) => `<button type="button" data-kbw="${k}" aria-pressed="${k === lk}">${t}</button>`).join('')}</div>
-    <div class="seg" role="group" aria-label="Powtórzenia czy czas"><button type="button" data-ktm="0" aria-pressed="${!tm}">Powtórzenia</button><button type="button" data-ktm="1" aria-pressed="${!!tm}">${ik('timer')} Na czas</button></div></div>`;
+    <div class="seg" role="group" aria-label="Powtórzenia czy czas"><button type="button" data-ktm="0" aria-pressed="${!tm}">Powtórzenia</button><button type="button" data-ktm="s" aria-pressed="${tm === 's' || tm === true}">${ik('timer')} Na czas</button><button type="button" data-ktm="m" aria-pressed="${tm === 'm'}">Dystans (m)</button></div></div>`;
 /** tryb trenera: priorytet ćwiczenia (A główne / B opcjonalne / K korekcja) i „⛓ Połącz z poprzednim” (obwód, serie łączone) */
 const PRIOS = [['A', 'Główne'], ['B', 'Opcjonalne'], ['K', 'Korekcja']];
 const prioSeg = pr => `<div class="lbl ed-q">Priorytet</div><div class="seg" role="group" aria-label="Priorytet">${PRIOS.map(([k, t]) => `<button type="button" data-kpr="${k}" aria-pressed="${k === pr}">${t}</button>`).join('')}</div>`;
@@ -2307,26 +2508,26 @@ const linkChanges = (exs, order, on) => circuitLink(exs, order, on);
 /** przełączniki z kindSeg w otwartym oknie; kg / reps = pola, rl = podpis pola powt.; zwraca {set(kind, tm), kg(), reps()} do zapisu.
  *  set(kind, tm, v): kind 'kg' | 'bw' | 'band' (true / false = bw / kg), v = kg z planu do pola (guma → sam kolor) */
 function bindKind(kg, reps, rl){
-  let lk = 'kg', tm = false;
+  let lk = 'kg', tm = '';                              // tm: '' powtórzenia, 's' sekundy, 'm' metry (dystans, 3.12)
   const mem = { kg: '', band: '' }, kl = kg.parentElement.querySelector('.kl');
   const draw = () => {
     document.querySelectorAll('#sheet [data-kbw]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.kbw === lk)));
-    document.querySelectorAll('#sheet [data-ktm]').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.ktm === '1') === tm)));
+    document.querySelectorAll('#sheet [data-ktm]').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.ktm === '0' ? '' : x.dataset.ktm) === tm)));
     kg.value = lk === 'bw' ? '' : mem[lk]; kg.disabled = lk === 'bw';
     kg.placeholder = lk === 'bw' ? 'BW' : lk === 'band' ? 'np. czerwona' : '—'; kg.inputMode = lk === 'band' ? 'text' : 'decimal';
     if (kl) kl.textContent = lk === 'band' ? 'Guma' : 'Kg';
-    rl.textContent = tm ? 'Sekundy' : 'Powt.'; reps.inputMode = tm ? 'numeric' : 'text';
+    rl.textContent = tm === 'm' ? 'Metry' : tm ? 'Sekundy' : 'Powt.'; reps.inputMode = tm ? 'numeric' : 'text';
   };
   const keep = () => { if (lk !== 'bw') mem[lk] = kg.value; };
-  const set = (k, t, v) => { keep(); if (k !== undefined) lk = k === true ? 'bw' : k === false ? 'kg' : k; if (t !== undefined) tm = !!t;
+  const set = (k, t, v) => { keep(); if (k !== undefined) lk = k === true ? 'bw' : k === false ? 'kg' : k; if (t !== undefined) tm = t === true ? 's' : t === 's' || t === 'm' ? t : '';
     if (v !== undefined) { const vk = loadKind(v); if (vk === 'band') mem.band = bandOf(v); else if (vk === 'kg') mem.kg = v === '' ? '' : String(fmtKg(v)); } draw(); };
   document.querySelectorAll('#sheet [data-kbw]').forEach(b => b.onclick = () => set(b.dataset.kbw));
-  document.querySelectorAll('#sheet [data-ktm]').forEach(b => b.onclick = () => set(undefined, b.dataset.ktm === '1'));
+  document.querySelectorAll('#sheet [data-ktm]').forEach(b => b.onclick = () => set(undefined, b.dataset.ktm === '0' ? '' : b.dataset.ktm));
   draw();
   return { set,
     kg: () => loadKg(lk, kg.value),
-    // na czas: sama liczba = sekundy („30 s”); wpisane z jednostką („1 min”) zostaje jak jest
-    reps: () => { const v = reps.value.trim(); return tm && /^\d+(?:[.,]\d+)?$/.test(v) ? v + ' s' : v; } };
+    // na czas / dystans: sama liczba = sekundy („30 s”) albo metry („20 m”); wpisane z jednostką („1 min”) zostaje jak jest
+    reps: () => { const v = reps.value.trim(); return tm && /^\d+(?:[.,]\d+)?$/.test(v) ? v + ' ' + tm : v; } };
 }
 /** ostatnie ćwiczenie jednostki, z którym „+ Ćwiczenie” może zrobić obwód (nie EMOM) */
 const addPrev = () => { const e = curExs().slice(-1)[0]; return e && !isEmom(e) ? e : null; };
@@ -2337,7 +2538,7 @@ function openAdd(){
     <div id="ed-res" class="ow-res"></div>
     <p class="sub" id="ed-sel" aria-live="polite"></p>
     <div class="ed-3"><label class="fl">Serie<input id="ed-sets" inputmode="numeric" value="3"></label><label class="fl"><span id="ed-rl">Powt.</span><input id="ed-reps" value="10"></label><label class="fl"><span class="kl">Kg</span><input id="ed-kg" inputmode="decimal" placeholder="—"></label></div>
-    ${kindSeg('kg', false)}
+    ${kindSeg('kg', '')}
     ${LIVE ? prioSeg('A') + linkBtn(addPrev(), false) : ''}
     ${lenSeg('Na stałe = także w kolejnych tygodniach tego treningu (' + esc(cur.day) + '), do końca obecnego planu.')}
     <p class="hint" id="ed-err" role="alert" hidden></p>
@@ -2346,7 +2547,7 @@ function openAdd(){
   const kind = bindKind($('#ed-kg'), $('#ed-reps'), $('#ed-rl')), pri = bindPrio('A', false);
   const q = $('#ed-q'), pick = n => {
     name = n; const last = PLAN.slice().reverse().find(r => r.name === n);
-    if (last) { $('#ed-sets').value = last.sets; $('#ed-reps').value = secOf(last.reps); kind.set(loadKind(last.kg), timeUnit(last.reps) === 's', last.kg); }
+    if (last) { $('#ed-sets').value = last.sets; $('#ed-reps').value = secOf(last.reps); kind.set(loadKind(last.kg), tmOf(last.reps), last.kg); }
     q.value = ''; Object.assign(PK, { reg: '', part: '', more: 0, pv: '' }); res(''); $('#ed-sel').textContent = 'Wybrane: ' + n; $('#ed-ok').disabled = false;
     $('#ed-sel').scrollIntoView({ block: 'center' });
   };
@@ -2561,7 +2762,7 @@ function navDot(){
   if (n && !d) b.insertAdjacentHTML('beforeend', '<i class="nd" aria-hidden="true"></i>'); else if (!n && d) d.remove();
 }
 /** nowe komentarze = karta na górze Treningu; wszystkie są w zakładce Trener */
-let CNX = false;   // start Treningu: komentarze zwinięte do jednej linii, dopóki klient ich nie rozwinie (tylko w pamięci strony)
+let CNX = false;   // Trening (niezapisany): komentarze zwinięte do jednej linii także w trakcie (kajet, 5.12: karta zasłaniała ćwiczenie), dopóki klient ich nie rozwinie (tylko w pamięci strony)
 function notesCard(short){
   if (LIVE) return '';                                            // trener prowadzi trening: komentarze są dla klienta
   const fresh = cnFresh(); if (!fresh.length) return '';
@@ -2600,23 +2801,42 @@ function pkgClient(){
 function renderTrener(){
   const all = cnAll(), seen = cnSeen();
   all.forEach(n => { if (seen.indexOf(n.key) < 0) CNEW.add(n.key); });
-  const isNew = n => CNEW.has(n.key), weeks = notesByWeek(all, unitDays());
-  const fresh = weeks.reduce((s, w) => s + w.units.reduce((a, u) => a + notesMerge(u.notes).filter(n => cnNew(n, isNew)).length, 0), 0);   // uwaga do serii 1–3 liczy się raz
+  const isNew = n => CNEW.has(n.key), dates = unitDays(), today = localDate();
+  // archiwum (5.12.2026): przeczytane z odpowiedzią albo starsze niż 2 tyg. (lib noteArch) w zwiniętej karcie na dole;
+  // uwaga scalona z serii 1–3 (notesMerge) idzie do archiwum w całości
+  const arch = new Set();
+  notesByWeek(all, dates).forEach(w => w.units.forEach(u => notesMerge(u.notes).forEach(m => { if (noteArch(m, cnNew(m, isNew), today)) (m.keys || [m.key]).forEach(k => arch.add(k)); })));
+  const weeks = notesByWeek(all.filter(n => !arch.has(n.key)), dates), old = notesByWeek(all.filter(n => arch.has(n.key)), dates);
+  const mN = ws => ws.reduce((s, w) => s + w.units.reduce((a, u) => a + notesMerge(u.notes).length, 0), 0);   // uwaga do serii 1–3 liczy się raz
+  const fresh = weeks.reduce((s, w) => s + w.units.reduce((a, u) => a + notesMerge(u.notes).filter(n => cnNew(n, isNew)).length, 0), 0);
   head(NAME ? 'Komentarze trenera · ' + NAME : 'Komentarze trenera', 'Trener', fresh ? `<span><b>${fresh}</b> ${fresh === 1 ? 'nowy' : 'nowe'}</span>` : '');
   const range = w => w.from ? ddmm(w.from) + (w.to && w.to !== w.from ? '–' + ddmm(w.to) : '') : '';
   const unitHead = (w, u) => esc((PLAN.find(r => String(r.week) === w.week && String(r.day) === u.unit && r.title) || {}).title || 'Trening ' + u.unit) + (u.date ? ' · ' + weekday(u.date) + ' ' + ddmm(u.date) : '');
-  // przejście do panelu: tylko na urządzeniu, na którym trener raz zalogował się do panelu (trener.html ustawia tr_dev)
-  let dev = false; try { dev = !!localStorage.getItem('tr_dev') && !VIEW; } catch (e) {}   // w widoku klienta bez przejścia do panelu: wraca „✕ Mój trening”
+  const cnt = n => n + ' ' + (n === 1 ? 'komentarz' : n < 5 ? 'komentarze' : 'komentarzy');
+  /** tygodnie jako karty: na górze otwarte (tam tylko nowe i czekające na odpowiedź), w archiwum zwinięte */
+  const weekCards = (ws, open, cls) => ws.map((w, i) => {
+    const n = mN([w]), nw = w.units.reduce((s, u) => s + notesMerge(u.notes).filter(x => cnNew(x, isNew)).length, 0);
+    return `<details class="card cw${cls}${i ? '' : ' first'}" ${open ? 'open' : ''}><summary><span><span class="cn">${esc(weekLabel(+w.week || w.week))}</span>
+      <span class="sub">${range(w)}${range(w) ? ' · ' : ''}${cnt(n)}${nw ? ' · ' + nw + ' ' + (nw === 1 ? 'nowy' : 'nowe') : ''}</span></span></summary>
+      ${w.units.map(u => `<div class="cw-u">${unitHead(w, u)}</div>${cnList(u.notes, isNew, false)}`).join('')}</details>`;
+  }).join('');
+  const na = mN(old);
+  // przejście do panelu: na urządzeniu, na którym trener raz zalogował się do panelu (trener.html ustawia tr_dev),
+  // albo w „Moim treningu” trenera (cfg.coach z serwera: aplikacja z ikony ma osobną pamięć bez tr_dev, 3.12.2026)
+  const dev = coachDev();
   $('#trener').innerHTML = (dev ? '<a class="btn trp" href="trener.html">Panel trenera ›</a>' : '') + pkgClient() + (!all.length
     ? emptyCard('note', 'Jeszcze bez komentarzy', 'Tu pojawią się komentarze trenera do Twoich filmów i treningów. Nagraj serię ikoną kamery, a trener ją obejrzy.', ['data-help="film"', 'Jak nagrać film'])
-    : weeks.map((w, i) => {
-        const n = w.units.reduce((s, u) => s + notesMerge(u.notes).length, 0), nw = w.units.reduce((s, u) => s + notesMerge(u.notes).filter(x => cnNew(x, isNew)).length, 0);
-        return `<details class="card cw ${i ? '' : 'first'}" ${!i || nw ? 'open' : ''}><summary><span><span class="cn">${esc(weekLabel(+w.week || w.week))}</span>
-          <span class="sub">${range(w)}${range(w) ? ' · ' : ''}${n} ${n === 1 ? 'komentarz' : n < 5 ? 'komentarze' : 'komentarzy'}${nw ? ' · ' + nw + ' ' + (nw === 1 ? 'nowy' : 'nowe') : ''}</span></span></summary>
-          ${w.units.map(u => `<div class="cw-u">${unitHead(w, u)}</div>${cnList(u.notes, isNew, false)}`).join('')}</details>`;
-      }).join('') + '<p class="cn-s" style="margin-top:12px">Dotknij „Film” albo chwili przy komentarzu, żeby obejrzeć swój film od tej chwili.</p>') +
+    : (weeks.length ? weekCards(weeks, true, '') : '<div class="card cw-ok"><b class="cn">Wszystko przeczytane</b><span class="sub">Nowy komentarz trenera pojawi się tutaj.</span></div>') +
+      (na ? `<details class="card cw cw-ar" id="cn-arch"><summary><span><span class="cn">Archiwum</span><span class="sub">${cnt(na)} · przeczytane</span></span></summary>${weekCards(old, false, ' in')}</details>` : '') +
+      '<p class="cn-s" style="margin-top:12px">Dotknij „Film” albo chwili przy komentarzu, żeby obejrzeć swój film od tej chwili.</p>') +
     '<button type="button" class="ghost wl-again" id="help-open" data-help=""><i aria-hidden="true">?</i>Pomoc i słowniczek</button>';
   cnMark(all.filter(n => seen.indexOf(n.key) < 0).map(n => n.key));
+}
+/** urządzenie trenera (tr_dev z panelu) albo jego „Mój trening” (cfg.coach): przycisk „Panel trenera”; nigdy w „Prowadź” i „Widoku klienta” */
+function coachDev(){
+  if (LIVE || VIEW) return false;
+  let dev = !!(DATA && DATA.cfg && DATA.cfg.coach); try { dev = dev || !!localStorage.getItem('tr_dev'); } catch (e) {}
+  return dev;
 }
 /* ---------- własny trening klienta: składanie z ćwiczeń z bazy, zapis do Planu jako W1, W2… ---------- */
 const ownOn = () => !!(DATA && DATA.cfg && DATA.cfg.own !== false);
@@ -2778,7 +2998,7 @@ function ownRes(q){
   pkBind(PK, box, () => ownRes($('#ow-q').value));
   document.querySelectorAll('.ow-add').forEach(b => b.onclick = () => {
     const n = b.dataset.n, last = PLAN.slice().reverse().find(r => r.name === n);
-    const t = !!last && timeUnit(last.reps) === 's';                             // ostatnio na czas („30 s”) → od razu sekundy
+    const t = last ? tmOf(last.reps) : '';                                       // ostatnio na czas („30 s”) albo dystans („20 m”) → od razu ta jednostka
     OWN.list.push({ name: n, sets: last ? last.sets : 3, reps: last ? (t ? String(parseInt(last.reps)) : String(last.reps)) : '10', kg: last && last.kg !== '' ? String(fmtKg(last.kg)) : '', t });
     $('#ow-q').value = ''; ownRes(''); ownList(); toast('Dodano: ' + n + '.');
   });
@@ -2811,6 +3031,7 @@ function ordBind(box, st, redraw){
     const f = box.querySelector(sel + `[data-d="${d}"]:not([disabled])`) || box.querySelector(sel + ':not([disabled])'); if (f) f.focus();
   });
 }
+const OWN_TM = { '': 'powtórzenia', s: 'na czas', m: 'dystans (m)' };   // przełącznik w kreatorze: kolejne dotknięcia (dystans od 3.12)
 const OWN_LK = { kg: 'z ciężarem', bw: 'masa ciała', band: 'z gumą' };   // przełącznik ciężaru w kreatorze (kolejność = kolejne dotknięcia)
 function ownList(){
   const box = $('#ow-list'), L = OWN.list;
@@ -2831,14 +3052,14 @@ function ownList(){
     const link = canJoin(i) || canCirc(i);
     return `<div class="ow-it ${e.c ? 'in' : ''}">${OWN.ren === i ? ordNameIn(i, e.name) : `<div class="ow-nm"><b>${esc(nm)}</b>${ordRenBtn(i, e.name)}${ordMvBtns(mvL, i, false, e.name)}</div>`}
         <div class="ow-row">${cx ? `<span class="ow-tag">kompleks</span><button type="button" class="ow-tm" data-split="${i}" aria-label="Rozłącz kompleks ${esc(e.name)}">Rozłącz</button>`
-          : `<button type="button" class="ow-tm" data-tm="${i}" aria-pressed="${!!e.t}" aria-label="${esc(e.name)}: ćwiczenie na czas">${ik('timer')} na czas</button>`}
+          : `<button type="button" class="ow-tm" data-tm="${i}" aria-pressed="${!!e.t}" aria-label="${esc(e.name)}: ${OWN_TM[e.t || '']}, dotknij, aby zmienić">${e.t === 's' ? ik('timer') + ' ' : ''}${OWN_TM[e.t || '']}</button>`}
           <button type="button" class="ow-tm" data-lk="${i}" aria-label="${esc(e.name)}: ciężar ${OWN_LK[e.k || 'kg']}, dotknij, aby zmienić">${OWN_LK[e.k || 'kg']}</button>
           ${e.c && oldHead(i) ? `<button type="button" class="ow-tm" data-unlink="${i}" aria-label="Rozłącz ${esc(e.name)} z obwodu ${esc(e.c)}">Rozłącz</button>` : ''}
           ${link ? `<button type="button" class="ow-tm" data-link="${i}" aria-expanded="${OWN.pick === i}" aria-label="Połącz ${esc(e.name)} z poprzednim: ${esc(L[i - 1].name)}">${ik('link')} Połącz z poprzednim</button>` : ''}</div>
         ${link && OWN.pick === i ? `<div class="ow-ch">${canJoin(i) ? `<button type="button" class="opt" data-join="${i}"><b>Kompleks</b><small>Jedno po drugim bez odkładania ciężaru. Jedno ćwiczenie „A + B”, powt. „1+1”.</small></button>` : ''}
           ${canCirc(i) ? `<button type="button" class="opt" data-circ="${i}"><b>Obwód / superseria</b><small>Na zmianę: po serii jednego od razu następne, przerwa po całej rundzie.</small></button>` : ''}</div>` : ''}<span></span>
         ${e.c ? '' : `<label>serie<input inputmode="numeric" data-i="${i}" data-f="sets" value="${esc(String(e.sets))}"></label>`}
-        <label>${e.t ? 'sek.' : 'powt.'}<input ${e.t ? 'inputmode="numeric" ' : ''}${cx ? 'placeholder="1+1" ' : ''}data-i="${i}" data-f="reps" value="${esc(e.reps)}"></label>
+        <label>${e.t === 'm' ? 'metry' : e.t ? 'sek.' : 'powt.'}<input ${e.t ? 'inputmode="numeric" ' : ''}${cx ? 'placeholder="1+1" ' : ''}data-i="${i}" data-f="reps" value="${esc(e.reps)}"></label>
         ${e.k === 'bw' ? '<label>kg<input value="BW" disabled aria-label="masa ciała"></label>' : e.k === 'band' ? `<label>guma<input data-i="${i}" data-f="kg" value="${esc(e.kg)}" placeholder="kolor"></label>` : `<label>kg<input inputmode="decimal" data-i="${i}" data-f="kg" value="${esc(e.kg)}" placeholder="—"></label>`}
         <button type="button" class="ow-rm" data-rm="${i}" aria-label="Usuń ${esc(e.name)}">${ik('trash')}</button></div>`;
   };
@@ -2853,9 +3074,9 @@ function ownList(){
     const e = L[+b.dataset.lk], ks = Object.keys(OWN_LK), k = ks[(ks.indexOf(e.k || 'kg') + 1) % ks.length];
     if (e.k !== 'bw') e['kg_' + (e.k || 'kg')] = e.kg; e.k = k; e.kg = k === 'bw' ? '' : e['kg_' + k] || ''; ownList();
   });
-  box.querySelectorAll('[data-tm]').forEach(b => b.onclick = () => {             // powtórzenia ⇄ czas: domyślnie 30 s / 10 powt.
-    const e = L[+b.dataset.tm]; e.t = !e.t;
-    if (e.t && (e.reps === '10' || !/^\d+$/.test(String(e.reps).trim()))) e.reps = '30'; else if (!e.t && e.reps === '30') e.reps = '10';
+  box.querySelectorAll('[data-tm]').forEach(b => b.onclick = () => {             // powtórzenia → na czas → dystans → powtórzenia: domyślnie 10 powt. / 30 s / 20 m
+    const e = L[+b.dataset.tm], ks = Object.keys(OWN_TM), was = e.t || '', k = ks[(ks.indexOf(was) + 1) % ks.length], DEF = { '': '10', s: '30', m: '20' };
+    e.t = k; if (String(e.reps).trim() === DEF[was] || !/^\d+$/.test(String(e.reps).trim())) e.reps = DEF[k];
     ownList();
   });
   const redo = () => { OWN.pick = -1; OWN.list = circuitTidy(OWN.list); ownList(); };
@@ -2882,7 +3103,7 @@ function ownSave(){
   OWN.list.forEach(e => { if (!e.old) e.name = String(e.name).trim().replace(/\s+/g, ' ').slice(0, 80); });
   if (OWN.list.some(e => !e.name)) { OWN.ren = OWN.list.findIndex(e => !e.name); ownList(); return err('Wpisz nazwę ćwiczenia.'); }
   if (OWN.list.some(e => !(+e.sets >= 1 && +e.sets <= SETS_MAX) || !String(e.reps).trim())) return err('Przy każdym ćwiczeniu wpisz serie (1–' + SETS_MAX + ') i powtórzenia albo czas.');
-  if (OWN.list.some(e => e.t && !e.old && !(parseInt(e.reps) > 0))) return err('Przy ćwiczeniu na czas wpisz liczbę sekund.');
+  if (OWN.list.some(e => e.t && !e.old && !(parseInt(e.reps) > 0))) return err(OWN.list.some(e => e.t === 'm' && !e.old && !(parseInt(e.reps) > 0)) ? 'Przy dystansie wpisz liczbę metrów.' : 'Przy ćwiczeniu na czas wpisz liczbę sekund.');
   if (OWN.list.some(e => !e.old && !e.t && isComplex(e.name) && !complexRepsOk(e.name, e.reps))) return err('W kompleksie wpisz powtórzenia każdej części, np. 1+2.');
   if (!OWN.edit) {
     const d = $('#ow-date').value;
@@ -2890,7 +3111,7 @@ function ownSave(){
     OWN.date = d; OWN.title = $('#ow-title').value.trim(); OWN.week = ownWeek(PLAN, d); OWN.day = LIVE ? TL.liveNextDay(PLAN) : ownNextDay(PLAN, OWN.week);
   }
   const u = { week: OWN.week, day: OWN.day, date: OWN.date, title: OWN.title,
-    exercises: OWN.list.map(e => ({ name: e.name, sets: +e.sets, reps: e.t && !e.old ? parseInt(e.reps) + ' s' : String(e.reps).trim(), kg: e.old ? String(e.kg || '').trim() : loadKg(e.k, e.kg), ...(e.c ? { circuit: e.c } : {}), ...(e.tempo ? { tempo: e.tempo } : {}) })) };
+    exercises: OWN.list.map(e => ({ name: e.name, sets: +e.sets, reps: e.t && !e.old ? parseInt(e.reps) + (e.t === 'm' ? ' m' : ' s') : String(e.reps).trim(), kg: e.old ? String(e.kg || '').trim() : loadKg(e.k, e.kg), ...(e.c ? { circuit: e.c } : {}), ...(e.tempo ? { tempo: e.tempo } : {}) })) };
   applyOwn(u, true);
   send('addOwnUnit', u).catch(() => {});
   closeSheet();
@@ -2928,14 +3149,14 @@ function grpAfter(ex){
   if (d.st.fresh) { startRest(ex, CIRCUIT_REST, (g.orders.length === 2 ? 'Superseria ' : 'Obwód ') + g.id + (d.st.done ? '' : ' · przed rundą ' + d.st.round)); return; }
   if (d.row && +d.row.dataset.o !== ex.order) setTimeout(() => {
     setFold(+d.row.dataset.o, false);
-    d.row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    d.row.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' });
   }, 350);
 }
 const curExs = () => PLAN.filter(r => r.week === cur.week && r.day === cur.day).sort(byPos).map(withSwap).map(withSkip);
 /** notatka trenera do całej jednostki (Plan.uwagi_jedn, pierwszy wiersz z treścią) */
 function unoteCard(exs){
   const r = exs.slice().sort(byPos).find(x => String(x.unote || '').trim());
-  return r ? `<section class="unote" id="unote" aria-label="Notatka trenera do tego treningu"><h3>${ik('edit')} Od trenera do tego treningu</h3><p>${esc(String(r.unote).trim())}</p></section>` : '';
+  return r ? `<section class="unote" id="unote" aria-label="Notatka trenera do tego treningu"><h3>${ik('edit')} ${unitWord('Od trenera do tego treningu', 'Twoja notatka do tej jednostki')}</h3><p>${esc(String(r.unote).trim())}</p></section>` : '';
 }
 /** „Dodaj ćwiczenie” w otwartej jednostce: 'own' = własny trening (kreator openOwn), 'edit' = zmiany klienta / tryb „Prowadź” w jednostce trenera (openAdd), '' = brak */
 function addKind(s0, open){
@@ -2968,7 +3189,7 @@ function renderTrening(){
   const s0 = exs[0], skipU = !sessDone(cur.week, cur.day) && exs.some(x => x.uskip) ? (exs.find(x => x.uskip) || {}).uskip : '';
   const ro = !!skipU && !LIVE;                                       // pominięty przez trenera: klient tylko ogląda
   const ledC = !!s0.led && !LIVE;                                    // trening z trenerem (P…): klient dopisuje swoje serie, serie trenera stoją (🔒, ledSetErr_ w Code.gs)
-  head(weekLabel(cur.week) + ' · ' + window.TL.dayLabel(cur.day, s0.title) + (!s0.win ? ' · ' + weekday(s0.date) + ' ' + ddmm(s0.date) : sessDone(cur.week, cur.day) ? ' · ' + weekday(curDate()) + ' ' + ddmm(curDate()) : '') + (sessDone(cur.week, cur.day) ? ' · zrobiona ✓' : ''),
+  head(weekLabel(cur.week) + ' · ' + window.TL.dayLabel(cur.day, s0.title) + (!s0.win ? ' · ' + weekday(s0.date) + ' ' + ddmm(s0.date) : sessDone(cur.week, cur.day) ? ' · ' + weekday(curDate()) + ' ' + ddmm(curDate()) : '') + (sessDone(cur.week, cur.day) ? ' · zrobiona\u00a0✓' : ''),
     s0.title || cur.day,
     `<span>Czas <b class="clock">${clockText()}</b></span><span>Serie <b id="st-sets"></b></span><span>${TONW()} <b id="st-ton"></b> kg</span>`,
     (SIMPLE ? '' : `<span class="sc" role="group" aria-label="Skala">${['RPE', 'RIR'].map(s => `<button type="button" data-sc="${s}" aria-pressed="${SCALE === s}">${s}</button>`).join('')}</span>`) +
@@ -2980,7 +3201,7 @@ function renderTrening(){
   embSay({ scale: SIMPLE ? '' : SCALE });
   const open = !sessDone(cur.week, cur.day) && !ro;
   const fx = FX && exs.length > 1;
-  let h = sbNote() + (fx ? '<section class="fx" id="fx" aria-label="Tryb skupienia"></section>' : '') + unoteCard(exs) + (open ? '<section class="today" id="today" aria-label="Ten trening" hidden></section><div class="wkm" id="wkm"></div>' : '') + weekBar('t') + notesCard(open && !unitEntries().length) + readyBanner()
+  let h = sbNote() + (fx ? '<section class="fx" id="fx" aria-label="Tryb skupienia"></section>' : '') + unoteCard(exs) + (open ? '<section class="today" id="today" aria-label="Ten trening" hidden></section><div class="wkm" id="wkm"></div>' : '') + weekBar('t') + notesCard(open) + readyBanner()
     + (skipU ? '<section class="card ledro skipro"><b>Trener pominął ten trening</b><p class="sub">' + esc(skipU) + '</p><p class="sub">Nie zapisujesz w nim serii i nie liczy się jako zaległy.' + (LIVE ? ' Przywrócisz go w panelu (okno jednostki) albo w Claude.' : ' Jeśli chcesz go jednak zrobić, napisz do trenera.') + '</p></section>'
       : ledC ? '<section class="card ledro"><b>Trening z trenerem</b><p class="sub">Ten trening prowadził trener. Serie, które zapisał (' + ik('lock') + '), zostają bez zmian; możesz dopisać swoje (niezrobione serie i „+ seria”). Liczy się do Twojego Postępu, ale nie do planu.</p></section>' : '');
   const grps = circuitGroups(exs), gOf = o => grps.find(g => g.orders.includes(o));
@@ -3020,25 +3241,32 @@ function renderTrening(){
     SKS.forEach(r => { if (sekDone(r) && !sekShut(r)) { sekSet(r, true); n++; } }); toast(n ? 'Zwinięto: ' + n + '.' : 'Brak zrobionych do zwinięcia.'); };
   const um = $('#umore'); if (um) um.onclick = () => {
     openSheet(`<h2 id="sheet-t">${esc(s0.title || cur.day)}</h2><p class="sub">Więcej akcji</p>
-      <div class="opts act">
-        ${ak ? '<button type="button" class="opt" id="u-add"><i aria-hidden="true">' + ik('add') + '</i>Dodaj ćwiczenie<small>z bazy albo własne</small></button>' : ''}
-        ${open ? '<button type="button" class="opt" id="cut"><i aria-hidden="true">' + ik('timer') + '</i>Skróć trening<small>gdy brakuje czasu</small></button>' : ''}
-        ${fx ? '' : '<button type="button" class="opt" id="fold-all"><i aria-hidden="true">' + ik('collapse') + '</i>Zwiń zrobione</button>'}
-        ${calOk(unitList().find(x => x.week === cur.week && x.day === cur.day)) ? `<button type="button" class="opt" id="u-cal"><i aria-hidden="true">${CAL_SVG}</i>Dodaj do kalendarza<small>Google, iPhone</small></button>` : ''}
-        ${ordOk(s0) ? '<button type="button" class="opt" id="u-ord"><i aria-hidden="true">' + ik('order') + '</i>Kolejność i nazwy<small>przesuń ćwiczenie, popraw nazwę</small></button>' : ''}
-        ${LIVE ? '<button type="button" class="opt" id="u-new"><i aria-hidden="true">' + ik('add') + '</i>Nowa jednostka<small>jak ostatnio, z szablonu albo pusta</small></button>' : ''}
-        ${LIVE && exs.length && !exs[0].own ? '<button type="button" class="opt" id="u-tpl"><i aria-hidden="true">' + ik('copy') + '</i>Zapisz jako szablon<small>ćwiczenia, serie, powt. (bez kg)</small></button>' : ''}
-        ${EMB && document.body.classList.contains('pside') ? '<button type="button" class="opt" id="u-plan"><i aria-hidden="true">' + ik('cal') + '</i>Plan<small>tydzień i kolejne jednostki</small></button><button type="button" class="opt" id="u-post"><i aria-hidden="true">' + ik('chart') + '</i>Postęp<small>siła, objętość, bloki</small></button>' : ''}
-        ${LIVE && !EMB ? `<a class="opt" id="u-para" href="para.html?a=${encodeURIComponent(LIVE)}&amp;ja=${encodeURIComponent(cur.week + '|' + cur.day)}"><i aria-hidden="true">${ik('pair')}</i>Prowadź parę<small>drugi klient obok, przełączasz zakładką</small></a>` : ''}
-        ${LIVE && !EMB ? `<a class="opt" id="u-exit" href="${esc($('#live-back').href)}"><i aria-hidden="true">${ik('close')}</i>Wyjdź z prowadzenia<small>wracasz do panelu, zapisy zostają</small></a>` : ''}
-        <button type="button" class="opt" id="fx-sw"><i aria-hidden="true">${ik(fx ? 'list' : 'focus')}</i>${fx ? 'Cała lista' : 'Tryb skupienia'}<small>${fx ? 'wszystkie ćwiczenia' : 'jedno ćwiczenie na ekranie'}</small></button>
-        ${open && unitEntries().length ? '<button type="button" class="opt warnopt" id="u-reset"><i aria-hidden="true">' + ik('again') + '</i>Wyczyść trening<small>od zera</small></button>' : ''}
+      <div class="opts act">${optGroups([
+        // ten trening
+        [ak ? '<button type="button" class="opt" id="u-add"><i aria-hidden="true">' + ik('add') + '</i>Dodaj ćwiczenie<small>z bazy albo własne</small></button>' : '',
+         open ? '<button type="button" class="opt" id="cut"><i aria-hidden="true">' + ik('timer') + '</i>Skróć trening<small>gdy brakuje czasu</small></button>' : '',
+         fx ? '' : '<button type="button" class="opt" id="fold-all"><i aria-hidden="true">' + ik('collapse') + '</i>Zwiń zrobione</button>',
+         ordOk(s0) ? '<button type="button" class="opt" id="u-ord"><i aria-hidden="true">' + ik('order') + '</i>Kolejność i nazwy<small>przesuń ćwiczenie, popraw nazwę</small></button>' : '',
+         // tryb skupienia ma własne „☰ Cała lista” w pasku kroków (U5), więc w menu tylko włączenie
+         fx ? '' : `<button type="button" class="opt" id="fx-sw"><i aria-hidden="true">${ik('focus')}</i>Tryb skupienia<small>jedno ćwiczenie na ekranie</small></button>`,
+         `<button type="button" class="opt" id="u-ref"><i aria-hidden="true">${ik('again')}</i>Odśwież dane<small>serie i plan z serwera</small></button>`],
+        // dalej: kolejne treningi i inne miejsca
+        [!LIVE && calOk(unitList().find(x => x.week === cur.week && x.day === cur.day)) ? `<button type="button" class="opt" id="u-cal"><i aria-hidden="true">${CAL_SVG}</i>Dodaj do kalendarza<small>Google, iPhone</small></button>` : '',
+         LIVE ? '<button type="button" class="opt" id="u-new"><i aria-hidden="true">' + ik('addsq') + '</i>Nowa jednostka<small>jak ostatnio, z szablonu albo pusta</small></button>' : '',
+         LIVE && exs.length && !exs[0].own ? '<button type="button" class="opt" id="u-tpl"><i aria-hidden="true">' + ik('copy') + '</i>Zapisz jako szablon<small>ćwiczenia, serie, powt. (bez kg)</small></button>' : '',
+         EMB && document.body.classList.contains('pside') ? '<button type="button" class="opt" id="u-plan"><i aria-hidden="true">' + ik('cal') + '</i>Plan<small>tydzień i kolejne jednostki</small></button><button type="button" class="opt" id="u-post"><i aria-hidden="true">' + ik('chart') + '</i>Postęp<small>siła, objętość, bloki</small></button>' : '',
+         LIVE && !EMB ? `<a class="opt" id="u-para" href="para.html?a=${encodeURIComponent(LIVE)}&amp;ja=${encodeURIComponent(cur.week + '|' + cur.day)}"><i aria-hidden="true">${ik('pair')}</i>Prowadź parę<small>drugi klient obok, przełączasz zakładką</small></a>` : '',
+         coachDev() ? `<a class="opt" id="u-panel" href="trener.html"><i aria-hidden="true">${ik('next')}</i>Panel trenera<small>klienci, plan, filmy</small></a>` : ''],
+        // koniec: wyjście i jedyna akcja niszcząca na samym dole, z inną ikoną niż „Odśwież” (U6)
+        [LIVE && !EMB ? `<a class="opt" id="u-exit" href="${esc($('#live-back').href)}"><i aria-hidden="true">${ik('close')}</i>Wyjdź z prowadzenia<small>wracasz do panelu, zapisy zostają</small></a>` : '',
+         open && unitEntries().length ? '<button type="button" class="opt warnopt" id="u-reset"><i aria-hidden="true">' + ik('trash') + '</i>Wyczyść trening<small>od zera</small></button>' : '']])}
       </div>
       <button type="button" class="btn" data-close>Zamknij</button>`);
     const ua = $('#u-add'); if (ua) ua.onclick = () => { closeSheet(); addGo(); };
     const ct = $('#cut'); if (ct) ct.onclick = () => { closeSheet(); openCut(); };
     const fa = $('#fold-all'); if (fa) fa.onclick = () => { closeSheet(); foldAll(); };
-    $('#fx-sw').onclick = () => { closeSheet(); fxSet(!fx); };
+    const fs = $('#fx-sw'); if (fs) fs.onclick = () => { closeSheet(); fxSet(!fx); };
+    $('#u-ref').onclick = () => { closeSheet(); syncTry(); };
     const uc = $('#u-cal'); if (uc) uc.onclick = () => { const l = unitList(), u = l.find(x => x.week === cur.week && x.day === cur.day), m = mondayOf(u.date);
       openCal(u, l.filter(x => calOk(x) && x.date >= m && x.date <= addDays(m, 6))); };
     const ur = $('#u-reset'); if (ur) ur.onclick = () => openReset(s0);
@@ -3180,8 +3408,13 @@ function openHist(ex){
   const rows = hist.map(u => `<div class="hx-r"><div><span>${pr[u.date] ? '<i class="key pr"></i> ' : ''}${u.date ? weekday(u.date) + ' ' + ddmm(u.date) : esc(u.day)}</span>
       <small>${u.runs.map(r => kgT(r.kg) + ' × ' + r.reps.map(esc).join(' · ')).join(' &nbsp; ')}${unit ? ' ' + unit : ''}</small></div>
       ${u.top ? `<b>${kgT(u.top.kg)}${typeof u.top.kg === 'number' ? ' kg' : ''} × ${esc(u.top.reps)}${unit ? ' ' + unit : ''}<br><i>${esc(effTxt(ex, u.top))}</i></b>` : '<b>–</b>'}</div>`).join('');
+  // bez ciężaru (BW, guma) i na czas: słupki najlepszej serii; wszystko równe = jedno zdanie zamiast płaskich słupków
+  const hb = ser.length > 1 ? null : histBars(hist), uW = unit === 's' ? 'sek.' : unit === 'm' ? 'm' : 'powt.', light = q => EFF[q] ? (SIMPLE ? EFF[q].label.toLowerCase() : effTxt(ex, { rpe: EFF[q].rpe })) : '';
+  const bars = !hb ? '' : hb.same ? `<p class="hsame">Bez zmian: ${kgTxt(hb.max)} ${uW} w każdym z ${hb.pts.length} ${plural(hb.pts.length, 'treningu', 'treningów', 'treningów')}${hb.pts.every(p => p.q === hb.pts[0].q) && hb.pts[0].q ? ' · zawsze ' + light(hb.pts[0].q) : ''}.</p>`
+    : `<div><div class="dn-s">Najlepsza seria (${uW})</div>${chartReps(hb.pts, { label: 'Najlepsza seria, ' + uW + ': ' + ex.name })}
+      <p class="sub hkey"><i class="key g"></i> lekko <i class="key y"></i> średnio <i class="key r"></i> ciężko <i class="key"></i> bez oceny</p></div>`;
   openSheet(`<h2 id="sheet-t" data-free>Historia</h2><p class="sub">${esc(ex.name)} · ${hist.length === 1 ? 'ostatni trening' : 'ostatnie ' + hist.length + ' ' + plural(hist.length, 'trening', 'treningi', 'treningów')}</p>
-    ${ser.length > 1 ? `<div><div class="dn-s">${oly ? 'Najlepsze zaliczone (kg)' : SIMPLE ? 'Najcięższa seria (kg)' : 'Siła (e1RM, kg)'}</div>${chartLine(ser, { unit: 'kg', label: (oly || SIMPLE ? 'Najcięższy ciężar, kg: ' : 'e1RM: ') + ex.name })}
+    ${bars}${ser.length > 1 ? `<div><div class="dn-s">${oly ? 'Najlepsze zaliczone (kg)' : SIMPLE ? 'Najcięższa seria (kg)' : 'Siła (e1RM, kg)'}</div>${chartLine(ser, { unit: 'kg', label: (oly || SIMPLE ? 'Najcięższy ciężar, kg: ' : 'e1RM: ') + ex.name })}
       <p class="sub" style="margin:0"><i class="key pr"></i> rekord${oly || SIMPLE ? '' : ' · e1RM liczone z ciężaru, powtórzeń i zapasu'}</p></div>` : ''}
     <div>${rows}</div><button type="button" class="btn" data-close>Zamknij</button>`);
 }
@@ -3320,19 +3553,45 @@ function liveNoteOf(ex){
   return { text: priv || pub, pub: !priv && !!pub };
 }
 function liveNoteBox(ex){
-  const n = liveNoteOf(ex);
-  return `<div class="tnote" data-tn="${ex.order}"><div class="tn-h"><b>Notatka trenera</b><span class="seg2" role="group" aria-label="Kto widzi notatkę">` +
+  const n = liveNoteOf(ex), k = lnKey(ex), wait = TNP[k];
+  // zwinięta (U9 przeglądu UX 3.12): pusta = jeden wiersz „Notatka trenera”, wpisana = tekst jak komentarz klienta (.exn); pełne pole dopiero po dotknięciu
+  if (!TNO[k] && !TND[k]) {
+    const t = wait ? wait.text : n.text, who = (wait ? wait.pub : n.pub) ? 'dla klienta' : 'tylko Ty';
+    return `<div class="tnote min" data-tn="${ex.order}"><button type="button" class="exn tnb" data-tno aria-label="${t ? 'Popraw notatkę' : 'Dodaj notatkę'} trenera: ${esc(ex.name)}"><span><small>${t ? 'Twoja notatka · ' + who + (wait ? ' · czeka na 1. serię' : '') : 'Twoja notatka'}</small><span class="exn-x">${t ? esc(t) : '<span class="tnb-e">Dodaj notatkę do tego ćwiczenia</span>'}</span></span><i aria-hidden="true">${ik('edit')}</i></button></div>`;
+  }
+  return `<div class="tnote" data-tn="${ex.order}"><div class="tn-h"><b>Twoja notatka</b><span class="seg2" role="group" aria-label="Kto widzi notatkę">` +
     `<button type="button" data-tnp="0" aria-pressed="${!n.pub}">${ik('lock')} tylko ja</button><button type="button" data-tnp="1" aria-pressed="${!!n.pub}">${ik('eye')} dla klienta</button></span></div>` +
     `<textarea rows="2" maxlength="600" aria-label="Notatka trenera: ${esc(ex.name)}" placeholder="np. kolana uciekają w 5. powt.">${esc(n.text)}</textarea>` +
-    `<div class="tn-f"><small class="tn-s" aria-live="polite">${n.pub ? 'Klient zobaczy ją w zakładce Trener.' : 'Widzisz ją tylko Ty (arkusz i ten tryb).'}</small><button type="button" class="btn sm" data-tns>Zapisz</button></div></div>`;
+    `<div class="tn-f"><small class="tn-s" aria-live="polite">${wait ? TN_WAIT : !lnHasSet(ex) ? 'Zapisze się razem z pierwszą serią.' : n.pub ? 'Klient zobaczy ją w zakładce Trener.' : 'Widzisz ją tylko Ty (arkusz i ten tryb).'}</small><span class="tn-b"><button type="button" class="ghost sm" data-tnc>Zwiń</button><button type="button" class="btn sm" data-tns>Zapisz</button></span></div></div>`;
+}
+/** przerysowanie samej notatki (zwiń / rozwiń / po zapisie) */
+function tnRedraw(ex, focus){
+  const box = document.querySelector(`.tnote[data-tn="${ex.order}"]`); if (!box) return;
+  box.outerHTML = liveNoteBox(ex);
+  if (focus) { const t = document.querySelector(`.tnote[data-tn="${ex.order}"] textarea`); if (t) t.focus(); }
 }
 function liveNoteSave(box){
   const ex = curExs().find(x => x.order === +box.dataset.tn); if (!ex) return;
   const k = lnKey(ex), text = box.querySelector('textarea').value.trim(), pub = box.querySelector('[data-tnp="1"]').getAttribute('aria-pressed') === 'true';
-  if (!Object.values(exLogs(ex)).some(l => l && !l.deleted && String(l.id).split('|')[4] !== '0')) { toast('Zapisz najpierw jedną serię – notatka trafi do niej.'); return; }
-  LN[k] = { text, pub }; delete TND[k];
+  // przed pierwszą serią (UX-07 Antigravity, 4.12): notatka czeka (TNP) i wysyła się sama przy zapisie pierwszej serii (tnFlush)
+  if (!lnHasSet(ex)) { if (text) TNP[k] = { text, pub }; else delete TNP[k]; delete TND[k]; delete TNO[k]; tnRedraw(ex); toast(text ? TN_WAIT : 'Notatka usunięta.'); return; }
+  lnSend(ex, k, text, pub, null); delete TNO[k]; tnRedraw(ex);
+  toast(!text ? 'Notatka usunięta.' : pub ? 'Zapisano ✓ · klient zobaczy ją w zakładce Trener.' : 'Zapisano ✓ · tylko dla Ciebie.');
+}
+const TN_WAIT = 'Czeka ✓ · zapisze się przy pierwszej serii.';
+const TNP = {};
+const TNO = {};                                                   // notatki rozwinięte do pisania (tylko w pamięci strony)                                                   // notatki czekające na pierwszą serię (tylko w pamięci strony)
+const lnHasSet = ex => Object.values(exLogs(ex)).some(l => l && !l.deleted && String(l.id).split('|')[4] !== '0');
+function lnSend(ex, k, text, pub, box){
+  LN[k] = { text, pub }; delete TND[k]; delete TNP[k];
   send('liveNote', { week: cur.week, day: cur.day, order: ex.order, text, pub }).catch(() => {});
-  box.querySelector('.tn-s').textContent = !text ? 'Notatka usunięta.' : pub ? 'Zapisano ✓ · klient zobaczy ją w zakładce Trener.' : 'Zapisano ✓ · tylko dla Ciebie.';
+  const st = box && box.querySelector('.tn-s'); if (st) st.textContent = !text ? 'Notatka usunięta.' : pub ? 'Zapisano ✓ · klient zobaczy ją w zakładce Trener.' : 'Zapisano ✓ · tylko dla Ciebie.';
+}
+/** po zapisie serii: czekająca notatka idzie do serwera (kolejka zachowuje kolejność: najpierw seria, potem notatka) */
+function tnFlush(ex){
+  const k = lnKey(ex), n = TNP[k]; if (!n || !lnHasSet(ex)) return;
+  lnSend(ex, k, n.text, n.pub, document.querySelector(`.tnote[data-tn="${ex.order}"]`));
+  if (!TNO[k]) tnRedraw(ex);
 }
 /** odpowiedź trPlan → wiersze planu w danych aplikacji i pamięci telefonu */
 function tpApply(r){
@@ -3341,10 +3600,10 @@ function tpApply(r){
   PLAN = DATA.plan; try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {}
 }
 /** tryb trenera: „− seria” / „+ seria” zmienia liczbę serii roboczych w planie (trPlan, tylko ta jednostka) */
-const liveSetsOk = ex => LIVE && !ex.own && !ex.skip && !isEmom(ex);
+const liveSetsOk = ex => LIVE && !ex.skip && !isEmom(ex);   // od 3.12 także własny trening klienta (trener prowadzi)
 const liveSetsMin = ex => Math.max(1, ...Object.keys(exLogs(ex)).filter(k => /^\d+$/.test(k) && +k > 0 && +k <= ex.sets).map(Number));
-const liveSetsBtns = ex => `<button type="button" class="ghost" data-tsets="${ex.order}" data-d="-1" ${ex.sets <= liveSetsMin(ex) ? 'disabled' : ''} aria-label="Usuń serię roboczą: ${esc(ex.name)}">− seria</button>` +
-  `<button type="button" class="ghost" data-tsets="${ex.order}" data-d="1" ${ex.sets >= SETS_MAX ? 'disabled' : ''} aria-label="Dodaj serię roboczą: ${esc(ex.name)}">+ seria</button>`;
+const liveSetsBtns = ex => `<button type="button" class="ghost" data-tsets="${ex.order}" data-d="-1" ${ex.sets <= liveSetsMin(ex) ? 'disabled' : ''} aria-label="Usuń serię roboczą: ${esc(ex.name)}">− seria w planie</button>` +
+  `<button type="button" class="ghost" data-tsets="${ex.order}" data-d="1" ${ex.sets >= SETS_MAX ? 'disabled' : ''} aria-label="Dodaj serię roboczą: ${esc(ex.name)}">+ seria w planie</button>`;
 function liveSets(b){
   const ex = curExs().find(x => x.order === +b.dataset.tsets); if (!ex) return;
   const n = ex.sets + Number(b.dataset.d);
@@ -3358,22 +3617,23 @@ function liveSets(b){
 /** „✎ zmień plan”: serie, powt., kg i RPE max ćwiczenia w planie (trPlan z live: bieżąca jednostka może być zaczęta), opcjonalnie też kolejne tygodnie */
 const tpPrev = ex => { const a = curExs(), i = a.findIndex(x => x.order === ex.order); return i > 0 && !isEmom(a[i - 1]) && !isEmom(ex) ? a[i - 1] : null; };
 const tpLinked = ex => { const p = tpPrev(ex); return !!(p && ex.circuit && p.circuit === ex.circuit); };
+const tpNext = () => { const c = $('#tp-next'); return !!(c && c.checked); };   // własny trening: bez „kolejnych tygodni”
 function openTPlan(order){
   const ex = curExs().find(x => x.order === order); if (!ex) return;
   const v = x => x === null || x === undefined ? '' : esc(String(typeof x === 'number' ? fmtKg(x) : x));
   openSheet(`<h2 id="sheet-t">Zmień plan</h2><p class="sub">${esc(ex.name)} · ${esc(ex.title || cur.day)}</p>
     <div class="ed-3"><label class="fl">Serie<input id="tp-sets" inputmode="numeric" value="${v(ex.sets)}"></label><label class="fl"><span id="tp-rl">Powt.</span><input id="tp-reps" value="${v(secOf(ex.reps))}"></label><label class="fl"><span class="kl">Kg</span><input id="tp-kg" inputmode="decimal"></label></div>
-    ${kindSeg(loadKind(ex.kg), timeUnit(ex.reps) === 's')}
+    ${kindSeg(loadKind(ex.kg), tmOf(ex.reps))}
     ${prioSeg(ex.prio)}
     ${tpPrev(ex) ? linkBtn(tpPrev(ex), tpLinked(ex)) : ''}
     <label class="fl">RPE max (puste = bez)<input id="tp-rpe" inputmode="decimal" value="${v(ex.rpe)}"></label>
     <label class="fl">Tempo (np. 3-1-X-0, puste = bez)<input id="tp-tempo" autocomplete="off" maxlength="9" value="${ex.tempo ? esc(tempoTxt(ex.tempo)) : ''}"></label>
-    <label class="chk"><input type="checkbox" id="tp-next"> Także kolejne tygodnie tej jednostki (kg o tę samą różnicę)</label>
+    ${ex.own ? '' : '<label class="chk"><input type="checkbox" id="tp-next"> Także kolejne tygodnie tej jednostki (kg o tę samą różnicę)</label>'}
     <p class="hint" id="tp-err" role="alert" hidden></p>
     <button type="button" class="btn p" id="tp-ok">Zapisz w planie</button>
     <button type="button" class="btn" data-close>Anuluj</button>`);
   const kind = bindKind($('#tp-kg'), $('#tp-reps'), $('#tp-rl'));
-  kind.set(loadKind(ex.kg), timeUnit(ex.reps) === 's', ex.kg);
+  kind.set(loadKind(ex.kg), tmOf(ex.reps), ex.kg);
   const pri = bindPrio(ex.prio, tpLinked(ex));
   $('#tp-ok').onclick = () => {
     const err = t => { const e = $('#tp-err'); e.textContent = t; e.hidden = false; };
@@ -3385,10 +3645,10 @@ function openTPlan(order){
     const lk = tpPrev(ex) && pri.link() !== tpLinked(ex) ? linkChanges(curExs(), ex.order, pri.link()) : [];
     const exs = [ch];
     lk.forEach(x => { const o = exs.find(y => y.order === x.order); if (o) o.circuit = x.circuit; else exs.push(x); });
-    if (Object.keys(ch).length < 2 && exs.length < 2 && !$('#tp-next').checked) { closeSheet(); return; }
+    if (Object.keys(ch).length < 2 && exs.length < 2 && !tpNext()) { closeSheet(); return; }
     if (navigator.onLine === false) return err('Bez sieci planu nie zmienisz. Serie zapisują się dalej.');
     const b = $('#tp-ok'); b.disabled = true; b.textContent = 'Zapisuję…';
-    call('trPlan', LIVE, { week: cur.week, day: cur.day, live: true, next: $('#tp-next').checked, ex: exs.filter(x => Object.keys(x).length > 1) }).then(r => {
+    call('trPlan', LIVE, { week: cur.week, day: cur.day, live: true, next: tpNext(), ex: exs.filter(x => Object.keys(x).length > 1) }).then(r => {
       tpApply(r); closeSheet(); renderTrening();
       const w = (r.weeks || []).length; toast(!r.n ? 'Bez zmian.' : 'Plan zmieniony' + (w > 1 ? ' (ten tydzień i ' + (w - 1) + ' ' + plural(w - 1, 'kolejny', 'kolejne', 'kolejnych') + ').' : '.'));
     }).catch(e => { b.disabled = false; b.textContent = 'Zapisz w planie'; err(e.message); });
@@ -3434,6 +3694,7 @@ function ordApply(r){
     const pre = cur.week + '|' + cur.day + '|', remap = m => { const out = {}; Object.keys(m).forEach(k => { const o = k.indexOf(pre) === 0 ? Number(k.slice(pre.length)) : NaN; out[o in mp ? pre + mp[o] : k] = m[k]; }); return out; };
     [[SWK, swGet], [ENK, enGet], [FK, foldGet]].forEach(([k, get]) => { try { localStorage.setItem(k, JSON.stringify(remap(get()))); } catch (e) {} });
     const t = remap(TND); Object.keys(TND).forEach(k => delete TND[k]); Object.assign(TND, t); LN = remap(LN);
+    const tp = remap(TNP); Object.keys(TNP).forEach(k => delete TNP[k]); Object.assign(TNP, tp);
   }
   PLAN = DATA.plan; try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {}
 }
@@ -3468,6 +3729,11 @@ if (LIVE) {
     const tp = e.target.closest('[data-tplan]'); if (tp) return openTPlan(+tp.dataset.tplan);
     const ts = e.target.closest('[data-tsets]'); if (ts) return liveSets(ts);
     const box = e.target.closest('.tnote'); if (!box) return;
+    const tx = curExs().find(x => x.order === +box.dataset.tn);
+    if (tx && e.target.closest('[data-tno]')) { TNO[lnKey(tx)] = 1; return tnRedraw(tx, true); }
+    if (tx && e.target.closest('[data-tnc]')) { const k = lnKey(tx), v = box.querySelector('textarea').value.trim(), d = TND[k]; delete TND[k];
+      if (d && v !== String(liveNoteOf(tx).text || '').trim()) { TND[k] = d; toast('Notatka niezapisana: dotknij „Zapisz” albo wyczyść pole.'); return; }
+      delete TNO[k]; return tnRedraw(tx); }
     const p = e.target.closest('[data-tnp]');
     if (p) { box.querySelectorAll('[data-tnp]').forEach(x => x.setAttribute('aria-pressed', String(x === p)));
       const ex = curExs().find(x => x.order === +box.dataset.tn); if (ex) TND[lnKey(ex)] = { text: box.querySelector('textarea').value, pub: p.dataset.tnp === '1' };
@@ -3526,7 +3792,11 @@ function effInner(rpe, st){
   return `<i class="d ${EFF[q].c}" aria-hidden="true"></i><b>${esc(txt)}</b>`;
 }
 const effLabel = (rpe, st) => st === 'x' ? 'nieudana' : st && lightOf(rpe) ? EFF[lightOf(rpe)].label + (SIMPLE ? '' : ', RPE ' + fmtKg(num(rpe))) : 'bez oceny';
-const effBtn = (rpe, st) => `<button type="button" class="ef" aria-label="Jak ciężko: ${effLabel(rpe, st)} – dotknij, aby ocenić">${effInner(rpe, st)}</button>`;
+// etykieta zaczyna się od widocznego napisu (WCAG 2.5.3: sterowanie głosem „dotknij oceń”)
+const effAria = (rpe, st) => { const q = st ? lightOf(rpe) : '';
+  const vis = st === 'x' ? (SIMPLE ? 'nieudana' : 'fail') : !q ? 'oceń' : SIMPLE ? EFF[q].label : SCALE === 'RIR' ? 'RIR ' + fmtKg(rirOfRpe(rpe)) : fmtKg(num(rpe));
+  return vis + ', jak ciężko: ' + effLabel(rpe, st) + ' – dotknij, aby ocenić'; };
+const effBtn = (rpe, st) => `<button type="button" class="ef" aria-label="${esc(effAria(rpe, st))}">${effInner(rpe, st)}</button>`;
 /**
  * dokładne RPE w zakresie światła (tylko PRO, przy zaznaczonym świetle); RIR = 10 − RPE.
  * wide = ćwiczenie A albo bój: przy 🟢 także 5–6,5 (lib effFine); oly = bój: dopisek, że bardzo lekko otwiera „max dziś”
@@ -3559,12 +3829,46 @@ function sdSync(row){
 }
 /** powtórzenia do tonażu z wiersza: L + P przy stronach, inaczej pole .reps */
 const rowTonReps = r => { const a = r.querySelector('.sdl'), b = r.querySelector('.sdr'); if (a && b) { const l = num(fv(a)), p = num(fv(b)); if (isNum(l) && isNum(p)) return l + p; } return num(fv(r.querySelector('.reps'))); };
+/* ---------- masa ciała w seriach (4.12): plan bez kg (np. dipy) → „BW” z wyboru klienta albo z ostatniego razu ----------
+ * Wybór „⋯ → Masa ciała (BW)” / „Z ciężarem (kg)” zapamiętany po nazwie ćwiczenia w bw_<klucz>, więc działa też w kolejnych tygodniach. */
+function bwPrefs(){ try { return JSON.parse(localStorage.getItem('bw_' + KEY) || '{}') || {}; } catch (e) { return {}; } }
+const bwName = ex => String(ex.name || '').trim().toLowerCase();
+/** co klient robił w tym ćwiczeniu: 'bw' / 'kg' (liczba) w tej jednostce, inaczej ostatnim razem; '' = nic nie wiadomo (puste kg) */
+function bwSeen(ex){
+  const kinds = Object.entries(exLogs(ex)).filter(([k]) => workSet(k)).map(([, l]) => l.kg).filter(v => !blank(v) && String(v).trim() !== '');
+  if (kinds.some(v => loadKind(v) === 'bw')) return 'bw';
+  if (kinds.some(v => loadKind(v) === 'kg')) return 'kg';
+  const t = lastTop(DATA ? DATA.logs : [], ex.name, cur.week, cur.day), v = t ? String(t.kg).trim() : '';
+  return !v || v === 'NaN' ? '' : loadKind(v) === 'bw' ? 'bw' : loadKind(v) === 'kg' ? 'kg' : '';
+}
+/** ciężar z planu do pustych pól serii roboczych: ex.kg albo „BW” / '' wg wyboru klienta (lib bwPlan); bez historii BW domyślnie (lib bwDefault) */
+function planKg(ex){
+  if (!bwSwitch(ex.kg) || isOly(ex)) return ex.kg;
+  const p = bwPrefs()[bwName(ex)];
+  return bwPlan(ex.kg, p === undefined ? undefined : !!p, bwSeen(ex), !isEmom(ex) && bwDefault(ex.prio, ex.reps));
+}
+/** pozycja w „⋯”: 'on' = przełącz na BW, 'off' = na kg, '' = bez (liczba albo guma w planie, bój, EMOM, pominięte) */
+const bwOpt = ex => !bwSwitch(ex.kg) || isOly(ex) || isEmom(ex) || (ex.skip && !ex.sets) ? '' : loadKind(planKg(ex)) === 'bw' ? 'off' : 'on';
+/** „⋯ → Masa ciała / Z ciężarem”: zapamiętuje wybór, zmienia podpowiedzi pustych serii i kg zapisanych serii (BW ↔ puste, zapis od razu) */
+function bwSet(ex, on){
+  const all = bwPrefs(); all[bwName(ex)] = on ? 1 : 0;
+  try { localStorage.setItem('bw_' + KEY, JSON.stringify(all)); } catch (e) {}
+  document.querySelectorAll(`.set[data-o="${ex.order}"]:not(.lk)`).forEach(r => {
+    if (r.dataset.k === 'w' || r.dataset.k === 'd') return;
+    const i = r.querySelector('.kg'); if (!i) return;
+    const v = i.value.trim();
+    if (!r.dataset.st) { if (v === '' || loadKind(v) === 'bw') { i.value = ''; setPh(i, on ? 'BW' : ''); } return; }
+    if (on && v === '') { i.value = 'BW'; i.dispatchEvent(new Event('change', { bubbles: true })); }
+    else if (!on && loadKind(v) === 'bw') { i.value = ''; setPh(i, ''); i.dispatchEvent(new Event('change', { bubbles: true })); }
+  });
+  toast(on ? ex.name + ': masa ciała (BW).' : ex.name + ': z ciężarem, wpisz kg.');
+}
 function rowHtml(ex, set, kind, def){
   const cls = SIMPLE ? 'simple' : '';
   const l = getLog(ex, set) || {}, d = def || {};
   // pole puste + propozycja (z planu, z poprzedniej serii, drop ~80%) jako szary placeholder; zapisana seria = wartość z Logu
   const kg = blank(l.kg) ? '' : l.kg, reps = blank(l.powt) ? '' : l.powt;
-  const kgP = kind === 'p' ? ex.kg : (blank(d.kg) ? '' : d.kg);
+  const kgP = kind === 'p' ? planKg(ex) : (blank(d.kg) ? '' : d.kg);
   const rr = kind === 'p' || kind === 'x' ? repRange(ex.reps) : null;          // zakres „8-12”: podpowiedź „8–12” bez wartości, klient wpisuje, ile zrobił
   const repsP = kind === 'p' ? (rr ? '' : repsDefault(ex.reps) || '') : (blank(d.reps) ? '' : d.reps);
   const fail = /FAIL/.test(l.typ || ''), st = l.wykonane !== 'TAK' ? '' : fail ? 'x' : 'ok';
@@ -3574,7 +3878,7 @@ function rowHtml(ex, set, kind, def){
   const kgIn = `<input inputmode="decimal" class="kg${blank(kgP) ? '' : ' ph'}" value="${esc(fmtKg(kg))}"${phAttr(kgP, 'kg')} aria-label="kg">`;
   const rl = repsLabel(ex.reps);                                               // ćwiczenie na czas („30 s”): w polu sekundy zamiast powtórzeń
   const sd = sidesRow(ex, kind);                                               // „/str” (1.12): lewa i prawa osobno, Log.strony; ukryte pole .reps = słabsza strona
-  const repsIn = `<input inputmode="decimal" class="reps${blank(repsP) ? '' : ' ph'}${sd ? ' sdh' : ''}" value="${esc(fmtKg(reps))}"${phAttr(repsP, rr && blank(repsP) ? rr.lo + '–' + rr.hi : rl)}${sd ? ' tabindex="-1" aria-hidden="true"' : ''} data-u="${rl}"${rr ? ` data-rr="${rr.lo}–${rr.hi}"` : ''} aria-label="${rl === 'powt.' ? 'powtórzenia' : rl === 'min' ? 'minuty' : 'sekundy'}">`;
+  const repsIn = `<input inputmode="decimal" class="reps${blank(repsP) ? '' : ' ph'}${sd ? ' sdh' : ''}" value="${esc(fmtKg(reps))}"${phAttr(repsP, rr && blank(repsP) ? rr.lo + '–' + rr.hi : rl)}${sd ? ' tabindex="-1" aria-hidden="true"' : ''} data-u="${rl}"${rr ? ` data-rr="${rr.lo}–${rr.hi}"` : ''} aria-label="${rl === 'powt.' ? 'powtórzenia' : rl === 'min' ? 'minuty' : rl === 'metry' ? 'metry' : 'sekundy'}">`;
   // seria na czas („45 s”): niezapisana = przycisk stopera ▶ (pole sekund schowane, „Wpiszę ręcznie” je pokazuje); zapisana = zwykłe pole
   const goal = kind !== 'w' && !isOly(ex) ? stwGoal(ex.reps) : null;
   let sdIn = '';
@@ -3599,7 +3903,7 @@ function rowHtml(ex, set, kind, def){
       <div class="n">${num0}${lk ? ik('lock', 'lkm') : ''}</div>
       ${kgIn}
       ${repsIn}
-      <button type="button" class="lt ${queued(ex, set) ? 'pend' : ''}" aria-label="Ocena: ${q ? RATE[q].label : 'brak'} – dotknij, aby ocenić">${lightsHtml(q)}<small>${q ? RATE[q].label : 'oceń'}</small></button>
+      <button type="button" class="lt ${queued(ex, set) ? 'pend' : ''}" aria-label="${q ? RATE[q].label : 'oceń'}, ocena podejścia – dotknij, aby ocenić">${lightsHtml(q)}<small>${q ? RATE[q].label : 'oceń'}</small></button>
       ${camCell}
     </div>`;
   const ez = kind !== 'w' && easySet(easyOf(ex), set) ? ' ez' : '';
@@ -3615,7 +3919,7 @@ function rowHtml(ex, set, kind, def){
 /** pole serii: wartość wpisana, a gdy puste — propozycja z placeholdera (z planu albo z poprzedniej serii) */
 const fv = el => !el ? '' : el.value.trim() !== '' ? el.value : (el.dataset.ph || '');
 const setPh = (el, v) => { v = v === undefined || v === null ? '' : String(v); el.dataset.ph = v; el.placeholder = v || (el.classList.contains('kg') ? 'kg' : el.dataset.rr || el.dataset.u || 'powt.'); el.classList.toggle('ph', !!v); };
-const setLabel = (set, kind) => (kind === 'w' || kind === 'd' || SIMPLE) ? set : 'S' + set;
+const setLabel = set => set;   // numer serii taki sam w PROSTYM i PRO (5.12, kajet: dawniej „S1” w PRO); rozgrzewka R1…, drop D1… przychodzą już z literą
 /** proponowana rozgrzewka (lib warmupSets): tylko ćwiczenie główne (A) z liczbą kg w planie, nie na czas */
 const warmPlan = ex => ex.prio !== 'A' || timeUnit(ex.reps) || (ex.skip && !ex.sets) ? []
   : window.TL.warmupSets(num(ex.kg), repsDefault(ex.reps), { bar: BAR, oly: isOly(ex), noBar: window.TL.noBar(ex.name) });
@@ -3630,7 +3934,10 @@ function openMore(ex){
   const sk = ex.skip, gone = sk && !ex.sets;
   openSheet(`<h2 id="sheet-t">${esc(ex.name)}</h2><p class="sub">Więcej akcji</p>
     <div class="opts act">
-      <button type="button" class="opt" data-mnote="${ex.order}"><i aria-hidden="true">${ik('edit')}</i>Komentarz do ćwiczenia</button>
+      ${fixRows(ex).length ? `<button type="button" class="opt" data-mfix="${ex.order}"><i aria-hidden="true">${ik('edit')}</i>Popraw zapisane serie<small>kg, powtórzenia, ocena</small></button>` : ''}
+      ${bwOpt(ex) ? `<button type="button" class="opt" data-mbw="${bwOpt(ex)}"><i aria-hidden="true">${ik('swap')}</i>${bwOpt(ex) === 'on' ? 'Masa ciała (BW)<small>bez ciężaru, np. dipy, podciąganie</small>' : 'Z ciężarem (kg)<small>wpiszesz kg w seriach</small>'}</button>` : ''}
+      ${LIVE ? `<button type="button" class="opt" data-mplan="${ex.order}"><i aria-hidden="true">${ik('cal')}</i>Zmień plan…<small>serie, powt., kg, RPE, tempo</small></button>` : ''}
+      <button type="button" class="opt" data-mnote="${ex.order}"><i aria-hidden="true">${ik('reply')}</i>Komentarz do ćwiczenia</button>
       ${SWAP && !gone && (!ex.swap || (LIVE && ex.led)) ? `<button type="button" class="opt" data-swap="${ex.order}"><i aria-hidden="true">${ik('swap')}</i>${LIVE && ex.led ? 'Zmień ćwiczenie<small>trening bez planu: na stałe w tej jednostce</small>' : 'Zamień ćwiczenie'}</button>` : ''}
       ${exTempo(ex) && tempoSaved(ex) ? `<button type="button" class="opt" data-tmpm="${ex.order}"><i aria-hidden="true">${ik('timer')}</i>${tempoMiss(ex) ? '<span>Tempo jednak wyszło</span><small>cofa znacznik dla trenera</small>' : '<span>Tempo nie wyszło</span><small>trener zobaczy to przy seriach</small>'}</button>` : ''}
       ${SIMPLE && !gone && document.querySelector(`[data-drop="${ex.order}"][hidden]`) ? `<button type="button" class="opt" data-mdrop="${ex.order}"><i aria-hidden="true">${ik('easier')}</i>Dodaj drop set<small>od razu lżej, do zmęczenia</small></button>` : ''}
@@ -3644,10 +3951,28 @@ function openMore(ex){
   on('[data-skip]', () => openSkip(ex));
   on('[data-del]', () => openDel(ex));
   on('[data-mnote]', () => openNote(ex));
+  on('[data-mfix]', () => fixOn(ex));
+  on('[data-mplan]', () => openTPlan(ex.order));
+  const bwTo = bwOpt(ex) === 'on';
+  on('[data-mbw]', () => bwSet(ex, bwTo));
   on('[data-mdrop]', () => { const d = document.querySelector(`[data-drop="${ex.order}"]`); if (d) { d.hidden = false; d.click(); } });
   on('[data-tmpm]', () => setTempoMiss(ex, !tempoMiss(ex)));
   on('[data-mcirc]', () => circSet(ex, circOpt(ex) === 'on'));
 }
+/* ---------- „⋯ → Popraw zapisane serie” (4.12, U1 przeglądu UX): jedno wejście do poprawek ----------
+ * Zapis zostaje jak był (zmiana liczby w zapisanej serii zapisuje ją od razu); tryb tylko pokazuje, co da się poprawić:
+ * przerywana ramka pól zapisanych serii (.card.fix) i pasek z „Gotowe”. Seria trenera w treningu z trenerem (.lk) bez ramki. */
+const fixRows = ex => [...document.querySelectorAll(`.set[data-o="${ex.order}"]:not(.lk)`)].filter(r => r.dataset.st);
+function fixOn(ex){
+  const c = document.querySelector(`.card[data-card="${ex.order}"]`); if (!c || !fixRows(ex).length) return;
+  if (c.classList.contains('fold')) setFold(ex.order, false, false);
+  document.querySelectorAll('.card.fix').forEach(x => fixOff(x));
+  c.classList.add('fix');
+  c.querySelector('.sets').insertAdjacentHTML('beforebegin', `<div class="fixb" role="status"><span>Dotknij liczby, zmiana zapisze się od razu.</span><button type="button" class="btn sm" data-fixok>Gotowe</button></div>`);
+  c.querySelector('[data-fixok]').onclick = () => fixOff(c);
+  c.querySelector('.fixb').scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+}
+function fixOff(c){ c.classList.remove('fix'); const b = c.querySelector('.fixb'); if (b) b.remove(); }
 /* ---------- łączenie po fakcie we własnym treningu (28.11.2026): „⋯ → Połącz z poprzednim / Rozłącz z poprzednim” ----------
  * Tylko własny trening klienta (row.own), niezakończony (bez Sesji), także w trakcie; zmienia tylko obwód (lib circuitLink) → setObwod. */
 const circPrev = ex => { const a = curExs(), i = a.findIndex(x => x.order === ex.order); return i > 0 ? a[i - 1] : null; };
@@ -3767,13 +4092,13 @@ function card(ex, tag){
     ${skipLine}`;
   if (gone) return top + noteBox + '</div></div>';
   return top + `
-    <div class="rx">${prioHide ? '' : `<span class="badge ${ex.prio} bp">${prioTxt}</span>`}${SIMPLE ? rxSimple(ex) : rxPro(ex)}${tempoBadge(ex)}${LIVE && !ex.own ? `<button type="button" class="tplan" data-tplan="${ex.order}" aria-label="Zmień plan: ${esc(ex.name)}">${ik('edit')} zmień plan</button>` : ''}</div>
+    <div class="rx">${prioHide ? '' : `<span class="badge ${ex.prio} bp">${prioTxt}</span>`}${SIMPLE ? rxSimple(ex) : rxPro(ex)}${tempoBadge(ex)}${LIVE ? `<button type="button" class="tplan" data-tplan="${ex.order}" aria-label="Zmień plan: ${esc(ex.name)}">${ik('edit')} zmień plan</button>` : ''}</div>
     ${tempoBox(ex)}
+    ${ex.note ? `<div class="note"><span class="note-h">Od trenera</span>${esc(ex.note)}</div>` : ''}
     ${lastLine(ex)}
     ${SIMPLE ? hintSimple(ex) : ''}
     ${easyLine(ex)}
     ${dropInfo}
-    ${ex.note ? `<div class="note">${esc(ex.note)}</div>` : ''}
     ${emom ? emomBox(ex) : ''}
     ${warmLine}
     ${head}
@@ -3925,11 +4250,12 @@ function nextDraft(){
 const nuKg = v => typeof v === 'number' ? fmtKg(v) : String(v === null || v === undefined ? '' : v);
 function nuRow(it, i){
   const kg = it.kg === '' ? '' : it.up && typeof it.was === 'number' ? fmtKg(it.was) + ' → ' + fmtKg(it.kg) + ' kg' : typeof it.kg === 'number' ? fmtKg(it.kg) + ' kg' : nuKg(it.kg);
-  const ch = typeof it.kg === 'number' && typeof it.was === 'number' && it.kg !== it.was ? (it.kg > it.was ? '+' : '−') + fmtKg(Math.abs(it.kg - it.was)) : '=';
-  const today = it.lights.length ? 'dziś ' + (it.lights.every(q => q === 'L') ? 'same 🟢' : it.lights.map(q => NU_EMO[q] || '·').join(' ')) : '';
+  const ch = typeof it.kg === 'number' && typeof it.was === 'number' && it.kg !== it.was ? (it.kg > it.was ? '+' : '−') + fmtKg(Math.abs(it.kg - it.was)) + ' kg' : 'bez zmian';   // słowem, nie „=” (U23 przeglądu UX)
+  const rated = it.lights.filter(q => NU_EMO[q]), nr = it.lights.length - rated.length;
+  const today = !it.lights.length ? '' : !rated.length ? 'dziś bez ocen' : 'dziś ' + (rated.every(q => q === 'L') ? 'same 🟢' : rated.map(q => NU_EMO[q]).join(' ')) + (nr ? ' + ' + nr + ' bez oceny' : '');
   const sub = [it.sets + '×' + it.reps, kg, !blank(it.rpe) ? (SCALE === 'RIR' ? 'RIR ' + fmtKg(rirOfRpe(it.rpe)) : 'RPE ' + fmtKg(it.rpe)) : '', today].filter(Boolean).join(' · ');
   const v = x => esc(nuKg(x));
-  return `<div class="nu" data-nu="${i}"><button type="button" aria-expanded="${!!it.open}"><b>${esc(it.name)}</b><span class="ch${ch === '=' ? ' eq' : ''}">${ch}</span><small>${esc(sub)}</small></button>` +
+  return `<div class="nu" data-nu="${i}"><button type="button" aria-expanded="${!!it.open}"><b>${esc(it.name)}</b><span class="ch${ch === 'bez zmian' ? ' eq' : ''}">${ch}</span><small>${esc(sub)}</small></button>` +
     (it.open ? `<div class="ed-4"><label class="fl">Serie<input data-f="sets" inputmode="numeric" value="${v(it.sets)}"></label><label class="fl">Powt.<input data-f="reps" value="${v(it.reps)}"></label>` +
       `<label class="fl">Kg<input data-f="kg" inputmode="decimal" value="${v(it.kg)}"></label><label class="fl">RPE<input data-f="rpe" inputmode="decimal" value="${v(it.rpe)}" placeholder="—"></label></div>` : '') + '</div>';
 }
@@ -3988,10 +4314,10 @@ function refreshAll(o, saved){
   foldSum(o); placeStep(o);
   const emom = !!document.querySelector(`.emom[data-emom="${o}"]`);            // EMOM: rund bywa więcej niż w planie, bez samozwijania
   if (saved && !emom && cardDone(o)) setTimeout(() => {   // ostatnia seria zapisana (ćwiczenie właśnie zrobione) → zwiń i pokaż następne, także po ręcznym rozwinięciu
-    if (!cardDone(o)) return;
+    if (!cardDone(o) || document.querySelector(`.allq[data-allq="${o}"]`)) return;   // pytanie „Jak ciężko było?” czeka na odpowiedź
     setFold(o, true);
     const next = document.querySelector(`.card[data-card="${o}"]`) && document.querySelector(`.card[data-card="${o}"]`).nextElementSibling;
-    if (next && next.classList.contains('card')) next.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (next && next.classList.contains('card')) next.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
   }, 900);
 }
 /* kolejne serie jak poprzednia: niezrobione serie robocze po tej przejmują jej kg i powt. (tylko pola automatyczne, szare) */
@@ -4040,8 +4366,12 @@ const cardDone = o => { const c = document.querySelector(`.card[data-card="${o}"
 function foldSum(o){
   const s = document.querySelector(`.card[data-card="${o}"] .fsum`); if (!s) return;
   if (s.closest('.card').classList.contains('skip')) { s.textContent = 'pominięte'; return; }
-  const w = work(o), done = w.filter(r => r.dataset.st), ton = done.reduce((a, r) => { const kg = num(fv(r.querySelector('.kg'))), n = rowTonReps(r); return a + (r.dataset.st === 'ok' && isNum(kg) && isNum(n) && !(r.querySelector('.reps').dataset.u || '').match(/sek|min/) ? kg * n : 0); }, 0);
-  s.innerHTML = done.length + ' z ' + w.length + ' ' + plural(w.length, 'serii', 'serii', 'serii') + (ton ? ' · ' + fmtKg(Math.round(ton)) + ' kg' : '') + (cardDone(o) ? ' · ✓' : '') + (document.querySelector(`.rec[data-o="${o}"]`) ? (document.querySelector(`.rec.first[data-o="${o}"]`) ? ' · ' + ik('star') + ' pierwszy wynik' : ' · ' + ik('star') + ' rekord') : '');
+  // tonaż tylko z powtórzeń; na czas bez sumy, dystans (1.12) jako suma metrów, nie kg × m (UX-02 Antigravity, 4.12)
+  const w = work(o), done = w.filter(r => r.dataset.st), unit = r => (r.querySelector('.reps') || { dataset: {} }).dataset.u || 'powt.';
+  const ok = done.filter(r => r.dataset.st === 'ok');
+  const ton = ok.reduce((a, r) => { const kg = num(fv(r.querySelector('.kg'))), n = rowTonReps(r); return a + (unit(r) === 'powt.' && isNum(kg) && isNum(n) ? kg * n : 0); }, 0);
+  const dist = ok.reduce((a, r) => { const m = num(fv(r.querySelector('.reps'))); return a + (unit(r) === 'metry' && isNum(m) ? m : 0); }, 0);
+  s.innerHTML = done.length + ' z ' + w.length + ' ' + plural(w.length, 'serii', 'serii', 'serii') + (ton ? ' · ' + fmtKg(Math.round(ton)) + ' kg' : '') + (dist ? ' · ' + fmtKg(Math.round(dist)) + ' m' : '') + (cardDone(o) ? ' · ✓' : '') + (document.querySelector(`.rec[data-o="${o}"]`) ? (document.querySelector(`.rec.first[data-o="${o}"]`) ? ' · ' + ik('star') + ' pierwszy wynik' : ' · ' + ik('star') + ' rekord') : '');
 }
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** płynna zmiana wysokości karty przy zwijaniu i rozwijaniu; stan (klasa fold) zmienia się od razu, animuje się tylko wysokość */
@@ -4100,6 +4430,8 @@ function sekBind(){
   document.querySelectorAll('.sek-h').forEach(b => b.onclick = () => { const r = SKS.find(x => x.i === +b.dataset.sek); if (r) { sekSet(r, !sekShut(r)); stickDraw(); } });
   sekDraw();
 }
+// „⋯” jednostki (U5, U6, U17 przeglądu UX 3.12): pozycje w grupach (ten trening · dalej · koniec), puste grupy znikają, między grupami cienka linia
+const optGroups = gs => gs.map(g => g.filter(Boolean).join('')).filter(Boolean).join('<hr class="osep">');
 /* ---------- tryb skupienia (lib focusSteps, focusStart): wszystkie karty zostają w DOM, widać jeden krok; przełącznik pod „⋯” górnego paska, wybór w fx_<klucz> ---------- */
 const FXK = 'fx_' + KEY;
 let FX = false, FXI = null, FXU = '', FXM = false;                // włączony, numer kroku (liczba kroków = podsumowanie), jednostka, której dotyczy krok, klient sam zmienił krok
@@ -4154,8 +4486,9 @@ function fxDraw(){
   if (FXU !== u || FXI === null) { FXU = u; FXI = sessDone(cur.week, cur.day) ? 0 : focusStart(steps, done); }
   FXI = Math.max(0, Math.min(FXI, steps.length));
   const st = steps[FXI], show = st ? st.orders : [], pos = o => exs.findIndex(ex => ex.order === o) + 1;
+  // „Trener skomentował” (notesCard): na pierwszym kroku i na kroku, na którym klient wszedł, dopóki sam nie przejdzie dalej (FXM)
   [...$('#main').children].forEach(e => {
-    const keep = e === bar || e.id === 'fx-nav' || e.id === 'unote' && FXI === 0 || (st ? e.matches('.card[data-card]') && show.includes(+e.dataset.card) || e.matches('.grp') && e.dataset.grp === st.grp
+    const keep = e === bar || e.id === 'fx-nav' || e.id === 'unote' && FXI === 0 || e.matches('.cnote') && (FXI === 0 || !FXM) || (st ? e.matches('.card[data-card]') && show.includes(+e.dataset.card) || e.matches('.grp') && e.dataset.grp === st.grp
       : e.matches('.card.sess, .own-add, .ed-rm'));
     e.classList.toggle('fx-off', !keep);
   });
@@ -4250,7 +4583,7 @@ function tlCoach(ex){
   const nm = String(swName(ex)).trim().toLowerCase(), n = cnAll().find(x => x.kind === 'L' && x.ex.toLowerCase() === nm);
   const how = document.querySelector(`#main .card[data-card="${ex.order}"] .infb:not(span)`), a = how && how.matches('a[href]');   // jeden film = prawdziwy link: iPad (Safari) nie otwiera nowej karty z a.click() wywołanego przez inny przycisk
   if (!n && !how) return '';
-  return `<section class="tr-c"><div class="tr-h">Od trenera</div>${n ? `<p class="tr-q">${n.lines.map(l => esc((l.t ? l.t + ' ' : '') + l.txt)).join('<br>')}<small>${n.video ? 'do filmu' : 'do serii ' + esc(n.set)} · ${n.date ? weekday(n.date) + ' ' + ddmm(n.date) : ''}</small></p>` : ''}
+  return `<section class="tr-c"><div class="tr-h">${n ? unitWord('Od trenera', 'Twój komentarz') : unitWord('Od trenera', 'Ćwiczenie')}</div>${n ? `<p class="tr-q">${n.lines.map(l => esc((l.t ? l.t + ' ' : '') + l.txt)).join('<br>')}<small>${n.video ? 'do filmu' : 'do serii ' + esc(n.set)} · ${n.date ? weekday(n.date) + ' ' + ddmm(n.date) : ''}</small></p>` : ''}
     ${how ? `${a ? `<a class="tr-how" id="tr-how" href="${esc(how.getAttribute('href'))}" target="_blank" rel="noopener">` : '<button type="button" class="tr-how" id="tr-how">'}<i aria-hidden="true">${ik('how')}</i><span><b>Jak wykonać</b><small>${how.matches('[data-fx]') ? 'zdjęcia i opis' : 'film'}</small></span>${a ? '</a>' : '</button>'}` : ''}</section>`;
 }
 [TL_MQ, TL_WIDE].forEach(m => m.addEventListener('change', () => { if (TAB === 'trening') fxDraw(); }));
@@ -4307,11 +4640,11 @@ function setState(row, st, pend){
     const q = st ? row.dataset.rate : '';
     lt.innerHTML = lightsHtml(q) + '<small>' + (q ? RATE[q].label : 'oceń') + '</small>';
     lt.classList.toggle('pend', !!pend);
-    lt.setAttribute('aria-label', 'Ocena: ' + (q ? RATE[q].label : 'brak') + (pend ? ' (czeka na zapis)' : '') + ' – dotknij, aby ocenić');
+    lt.setAttribute('aria-label', (q ? RATE[q].label : 'oceń') + ', ocena podejścia' + (pend ? ' (czeka na zapis)' : '') + ' – dotknij, aby ocenić');
     return;
   }
   const ef = row.querySelector('.ef');
-  if (ef) { ef.innerHTML = effInner(row.dataset.rpe, st); ef.setAttribute('aria-label', 'Jak ciężko: ' + effLabel(row.dataset.rpe, st) + ' – dotknij, aby ocenić'); }
+  if (ef) { ef.innerHTML = effInner(row.dataset.rpe, st); ef.setAttribute('aria-label', effAria(row.dataset.rpe, st)); }
   btn.textContent = st === 'x' ? '✕' : '✓';
   btn.classList.toggle('pend', !!pend);
   btn.setAttribute('aria-label', 'Seria ' + STATE_TXT[st] + (pend ? ' (czeka na zapis)' : ''));
@@ -4405,7 +4738,8 @@ function bindRow(row, ex, s0){
     if (st) followRow(row);
     refreshStats(); updateSug(ex, !!st); recAll(); refreshAll(ex.order, !!st && !wasDone);
     if (inGrp) { if (!was && st && kind !== 'w') grpAfter(ex); else grpDraw(grpOf(ex.order).id); }
-    send('logSet', p).then(() => { if (row.dataset.st === st) setState(row, st); }).catch(() => {});
+    const tn = () => { if (LIVE && st) tnFlush(ex); };            // czekająca notatka trenera: dopiero po serii (online) albo za nią w kolejce
+    send('logSet', p).then(() => { if (row.dataset.st === st) setState(row, st); tn(); }).catch(tn);
     const em = document.querySelector(`.emom[data-emom="${ex.order}"]`); if (em && em._draw) em._draw();
     if (st && navigator.vibrate) navigator.vibrate(st === 'x' ? [30, 60, 30] : 30);
   };
@@ -4495,7 +4829,21 @@ function bind(exs, s0){
     const todo = [...document.querySelectorAll(`.set[data-o="${b.dataset.all}"][data-k="p"][data-st=""] .ok`)];
     todo.forEach(btn => btn.click());
     toast(todo.length ? 'Zapisano ' + todo.length + ' ' + plural(todo.length, 'serię', 'serie', 'serii') + '.' : 'Wszystkie serie są już zapisane.');
+    if (todo.length) allAsk(b, todo.map(x => x.closest('.set')));
   });
+  // jedno pytanie „Jak ciężko było?” po „✓ Wszystko jak w planie”: światło dla wszystkich tych serii naraz albo „Pomiń” (U25, 5.12)
+  const allAsk = (b, rows) => {
+    const o = b.dataset.all; document.querySelectorAll('.rate, .efp').forEach(x => x.remove());
+    b.insertAdjacentHTML('afterend', `<div class="efp allq" data-allq="${o}" role="group" aria-label="Jak ciężko było"><p>Jak ciężko było? Jedna ocena dla ${rows.length} serii.</p>` +
+      ['L', 'S', 'W'].map(k => `<button type="button" data-q="${k}"><i class="d ${EFF[k].c}" aria-hidden="true"></i><b>${EFF[k].label}</b><small>${effHint(k, false)}</small></button>`).join('') +
+      '<button type="button" class="ghost" data-q="">Pomiń</button></div>');
+    const box = b.nextElementSibling;
+    box.querySelectorAll('[data-q]').forEach(x => x.onclick = () => {
+      const k = x.dataset.q; box.remove();
+      if (k) rows.forEach(r => { if (r.dataset.st === 'ok' && r._save) r._save('ok', '', EFF[k].rpe); });
+      refreshAll(+o, true);                                            // zwinięcie zrobionej karty czekało na odpowiedź
+    });
+  };
   // ręczna zmiana kg / powt. w serii roboczej: wartość klienta (już nie szara) i przejście na kolejne serie z wartościami automatycznymi
   document.querySelectorAll('.sets').forEach(box => box.addEventListener('change', e => {
     const i = e.target.closest('.kg, .reps, .sdi'), row = i && i.closest('.set'); if (!row || (row.dataset.k !== 'p' && row.dataset.k !== 'x')) return;
@@ -4557,6 +4905,7 @@ function bind(exs, s0){
   const pk = $('#pk-on');   // „Zdejmij 1 trening z pakietu” (tylko „Prowadź”): przełącza na miejscu
   if (pk) pk.onclick = () => { PKG_ON = !PKG_ON; const h = pk.onclick; $('#pk-on').outerHTML = pkgLiveBox(curSess()); $('#pk-on').onclick = h; };
   $('#saveSess').onclick = () => {
+    if (endWarn()) return;
     stopRest(); wake(false);
     const s = curSess(), k = skey();
     const pains = {};
@@ -4589,6 +4938,37 @@ function bind(exs, s0){
     const after = off => { if (sum && !LIVE) homeGo(); render(); if (nx && !off) openNext(nx, sum, off); else if (sum) openDone(sum, off); else toast(off ? 'Brak sieci – zapiszę, gdy wróci połączenie.' : 'Zmiany zapisane.'); };
     send('logSession', p).then(() => after(false)).catch(() => after(true));
   };
+}
+/* „Zakończ i zapisz” przy niezapisanych seriach z planu (4.12, U20 przeglądu UX): pierwsze dotknięcie pokazuje, co zostało,
+ * z „Wróć do: …”, drugie („Zakończ mimo to”) zapisuje. Pominięte ćwiczenia i dodatkowe wiersze się nie liczą; poprawka zapisanej jednostki bez pytania. */
+function unsavedLeft(){
+  return curExs().filter(ex => !ex.skip && !document.querySelector(`.card.skip[data-card="${ex.order}"]`)).map(ex => {
+    const w = [...document.querySelectorAll(`.set[data-o="${ex.order}"][data-k="p"]`)];
+    return { ex, n: w.filter(r => !r.dataset.st).length, all: w.length };
+  }).filter(x => x.n);
+}
+function endWarn(){
+  const b = $('#saveSess'); if (!b || b.dataset.arm || curSess().id) return false;
+  const left = unsavedLeft(); if (!left.length) return false;
+  const li = left.slice(0, 5).map(x => `<li>${esc(x.ex.name)}: ${x.n} z ${x.all} ${plural(x.all, 'serii', 'serii', 'serii')}</li>`).join('') + (left.length > 5 ? `<li>i ${left.length - 5} więcej</li>` : '');
+  b.insertAdjacentHTML('beforebegin', `<div class="s-warn" role="alert"><b>Nie wszystko zapisane</b><ul>${li}</ul>
+    <button type="button" class="btn" id="sw-back">Wróć do: ${esc(left[0].ex.name)}</button></div>`);
+  b.dataset.arm = '1'; b.textContent = 'Zakończ mimo to';
+  $('#sw-back').onclick = () => { endUnarm(); unitGo(left[0].ex.order); };
+  b.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+  return true;
+}
+function endUnarm(){
+  const w = $('.s-warn'); if (w) w.remove();
+  const b = $('#saveSess'); if (b && b.dataset.arm) { delete b.dataset.arm; b.textContent = 'Zakończ i zapisz ' + unitWord('trening', 'jednostkę'); }
+}
+/** przejście do ćwiczenia: w trybie skupienia jego krok, w liście rozwinięta karta na górze ekranu */
+function unitGo(o){
+  if (fxOn()) { const i = focusSteps(curExs(), CIRC).findIndex(x => x.orders.includes(o)); if (i >= 0) return fxGo(i); }
+  sekOpen(o); setFold(o, false);
+  const c = document.querySelector(`.card[data-card="${o}"]`); if (!c) return;
+  const g = c.closest('.grp') || c;
+  window.scrollTo({ top: g.getBoundingClientRect().top + window.scrollY - 8, behavior: calm() ? 'auto' : 'smooth' });
 }
 // pole z wpisaną wartością: dotknięcie zaznacza całość, więc pierwsza cyfra nadpisuje zamiast dopisywać
 $('#main').addEventListener('focusin', e => { const i = e.target.closest('.set input'); if (i && i.value) setTimeout(() => { try { i.select(); } catch (er) {} }, 0); });
@@ -4838,6 +5218,32 @@ function vbtStage(file, ex, row, s0){
     pg.style.display = 'none'; abort.busy = false; abort.done = true; $('#vgo').disabled = false;
   };
 }
+/**
+ * duży film (3.12.2026, lib filmBig, próg 300 MB): zanim film pójdzie do kolejki, karta z rozmiarem, długością i „Jak przyciąć film”;
+ * „Wyślij taki” = go(), „Wybierz inny film” = etykieta pola pliku `pick`. Ponad 1 GB bez „Wyślij”. Mały film = go() od razu.
+ * hide = przyciski nagrania / wyboru schowane na czas karty (jeden główny przycisk na ekranie).
+ */
+function bigFilm(file, box, pick, hide, go){
+  const k = filmBig(file && file.size), over = k === 'over';
+  hide.forEach(el => { if (el) el.hidden = !!k; });
+  if (!k || !box) { if (box) box.innerHTML = ''; go(); return; }
+  const mb = filmSize(file.size);
+  box.innerHTML = `<div class="bigf${over ? ' over' : ''}" role="${over ? 'alert' : 'status'}"><b class="bt">${over ? 'Za duży film' : 'Duży film'}: ${mb}<span class="bfd"></span></b>
+    <p>${over ? 'Limit to 1 GB. Przytnij film do samej serii albo nagraj w 1080p i wybierz go jeszcze raz.'
+      : 'Wysyłka potrwa dłużej, a bez Wi‑Fi zużyje ok. ' + mb + ' internetu w telefonie. Trenerowi wystarczy samo powtórzenie: przycięty film będzie kilka razy mniejszy.'}</p>
+    <details class="bfh"${over ? ' open' : ''}><summary>Jak przyciąć film</summary><ol>
+      <li><b>iPhone:</b> Zdjęcia → ten film → Edytuj → przeciągnij żółte krawędzie do samego powtórzenia → Gotowe → „Zapisz jako nowy film”.</li>
+      <li><b>Android:</b> Galeria → film → Edytuj (ołówek) → Przytnij → Zapisz kopię.</li>
+      <li>Następnym razem: ustawienia aparatu → nagrywanie 1080p, 30 kl./s zamiast 4K. Trenerowi to wystarczy.</li></ol></details>
+    <div class="uact">${over ? '' : '<button type="button" class="btn p" id="bf-go">Wyślij taki</button>'}<label class="btn${over ? ' p' : ''}" for="${pick}">Wybierz inny film</label></div></div>`;
+  const url = URL.createObjectURL(file), v = document.createElement('video');   // długość z nagłówka pliku, bez odtwarzania
+  v.preload = 'metadata'; v.muted = true;
+  v.onloadedmetadata = () => { const t = filmTime(v.duration), el = box.querySelector('.bfd'); if (el && t) el.textContent = ' · ' + t; URL.revokeObjectURL(url); };
+  v.onerror = () => URL.revokeObjectURL(url);
+  v.src = url;
+  const b = box.querySelector('#bf-go');
+  if (b) b.onclick = () => { box.innerHTML = ''; hide.forEach(el => { if (el) el.hidden = false; }); go(); };
+}
 /** okno kamery serii: film na Drive, (PRO) analiza ścieżki i VBT z filmu, prędkość wpisana z urządzenia, np. Enode */
 function openCam(ex, row, s0){
   const set = setKey(row.dataset.s), l = getLog(ex, set) || {};
@@ -4854,6 +5260,7 @@ function openCam(ex, row, s0){
     <p class="sub" id="cam-tip" hidden>Nagraj z boku, cały talerz w kadrze, telefon nieruchomo na wysokości bioder. Lekki skos jest w porządku: prędkość i wysokość liczą się z ruchu w pionie. Analiza działa w telefonie, także bez sieci.</p>`}
     <label class="btn p">${l.film_link ? 'Nagraj nowy film' : 'Nagraj film'}<input type="file" accept="video/*" capture="environment" hidden id="cam-rec"></label>
     <label class="btn">Wybierz film z telefonu<input type="file" accept="video/*" hidden id="cam-file"></label>
+    <div id="cam-big"></div>
     <div id="cam-stage"></div>
     <div class="bar" id="cam-bar"><i></i></div>
     <p class="hint" id="cam-msg" hidden></p>
@@ -4872,9 +5279,11 @@ function openCam(ex, row, s0){
   document.querySelectorAll('#sheet [data-m]').forEach(b => b.onclick = () => setMode(b.dataset.m));
   setMode(mode);
   $('#cam-file').onchange = $('#cam-rec').onchange = e => {
-    const file = e.target.files[0]; if (!file) return;
-    markStart();
-    if (mode === 'vbt') vbtStage(file, ex, row, s0); else queueVideo(ex, s0, file, row);
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;   // pusta wartość: ten sam plik wybrany drugi raz też da „change”
+    bigFilm(file, $('#cam-big'), 'cam-file', [$('#cam-rec').parentElement, $('#cam-file').parentElement], () => {
+      markStart();
+      if (mode === 'vbt') vbtStage(file, ex, row, s0); else queueVideo(ex, s0, file, row);
+    });
   };
   const vs = $('#cam-vsave');
   if (vs) vs.onclick = () => {
@@ -4960,4 +5369,15 @@ setInterval(() => { if (!document.hidden) introMark(); }, 60000);
 introRun();
 if (!document.hidden) introMark();
 load();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (SW_GO) location.reload(); });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    const seen = w => { if (w && navigator.serviceWorker.controller) { SW_NEW = w; nvDraw(); } };
+    if (reg.waiting && navigator.serviceWorker.controller) {          // nowa wersja czeka od poprzedniej wizyty: przy otwarciu wchodzi sama (raz na minutę, bez pętli)
+      let last = 0; try { last = +sessionStorage.getItem('sw_go') || 0; } catch (e) {}
+      if (Date.now() - last > 6e4) { try { sessionStorage.setItem('sw_go', String(Date.now())); } catch (e) {} SW_NEW = reg.waiting; return swApply(); }
+      seen(reg.waiting);
+    }
+    reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') seen(w); }); });
+  }).catch(() => {});
+}

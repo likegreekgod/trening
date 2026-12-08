@@ -1,6 +1,8 @@
 {
   "_": "Pomoc klienta (ekran „Pomoc” pod ? w górnym pasku, docs/wyglad.md). Tekst zwykły, **pogrubienie** w gwiazdkach. t = oba tryby, prosty / pro = dopisek tylko w tym trybie. nowe: najnowsze na górze, id nie zmieniaj (pamięć „przeczytane” w telefonie).",
   "nowe": [
+    { "id": "2026-12-04-popraw", "d": "2026-12-04", "h": "Poprawki serii w jednym miejscu", "t": ["Pomyłka w zapisanej serii? Dotknij **⋯** przy ćwiczeniu i wybierz **Popraw zapisane serie**: pola, które da się zmienić, dostaną ramkę. Gdy kończysz trening z niezapisanymi seriami, aplikacja najpierw pokaże, co zostało."] },
+    { "id": "2026-12-04-stan", "d": "2026-12-04", "h": "Widać, czy wszystko jest wysłane", "t": ["Napis w górnym pasku pokazuje godzinę ostatniego połączenia (**● 18:42**) albo ostrzeżenie, gdy zapisy czekają na zasięg. Dotknij go, żeby zobaczyć szczegóły. Nowa wersja aplikacji pyta teraz o **Odśwież**, zamiast zmieniać się po cichu."] },
     { "id": "2026-12-01-strony", "d": "2026-12-01", "h": "Lewa i prawa strona osobno",
       "t": ["Ćwiczenie „na stronę” (np. 10/str) ma w serii dwa pola: **L** i **P**. Wpisz, ile zrobiła każda strona. Stoper przy serii na czas mierzy obie strony po kolei."] },
     { "id": "2026-12-01", "d": "2026-12-01", "h": "Pomoc i słowniczek pod ?",
@@ -10,7 +12,8 @@
     { "h": "Na treningu", "tematy": [
       { "id": "seria", "h": "Jak zapisać serię", "k": "seria zapis ptaszek ✓ nieudana żółte",
         "t": ["Szare liczby w polach to plan. Zrobiłeś tak samo? Dotknij **✓**. Inaczej? Wpisz swoją liczbę, niczego nie kasujesz.",
-              "Drugie dotknięcie **✓** zmienia serię w nieudaną (**✕**), trzecie czyści pole. Żółte pole znaczy, że seria czeka na zasięg i wyśle się sama."],
+              "Drugie dotknięcie **✓** zmienia serię w nieudaną (**✕**), trzecie czyści pole. Żółte pole znaczy, że seria czeka na zasięg i wyśle się sama.",
+              "Pomyłka w zapisanej serii? **⋯** przy ćwiczeniu → **Popraw zapisane serie**. Zmiana liczby zapisuje się od razu."],
         "prosty": ["Całe ćwiczenie poszło jak w planie? Dotknij **✓ Wszystko jak w planie**."],
         "pro": ["Dotknięcie numeru serii zmienia ją w drop set, a potem w nieudaną."] },
       { "id": "ocena", "h": "Jak ciężko było", "k": "ocena światła lekko średnio ciężko rpe rir",
@@ -39,7 +42,8 @@
         "t": ["Jedno ćwiczenie na ekranie zamiast całej listy. Włączysz go pod **⋯** w górnym pasku. Dalej idziesz przyciskiem **Następne ›** albo przesuwając palcem w bok, a **Cała lista** wraca do listy."] },
       { "id": "koniec", "h": "Koniec treningu", "k": "koniec zakończ zapisz czas ból samopoczucie",
         "t": ["Przewiń na dół, oceń cały trening, samopoczucie i ewentualny ból, potem **Zakończ i zapisz trening**.",
-              "Czas liczy się sam od pierwszej serii. Włączył się za wcześnie? **Licz czas od teraz** albo popraw minuty w polu."] }
+              "Czas liczy się sam od pierwszej serii. Włączył się za wcześnie? **Licz czas od teraz** albo popraw minuty w polu.",
+              "Zostały niezapisane serie? Pierwsze dotknięcie pokaże, co zostało, z **Wróć do: …**. Drugie (**Zakończ mimo to**) zapisuje trening."] }
     ] },
     { "h": "Plan i dni", "tematy": [
       { "id": "dzien", "h": "Inny dzień albo przeniesienie", "k": "dzień przenieś tydzień kalendarz data",
@@ -66,8 +70,10 @@
     { "h": "Telefon", "tematy": [
       { "id": "instalacja", "h": "Aplikacja na ekranie głównym", "k": "ikona ekran główny instaluj iphone android",
         "t": ["Dodaj aplikację na ekran główny, żeby otwierała się jak zwykła aplikacja i działała bez zasięgu."], "wel": "Pokaż, jak to zrobić" },
-      { "id": "offline", "h": "Bez zasięgu", "k": "zasięg internet offline żółte",
-        "t": ["Plan i Twoje serie są w telefonie. Serie zapisane bez zasięgu czekają (żółte pole) i wyślą się same, gdy zasięg wróci. Filmy wymagają zasięgu."] }
+      { "id": "offline", "h": "Bez zasięgu", "k": "zasięg internet offline żółte połączenie napis kropka godzina wersja aktualizacja",
+        "t": ["Plan i Twoje serie są w telefonie. Serie zapisane bez zasięgu czekają (żółte pole) i wyślą się same, gdy zasięg wróci. Filmy wymagają zasięgu.",
+          "Napis w górnym pasku: **● 18:42** znaczy, że wszystko jest wysłane (godzina ostatniego połączenia). **Bez sieci** albo **2 zapisy czekają** na pomarańczowym tle znaczy, że zapisy są w telefonie i poczekają. Dotknij napisu, żeby zobaczyć szczegóły i spróbować od razu.",
+          "Gdy pojawi się pasek **Jest nowa wersja**, dotknij **Odśwież**. Jeśli go zamkniesz, nowa wersja włączy się przy następnym otwarciu aplikacji."] }
     ] }
   ],
   "slowa": [
@@ -81,6 +87,14 @@
     { "s": "Skok w górę (CMJ)", "t": "Skok z miejsca, ręce na biodrach. Pokazuje, jak wypoczęte są nogi." },
     { "s": "Podniesione kg (tonaż)", "t": "Ciężar razy powtórzenia, zsumowane bez rozgrzewki." },
     { "s": "Rekord", "t": "Najlepszy wynik ćwiczenia w całej Twojej historii." },
+    { "s": "Serie twarde (mocne serie)", "t": "Zrobione serie robocze ocenione światłem 🟢, 🟡 albo 🔴, a do tego nieudane i drop sety. Rozgrzewka i seria bez oceny się nie liczą. Postęp liczy je na partię mięśni w tygodniu." },
+    { "s": "Seria dodatkowa", "t": "Seria ponad plan pod „+ seria”. Trener ustala, ile ich możesz dodać." },
+    { "s": "Kompleks", "t": "Dwa ćwiczenia jedno po drugim bez odkładania ciężaru, np. powt. „1+1”." },
+    { "s": "EMOM", "t": "Co minutę jedna runda: zaczynasz na początku minuty, resztę minuty odpoczywasz." },
+    { "s": "Max dziś", "t": "Najwyższy ciężar, jaki aplikacja podpowie dziś w boju. Po pierwszej próbie ocenionej 🟡, 🔴 albo ✖ wracasz do ciężaru z planu." },
+    { "s": "Wykonanie", "t": "Jaka część treningów z planu jest zrobiona w tygodniu albo bloku. Własne treningi liczą się osobno." },
+    { "s": "Passa", "t": "Ile tygodni z rzędu masz co najmniej jeden trening." },
+    { "s": "RPE sesji", "t": "Ocena całego treningu po jego końcu, od 0 (bardzo lekko) do 10 (maksymalnie ciężko).", "pro": 1 },
     { "s": "RPE", "t": "Ocena wysiłku serii w skali do 10. Światła: 🟢 7, 🟡 8, 🔴 9.", "pro": 1 },
     { "s": "RIR", "t": "Ile powtórzeń zostało w zapasie. RIR = 10 − RPE.", "pro": 1 },
     { "s": "e1RM (szac. maks.)", "t": "Szacowany ciężar na jedno powtórzenie, liczony z Twojej serii.", "pro": 1 },

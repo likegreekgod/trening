@@ -11,7 +11,7 @@ const SEKCJA = { R: 'Rozgrzewka', G: 'Główne', K: 'Korekcyjne' };   // kolumna
 const ST_KAL = { wait: 'zaplanowana', live: 'w trakcie', done: 'zrobiona', late: 'zaległa', skip: 'pominięta' };
 /** kolejność wyświetlania ćwiczeń jednostki (= lib byPos): Plan „kolejnosc” (pos), bez niej nr (order) */
 export const byPos = (a, b) => ((a.pos || a.order) - (b.pos || b.order)) || (a.order - b.order);
-export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trDopisz', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trUsunJednostke', 'trWczytajPlan', 'trWnioskiFilm', 'trZakoncz', 'trZPlanu'];
+export const ZAPIS = ['trCwAlias', 'trCwDodaj', 'trCwZmien', 'trDopisz', 'trJednCw', 'trJednostka', 'trKlientNowy', 'trKomentarz', 'trKomentarzFilm', 'trKopiuj', 'trObwod', 'trPakiet', 'trPlan', 'trPolacz', 'trPomin', 'trPropozycja', 'trProwadzonyCw', 'trProwadzonyStart', 'trPrzesun', 'trSerie', 'trSzablonWstaw', 'trUsunJednostke', 'trWczytajPlan', 'trWnioskiFilm', 'trZakoncz', 'trZPlanu'];
 
 const s = v => (v === undefined || v === null ? '' : String(v)).trim();
 const num = v => { const x = typeof v === 'number' ? v : parseFloat(s(v).replace(',', '.')); return isFinite(x) ? x : null; };
@@ -22,7 +22,7 @@ const num = v => { const x = typeof v === 'number' ? v : parseFloat(s(v).replace
  */
 const DAY_PL = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' });
 export const d10 = v => { const t = s(v); if (!/^\d{4}-\d\d-\d\dT\d/.test(t)) return t.slice(0, 10); const ms = Date.parse(t); return isNaN(ms) ? t.slice(0, 10) : DAY_PL.format(ms); };
-const LATWIEJ_D = 'łatwiejsza wersja ćwiczenia do szybkiej zmiany w aplikacji w trakcie serii (np. Pompki → „Pompki na kolanach”); serie od zmiany liczą się do łatwiejszego ćwiczenia; pusty = z bazy (albo brak)';
+const LATWIEJ_D = 'łatwiejsza wersja ćwiczenia do szybkiej zmiany w aplikacji w trakcie serii (np. Pompki → „Pompki na kolanach”); serie od zmiany liczą się do łatwiejszego ćwiczenia; pusty = z bazy (albo brak); najwyżej 80 znaków (dłuższa = błąd)';
 const SUFIT_D = 'sufit podpowiedzi ciężaru w aplikacji: „plan” = bez dokładania ponad kg z planu (np. lżejszy tydzień), liczba = do plan + tyle kg (np. „5”), pusty = jak w ustawieniach klienta';
 const TEMPO_D = 'tempo 4 znaki: w dół, pauza na dole, w górę, pauza na górze (s), np. „3010”, „31X1”; X = wybuchowo, tylko na 3. miejscu; myślniki wolno';
 const nz = o => { Object.keys(o).forEach(k => { const v = o[k]; if (v === '' || v === null || v === undefined || (Array.isArray(v) && !v.length)) delete o[k]; }); return o; };
@@ -67,7 +67,7 @@ export function dzis(p) {
 /** Lista aktywnych klientów z sygnałami (z Przeglądu). Obiekt, nie tablica: structuredContent MCP musi być obiektem. */
 export function klienci(p) {
   return { klienci: ((p && p.clients) || []).map(c => nz({ id: c.id, klient: c.name, pilnosc: c.urg, sygnaly: (c.signals || []).map(x => (x.lv === 'bad' ? '🔴 ' : '🟠 ') + x.t),
-    ostatni_trening: c.last, ten_tydzien: c.week, zalegle: c.late, koniec_planu_dni: c.planLeft, status_tygodnia: c.status, uwagi_klienta: c.note,
+    ostatni_trening: c.last, ten_tydzien: c.week, zalegle: c.late, koniec_planu_dni: c.planLeft, kolejka_bez_daty: c.queue || undefined, status_tygodnia: c.status, uwagi_klienta: c.note,
     filmy_bez_komentarza: c.filmsNew, pakiet_zostalo: c.pkg ? c.pkg.left : null })) };
 }
 
@@ -529,7 +529,7 @@ TOOLS.push(
         prio: { type: 'string', enum: ['A', 'B', 'K'] }, serie: { type: 'integer', minimum: 1, maximum: 40 }, powt: { type: 'string', description: 'np. 8, 6-8, 8/str, 30 s' },
         kg: { type: 'string', description: 'liczba albo BW / guma' }, procent: { type: 'number', description: '% maksa, np. 75' }, rpe_max: { type: 'number' }, uwagi: { type: 'string' },
         sekcja: { type: 'string', enum: ['Rozgrzewka', 'Główne', 'Korekcyjne', ''] }, tempo: { type: 'string', description: '4 znaki, np. 3010 albo 31X1' },
-        sufit: { type: 'string', description: SUFIT_D }, latwiej: { type: 'string', description: 'łatwiejsza wersja ćwiczenia do „Za trudno?” w aplikacji; pusty = z bazy' },
+        sufit: { type: 'string', description: SUFIT_D }, latwiej: { type: 'string', description: 'łatwiejsza wersja ćwiczenia do „Za trudno?” w aplikacji; pusty = z bazy; najwyżej 80 znaków (dłuższa = błąd)' },
         z_jednostki: { type: 'object', properties: { tydzien: WEEK, jednostka: DAY, nr: { type: 'integer' } }, required: ['tydzien', 'jednostka', 'nr'], additionalProperties: false,
           description: 'kopia ćwiczenia z innej jednostki klienta' } }, additionalProperties: false } },
       kolejne_tygodnie: { type: 'boolean' } }, required: ['id', 'tydzien', 'jednostka', 'cwiczenia'], additionalProperties: false },
@@ -546,7 +546,7 @@ TOOLS.push(
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } },
   { name: 'wczytaj_plan', title: 'Wczytaj plan do arkusza',
     description: 'Wczytuje plan (blok albo poprawkę) prosto do zakładki Plan, tym samym importem co plik JSON w „Trening – Klienci/_plany/” (plik i tak zostaje w „_plany/wczytane”, wynik w zakładce Import). '
-      + 'wiersze = ta sama lista co w pliku planu: klient, tydzien, jednostka, tytul, data (RRRR-MM-DD), nr, cwiczenie, prio (A/B/K), serie, powt (tekst), procent (ułamek), kg, rpe_max, uwagi, dod_serie, drop, grupa, zamienniki, blok, tryb, ciecie, serie_min, obwod, uwagi_jedn, sekcja, tempo, sufit („plan” = bez dokładania ponad kg z planu, liczba = plan + n kg; puste = jak u klienta), latwiej (łatwiejsza wersja ćwiczenia, np. „Pompki na kolanach”; puste = z bazy), okno („T” = okno tygodnia: dowolny dzień tygodnia z data, zwykle poniedziałek; we wszystkich wierszach jednostki); opcjonalnie zastepuje (blok do zamknięcia) i nadpisz. '
+      + 'wiersze = ta sama lista co w pliku planu: klient, tydzien, jednostka, tytul, data (RRRR-MM-DD; pusta = jednostka bez daty: klient robi takie po jednej, po kolei, w dowolnym terminie, bez „zaległa”; podgląd pokazuje bez_daty), nr, cwiczenie, prio (A/B/K), serie, powt (tekst), procent (ułamek), kg, rpe_max, uwagi, dod_serie, drop, grupa, zamienniki, blok, tryb, ciecie, serie_min, obwod, uwagi_jedn, sekcja, tempo, sufit („plan” = bez dokładania ponad kg z planu, liczba = plan + n kg; puste = jak u klienta), latwiej (łatwiejsza wersja ćwiczenia, np. „Pompki na kolanach”; puste = z bazy), okno („T” = okno tygodnia: dowolny dzień tygodnia z data, zwykle poniedziałek; we wszystkich wierszach jednostki); opcjonalnie zastepuje (blok do zamknięcia) i nadpisz. '
       + 'Plik podmienia tylko swoje bloki; zrobione jednostki, własne treningi klienta i prowadzone (P…) zostają. Jednostki zmienione po wczytaniu (panel, Claude, przesunięte do innego tygodnia, kopie, od trenera) też zostają z uwagą; nadpisz: true w wierszu klienta zastępuje je jak dawniej. '
       + 'Tygodnie numeruj ciągle między blokami; nie używaj jednostek P1, P2… Najpierw zawsze zapisz: false (podgląd: błędy, uwagi, co zniknie), pokaż trenerowi wynik, a zapisz: true dopiero na jego wyraźne „wczytaj”. Po zapisie powiedz, co wczytano i jakie były uwagi.',
     inputSchema: { type: 'object', properties: {
@@ -621,6 +621,22 @@ function addOf(z) {
 /** Wynik trJednCw / trPolacz → odpowiedź: co zmieniono i jak wygląda jednostka. */
 const opsTxt = r => nz({ zapisano: true, zmienionych: r.n, tygodnie: r.weeks, usunieto: r.removed, dodano: (r.added || []).map(x => x.nr + '. ' + x.name),
   jednostka_teraz: (r.unit || []).map(x => x.nr + '. ' + x.name), ostrzezenia: r.warn || [], nie_w_bazie: r.unknown || [] });
+
+TOOLS.push(
+  { name: 'szablony', title: 'Szablony treningów',
+    description: 'Szablony treningów trenera (panel → Biblioteka → Szablony; zapisane też z „Prowadź” i z okna jednostki w Kalendarzu): nazwa i ćwiczenia z seriami, powtórzeniami, priorytetem, RPE max, tempem, obwodem, sekcją i uwagami. Szablony nie mają kg ani imion klientów. '
+      + 'nazwa = jeden szablon (bez wielkości liter); puste = wszystkie. Użyj, gdy trener mówi „wstaw Full body A Ani na czwartek” albo pyta, jakie ma szablony; potem „szablon_wstaw”.',
+    inputSchema: { type: 'object', properties: { nazwa: { type: 'string', description: 'nazwa szablonu; puste = wszystkie' } }, additionalProperties: false },
+    annotations: RO },
+  { name: 'szablon_wstaw', title: 'Wstaw szablon do planu klienta',
+    description: 'Wstawia szablon jako nową jednostkę trenera w planie klienta w wybranym dniu (jak „Do planu klienta” w Bibliotece panelu): tydzień planu z daty (dzień po końcu planu = następny tydzień), blok z tego tygodnia, kod pierwszy wolny T1, T2…; '
+      + 'kg każdego ćwiczenia = najcięższa zaliczona seria robocza z ostatniego treningu klienta z tym ćwiczeniem (bez historii puste). Jednostka ma źródło „trener”, więc import pliku planu jej nie skasuje. '
+      + 'Najpierw wywołaj z podglad: true i pokaż trenerowi tydzień, kod i kg; zapis (bez podglad) dopiero na jego zgodę. Zmiany kg, serii i ćwiczeń potem przez „zmien_plan”, „dodaj_cwiczenie”, „usun_cwiczenie”; cofnięcie = „usun_jednostke”.',
+    inputSchema: { type: 'object', properties: { id: ID, szablon: { type: 'string', description: 'nazwa szablonu z „szablony”' },
+      data: { type: 'string', description: 'RRRR-MM-DD, dzień treningu' }, podglad: { type: 'boolean', description: 'true = tylko podgląd, bez zapisu' } },
+      required: ['id', 'szablon', 'data'], additionalProperties: false },
+    annotations: WR },
+);
 
 export async function run(name, a, api, o) {
   a = a || {}; o = o || {};
@@ -835,6 +851,26 @@ export async function run(name, a, api, o) {
       if (a.latwiej !== undefined) f.latwiej = s(a.latwiej);
       const r = await api('trCwZmien', f), w = r.row || {};
       return nz({ zapisano: true, cwiczenie: r.name, zmiany: r.zmiany || [], aliasy: s(w.aliasy), grupa: s(w.grupa), partie: s(w.partia), film: s(w.instruktaz) ? 'tak' : 'nie', latwiej: s(w.latwiej), ostrzezenia: r.warn || [] });
+    }
+    case 'szablony': {
+      const L = await api('trSzablony'), q = s(a.nazwa).toLowerCase();
+      const one = t => ({ nazwa: t.name, cwiczenia: (t.ex || []).map((e, i) => nz({ nr: i + 1, cwiczenie: e.name, serie: e.sets, powt: e.reps, prio: e.prio, rpe_max: e.rpe,
+        tempo: e.tempo, obwod: e.circuit, sekcja: SEKCJA[e.section] || e.section, uwagi: e.note })) });
+      const out = (L || []).filter(t => !q || t.name.toLowerCase() === q).map(one);
+      if (q && !out.length) return { szablony: [], uwaga: 'Nie ma szablonu „' + s(a.nazwa) + '”.', dostepne: (L || []).map(t => t.name) };
+      return { szablony: out };
+    }
+    case 'szablon_wstaw': {
+      const prev = a.podglad === true, e = Object.assign({ name: s(need(a, 'szablon')), date: s(need(a, 'data')) }, prev ? { preview: true } : {});
+      let r;
+      try { r = await api('trSzablonWstaw', cid(a), e); }
+      catch (er) {
+        if (!/Nie ma takiego szablonu/.test(er.message)) throw er;
+        const L = await api('trSzablony');
+        throw new Error('Nie ma szablonu „' + e.name + '”. Szablony: ' + ((L || []).map(t => t.name).join(', ') || 'brak') + '.');
+      }
+      return nz({ zapisano: !prev, podglad: prev || undefined, tydzien: r.week, jednostka: r.day, blok: r.block, data: r.date, dzien_tyg: r.date ? ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'][new Date(r.date + 'T12:00:00Z').getUTCDay()] : '', tytul: r.title,
+        cwiczenia: (r.ex || []).map((x, i) => nz({ nr: i + 1, cwiczenie: x.name, serie: x.sets, powt: x.reps, prio: x.prio, kg: x.kg === '' || x.kg === undefined ? '' : x.kg, kg_z: x.kgDate ? 'z historii ' + x.kgDate : (x.kg === '' || x.kg === undefined ? 'bez historii' : '') })) });
     }
     default: throw new Error('Nieznane narzędzie: ' + name);
   }

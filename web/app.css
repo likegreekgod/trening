@@ -31,7 +31,30 @@ header .tag{border-color:var(--bar-muted);color:var(--bar-ink)}
 .eyebrow{font:600 12px/1.3 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 h1{margin:2px 0 0;font:800 25px/1.02 var(--f-display);text-transform:uppercase;letter-spacing:.01em;color:var(--ink-2);
    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#sync{font:600 12px/1.2 var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:right;flex:none}
+/* napis stanu (3.12, U2/U3 przeglądu UX): zwykły tekst z godziną, ostrzeżenie = pigułka; dotknięcie otwiera okno „Połączenie” */
+.sync{font:600 12px/1.2 var(--f-body);letter-spacing:.02em;color:var(--muted);text-align:right;flex:none;background:none;border:0;padding:0 2px;cursor:pointer;
+  min-height:44px;min-width:44px;margin:-14px 0;display:inline-flex;align-items:center;justify-content:flex-end}
+.sync[hidden]{display:none}
+.sync .syl{display:none}
+.sync .ik{width:14px;height:14px;vertical-align:-2px}
+.sync.warn{font-size:13px;letter-spacing:0;color:var(--bar-ink)}
+.sync.warn .sp{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:0 10px;border:1px solid var(--warn);border-radius:999px;background:color-mix(in srgb,var(--warn) 22%,transparent)}
+header #sync.warn{color:var(--bar-ink)}
+@media (min-width:768px){ .sync .syl{display:inline} }
+/* „Prowadź”: seria, którą klient zapisał u siebie (U24) */
+.set.fresh{box-shadow:inset 0 0 0 2px var(--accent);border-radius:var(--r)}
+.fresh-n{margin:2px 0 6px 6px;font:600 var(--fs-1)/1.3 var(--f-body);color:var(--accent)}
+/* nowa wersja aplikacji (U4): pasek nad dolnym menu, pod oknami */
+#nv{position:fixed;left:12px;right:12px;bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:var(--z-menu);display:flex;gap:8px;align-items:center;
+  max-width:520px;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--rc);padding:6px 6px 6px 14px;
+  box-shadow:0 6px 24px rgba(0,0,0,.25);font:600 15px/1.3 var(--f-body);color:var(--ink)}
+#nv[hidden],body.resting #nv{display:none}   /* nie zasłania przerwy */
+#nv span{flex:1}
+#nv .btn{width:auto;flex:none;min-height:44px;padding:0 16px}
+#nv .ghost{width:44px;flex:none;min-height:44px;padding:0;display:inline-grid;place-items:center}
+.ver{margin:16px 0 12px;padding-top:12px;border-top:1px solid var(--line);font:500 14px/1.5 var(--f-body);color:var(--muted)}
+.ver b{color:var(--ink)}
+.sp8{height:8px}
 /* trening prowadzony przez trenera (?prowadz=): pasek w kolorze akcentu, „‹ Panel”, notatka trenera i „zmień plan” w karcie */
 .hr{display:flex;gap:10px;align-items:baseline;flex:none}
 #live-back{font:700 13px/1.2 var(--f-body);letter-spacing:.04em;text-transform:uppercase;color:var(--bar-ink);text-decoration:none;display:inline-flex;align-items:center;gap:6px;
@@ -39,7 +62,7 @@ h1{margin:2px 0 0;font:800 25px/1.02 var(--f-display);text-transform:uppercase;l
 body.emb #live-back:not(.warn){display:none}
 /* para obok siebie (body.pside, strona pary wysyła {side}): bez zakładek pary, więc nagłówek w jednej linii: imię · tytuł · czas · serie · tonaż · ⋯; skala RPE / RIR raz na pasku pary */
 @media all{   /* (bez progu szerokości: układ włącza strona pary) */
-  body.emb.pside header{display:flex;align-items:center;gap:6px 10px;padding:6px 12px 6px 14px}
+  body.emb.pside header{display:flex;align-items:center;gap:6px 10px;padding:6px 30px}   /* 30 px z boków: miejsce na ⋯ pary na kresce między osobami (U11) */
   body.emb.pside header .hrow,body.emb.pside header .trow,body.emb.pside header .hr{display:contents}
   body.emb.pside header .sc,body.emb.pside header #sync.quiet,body.emb.pside header .eyebrow .logo{display:none}
   body.emb.pside header .eyebrow{order:0;flex:none;font:800 20px/1 var(--f-display);letter-spacing:.02em;color:var(--bar-ink)}
@@ -56,12 +79,18 @@ body.emb #live-back:not(.warn){display:none}
 body.emb.pside .nav button{min-height:44px;display:flex;justify-content:center;gap:8px;padding:2px}
 body.emb.pside .nav svg{width:20px;height:20px;padding:2px 10px}
 body.emb.pside #rest{bottom:calc(44px + env(safe-area-inset-bottom,0px))}
+/* przerwa obok siebie: jedna niska linia (czas obok nazwy), żeby nie zasłaniała świateł (U26, 5.12) */
+body.emb.pside #rest{padding:0 10px 4px}
+body.emb.pside .rtop{display:flex;align-items:center;gap:10px}
+body.emb.pside .rtime{order:-1;font-size:var(--fs-6)}
+body.emb.pside .rlbl{-webkit-line-clamp:1}
+body.emb.pside .rbar{height:6px;margin:0 -10px 4px}
 body.emb.pside main{padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
-body.emb.pside.resting main{padding-bottom:calc(176px + env(safe-area-inset-bottom,0px))}
+body.emb.pside.resting main{padding-bottom:calc(140px + env(safe-area-inset-bottom,0px))}
 body.emb.pside.ontr #nav{display:none}                                /* obok siebie: Plan i Postęp są w „⋯” */
 body.emb.pside.ontr #rest{bottom:env(safe-area-inset-bottom,0px)}
 body.emb.pside.ontr main{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
-body.emb.pside.ontr.resting main{padding-bottom:calc(132px + env(safe-area-inset-bottom,0px))}
+body.emb.pside.ontr.resting main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 body.emb.pside .fx{display:flex;align-items:center;gap:12px;padding:2px 6px 2px 14px;margin-top:8px}
 body.emb.pside .fx-t{display:contents}
 body.emb.pside .fx-tt{flex:none;order:0}
@@ -365,9 +394,9 @@ main{padding:6px 16px calc(104px + env(safe-area-inset-bottom,0px));max-width:64
 
 /* ekran Plan */
 .tabs{border-bottom:1px solid var(--line);margin:8px 0 0}
-.tabs.fr{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
-.tabs.fl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px);mask-image:linear-gradient(90deg,transparent,#000 40px)}
-.tabs.fl.fr{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent)}
+.tabs.fdr{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
+.tabs.fdl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px);mask-image:linear-gradient(90deg,transparent,#000 40px)}
+.tabs.fdl.fdr{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent)}
 .strip{display:flex;gap:4px;margin:10px 0 2px;overflow-x:auto;scrollbar-width:none}
 .dayb{flex:1 0 52px;min-height:64px;border:1px solid var(--line);border-radius:var(--r);background:transparent;color:var(--ink);
       display:grid;justify-items:center;align-content:center;gap:2px;padding:4px}
@@ -457,6 +486,7 @@ button.last::after{content:'›';font:700 18px/1 var(--f-display);color:var(--ac
 .tmpq{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0;font-size:14px;color:var(--warn)}
 .tmpq[hidden],.tmpx[hidden]{display:none}
 .note{font-size:14px;font-style:italic;color:var(--ink-2);margin:6px 0 8px;border-left:2px solid var(--olive);padding:2px 0 2px 10px}
+.note-h{display:block;font:700 var(--fs-1)/1.4 var(--f-body);font-style:normal;color:var(--muted)}
 .hint{font-size:14px;color:var(--warn);margin:2px 0 6px}
 .srpe-w{font-size:15px;color:var(--muted);margin:6px 0 2px;min-height:22px}.srpe-w b{color:var(--ink);font-variant-numeric:tabular-nums}
 
@@ -524,7 +554,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
        color:var(--ink-2);font:600 var(--fs-3)/1.2 var(--f-body);padding:0 12px;text-align:left}
 .ghost small{font:500 12px/1 var(--f-mono);letter-spacing:0;color:var(--muted)}
 /* v4: dodawanie wierszy w jednym rzędzie pod seriami; zużyty limit „+ seria” = wyszarzony */
-.adds{display:flex;gap:6px;margin-top:6px}
+.adds{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}   /* „Prowadź”: „− / + seria w planie” (4.12) schodzą do drugiego rzędu */
 .wu{display:flex;align-items:center;gap:8px;margin:2px 0 8px;padding:6px 6px 6px 12px;border-radius:var(--r);background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)}
 .wu[hidden]{display:none}
 .wu .wu-t{flex:1 1 auto;min-width:0;font-size:13px;color:var(--ink-2);line-height:1.35}
@@ -551,6 +581,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .opts.act .opt small{margin-left:auto;color:var(--muted);font-size:13px}
 .opts.act .opt > span{white-space:nowrap}.opts.act .opt span + small{text-align:right}   /* nazwa w jednej linii, dopisek łamie się pod spodem (W8, 1.12) */
 .opts.act .opt.warnopt,.opts.act .opt.warnopt i{color:var(--bad)}
+.opts.act .osep{border:0;border-top:1px solid var(--line);margin:6px 0}   /* grupy w „⋯” jednostki (ten trening · dalej · koniec) */
 #np .opt{display:grid;grid-template-columns:24px 1fr;column-gap:12px;row-gap:2px;padding:10px 12px}#np .opt i{grid-row:span 2;align-self:center}#np .opt b{font-weight:600}#np .opt small{margin-left:0}
 .btn.bad{background:transparent;border-color:var(--bad);color:var(--bad);width:100%;padding:12px;margin:14px 0 8px}   /* niszczący */
 .btn.wide{width:100%}
@@ -666,6 +697,19 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .cam.pend{border:2px dashed var(--accent);color:var(--accent);background:transparent}
 .vq{border-left:4px solid var(--ink-2);padding:4px 0 4px 10px;margin:8px 0;font-size:15px}
 .vq .btn{margin:6px 6px 0 0}
+.bigf{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:var(--r);padding:10px 12px;margin:10px 0;font-size:15px}
+.bigf.over{border-left-color:var(--bad)}
+.bigf .bt{display:block;font-size:17px;margin-bottom:4px}
+.bigf p{margin:4px 0}
+.bigf details{margin:6px 0}
+.bigf summary{min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;list-style:none}
+.bigf summary::-webkit-details-marker{display:none}
+.bigf summary::after{content:"▾";color:var(--muted)}
+.bigf details[open] summary::after{content:"▴"}
+.bigf ol{margin:2px 0 0 18px;padding:0}
+.bigf li{margin:3px 0}
+.bigf .uact{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.bigf .uact .btn{flex:1 1 140px}
 .sh-in a.btn{text-decoration:none}
 /* analiza ścieżki i VBT */
 .vbox{background:var(--panel);display:grid;place-items:center;border-radius:var(--r);overflow:hidden}
@@ -983,9 +1027,12 @@ details.cw[open] > summary::after{transform:rotate(225deg);margin-top:4px}
 .cw .cn-l{margin:6px 0 0}
 .cw .cn-l li{padding:6px 0 6px 12px;margin:0;box-shadow:inset 3px 0 0 var(--line)}
 .cw .cn-l li.new{box-shadow:inset 3px 0 0 var(--accent)}
+/* archiwum (5.12): przeczytane z odpowiedzią albo starsze niż 2 tyg. w jednej zwiniętej karcie na dole, w niej tygodnie (.in) */
+.cw-ok .cn{display:block}
+.cw-ar .cw.in{margin:8px 0 0;box-shadow:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:8px 0 0;background:transparent}
+.cw-ar .cw.in .cn{font-size:var(--fs-4)}
 .cw-new{font:600 12px/1 var(--f-mono);letter-spacing:.04em;background:var(--accent);color:var(--on-accent);border-radius:var(--r);padding:3px 6px;margin-left:6px;vertical-align:1px}
 .nav i.nd{position:absolute;top:6px;left:calc(50% + 12px);width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bar)}
-#cn-all{margin:12px 0 0}
 /* odpowiedź klienta na komentarz trenera: pod komentarzem, wcięta, z kreską w kolorze tekstu */
 .cn-rep{margin:8px 0 0}
 .cn-rb{min-height:44px;padding:8px 12px}
@@ -1329,6 +1376,11 @@ body.emfs-on{overflow:hidden}
 #tip.up::after{top:-7px;border-left:1px solid var(--bar-line);border-top:1px solid var(--bar-line)}
 #tip.dn::after{bottom:-7px;border-right:1px solid var(--bar-line);border-bottom:1px solid var(--bar-line)}
 .tipring{outline:3px solid var(--accent);outline-offset:3px;border-radius:var(--r)}
+/* ? i „⋯” w górnym pasku stoją przy krawędzi (margines −10 px, z góry −14 px): obwódka na zewnątrz pola 44 px wychodziła za ekran
+   (5.12, iPad: ucięta z prawej i z góry), więc rysujemy ją w środku pola: przy ? kółko wokół znaku, przy „⋯” wewnątrz przycisku */
+.hhelp.tipring{outline:0}
+.hhelp.tipring span{outline:3px solid var(--accent);outline-offset:3px}
+.hmore.tipring{outline-offset:-3px}
 body.flash::after{content:"";position:fixed;inset:0;z-index:var(--z-blysk);pointer-events:none;background:var(--light-amber);animation:flash .5s ease-out 3}
 @keyframes flash{from{opacity:.75}to{opacity:0}}
 @media (prefers-reduced-motion: reduce){ body.flash::after{animation:flash 1.5s ease-out 1} }
@@ -1368,3 +1420,29 @@ body.flash::after{content:"";position:fixed;inset:0;z-index:var(--z-blysk);point
   .sets .set.simple.sd,.sets .set.simple.sd:has(.rw){grid-template-columns:44px minmax(0,.9fr) minmax(0,1.5fr) 66px 44px 44px}
   .sdp{gap:3px} .sdx i{padding-left:4px}
 }
+/* „⋯ → Popraw zapisane serie” (4.12, U1 przeglądu UX): pola zapisanych serii w przerywanej ramce, pasek z „Gotowe”; zapis jak zawsze od razu */
+.card.fix .set:not([data-st=""]):not(.lk) input{outline:2px dashed var(--accent);outline-offset:-4px;border-radius:var(--r-s)}
+.fixb{display:flex;align-items:center;gap:10px;margin:8px 0;padding:6px 6px 6px 12px;border:1px dashed var(--accent);border-radius:var(--r);background:var(--surface-2);font-size:15px}
+.fixb span{flex:1}
+.fixb .btn{flex:none;width:auto;min-height:44px}
+/* „Zakończ i zapisz” przy niezapisanych seriach (4.12, U20): co zostało i „Wróć do: …”; drugie dotknięcie = „Zakończ mimo to” */
+.s-warn{margin:6px 0 10px;background:var(--surface);border-radius:var(--r);box-shadow:inset 5px 0 0 var(--warn),var(--shadow);padding:10px 14px 12px 18px;font-size:15px}
+.s-warn ul{margin:6px 0 10px;padding-left:18px}
+.s-warn .btn{width:100%}
+/* notatka trenera w „Prowadź” zwinięta (PR 4 przeglądu UX, 5.12): ten sam wygląd co komentarz klienta .exn */
+.tnote.min{margin-top:8px;border:0;padding:0;background:none}
+.tnote.min .exn{margin-top:0}
+.tnb-e{color:var(--muted)}
+.tn-b{display:flex;gap:8px}
+.nu .ch.eq{font:600 var(--fs-2)/1.2 var(--f-body)}
+/* „Jak ciężko było?” po „✓ Wszystko jak w planie” (PROSTY): trzy światła i „Pomiń” w siatce 2 × 2 */
+.allq{margin-top:8px;border-bottom:0}
+.allq p{grid-column:1/-1;margin:0;font:600 var(--fs-3)/1.3 var(--f-body)}
+.allq > button.ghost{display:flex;justify-content:center;font-weight:700}
+/* okno „Historia”: słupki najlepszej serii dla ćwiczeń bez ciężaru (5.12) */
+svg.chart .hbar{fill:var(--line)}svg.chart .hbar.g{fill:var(--e-g)}svg.chart .hbar.y{fill:var(--e-y)}svg.chart .hbar.r{fill:var(--e-r)}
+svg.chart .hv{font:700 var(--fs-3) var(--f-mono);fill:var(--ink)}
+.hkey{margin:8px 0 0;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.key.g,.key.y,.key.r,.hkey .key{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--line);vertical-align:-1px}
+.key.g{background:var(--e-g)}.key.y{background:var(--e-y)}.key.r{background:var(--e-r)}
+.hsame{margin:0;color:var(--ink-2);font-size:var(--fs-3)}

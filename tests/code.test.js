@@ -81,10 +81,10 @@ test('computeSummary_: ciężarowiec masters – spalone < 85% i VBT', () => {
   assert.equal(r.rows[0][C.SUM_HEADERS.indexOf('fail_%')], 0);              // spalone boje nie wchodzą do fail_%
 });
 
-test('fillDates_: plan bez dat → data z Sesji albo dzisiejsza', () => {
+test('fillDates_: plan bez dat → data z Sesji, niezrobiona zostaje bez daty (nie dziś)', () => {
   const rows = [{ week: 1, day: 'T1', date: '' }, { week: 1, day: 'T2', date: '' }, { week: 1, day: 'T3', date: '2026-10-08' }];
-  C.fillDates_(rows, [{ tydzien: 1, jednostka: 'T1', data: '2026-10-05' }], '2026-10-09');
-  assert.deepEqual(rows.map(r => r.date), ['2026-10-05', '2026-10-09', '2026-10-08']);
+  C.fillDates_(rows, [{ tydzien: 1, jednostka: 'T1', data: '2026-10-05' }]);
+  assert.deepEqual(rows.map(r => r.date), ['2026-10-05', '', '2026-10-08']);
   assert.equal(C.sesDay_(''), '');
 });
 
@@ -328,6 +328,30 @@ test('trKlientOf_ i trKlientVals_: klienci w panelu trenera (ustawienia ↔ wier
   assert.deepEqual(C.trJa_(KL, ' Damian '), { id: 'damian', name: 'Damian', key: 'kT' });
   assert.equal(C.trJa_(KL, 'mikolaj'), null); assert.equal(C.trJa_(KL, 'x'), null); assert.equal(C.trJa_(KL, ''), null); assert.equal(C.trJa_(KL, null), null);
   ['trKlienci', 'trKlientUstaw', 'trKlientNowy', 'trKlientLink', 'trMail', 'trMailUstaw', 'trMailProba'].forEach(n => { assert.ok(C.TR_FNS[n], n); assert.equal(C.API_FNS[n], undefined); });
+});
+
+test('odhSet_: „Do zrobienia” w panelu – odhaczenia na serwerze', () => {
+  assert.ok(C.TR_FNS.trOdhacz); assert.equal(C.API_FNS.trOdhacz, undefined); assert.equal(C.LIVE_FNS.trOdhacz, undefined);
+  assert.deepEqual(C.odhList_(''), []); assert.deepEqual(C.odhList_('zepsute'), []); assert.deepEqual(C.odhList_('[1]'), []);
+  const A = 'sig|Ania: ból 5/10 kolano', B = 'film|Ania: 2 filmy bez komentarza';
+  let r = C.odhSet_('', A, true, [A, B], '2026-12-04T10:00:00Z');
+  assert.deepEqual(r.list, [A]); assert.deepEqual(C.odhList_(r.raw), [A]);
+  r = C.odhSet_(r.raw, B, true, [A, B], '2026-12-04T11:00:00Z');
+  assert.deepEqual(r.list, [B, A], 'najnowsze pierwsze');
+  r = C.odhSet_(r.raw, A, false, [A, B], '2026-12-04T12:00:00Z');
+  assert.deepEqual(r.list, [B], 'drugie dotknięcie cofa');
+  // sprawa zniknęła z listy (np. film skomentowany: inny tekst) → jej odhaczenie też; gdy wróci, znowu do zrobienia
+  r = C.odhSet_(r.raw, A, true, [A], '2026-12-04T13:00:00Z');
+  assert.deepEqual(r.list, [A]);
+  r = C.odhSet_(r.raw, B, false, undefined, '2026-12-04T14:00:00Z');
+  assert.deepEqual(r.list, [A], 'bez alive nic nie znika');
+  assert.match(C.odhSet_('', '  ', true, [], 'x').error, /Brak/);
+  assert.match(C.odhSet_('', 'x'.repeat(301), true, [], 'x').error, /Za długi/);
+  // limit właściwości skryptu: najstarsze odpadają
+  let raw = ''; const keys = [];
+  for (let i = 0; i < 60; i++) { const k = 'sig|' + 'k'.repeat(250) + i; keys.push(k); raw = C.odhSet_(raw, k, true, keys, '2026-12-04T10:' + String(i).padStart(2, '0') + ':00Z').raw; }
+  assert.ok(raw.length <= 8000); const l = C.odhList_(raw);
+  assert.ok(l.includes(keys[59]) && !l.includes(keys[0]));
 });
 
 test('computeOverview_: przegląd klientów – sygnały, zaległe, koniec planu, kolejność wg pilności', () => {
@@ -672,6 +696,33 @@ test('filmPart: kawałki filmu tylko dla serii klienta (v98)', () => {
   assert.deepEqual(plain(C.filmPartRange_(-5, 100)), { a: 0, b: 99 });
   assert.throws(() => C.filmPartRange_(100, 100), /Poza końcem/);
   assert.ok(C.API_FNS.filmPart); assert.ok(!C.LIVE_FNS.filmPart);
+
+  // punkt A przeglądu bezpieczeństwa 3.12: tylko film z folderu „<Imię>” tego klienta
+  const vid = { mimeType: 'video/mp4', name: '2026-11-20_A_Przysiad_s1.mp4' };
+  assert.equal(C.filmWlasny_(vid, ['ses', 'anna'], ['anna']), '');                                       // „Anna/2026-11-20_A/”
+  assert.equal(C.filmWlasny_(vid, ['dzien', 'dysp', 'anna'], ['anna']), '');                             // CMJ „Anna/Dyspozycja/<data>/”
+  assert.equal(C.filmWlasny_({ mimeType: 'application/octet-stream', name: 'IMG_1.MOV' }, ['ses', 'anna'], ['anna']), '');   // typ nieznany, rozszerzenie filmu
+  assert.match(C.filmWlasny_(vid, ['ses', 'bartek', 'root'], ['anna']), /nie ma w Twoim folderze/);    // cudzy film
+  assert.match(C.filmWlasny_(vid, ['a', 'b', 'c', 'anna'], ['anna']), /nie ma w Twoim folderze/);      // za głęboko: najwyżej 3 poziomy
+  assert.match(C.filmWlasny_(vid, ['ses', 'anna'], []), /nie ma w Twoim folderze/);                     // klient bez folderu
+  assert.match(C.filmWlasny_(vid, [], ['anna']), /nie ma w Twoim folderze/);                            // plik bez rodzica (np. „Udostępnione”)
+  assert.match(C.filmWlasny_({ mimeType: 'text/csv', name: 'klienci.csv' }, ['ses', 'anna'], ['anna']), /To nie jest film/);
+  assert.match(C.filmWlasny_({ mimeType: 'application/vnd.google-apps.spreadsheet', name: 'Trening' }, ['anna'], ['anna']), /To nie jest film/);
+  assert.equal(C.filmWlasny_(vid, ['ses', 'anna2'], ['anna1', 'anna2']), '');                          // dwa foldery o tym samym imieniu: oba
+  // folder klienta przypisany do klient_id (3.12): zmiana imienia nie gubi filmów, to samo imię = osobny folder
+  const ania = { id: 'ania', name: 'Anna' }, ania2 = { id: 'ania2', name: 'Anna' };
+  assert.deepEqual(plain(C.folderPick_(ania, [], {})), { create: 'Anna' });                                          // nowy klient
+  assert.deepEqual(plain(C.folderPick_(ania, [{ id: 'f1', name: 'Anna' }], {})), { id: 'f1' });                      // dawny folder po imieniu
+  assert.deepEqual(plain(C.folderPick_(ania2, [{ id: 'f1', name: 'Anna' }], { f1: 'ania' })), { create: 'Anna (ania2)' });   // imię zajęte
+  assert.deepEqual(plain(C.folderPick_(ania2, [{ id: 'f1', name: 'Anna' }, { id: 'f2', name: 'Anna (ania2)' }], { f1: 'ania' })), { id: 'f2' });
+  assert.deepEqual(plain(C.folderPick_(ania, [{ id: 'f1', name: 'Anna' }], { f1: 'ania' })), { id: 'f1' });          // już jej
+  // link do filmu przy serii: tylko kształt z wysyłki na Dysk
+  assert.ok(C.filmLink_('') && C.filmLink_(undefined));
+  assert.ok(C.filmLink_('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view?usp=drivesdk'));
+  assert.ok(C.filmLink_('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx'));
+  for (const bad of ['https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWx', 'https://drive.google.com/open?id=1AbCdEfGhIjKlMnOpQrStUvWx',
+    'https://drive.google.com.evil.pl/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view', 'http://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view', '=HYPERLINK("x")', 'https://drive.google.com/file/d/x/view'])
+    assert.ok(!C.filmLink_(bad), bad);
 });
 
 test('replyRow_: odpowiedź klienta tylko w jego wierszu, długość, pusty tekst = usunięcie', () => {
@@ -1175,7 +1226,9 @@ test('trPulpit_: klienci z Przeglądu, sygnały czerwone i pomarańczowe, 12 tyg
       { klient: 'bartek', tydzien: 2, jednostka: 'T2', komentarz_trenera: 'x', odpowiedz_klienta: '  ', odpowiedz_at: '' },
       { klient: 'obcy', tydzien: 2, jednostka: 'T2', komentarz_trenera: 'x', odpowiedz_klienta: 'nieznany klient', odpowiedz_at: '2026-11-16T20:00:00Z' }]
   };
+  t.plan = [{ klient: 'anna', tydzien: 13, jednostka: 'T2', nr: 1, cwiczenie: 'Przysiad', tempo: '3-0-1-0' }, { klient: 'anna', tydzien: 12, jednostka: 'T1', nr: 1, cwiczenie: 'Rwanie', tempo: '' }];
   const r = C.trPulpit_(t, { today, at: '2026-11-17T04:02:00Z' });
+  assert.deepEqual(r.videos.map(v => v.tempo), ['3010', '']);                    // tempo serii z planu (raport z filmu)
   assert.equal(r.clients.length, 2);
   const a = r.clients[0];
   assert.equal(a.name, 'Anna'); assert.equal(a.urg, 4); assert.equal(a.status, 'za dużo'); assert.equal(a.filmsNew, 1); assert.equal(a.planLeft, 30);
@@ -1291,6 +1344,20 @@ function szkicData() {
   plan.push({ week: 12, day: 'T2', title: 'Góra', date: '2026-11-19', order: 1, name: 'Wyciskanie na ławce', prio: 'A', sets: 3, reps: '5', kg: 47.5, rpe: 8, block: 'B2', own: false });
   return { cfg: { name: 'Ania Testowa', simple: false, scale: 'RPE' }, plan, logs, sessions, readiness: [{ data: '2026-11-17', werdykt: 'Uwaga', powody: 'CMJ −6%' }] };
 }
+test('trRaportCtx_: seria i plan do szkicu „3 rzeczy” z raportu z filmu (bez imienia i linków)', () => {
+  const d = szkicData(); d.plan[0].tempo = '3010'; d.plan.find(r => r.week === 12 && r.order === 1).tempo = '3010';
+  const rap = 'Zejście (s): 1,9 · 1,2 → Za szybko (plan 3 s w dół)\nW górę, MCV (m/s): 0,52 · 0,4 → Spadek 23%';
+  const t = C.trRaportCtx_(d, 12, 'T1', 1, '3', rap);
+  assert.doesNotMatch(t, /Ania|drive\.google|tajne/);
+  assert.match(t, /^Ćwiczenie: Przysiad tylny · plan 3×5 84 kg, RPE do 8, tempo 3-0-1-0\./);
+  assert.match(t, /Seria 3: 84 kg × 5 @RPE 8,5\./);
+  assert.match(t, /Komentarz klienta: „Ostatnie powtórzenie wolne”/);
+  assert.match(t, /Pomiary z filmu[^\n]*\nZejście \(s\): 1,9 · 1,2 → Za szybko/);
+  assert.equal(C.trRaportCtx_(d, 12, 'T1', 1, '9', rap), null);                    // nie ma takiej serii
+  assert.throws(() => C.trRaportCtx_(d, 12, 'T1', 1, '3', ''), /Analizuj/);
+  assert.throws(() => C.trRaportCtx_(d, 12, 'T1', 1, '3', 'x'.repeat(2001)), /za długi/);
+});
+
 test('trSzkicCtx_: dane jednostki do szkicu AI (bez imienia i linków), poprzednie jednostki, następna, styl trenera', () => {
   const t = C.trSzkicCtx_(szkicData(), 12, 'T1');
   assert.doesNotMatch(t, /Ania|drive\.google|tajne/);                          // bez imienia i linków do filmów
@@ -1629,50 +1696,7 @@ test('zapis do arkusza: każdy setValue / setValues / appendRow w apps-script/ i
   assert.deepEqual(bad, []);
 });
 
-// Atrapa Arkuszy: komórka przyjmuje wpis jak prawdziwy arkusz przy zapisie ze skryptu: „=…” (oraz „+…” / „-…”, które nie są liczbą)
-// staje się formułą {f}, „'…” zwykłym tekstem bez apostrofu, reszta zostaje bez zmian. Tam, gdzie zachowania Arkuszy nie znamy,
-// atrapa przyjmuje najgorszy przypadek: tablicę albo obiekt zamienia na tekst (jak String()), pomija z przodu wszystko, co nie jest
-// widocznym znakiem ASCII ani literą (odstępy, znaki niewidoczne i sterujące, symbole spoza ASCII), a odmiany znaków
-// (np. „＝” pełnej szerokości, minus typograficzny) traktuje jak zwykłe = + -.
-function fakeSheets(tabs) {
-  const sign = c => { const n = c.normalize('NFKC').replace(/^\u2212/, '-').charAt(0); return n === '=' || n === '+' || n === '-' ? n : ''; };
-  const solid = (c, k) => (k > 32 && k < 127) || (k > 127 && c.toLowerCase() !== c.toUpperCase());
-  const enter = v => {
-    if (v === null || v === undefined || typeof v === 'number' || typeof v === 'boolean' || Object.prototype.toString.call(v) === '[object Date]') return v;
-    if (typeof v !== 'string') { try { v = String(v); } catch (e) { v = '[object Object]'; } }
-    if (v.charAt(0) === "'") return v.slice(1);
-    let i = 0;
-    while (i < v.length && !solid(v.charAt(i), v.charCodeAt(i)) && !sign(v.charAt(i))) i++;
-    const g = i < v.length ? sign(v.charAt(i)) : '';
-    if (!g) return v;                                                              // pierwszy jest zwykły znak: zwykły wpis
-    return g === '=' || !/^[+-]\s*(?:(?:\d+(?:[.,]\d*)?|[.,]\d+)\s*%?)?\s*$/.test(g + v.slice(i + 1)) ? { f: v } : v;
-  };
-  const isF = c => !!c && typeof c === 'object' && !(c instanceof Date) && 'f' in c;
-  const val = c => isF(c) ? '#WYNIK FORMUŁY' : (c === undefined ? '' : c);
-  const sheets = {};
-  const mk = (name, rows) => {
-    const g = rows.map(r => r.slice());
-    const width = () => g.reduce((m, r) => Math.max(m, r.length), 0);
-    const cell = (r, c) => (g[r - 1] || [])[c - 1];
-    const grid = (r, c, nr, nc, fn) => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => fn(cell(r + i, c + j))));
-    const put = (r, c, x) => { while (g.length < r) g.push([]); g[r - 1][c - 1] = enter(x); };
-    const range = (r, c, nr, nc) => ({
-      getValues: () => grid(r, c, nr, nc, val), getFormulas: () => grid(r, c, nr, nc, x => isF(x) ? x.f : ''), getValue: () => val(cell(r, c)), getRow: () => r,
-      setValues(v) { v.forEach((row, i) => row.forEach((x, j) => put(r + i, c + j, x))); return this; },
-      setValue(x) { put(r, c, x); return this; },
-      setNumberFormat() { return this; }, setFontWeight() { return this; }, clearContent() { return this; },
-      createTextFinder: t => ({ matchEntireCell() { return this; }, findNext() { for (let i = 0; i < nr; i++) if (String(val(cell(r + i, c))) === String(t)) return { getRow: () => r + i }; return null; } })
-    });
-    return sheets[name] = { grid: g, getLastRow: () => g.length, getLastColumn: width, getMaxRows: () => 1000,
-      getDataRange: () => range(1, 1, Math.max(g.length, 1), Math.max(width(), 1)),
-      getRange: (r, c, nr, nc) => typeof r === 'string' ? { setNumberFormat() { return this; } } : range(r, c, nr || 1, nc || 1),
-      appendRow(row) { g.push(row.map(enter)); return this; }, deleteRow(r) { g.splice(r - 1, 1); }, deleteRows(r, n) { g.splice(r - 1, n); },
-      setFrozenRows() {}, clear() { g.length = 0; }, clearContents() { g.length = 0; }, activate() {} };
-  };
-  Object.keys(tabs).forEach(n => mk(n, tabs[n]));
-  return { sheets, ss: { getSheetByName: n => sheets[n] || null, insertSheet: n => mk(n, []), getSheets: () => Object.values(sheets) },
-    formulas: () => Object.keys(sheets).flatMap(n => sheets[n].grid.flatMap((r, i) => r.map((c, j) => isF(c) ? n + ' w' + (i + 1) + ' k' + (j + 1) + ': ' + c.f : '').filter(Boolean))) };
-}
+const { fakeSheets } = require('./fake-sheets');   // atrapa Arkuszy (wspólna z tests/arkusz.test.js)
 
 test('zapis do arkusza: zapisy klienta z tekstem jak formuła zostają tekstem (atrapa arkusza), liczby zostają liczbami', () => {
   const S = require('./load-code')(), KEY = 'k0123456789a', evil = '=IMPORTRANGE("x";"Klienci!A:C")', plus = '+SUM(Klienci!A:A)', minus = '-Klienci!A2';
@@ -1692,11 +1716,13 @@ test('zapis do arkusza: zapisy klienta z tekstem jak formuła zostają tekstem (
   assert.equal(F.formulas().length, 1);
   F.sheets.Klienci.deleteRow(3);
 
-  S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 1, name: evil, kg: 100, reps: '8', rpe: 8, done: true, note: minus, typ: evil, ocena: 'L', swap: evil, date: evil, video: evil, vbt: plus, vbtPeak: evil, height: evil, path: evil });
+  S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 1, name: evil, kg: 100, reps: '8', rpe: 8, done: true, note: minus, typ: evil, ocena: 'L', swap: evil, date: evil, vbt: plus, vbtPeak: evil, height: evil, path: evil });
   S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 2, name: 'Przysiad', kg: '-2,5', reps: '6-8', rpe: '', done: true });
   S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 1, name: evil, kg: 102.5, reps: '8', rpe: 9, done: true, note: minus });          // poprawka tej samej serii = ten sam wiersz
   S.logNote(KEY, { week: 1, day: 'A', order: 1, note: evil });
-  S.logVideo(KEY, { week: 1, day: evil, order: 2, set: 1, name: plus, date: evil, link: 'https://drive.google.com/file/d/x/view' });
+  S.logVideo(KEY, { week: 1, day: evil, order: 2, set: 1, name: plus, date: evil, link: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view' });
+  assert.throws(() => S.logSet(KEY, { week: 1, day: 'A', order: 1, set: 3, name: 'Przysiad', done: true, video: evil }), /Zły link do filmu/);   // link spoza Dysku nie trafia do Logu (punkt A, 3.12)
+  assert.throws(() => S.logVideo(KEY, { week: 1, day: 'A', order: 1, set: 1, link: 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWx' }), /Zły link do filmu/);
   S.logSession(KEY, { week: 1, day: 'A', date: evil, knee: evil, shoulder: evil, feel: 4, minutes: 55, note: evil, start: evil, end: evil, pain: evil, painMax: evil, rpeSession: plus });
   S.replyNote(KEY, { kind: 'L', id: 'anna|1|A|1|1', text: evil });
   S.replyNote(KEY, { kind: 'S', id: 'anna|1|A', text: minus });
@@ -1724,7 +1750,7 @@ test('zapis do arkusza: zapisy klienta z tekstem jak formuła zostają tekstem (
   // wartości, których aplikacja nie wysyła, ale ktoś mógłby: tablica albo obiekt w miejscu tekstu / liczby, „＝” pełnej szerokości, znak niewidoczny z przodu
   const wide = '\uff1dIMPORTRANGE("x";"Klienci!A:C")', hid = '\u200b' + evil;
   for (const x of [[evil], [[evil]], { a: evil }, wide, hid, [wide], '\uff0bSUM(Klienci!A:A)', '\u2212Klienci!A2']) {
-    S.logSet(KEY, { week: 1, day: 'A', order: 3, set: 1, name: x, kg: x, reps: x, rpe: x, vbt: x, done: true, video: x, note: x, typ: x, date: x, vbtPeak: x, height: x, swap: x });
+    S.logSet(KEY, { week: 1, day: 'A', order: 3, set: 1, name: x, kg: x, reps: x, rpe: x, vbt: x, done: true, note: x, typ: x, date: x, vbtPeak: x, height: x, swap: x });
     S.logSet(KEY, { week: x, day: x, order: x, set: x, name: 'Przysiad', kg: 100, reps: '8', done: true });
     S.logNote(KEY, { week: 1, day: 'A', order: 3, note: x });
     S.logSession(KEY, { week: 1, day: 'B', date: x, knee: x, shoulder: x, feel: x, minutes: x, note: x, start: x, end: x, pain: x, painMax: x, rpeSession: x });
@@ -2214,18 +2240,50 @@ test('taper w Podsumowanie_OLY (wiersz bieżącego tygodnia) i w imporcie planu'
 
 test('tplRows_ / tplList_: szablony jednostek trenera (bez kg i imion klientów)', () => {
   const r = plain(C.tplRows_({ name: '  Full  body A ', ex: [{ name: 'Bench', sets: '4', reps: 8, tempo: '3-0-1-0' }, { name: 'Plank', sets: 2, reps: '30 s', circuit: 'a' }, { name: '' }] }, '2026-11-23T10:00:00.000Z'));
-  assert.deepEqual(r, { name: 'Full body A', rows: [['Full body A', 1, 'Bench', 4, '8', '', '2026-11-23T10:00:00.000Z', '3010'], ['Full body A', 2, 'Plank', 2, '30 s', 'A', '2026-11-23T10:00:00.000Z', '']] });
+  assert.deepEqual(r, { name: 'Full body A', rows: [['Full body A', 1, 'Bench', 4, '8', '', '2026-11-23T10:00:00.000Z', '3010', '', '', '', ''], ['Full body A', 2, 'Plank', 2, '30 s', 'A', '2026-11-23T10:00:00.000Z', '', '', '', '', '']] });
+  // 4.12: priorytet, RPE max, uwagi i sekcja (plan z szablonu)
+  assert.deepEqual(plain(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, prio: 'a', rpe: '8,5', note: '  pauza  na klatce ', section: 'główne' }] }, 't')).rows[0].slice(8), ['A', 8.5, 'pauza na klatce', 'G']);
+  assert.match(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, prio: 'X' }] }).error, /Bench: priorytet/);
+  assert.match(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, rpe: 11 }] }).error, /RPE max/);
+  assert.match(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, section: 'cardio' }] }).error, /sekcja/);
   assert.match(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, tempo: 'X010' }] }).error, /Bench: .*X/, 'złe tempo w szablonie = błąd');
   assert.match(C.tplRows_({ name: '', ex: [{ name: 'x', sets: 1, reps: 1 }] }).error, /Nazwa/);
   assert.match(C.tplRows_({ name: 'A', ex: [] }).error, /bez ćwiczeń/);
   assert.match(C.tplRows_({ name: 'A', ex: [{ name: 'x', sets: 0, reps: 5 }] }).error, /Serie/);
   const H = C.SZ_HEADERS, row = a => Object.fromEntries(H.map((h, i) => [h, a[i]]));
   assert.deepEqual(plain(C.tplList_([row(['Rozruch', 2, 'Plank', 2, '30 s', '', '']), row(['Rozruch', 1, 'Goblet Squat', 3, '10', '', '']), row(['Full body A', 1, 'Bench', 4, '8', '', '', 30]), row(['', 1, 'x', 1, '1', '', ''])])), [
-    { name: 'Full body A', ex: [{ name: 'Bench', sets: 4, reps: '8', circuit: '', tempo: '0030' }] },
-    { name: 'Rozruch', ex: [{ name: 'Goblet Squat', sets: 3, reps: '10', circuit: '', tempo: '' }, { name: 'Plank', sets: 2, reps: '30 s', circuit: '', tempo: '' }] }]);
+    { name: 'Full body A', ex: [{ name: 'Bench', sets: 4, reps: '8', circuit: '', tempo: '0030', prio: '', rpe: '', note: '', section: '' }] },
+    { name: 'Rozruch', ex: [{ name: 'Goblet Squat', sets: 3, reps: '10', circuit: '', tempo: '', prio: '', rpe: '', note: '', section: '' }, { name: 'Plank', sets: 2, reps: '30 s', circuit: '', tempo: '', prio: '', rpe: '', note: '', section: '' }] }]);
+  assert.deepEqual(plain(C.tplList_([row(['B', 1, 'Bench', 3, '5', '', '', '', 'A', 8, 'pauza', 'G'])]))[0].ex[0], { name: 'Bench', sets: 3, reps: '5', circuit: '', tempo: '', prio: 'A', rpe: 8, note: 'pauza', section: 'G' });
   assert.ok(C.LIVE_FNS.saveTemplate && !C.API_FNS.saveTemplate && !C.TR_FNS.saveTemplate);
   try { C.LIVE_ = false; assert.throws(() => C.saveTemplate('k', {}), /Brak dostępu/); } finally { C.LIVE_ = false; }
-  for (const n of ['trSzablon', 'trSzablony']) { assert.ok(C.TR_FNS[n], n); assert.ok(!C.API_FNS[n] && !C.LIVE_FNS[n], n); }
+  for (const n of ['trSzablon', 'trSzablonWstaw', 'trSzablony']) { assert.ok(C.TR_FNS[n], n); assert.ok(!C.API_FNS[n] && !C.LIVE_FNS[n], n); }
+});
+
+test('tplPlan_ / tplHistKg_: szablon = nowa jednostka trenera w planie klienta (tydzień z daty, kg z historii)', () => {
+  const P = (w, d, date, nr, ex, extra) => Object.assign({ klient: 'ania', tydzien: w, jednostka: d, data: date, nr, cwiczenie: ex, blok: 'B2', zrodlo: '' }, extra || {});
+  const plan = [P(12, 'T1', '2026-11-30', 1, 'Przysiad tylny'), P(12, 'T2', '2026-12-03', 1, 'Wiosłowanie'), P(13, 'T1', '2026-12-07', 1, 'Przysiad tylny'),
+    P(12, 'W1', '2026-12-02', 1, 'Plank', { zrodlo: 'klient', blok: '' }), P(5, 'T1', '2026-12-08', 1, 'X', { klient: 'bartek', blok: 'B1' })];
+  const L = (w, d, s, kg, at, extra) => Object.assign({ klient: 'ania', tydzien: w, jednostka: d, data: at.slice(0, 10), cwiczenie: 'Przysiad tylny', seria: s, kg, wykonane: 'TAK', typ: '', zapisano: at }, extra || {});
+  const logs = [L(11, 'T1', 1, 80, '2026-11-24T10:00:00Z'), L(11, 'T1', 2, 82.5, '2026-11-24T10:05:00Z'), L(12, 'T1', 1, 85, '2026-11-30T10:00:00Z'), L(12, 'T1', 2, 87.5, '2026-11-30T10:05:00Z'),
+    L(12, 'T1', 'R1', 100, '2026-11-30T09:50:00Z'), L(12, 'T1', 'D1', 95, '2026-11-30T10:10:00Z'), L(12, 'T1', 3, 120, '2026-11-30T10:08:00Z', { typ: 'FAIL' }), L(12, 'T1', 4, 110, '2026-11-30T10:09:00Z', { wykonane: '' })];
+  assert.deepEqual(plain(C.tplHistKg_(logs, ' przysiad TYLNY ')), { kg: 87.5, date: '2026-11-30' }, 'ostatni trening, najcięższa zaliczona seria robocza (bez R, D, FAIL, nieodhaczonych)');
+  assert.equal(C.tplHistKg_(logs, 'Wyciskanie'), null);
+  const tpl = { name: 'Full body A', ex: [{ name: 'Przysiad tylny', sets: 3, reps: '5', circuit: '', tempo: '3010', prio: 'A', rpe: 8, note: 'pauza', section: '' },
+    { name: 'Plank', sets: 2, reps: '30 s', circuit: 'A', tempo: '', prio: '', rpe: '', note: '', section: 'K' }, { name: 'Face pull', sets: 2, reps: '15', circuit: 'A', tempo: '', prio: '', rpe: '', note: '', section: '' }] };
+  const r = plain(C.tplPlan_(plan, logs, 'ania', tpl, { date: '2026-12-10' }));
+  assert.deepEqual([r.week, r.day, r.block, r.date, r.title], [13, 'T2', 'B2', '2026-12-10', 'Full body A'], 'tydzień z daty (13), T1 zajęty → T2, blok tygodnia');
+  assert.deepEqual(r.ex.map(x => [x.name, x.kg, x.prio]), [['Przysiad tylny', 87.5, 'A'], ['Plank', '', 'K'], ['Face pull', '', 'B']], 'prio puste: sekcja K → K, reszta B');
+  const w = r.rows[0];
+  assert.deepEqual([w.klient, w.tydzien, w.jednostka, w.nr, w.serie, w.powt, w.kg, w.rpe_max, w.uwagi, w.zrodlo, w.tempo, w.blok], ['ania', 13, 'T2', 1, 3, '5', 87.5, 8, 'pauza', 'trener', '3010', 'B2']);
+  assert.deepEqual(r.rows.map(x => [x.nr, x.obwod, x.sekcja]), [[1, '', ''], [2, 'A', 'K'], [3, 'A', '']]);
+  assert.ok(r.rows.every(x => C.PLAN_HEADERS.includes('tytul') && Object.keys(x).every(k => C.PLAN_HEADERS.includes(k))), 'tylko kolumny Planu');
+  assert.equal(C.tplPlan_(plan, logs, 'ania', tpl, { date: '2026-11-04' }).week, 8, 'dzień przed tym blokiem = wcześniejszy tydzień');
+  assert.match(C.tplPlan_(plan, logs, 'ania', tpl, { date: '2026-08-03' }).error, /przed początkiem/, 'tydzień ≤ 0 = błąd');
+  assert.match(C.tplPlan_(plan, logs, 'ania', tpl, { date: '2026-12-1' }).error, /Wybierz dzień/);
+  assert.match(C.tplPlan_(plan, logs, 'ania', null, { date: '2026-12-10' }).error, /Nie ma takiego szablonu/);
+  const nowy = plain(C.tplPlan_(plan, [], 'celina', tpl, { date: '2026-12-10' }));
+  assert.deepEqual([nowy.week, nowy.day, nowy.block, nowy.ex[0].kg], [1, 'T1', '', ''], 'klient bez planu: tydzień 1, bez kg');
 });
 
 test('Szablony (atrapa arkusza): panel zapisuje, zmienia nazwę i usuwa; to samo widzi „Prowadź”', () => {
@@ -3050,9 +3108,48 @@ test('sigFill_, trImportRows_, trImportReport_, mcpLogRow_ dla wczytania planu z
   assert.ok(C.trImportRows_([{ klient: 'ola' }]).errors.length > 0);
   const m = C.mergePlan_([], p.rows, [], []);
   const rep = C.trImportReport_(p.rows, m);
-  assert.deepEqual(JSON.parse(JSON.stringify(rep.jednostki)), [{ klient: 'ola', tydzien: 2, jednostka: 'A', tytul: '', data: '', blok: 'B1', cwiczen: 1 }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(rep.jednostki)), [{ klient: 'ola', tydzien: 2, jednostka: 'A', tytul: '', data: '', blok: 'B1', cwiczen: 1, bez_daty: true }]);
+  assert.match(rep.uwagi[0], /^ola: 1 jedn\. bez daty \(tydz\. 2 A\).*dowolnym terminie/);
+  const dated = C.trImportRows_([Object.assign(R(2, 'A', 1), { data: '2026-12-07' })]).rows;
+  const rd = C.trImportReport_(dated, C.mergePlan_([], dated, [], []));
+  assert.equal(rd.jednostki[0].bez_daty, undefined);
+  assert.ok(!rd.uwagi.some(x => /bez daty/.test(x)));
   assert.deepEqual(JSON.parse(JSON.stringify(C.mcpLogRow_({ src: 'mcp', fn: 'trWczytajPlan', args: [[R(2, 'A', 1), R(2, 'A', 2), R(2, 'A', 1, { klient: 'ewa' })]] }, true, ''))),
     ['ola, ewa', 'claude: trWczytajPlan', true, '3 wierszy planu']);
+});
+
+test('wczytaj_plan A/B bez daty: w Planie pusta data, getData bez dzisiejszej daty, plan_bloku „Bez daty”', () => {
+  const rows = ['A', 'B'].map(j => ({ klient: 'ola', tydzien: 1, jednostka: j, tytul: 'Trening ' + j, nr: 1, cwiczenie: 'Przysiad', prio: 'A', serie: 3, powt: '5', blok: 'B1' }));
+  const p = C.trImportRows_(rows);
+  assert.deepEqual(Array.from(p.errors), []);
+  const m = C.mergePlan_([], p.rows, [], []);
+  assert.equal(m.errors.length, 0);
+  assert.ok(m.rows.length === 2 && m.rows.every(r => !r.data));                    // import nie wpisuje daty
+  const view = rows.map(r => ({ week: 1, day: r.jednostka, date: '' }));
+  C.fillDates_(view, []);
+  assert.deepEqual(view.map(r => r.date), ['', '']);                                       // odczyt też nie (dawniej dziś)
+});
+
+test('Przegląd: plan bez dat kończy się w treningach („w kolejce bez daty: zostały n treningi”), nie w dniach', () => {
+  const kl = [{ klient_id: 'ola', imie: 'Ola', aktywny: 'TAK' }], H = C.PRZ_HEADERS, today = '2026-12-09';
+  const P = (week, day, data) => ({ klient: 'ola', tydzien: week, jednostka: day, data: data || '', nr: 1, cwiczenie: 'Przysiad', prio: 'A', blok: 'B1' });
+  const S = (week, day, start) => ({ klient: 'ola', tydzien: week, jednostka: day, data: '', start });
+  const ov = (plan, ses) => { const r = C.computeOverview_(plan, [], ses, kl, [], [], { today, localDay: s => s.slice(0, 10) })[0]; return k => r[H.indexOf(k)]; };
+  const four = [P(1, 'A'), P(1, 'B'), P(2, 'A'), P(2, 'B')];
+  let v = ov(four, [S(1, 'A', '2026-12-02T17:00:00')]);                       // 3 w kolejce: bez sygnału, licznik w kolumnie
+  assert.equal(v('kolejka_bez_daty'), 3); assert.equal(v('koniec_planu_dni'), '');
+  assert.doesNotMatch(v('do_reakcji'), /kolejce|plan skończony|plan kończy/);
+  v = ov(four, [S(1, 'A', '2026-12-02T17:00:00'), S(1, 'B', '2026-12-07T17:00:00')]);
+  assert.equal(v('kolejka_bez_daty'), 2); assert.match(v('do_reakcji'), /w kolejce bez daty: zostały 2 treningi/);
+  v = ov(four, [S(1, 'A', '2026-12-01T17:00:00'), S(1, 'B', '2026-12-03T17:00:00'), S(2, 'A', '2026-12-08T17:00:00')]);
+  assert.match(v('do_reakcji'), /w kolejce bez daty: został 1 trening/);
+  v = ov(four, [S(1, 'A', '2026-11-25T17:00:00'), S(1, 'B', '2026-11-28T17:00:00'), S(2, 'A', '2026-12-01T17:00:00'), S(2, 'B', '2026-12-05T17:00:00')]);
+  assert.equal(v('kolejka_bez_daty'), ''); assert.equal(v('koniec_planu_dni'), -4);  // wszystko zrobione: koniec = dzień ostatniego treningu
+  assert.match(v('do_reakcji'), /plan skończony/);
+  v = ov([P(1, 'A'), P(1, 'B'), P(2, 'A', '2026-12-20')], []);                    // dalej jednostka z datą: kolejka to nie koniec planu
+  assert.equal(v('kolejka_bez_daty'), 2); assert.doesNotMatch(v('do_reakcji'), /kolejce/);
+  v = ov([P(1, 'A', '2026-12-10'), P(1, 'B', '2026-12-12')], []);                 // plan z datami bez zmian
+  assert.equal(v('kolejka_bez_daty'), ''); assert.equal(v('koniec_planu_dni'), 3); assert.match(v('do_reakcji'), /plan kończy się za 3 dni/);
 });
 
 test('trMove_ do innego tygodnia (tydzień z daty, potwierdzenie, A → A2, blok), trDelUnit_, freeDay_', () => {
@@ -3229,6 +3326,8 @@ test('superserie po fakcie (28.11): circuitLink_ = lib circuitLink, obwodEdit_ (
 
   // trPlanEdit_ (Claude „zmien_plan” z obwodem): własny trening i zrobiona jednostka = tylko obwód i uwagi
   assert.match(C.trPlanEdit_(own, [], [], 'marcin', { week: 2, day: 'W1', ex: [{ order: 3, kg: '40' }] }).error, /tylko obwód i uwagi/);
+  // „Prowadź” (live, 3.12): trener zmienia też serie i kg we własnym treningu klienta
+  { const lv = plain(C.trPlanEdit_(own, [], [], 'marcin', { week: 2, day: 'W1', live: true, ex: [{ order: 3, kg: '40' }] })); assert.equal(lv.error, undefined); assert.equal(lv.n, 1); }
   r = plain(C.trPlanEdit_(own, [], [], 'marcin', { week: 2, day: 'W1', ex: [{ order: 3, circuit: 'A' }, { order: 4, circuit: 'A', note: 'bez bujania' }] }));
   assert.deepEqual(r.set, [[2, { obwod: 'A' }], [3, { obwod: 'A', uwagi: 'bez bujania' }]]);
   const ses = [{ klient: 'marcin', tydzien: 2, jednostka: 'A' }];
@@ -3410,6 +3509,9 @@ test('pominięcie jednostki (trSkip_), dodanie / usunięcie ćwiczeń (trExOps_)
   o = ops({ week: 12, day: 'T1', add: [{ name: 'Hip Thrust', sets: 4, reps: '8', kg: '60', ceil: '+5 kg', easy: ' Glute Bridge ' }] });
   assert.deepEqual([o.add[0].sufit, o.add[0].latwiej], [5, 'Glute Bridge']);
   assert.equal(ops({ week: 12, day: 'T1', add: [{ name: 'Hip Thrust', sets: 4, reps: '8', ceil: '0' }] }).add[0].sufit, 'plan');
+  // za długa łatwiejsza wersja = błąd jak w zmien_plan, nie ciche ucięcie do 80 znaków (2.12.2026); 80 znaków i odstępy do ujednolicenia przechodzą
+  assert.match(ops({ week: 12, day: 'T1', add: [{ name: 'Hip Thrust', sets: 4, reps: '8', easy: 'x'.repeat(81) }] }).error, /^Hip Thrust: Łatwiejsza wersja: nazwa do 80 znaków/);
+  assert.equal(ops({ week: 12, day: 'T1', add: [{ name: 'Hip Thrust', sets: 4, reps: '8', easy: '  ' + 'x'.repeat(80) + '  ' }] }).add[0].latwiej, 'x'.repeat(80));
   assert.match(ops({ week: 12, day: 'T1', add: [{ name: 'X', sets: 1, reps: '5', ceil: '+5%' }] }).error, /sufit/);
   assert.match(ops({ week: 12, day: 'T1', add: [{ name: 'X', section: 'Finisz' }] }).error, /sekcja/);
   assert.match(ops({ week: 12, day: 'T1' }).error, /Nie ma czego zmienić/);
@@ -3742,6 +3844,10 @@ test('łatwiejsza wersja i guma (30.11.2026): Plan / Ćwiczenia „latwiej”, w
   assert.match(z.warn.join(' '), /nie ma w bazie/);
   assert.equal(C.cwZmien_(cw, { nazwa: 'Pompki', latwiej: '' }).set.latwiej, '');
   assert.throws(() => C.cwZmien_(cw, { nazwa: 'Push-Up', latwiej: 'pompki' }), /innym ćwiczeniem/);
+  assert.throws(() => C.cwZmien_(cw, { nazwa: 'Pompki', latwiej: 'x'.repeat(81) }), /do 80 znaków/);           // 2.12.2026: nie ucina po cichu
+  assert.throws(() => C.cwDodaj_(cw, { nazwa: 'Wznosy bioder', latwiej: 'x'.repeat(81) }), /do 80 znaków/);
+  assert.equal(C.latwiejErr_('x'.repeat(80)), '');
+  assert.equal(C.latwiejErr_(null), '');
   // panel / Claude zmien_plan: pole easy → kolumna latwiej
   assert.equal(C.TR_PLAN_F.easy, 'latwiej');
   assert.deepEqual(plain(C.trPlanVal_('easy', ' Pompki  na kolanach ')), { v: 'Pompki na kolanach', c: 'Pompki na kolanach' });
@@ -3799,4 +3905,25 @@ test('strony L/P („/str”): sidesNorm_, tonaż L + P, stare wpisy × 2, Claud
   const sr = C.trSerieRows_(pl, [{ nr: 1, seria: '1', strony: 'L10 P8', swiatlo: 'srednio' }, { nr: 2, seria: '1', strony: 'L32 P27' }], false, false);
   assert.deepEqual(sr.sets.map(x => [x.order, x.reps, x.timed, x.sides]), [[1, 8, false, 'L10 P8'], [2, 27, true, 'L32 P27']]);
   assert.match(C.trSerieRows_(pl, [{ nr: 1, seria: '1', strony: 'lewa 10' }], false, false).error, /L10 P8/);
+});
+
+// kontrakt API (3.12, przegląd testów): każda nazwa funkcji serwera wpisana w aplikacji, panelu i pośredniku MCP istnieje na liście,
+// przez którą doPost ją przepuści. Testy UI i MCP mają atrapy API, więc zmiana nazwy po stronie serwera przeszłaby w nich na zielono.
+test('kontrakt API: nazwy wywołań w app.js, trener.js i mcp/src/tools.js są na listach serwera', () => {
+  const fs = require('fs'), path = require('path');
+  const src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const names = (f, re) => [...new Set([...src(f).matchAll(re)].map(m => m[1]))];
+  // aplikacja klienta: call / send / qPush; w trybie „Prowadź” także funkcje trenera (trPlan, trNastepna)
+  const app = names('web/app.js', /\b(?:call|send|qPush)\(\s*'([A-Za-z]+)'/g);
+  assert.ok(app.length >= 20, 'za mało nazw w app.js: ' + app.length);
+  assert.deepEqual(app.filter(n => !C.API_FNS[n] && !C.LIVE_FNS[n] && !C.TR_FNS[n]), [], 'app.js');
+  assert.deepEqual(app.filter(n => /^tr[A-Z]/.test(n) && !C.TR_FNS[n]), [], 'app.js: funkcje trenera');
+  // panel trenera: api / send
+  const tr = names('web/trener.js', /\b(?:api|send|call)\(\s*'([A-Za-z]+)'/g);
+  assert.ok(tr.length >= 40, 'za mało nazw w trener.js: ' + tr.length);
+  assert.deepEqual(tr.filter(n => !C.TR_FNS[n]), [], 'trener.js');
+  // pośrednik MCP: każda funkcja trenera wołana przez narzędzia
+  const mcp = names('mcp/src/tools.js', /'(tr[A-Z][A-Za-z]+)'/g);
+  assert.ok(mcp.length >= 20, 'za mało nazw w tools.js: ' + mcp.length);
+  assert.deepEqual(mcp.filter(n => !C.TR_FNS[n]), [], 'mcp/src/tools.js');
 });

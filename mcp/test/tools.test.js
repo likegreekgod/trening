@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TOOLS, run, d10, dzis, klient, jednostka, tutS, kalendarz, kalZakres, kalWidok, planBloku, cwLine, setTxt, light, ZAPIS, klientNowy, karta, e1rm, filmy, filmRef, refParse, tor, przesunTxt, wnioski } from '../src/tools.js';
 import { handle, handleBody, VERSIONS, rec } from '../src/mcp.js';
+import { powrotOk, POWROT_HOSTY } from '../src/powrot.js';
 import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, UI_KAL, UI_PLAN, KLIENT_HTML, FILM_HTML, TOR_HTML, KAL_HTML, PLAN_HTML } from '../src/ui.js';
 
 const PULPIT = {
@@ -648,4 +649,41 @@ test('wnioski trenera: od początku bloku, „wszystko”, zapis przy filmie (pr
   assert.ok(ZAPIS.includes('trWnioskiFilm') && !ZAPIS.includes('trWnioski'));
   // „filmy” pokazuje wniosek przy filmie
   assert.equal(filmy({ videos: [{ id: 'ola', name: 'Ola', at: '2026-11-22', week: 5, day: 'D4', order: 1, ex: 'Rwanie', set: '2', kom: 'x', pn: 'Podrzut.' }] }, '', true).filmy[0].wnioski_trenera, 'Podrzut.');
+});
+
+test('powrót logowania tylko do claude.ai i claude.com (punkt B przeglądu bezpieczeństwa 3.12)', () => {
+  assert.deepEqual(POWROT_HOSTY, ['claude.ai', 'claude.com']);
+  for (const ok of ['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback', 'https://CLAUDE.AI/api/mcp/auth_callback?x=1'])
+    assert.ok(powrotOk(ok), ok);
+  for (const no of ['', undefined, 'nie-adres', 'http://claude.ai/api/mcp/auth_callback', 'https://evil.example/cb', 'https://claude.ai.evil.example/cb',
+    'https://evilclaude.ai/cb', 'https://www.claude.ai/cb', 'https://claude.ai:8443/cb', 'https://x@claude.ai/cb', 'https://claude.ai@evil.example/cb',
+    'http://localhost:3000/callback', 'http://127.0.0.1/cb', 'javascript:alert(1)', 'claude.ai/cb'])
+    assert.ok(!powrotOk(no), String(no));
+});
+
+test('szablony (lista, jeden po nazwie, brak) i szablon_wstaw (podgląd, zapis, nieznany szablon)', async () => {
+  const L = [{ name: 'Full body A', ex: [{ name: 'Przysiad tylny', sets: 3, reps: '5', circuit: '', tempo: '', prio: 'A', rpe: 8, note: '', section: 'G' }, { name: 'Plank', sets: 2, reps: '30 s', circuit: '', tempo: '', prio: '', rpe: '', note: 'napięty brzuch', section: 'K' }] },
+    { name: 'Rozruch', ex: [{ name: 'Goblet Squat', sets: 2, reps: '10', circuit: 'A', tempo: '3010', prio: '', rpe: '', note: '', section: '' }] }];
+  const calls = [], api = async (fn, ...args) => { calls.push([fn, ...args]);
+    if (fn === 'trSzablony') return L;
+    if (fn === 'trSzablonWstaw') { if (args[1].name === 'Nic') throw new Error('Nie ma takiego szablonu.');
+      return { week: 13, day: 'T3', block: 'B2', date: '2026-12-10', title: 'Full body A', ex: [{ name: 'Przysiad tylny', sets: 3, reps: '5', kg: 85, kgDate: '2026-12-01', prio: 'A' }, { name: 'Plank', sets: 2, reps: '30 s', kg: '', kgDate: '', prio: 'K' }] }; } };
+  let r = await run('szablony', {}, api);
+  assert.equal(r.szablony.length, 2);
+  assert.deepEqual(r.szablony[0].cwiczenia[1], { nr: 2, cwiczenie: 'Plank', serie: 2, powt: '30 s', sekcja: 'Korekcyjne', uwagi: 'napięty brzuch' });
+  assert.deepEqual(r.szablony[1].cwiczenia[0], { nr: 1, cwiczenie: 'Goblet Squat', serie: 2, powt: '10', tempo: '3010', obwod: 'A' });
+  r = await run('szablony', { nazwa: 'rozruch' }, api);
+  assert.deepEqual(r.szablony.map(t => t.nazwa), ['Rozruch']);
+  r = await run('szablony', { nazwa: 'X' }, api);
+  assert.deepEqual(r.dostepne, ['Full body A', 'Rozruch']);
+  r = await run('szablon_wstaw', { id: 'Ania', szablon: 'Full body A', data: '2026-12-10', podglad: true }, api);
+  assert.deepEqual(calls[calls.length - 1], ['trSzablonWstaw', 'ania', { name: 'Full body A', date: '2026-12-10', preview: true }]);
+  assert.equal(r.zapisano, false); assert.equal(r.podglad, true); assert.equal(r.dzien_tyg, 'czwartek');
+  assert.deepEqual(r.cwiczenia, [{ nr: 1, cwiczenie: 'Przysiad tylny', serie: 3, powt: '5', prio: 'A', kg: 85, kg_z: 'z historii 2026-12-01' }, { nr: 2, cwiczenie: 'Plank', serie: 2, powt: '30 s', prio: 'K', kg_z: 'bez historii' }]);
+  r = await run('szablon_wstaw', { id: 'ania', szablon: 'Full body A', data: '2026-12-10' }, api);
+  assert.equal(r.zapisano, true); assert.equal(r.podglad, undefined); assert.equal(r.jednostka, 'T3'); assert.equal(r.blok, 'B2');
+  assert.deepEqual(calls[calls.length - 1][2], { name: 'Full body A', date: '2026-12-10' });
+  await assert.rejects(run('szablon_wstaw', { id: 'ania', szablon: 'Nic', data: '2026-12-10' }, api), /Nie ma szablonu „Nic”\. Szablony: Full body A, Rozruch\./);
+  await assert.rejects(run('szablon_wstaw', { id: 'ania', szablon: 'Full body A' }, api), /Brak pola „data”/);
+  assert.ok(ZAPIS.includes('trSzablonWstaw') && !ZAPIS.includes('trSzablony'));
 });

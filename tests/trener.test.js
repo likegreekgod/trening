@@ -10,6 +10,7 @@ const SCREENS = path.join(__dirname, 'screens');
 const FILM = fs.readFileSync(path.join(__dirname, 'fixtures', 'film.webm'));   // syntetyczny film 2 s (ffmpeg testsrc2)
 const TODAY = '2026-11-17';
 const addDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const waitCalls = async (calls, fn, n = 1, ms = 5000) => { for (const t0 = Date.now(); ;) { const c = calls.filter(x => x.fn === fn); if (c.length >= n) return c; if (Date.now() - t0 > ms) assert.fail(fn + ': ' + c.length + ' z ' + n + ' wywołań po ' + ms + ' ms'); await new Promise(z => setTimeout(z, 20)); } };
 const MON = addDays(TODAY, -1);                               // poniedziałek bieżącego tygodnia
 const WEEKS = Array.from({ length: 12 }, (_, i) => addDays(MON, -7 * (11 - i)));
 
@@ -25,7 +26,7 @@ const PULPIT = {
   ],
   blocks: [{ id: 'bartek', name: 'Bartek', block: 'B1', from: addDays(TODAY, -40), to: addDays(TODAY, -2), wnioski: '', dlaKlienta: '' }],
   videos: [
-    { id: 'ania', name: 'Ania', at: TODAY, week: 12, day: 'T1', order: 1, ex: 'Przysiad tylny', set: 3, kg: 80, reps: 5, rpe: 8.5, ocena: '', typ: '', note: 'Ostatnie powtórzenie wolne', file: 'film1', link: 'https://drive.google.com/file/d/film1/view', kom: '' },
+    { id: 'ania', name: 'Ania', at: TODAY, week: 12, day: 'T1', order: 1, ex: 'Przysiad tylny', set: 3, kg: 80, reps: 5, rpe: 8.5, ocena: '', typ: '', note: 'Ostatnie powtórzenie wolne', tempo: '3010', file: 'film1', link: 'https://drive.google.com/file/d/film1/view', kom: '' },
     { id: 'ania', name: 'Ania', at: TODAY, week: 12, day: 'T1', order: 1, ex: 'Przysiad tylny', set: 1, kg: 80, reps: 5, rpe: 7.5, ocena: '', typ: '', note: '', file: 'film2', link: 'https://drive.google.com/file/d/film2/view', kom: '' },
     { id: 'ania', name: 'Ania', at: addDays(TODAY, -5), week: 11, day: 'T2', order: 2, ex: 'Wyciskanie na ławce', set: 2, kg: 45, reps: 6, rpe: 9, ocena: '', typ: 'FAIL', note: '', file: 'film3', link: 'https://drive.google.com/file/d/film3/view', kom: '0:04 łokcie za szeroko', komD: '0:04 łokcie za szeroko', komT: '' },
     { id: 'bartek', name: 'Bartek', at: addDays(TODAY, -6), week: 4, day: 'T1', order: 1, ex: 'Rwanie', set: 2, kg: 60, reps: 1, rpe: '', ocena: 'S', typ: '', note: '', file: 'film4', link: 'https://drive.google.com/file/d/film4/view', kom: 'Dobra pozycja startowa', komD: '', komT: 'Dobra pozycja startowa',
@@ -162,7 +163,10 @@ async function page(calls, opt = {}) {
     if (b.fn === 'trConfig') out = { ok: true, result: { clientId: 'test.apps.googleusercontent.com', ready: opt.ready !== false } };
     else if (!b.token) out = { ok: false, error: 'Logowanie: brak biletu' };
     else if (st.authFail > 0) { st.authFail--; out = { ok: false, error: 'Logowanie: bilet wygasł' }; }
-    else if (b.fn === 'trPulpit' || b.fn === 'trPrzelicz') out = { ok: true, result: Object.assign({}, PULPIT, b.fn === 'trPrzelicz' ? { at: TODAY + 'T09:30:00.000Z' } : {}, opt.diskLow ? { dysk: { used: 13.5 * 1024 ** 3, limit: 15 * 1024 ** 3, free: 1.5 * 1024 ** 3, low: true } } : {},
+    else if (b.fn === 'trOdhacz') { await new Promise(res => setTimeout(res, 80));   // „Do zrobienia”: odhaczenie na serwerze (Trener.gs odhSet_)
+      const a = new Set(b.args[2]); st.odh = (st.odh || []).filter(k => a.has(k) && k !== b.args[0]).concat(b.args[1] ? [b.args[0]] : []); out = { ok: true, result: { odhaczone: st.odh } }; }
+    else if (b.fn === 'trPulpit' || b.fn === 'trPrzelicz') out = { ok: true, result: Object.assign({}, PULPIT, { odhaczone: st.odh || [] }, b.fn === 'trPrzelicz' ? { at: TODAY + 'T09:30:00.000Z' } : {}, opt.diskLow ? { dysk: { used: 13.5 * 1024 ** 3, limit: 15 * 1024 ** 3, free: 1.5 * 1024 ** 3, low: true } } : {},
+      opt.queue ? { clients: PULPIT.clients.map(c => c.id === 'bartek' ? Object.assign({}, c, { queue: 2, planLeft: null, signals: c.signals.concat([{ lv: 'warn', t: 'w kolejce bez daty: zostały 2 treningi' }]) }) : c) } : {},
       opt.pkg ? { clients: PULPIT.clients.map(c => PKG[c.id] ? Object.assign({}, c, { pkg: PKG[c.id] }) : c) } : {},
       opt.agent ? { agent: [{ pid: 'ania|z|1', id: 'ania', name: 'Ania', at: TODAY, typ: 'czerwona_flaga', zgl: true, pilne: true, text: 'Drętwienie palców przy martwym ciągu', why: '' },
         { pid: 'ania|p|2', id: 'ania', name: 'Ania', at: TODAY, typ: 'zamiana', zgl: false, pilne: false, text: 'Przysiad → Przysiad przedni', why: 'barki bolą przy gryfie', week: 12, day: 'D1', nr: 1, ex: 'Przysiad', to: 'Przysiad przedni' },
@@ -198,6 +202,7 @@ async function page(calls, opt = {}) {
     else if (b.fn === 'trKomentarzFilm') { await new Promise(res => setTimeout(res, 100)); out = { ok: true, result: { text: String(b.args[5]).trim(), at: TODAY + 'T20:00:00.000Z',
       also: (b.args[6] || []).map(a => Object.assign({}, a, { text: String(b.args[5]).split('\n').filter(l => !/^\s*\d{1,3}:[0-5]\d/.test(l)).join('\n').trim() })) } }; }
     else if (b.fn === 'trRysunki') { await new Promise(res => setTimeout(res, 60)); const items = (b.args[5] && b.args[5].items) || []; out = { ok: true, result: { rys: items.length ? JSON.stringify({ v: 1, items }) : '', n: items.length, at: TODAY + 'T20:00:00.000Z' } }; }
+    else if (b.fn === 'trRaportSzkic') { await new Promise(res => setTimeout(res, 80)); out = { ok: true, result: { text: (b.args[6] && b.args[6].tweak === 'krocej' ? '1. Krótko.\n2. Krótko.\n3. Krótko.' : '1. Schodź wolniej: liczymy 3 s w dół, dziś ok. 1 s.\n2. Piąte płycej o ok. 4 cm.\n3. W czwartek 80 kg, bez dokładania.'), cost: 0.012, n: 1, limit: 30, model: 'claude-opus-5-5' } }; }
     else if (b.fn === 'trWnioskiFilm') { await new Promise(res => setTimeout(res, 60)); out = { ok: true, result: { text: String(b.args[5]).trim(), at: TODAY + 'T20:00:00.000Z' } }; }
     else if (b.fn === 'trFilmWgraj') { st.wg = b.args; out = { ok: true, result: { url: 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=test-wg' } }; }
     else if (b.fn === 'trFilmSeria') { await new Promise(res => setTimeout(res, 60)); (st.fs = st.fs || []).push(b.args); out = { ok: true, result: { id: b.args[0] + '|x', added: false } }; }
@@ -266,6 +271,13 @@ async function page(calls, opt = {}) {
         if (!t.del) st.sz.push({ name: t.name, ex: t.ex });
         st.sz.sort((a, c) => a.name.localeCompare(c.name, 'pl')); }
       out = { ok: true, result: st.sz }; }
+    else if (b.fn === 'trSzablonWstaw') {   // „＋ Do planu klienta” (tplPlan_): podgląd z preview, potem zapis
+      await new Promise(res => setTimeout(res, 60));
+      const [id, e] = b.args, t = (st.sz || []).find(x => x.name === e.name);
+      if (!t) out = { ok: false, error: 'Nie ma takiego szablonu.' };
+      else if (e.date < addDays(TODAY, -400)) out = { ok: false, error: 'Ten dzień wypada przed początkiem planu klienta (tydzień -3). Wybierz późniejszy.' };
+      else out = { ok: true, result: { week: 13, day: id === 'ania' ? 'T3' : 'T1', block: id === 'ania' ? 'B2' : '', date: e.date, title: t.name,
+        ex: t.ex.map((x, i) => ({ name: x.name, sets: x.sets, reps: x.reps, kg: id === 'ania' && i < 2 ? [85, 42.5][i] : '', kgDate: id === 'ania' && i < 2 ? addDays(TODAY, -3) : '', prio: x.prio || 'B' })) } }; }
     else if (b.fn === 'trPakiety') out = { ok: true, result: { today: TODAY, list: [
       { id: 'bartek', name: 'Bartek', on: true, n: 8, used: 9, left: -1, from: addDays(TODAY, -40), to: '', price: 960, show: true, last: addDays(TODAY, -2) },
       { id: 'ania', name: 'Ania', on: true, n: 10, used: 8, left: 2, from: addDays(TODAY, -30), to: addDays(TODAY, 20), price: 1200, show: false, last: addDays(TODAY, -1) },
@@ -328,6 +340,14 @@ async function page(calls, opt = {}) {
   p.st = st;
   return { ctx, p };
 }
+/** czeka na n wywołań funkcji serwera (nie stały czas: pod obciążeniem CI zapytanie dochodzi później) → wywołania {fn, args} */
+const callsOf = async (calls, fn, n = 1, ms = 5000) => {
+  for (const t0 = Date.now(); ;) {
+    const c = calls.filter(x => x.fn === fn); if (c.length >= n) return c;
+    if (Date.now() - t0 > ms) assert.fail(fn + ': ' + c.length + ' z ' + n + ' wywołań po ' + ms + ' ms');
+    await new Promise(z => setTimeout(z, 20));
+  }
+};
 const shot = async (p, name) => { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, name), fullPage: true }); };
 
 test('panel: logowanie przyciskiem Google → ekran Dziś (liczby, kto dziś trenuje, co wymaga uwagi, klienci)', async () => {
@@ -340,7 +360,7 @@ test('panel: logowanie przyciskiem Google → ekran Dziś (liczby, kto dziś tre
   assert.equal(await p.evaluate(() => window.__gcfg.client_id), 'test.apps.googleusercontent.com');
   assert.equal(await p.evaluate(() => localStorage.getItem('tr_dev')), null);
   await p.click('#fake-g');
-  await p.waitForSelector('.dr');
+  await p.waitForSelector('.r5');
   assert.equal(await p.evaluate(() => localStorage.getItem('tr_dev')), '1');   // urządzenie trenera: aplikacja pokaże „Panel trenera”
   assert.equal(await p.getAttribute('#mine', 'href'), './');                   // „Mój trening” = aplikacja z kluczem zapamiętanym w telefonie
   const pul = calls.find(c => c.fn === 'trPulpit');
@@ -348,34 +368,49 @@ test('panel: logowanie przyciskiem Google → ekran Dziś (liczby, kto dziś tre
   assert.equal(pul.key, undefined, 'panel nie używa klucza klienta');
   const txt = await p.textContent('#main');
   assert.match(txt, /Dziś/);
-  assert.match(txt, /2\/9\s*treningi w tym tygodniu/);
-  assert.match(txt, /1\s*czerwony sygnał/);
-  assert.match(txt, /2\s*filmy bez komentarza/);
-  // „Dziś trenują”: w trakcie (pasek serii) i czeka → „▶ Prowadź” (aplikacja w trybie trenera, ta jednostka), zrobiony → sesja
-  assert.deepEqual(await p.$$eval('.dr', a => a.map(x => [x.querySelector('b').textContent, x.querySelector('small').textContent, x.querySelector('.sb').textContent.trim(), x.querySelector('.sb').getAttribute('href')])), [
-    ['Celina', 'Góra · w trakcie, 3 z 12 serii', 'Prowadź', './?prowadz=celina&j=8%7CT2'],
-    ['Ania', 'Góra · 5 ćwiczeń · czeka', 'Prowadź', './?prowadz=ania&j=12%7CT2'],
-    ['Bartek', 'FBW · zrobiony, 55 min, RPE 8', 'Sesja', '#k/bartek/sesje']]);
-  assert.equal(await p.$$eval('.dr .dbar', a => a.length), 1);
-  assert.deepEqual(await p.$$eval('.dr .sb', a => a.map(x => x.classList.contains('acc'))), [true, false, false]);   // jeden główny na ekranie: pierwszy do poprowadzenia
-  // „Skrzynka”: czerwony sygnał, filmy, blok, koniec planu (odpowiedzi klientów w osobnej karcie)
-  const todo = await p.$$eval('.todo .it b', a => a.map(x => x.textContent));
-  assert.deepEqual(todo, ['Ania: ból 5/10 kolano', 'Ania: 2 filmy bez komentarza', 'Bartek: blok B1 do zamknięcia', 'Bartek: plan kończy się za 5 dni']);
+  assert.match(txt, /2 \/ 9\s*treningów w tym tygodniu/);
+  assert.match(txt, /Dziś na sali/);
+  // „Dziś na sali”: post-ity w kolorze klienta; w trakcie (pasek serii) i czeka → „▶ Prowadź” (aplikacja w trybie trenera, ta jednostka), zrobiony → sesja
+  assert.deepEqual(await p.$$eval('.r5', a => a.map(x => [x.querySelector('b').textContent, x.querySelector('strong').textContent, x.querySelector('.stc').textContent, x.querySelector('.sb').textContent.trim(), x.querySelector('.sb').getAttribute('href')])), [
+    ['Celina', 'Góra', 'trwa · 3 z 12 serii', 'Prowadź', './?prowadz=celina&j=8%7CT2'],
+    ['Ania', 'Góra', '5 ćwiczeń', 'Prowadź', './?prowadz=ania&j=12%7CT2'],
+    ['Bartek', 'FBW', 'zrobione, 55 min, RPE 8', 'Sesja', '#k/bartek/sesje']]);
+  assert.equal(await p.$$eval('.r5 .pb', a => a.length), 1);
+  assert.deepEqual(await p.$$eval('.r5 .sb', a => a.map(x => x.classList.contains('acc'))), [true, false, false]);   // jeden główny na ekranie: pierwszy do poprowadzenia
+  assert.equal(await p.getAttribute('.r5[data-dz^="ania|"]', 'style'), '--c:var(--k0)');   // kolor klienta jak w Kalendarzu
+  // „Do zrobienia”: czerwony sygnał, filmy, koniec planu, bloki do zamknięcia w jednej sprawie; kwadrat odhacza i zapisuje na serwerze (trOdhacz)
+  const todo = await p.$$eval('.todo2 .ck .tx span', a => a.map(x => x.textContent));
+  assert.deepEqual(todo, ['Ania: ból 5/10 kolano', 'Ania: 2 filmy bez komentarza', 'Bartek: plan kończy się za 5 dni', 'zamknąć 1 blok']);
+  assert.match(await p.textContent('.todo2 h2'), /zostało 4 z 4/);
+  await p.click('.todo2 .ck:nth-of-type(2) .box');
+  assert.match(await p.textContent('.todo2 h2'), /zostało 3 z 4/);
+  assert.equal(await p.getAttribute('.todo2 .ck:nth-of-type(2) .box', 'aria-pressed'), 'true');
+  const odh = (await waitCalls(calls, 'trOdhacz', 1))[0].args;
+  assert.deepEqual(odh, ['film|Ania: 2 filmy bez komentarza', true, ['sig|Ania: ból 5/10 kolano', 'film|Ania: 2 filmy bez komentarza', 'blok|Bartek: plan kończy się za 5 dni', 'blok|1']]);
+  // „Odpisali”: karteczki z odpowiedziami klientów
+  assert.deepEqual(await p.$$eval('.rp .post', a => a.map(x => x.querySelector('b').textContent)), ['Ania', 'Bartek']);
   assert.equal(await p.textContent('#n-filmy'), '2');
   assert.equal(await p.getAttribute('#nav a[data-v="dzis"]', 'aria-current'), 'page');
-  assert.deepEqual(await p.$$eval('#rail-kl a', a => a.map(x => x.textContent)), ['Ania', 'Bartek', 'Celina', 'Darek']);   // klienci w menu, alfabetycznie
-  assert.deepEqual(await p.$$eval('.todo .chip', a => a.map(x => x.textContent.replace(/\s+/g, ' ').trim())), ['Wszystko 6', 'Sygnały 1', 'Filmy 1', 'Odpowiedzi 2', 'Bloki i plany 2']);
+  assert.equal(await p.$('#rail-kl'), null, 'lista klientów zniknęła z menu (4.12): klienta otwiera się z Klientów');
   assert.equal(await p.$('table.kl'), null, 'tabela klientów jest na ekranie Klienci');
-  assert.match(await p.textContent('#at'), /dane z/);
+  assert.match(await p.textContent('#at'), /^podsumowania z /);
+  assert.match(await p.textContent('#at-r'), /^odświeżone \d\d:\d\d$/);   // dwie godziny (U13 przeglądu UX 3.12)
   assert.equal(await p.textContent('#av'), 'T');                 // inicjał z biletu (atrapa ma tylko adres)
   await shot(p, 'trener-pulpit-jasny.png');
   // odświeżenie strony: bilet zapamiętany, bez ponownego logowania
-  await p.reload(); await p.waitForSelector('.dr');
+  await p.waitForTimeout(150);   // odpowiedź trOdhacz (atrapa: 80 ms)
+  await p.reload(); await p.waitForSelector('.r5');
   assert.equal(await p.isVisible('#login'), false);
+  // odhaczenie przeżyło odświeżenie (z trPulpit.odhaczone); drugie dotknięcie cofa
+  assert.match(await p.textContent('.todo2 h2'), /zostało 3 z 4/);
+  assert.equal(await p.getAttribute('.todo2 .ck:nth-of-type(2) .box', 'aria-pressed'), 'true');
+  await p.click('.todo2 .ck:nth-of-type(2) .box');
+  assert.match(await p.textContent('.todo2 h2'), /zostało 4 z 4/);
+  assert.equal((await waitCalls(calls, 'trOdhacz', 2))[1].args[1], false);
   // przeliczenie
   await p.click('#recalc'); await p.waitForFunction(() => /09:30|10:30/.test(document.querySelector('#at').textContent));
   // stary adres pulpitu prowadzi do ekranu Dziś
-  await p.goto(base + 'trener.html#pulpit'); await p.waitForSelector('.dr');
+  await p.goto(base + 'trener.html#pulpit'); await p.waitForSelector('.r5');
   assert.ok(calls.some(c => c.fn === 'trPrzelicz'));
   // wylogowanie
   await p.click('#logout'); await p.waitForSelector('#login:not([hidden])');
@@ -403,6 +438,14 @@ test('panel: karta klienta (przegląd, sesje, bloki, dyspozycja)', async () => {
   assert.equal(await p.getAttribute('.tabs a[data-kf]', 'href'), '#filmy/ania');
   assert.deepEqual(await p.$$eval('.stats .st', a => a.map(x => x.textContent)), ['1/2ten tydzień', '5/10ból, kolano', '1140sRPE, za dużo', '1,6 ttonaż −28%', 'Uwagadyspozycja 17.11']);
   assert.match(await p.getAttribute('.stats .st:nth-child(3)', 'title'), /ACWR 1,3/);
+  // frekwencja 8 tygodni (tyg. 5–12): opuszczony tyg. 5 T2, czwartek tyg. 12 jeszcze przed klientem; 4 tygodnie bez braków
+  assert.match(await p.textContent('#att .atn'), /^93%14 z 15 treningów z planu · 8 tyg\.ostatnie 4 tyg\.: 100% \(7 z 7\)$/);
+  assert.equal(await p.textContent('#att .atb'), 'Blok B2 · tydz. 6 z 6');
+  assert.equal(await p.getAttribute('#att .hq', 'href'), '#pomoc/frekwencja');
+  assert.match(await p.getAttribute('#att', 'class'), /lv-ok/);
+  assert.deepEqual(await p.$$eval('#att .atw li b', a => a.map(x => x.textContent)), ['1/2', '2/2', '2/2', '2/2', '2/2', '2/2', '2/2', '1/2']);
+  assert.equal(await p.$$eval('#att .atw li:first-child i.m', a => a.length), 1);
+  assert.equal(await p.getAttribute('#att .atw li.now', 'aria-label'), 'ten tydzień: 1 z 2 z planu');
   // ostatnie sesje w skrócie: ten sam ciężar = sama ocena, uwaga klienta pod spodem
   assert.equal(await p.$$eval('.sr', a => a.length), 5);
   assert.match(await p.textContent('.sr'), /wt 17\.11 · T1 Nogi\s*55 min · RPE 8 · ból 5 kolano\s*Przysiad tylny 84×5 @7,5\s+· @8 · @8,5\s*Kolano po przysiadach/);
@@ -479,7 +522,7 @@ test('panel: wygasły bilet wraca do logowania, brak konfiguracji = instrukcja',
   assert.match(await p.textContent('#login-msg'), /bilet wygasł/);
   assert.equal(await p.evaluate(() => localStorage.getItem('tr_tok')), null);
   await p.waitForSelector('#fake-g'); await p.click('#fake-g');
-  await p.waitForSelector('.dr');
+  await p.waitForSelector('.r5');
   await ctx.close();
   const c2 = await page([], { ready: false });
   await c2.p.goto(base + 'trener.html'); await c2.p.waitForFunction(() => /skonfigurowany/.test(document.querySelector('#login-msg').textContent));
@@ -490,7 +533,7 @@ test('panel: wygasły bilet wraca do logowania, brak konfiguracji = instrukcja',
 test('panel: zrzuty w ciemnym motywie i na telefonie', async () => {
   for (const [scheme, vp, sfx] of [['light', null, 'jasny'], ['dark', null, 'ciemny'], ['light', { width: 390, height: 844 }, 'telefon-jasny'], ['dark', { width: 390, height: 844 }, 'telefon-ciemny']]) {
     const { ctx, p } = await page([], { loggedIn: true, scheme, vp });
-    await p.goto(base + 'trener.html'); await p.waitForSelector('.dr');
+    await p.goto(base + 'trener.html'); await p.waitForSelector('.r5');
     await shot(p, 'trener-pulpit-' + sfx + '.png');
     await p.goto(base + 'trener.html#k/ania'); await p.waitForSelector('.tabs');
     await shot(p, 'trener-klient-' + sfx + '.png');
@@ -510,24 +553,24 @@ test('panel: zrzuty w ciemnym motywie i na telefonie', async () => {
 test('panel na tablecie (iPad w pionie 820 px): wąskie menu z ikonami, „Dziś trenują” na całą szerokość, bez przewijania w bok', async () => {
   for (const scheme of ['light', 'dark']) {
     const { ctx, p } = await page([], { loggedIn: true, scheme, vp: { width: 820, height: 1180 } });
-    await p.goto(base + 'trener.html'); await p.waitForSelector('.dr');
+    await p.goto(base + 'trener.html'); await p.waitForSelector('.r5');
     const aw = await p.$eval('aside', a => a.getBoundingClientRect().width);
     assert.ok(aw >= 90 && aw <= 100, 'wąskie menu: ' + aw);
     assert.equal(await p.isVisible('#rail-kl'), false);                 // lista klientów tylko na ekranie Klienci
     assert.equal(await p.isVisible('.bnav'), false);
     assert.ok(await p.isVisible('#logout'));                            // całe menu mieści się na wysokości ekranu
-    // „Dziś trenują” na całą szerokość treści, nad Skrzynką; przycisk „Prowadź” w jednej linii
-    const tr = await p.$eval('.dz-tr', e => e.getBoundingClientRect()), main = await p.$eval('.dz', e => e.getBoundingClientRect());
-    assert.ok(tr.width > main.width - 4, 'Dziś trenują na całą szerokość');
-    assert.ok(tr.bottom <= await p.$eval('.todo', e => e.getBoundingClientRect().top) + 1, 'Dziś trenują nad Skrzynką');
-    const b = await p.$eval('.dz-tr .dr > :last-child', e => e.getBoundingClientRect());
+    // „Dziś na sali” na całą szerokość kartki, nad „Do zrobienia”; przycisk „Prowadź” w jednej linii
+    const tr = await p.$eval('.r5g', e => e.getBoundingClientRect()), main = await p.$eval('#main', e => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return { width: r.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) }; });
+    assert.ok(tr.width > main.width - 4, 'Dziś na sali na całą szerokość: ' + tr.width + ' / ' + main.width);
+    assert.ok(tr.bottom <= await p.$eval('.todo2', e => e.getBoundingClientRect().top) + 1, 'Dziś na sali nad Do zrobienia');
+    const b = await p.$eval('.r5 .sb', e => e.getBoundingClientRect());
     assert.ok(b.height >= 44 && b.height < 70, 'Prowadź w jednej linii: ' + b.height);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'bez przewijania w bok');
     await shot(p, 'trener-tablet-pion-' + scheme + '.png');
     // menu chowane jak w Claude: przycisk w menu, potem pływający; wybór zostaje po przeładowaniu
     await p.click('#mtg'); assert.equal(await p.isVisible('aside'), false); assert.ok(await p.isVisible('#mopen'));
-    assert.ok(await p.$eval('.dz', e => e.getBoundingClientRect().left) < 40);
-    await p.reload(); await p.waitForSelector('.dr'); assert.equal(await p.isVisible('aside'), false);
+    assert.ok(await p.$eval('#main', e => e.getBoundingClientRect().left) < 60);
+    await p.reload(); await p.waitForSelector('.r5'); assert.equal(await p.isVisible('aside'), false);
     await p.click('#mopen'); assert.ok(await p.isVisible('aside')); assert.equal(await p.isVisible('#mopen'), false);
     // Filmy: film w oknie, w pionie komentarz pod filmem
     await p.goto(base + 'trener.html#filmy'); await p.click('.vi'); await p.waitForSelector('.vwin .pv video');
@@ -640,9 +683,9 @@ test('panel: nazwa sesji (✎ przy nagłówku → trTytul, Enter zapisuje, Esc a
     const calls = [];
     const { ctx, p } = await page(calls, Object.assign({ loggedIn: true, scheme }, vp ? { vp } : {}));
     await p.goto(base + 'trener.html#k/ania/sesje'); await p.waitForSelector('details.ses[open] .kedit textarea');
-    const ses = 'details.ses:has-text("tydz. 11 · T2")';
+    const ses = 'details.ses:has-text("tydz. 11 · T2")', ren = '.sesw:has(' + ses + ') > .sren';   // ✎ obok <details>, nie w <summary>
     assert.equal(await p.$eval(ses, d => d.open), false);
-    await p.click(ses + ' .sren');                                                // ✎ otwiera sesję i pole z obecną nazwą, bez zwijania
+    await p.click(ren);                                                // ✎ otwiera sesję i pole z obecną nazwą, bez zwijania
     await p.waitForSelector(ses + '[open] .snm input:focus');
     assert.equal(await p.inputValue(ses + ' .snm input'), 'Góra');
     if (vp) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390));
@@ -655,10 +698,10 @@ test('panel: nazwa sesji (✎ przy nagłówku → trTytul, Enter zapisuje, Esc a
     assert.match(await p.textContent(ses + ' summary b'), /tydz\. 11 · T2 · Trening personalny 2$/);
     assert.equal(await p.$eval(ses, d => d.open), true);
     // Esc zamyka pole bez zapisu; za długa nazwa = komunikat serwera w polu
-    await p.click(ses + ' .sren'); await p.waitForSelector(ses + ' .snm input:focus');
+    await p.click(ren); await p.waitForSelector(ses + ' .snm input:focus');
     assert.equal(await p.inputValue(ses + ' .snm input'), 'Trening personalny 2');
     await p.keyboard.press('Escape'); await p.waitForSelector(ses + ' .snm', { state: 'detached' });
-    await p.click(ses + ' .sren'); await p.waitForSelector(ses + ' .snm input:focus');
+    await p.click(ren); await p.waitForSelector(ses + ' .snm input:focus');
     await p.$eval(ses + ' .snm input', i => { i.removeAttribute('maxlength'); });
     await p.fill(ses + ' .snm input', 'x'.repeat(41)); await p.keyboard.press('Enter');
     await p.waitForSelector(ses + ' .snm .err');
@@ -674,17 +717,28 @@ test('panel: nazwa sesji (✎ przy nagłówku → trTytul, Enter zapisuje, Esc a
 
 test('panel: mało miejsca na Dysku = czerwony wpis w „Wymaga uwagi” z linkiem do Ustawień', async () => {
   const { ctx, p } = await page([], { loggedIn: true, diskLow: true });
-  await p.goto(base + 'trener.html'); await p.waitForSelector('.todo .it');
-  const it = await p.$$eval('.todo .it', a => a.map(x => [x.querySelector('b').textContent, x.querySelector('.dot').className, x.querySelector('a') ? x.querySelector('a').getAttribute('href') : '']));
+  await p.goto(base + 'trener.html'); await p.waitForSelector('.todo2 .ck');
+  const it = await p.$$eval('.todo2 .ck', a => a.map(x => [x.querySelector('.tx span').textContent, x.className, x.querySelector('a') ? x.querySelector('a').getAttribute('href') : '']));
   const d = it.find(x => /Dysku/.test(x[0]));
-  assert.ok(d, 'wpis o Dysku'); assert.equal(d[0], 'Na Dysku zostało 1,5 GB'); assert.match(d[1], /lv-bad/); assert.equal(d[2], '#ustawienia/dane');
+  assert.ok(d, 'wpis o Dysku'); assert.equal(d[0], 'Na Dysku zostało 1,5 GB'); assert.match(d[1], /\bbad\b/); assert.equal(d[2], '#ustawienia/dane');
+  await ctx.close();
+});
+
+test('panel: plan bez dat kończy się w treningach: „Do zrobienia” i lista klientów pokazują kolejkę zamiast dni', async () => {
+  const { ctx, p } = await page([], { loggedIn: true, queue: true });
+  await p.goto(base + 'trener.html'); await p.waitForSelector('.todo2 .ck');
+  const todo = await p.$$eval('.todo2 .ck .tx span', a => a.map(x => x.textContent));
+  assert.ok(todo.includes('Bartek: zostały 2 treningi bez daty') && !todo.some(t => /Bartek: plan kończy/.test(t)), JSON.stringify(todo));
+  await p.evaluate(() => { location.hash = '#klienci'; }); await p.waitForSelector('table.kl');
+  assert.match(await p.textContent('table.kl tr:has-text("Bartek")'), /2 treningi w kolejce/);
+  assert.deepEqual(p.errors || [], []);
   await ctx.close();
 });
 
 test('panel: Kalendarz (tydzień, miesiąc, filtr klienta, kolory) i okno jednostki (wykonanie, plan, komentarz, ← →)', async () => {
   for (const [vp, scheme, sfx] of [[null, 'light', 'jasny'], [{ width: 390, height: 844 }, 'dark', 'telefon-ciemny']]) {
     const calls = [], { ctx, p } = await page(calls, Object.assign({ loggedIn: true, scheme }, vp ? { vp } : {}));
-    await p.goto(base + 'trener.html'); await p.waitForSelector('.dr');
+    await p.goto(base + 'trener.html'); await p.waitForSelector('.r5');
     await p.click((vp ? '#bnav' : '#nav') + ' a[data-v="kalendarz"]'); await p.waitForSelector('.kal');
     assert.deepEqual(calls.filter(c => c.fn === 'trKalendarz').pop().args, [MON, addDays(MON, 6)]);
     assert.equal(await p.getAttribute((vp ? '#bnav' : '#nav') + ' a[data-v="kalendarz"]', 'aria-current'), 'page');
@@ -729,7 +783,7 @@ test('panel: Kalendarz (tydzień, miesiąc, filtr klienta, kolory) i okno jednos
     await p.keyboard.press('Escape'); assert.equal(await p.$('#kw'), null);
     assert.equal(await p.evaluate(() => document.body.style.position), '', 'po zamknięciu strona znów się przewija');
     // następny tydzień i miesiąc
-    await p.click('.kbar a[aria-label="Następny tydzień"]'); await p.waitForFunction(() => /23–29 listopada/.test((document.querySelector('.klab') || {}).textContent));
+    await p.click('.szh a[aria-label="Następny tydzień"]'); await p.waitForFunction(() => /23–29 listopada/.test((document.querySelector('.klab') || {}).textContent));
     assert.deepEqual(calls.filter(c => c.fn === 'trKalendarz').pop().args, [addDays(MON, 7), addDays(MON, 13)]);
     await p.click('.seg a:has-text("Miesiąc")'); await p.waitForSelector('.kalm');
     assert.deepEqual(calls.filter(c => c.fn === 'trKalendarz').pop().args, ['2026-10-26', '2026-12-06']);
@@ -841,6 +895,51 @@ test('panel: Więcej → Prowadzone treningi (miesiąc, na klienta, CSV do rozli
     await p.selectOption('#pw-m', { index: 1 }); await p.waitForSelector('.es b');
     assert.match(await p.textContent('.es'), /Brak prowadzonych treningów/);
     assert.equal(await p.$('#pw-csv'), null);
+    await ctx.close();
+  }
+});
+
+test('panel: szablony do planu (zapis z okna jednostki, „Do planu klienta” w Bibliotece)', async () => {
+  for (const [scheme, vp] of [['light', null], ['dark', { width: 390, height: 844 }]]) {
+    const calls = [], sfx = vp ? 'telefon-ciemny' : 'jasny';
+    const { ctx, p } = await page(calls, { loggedIn: true, scheme, vp });
+    // okno jednostki w Kalendarzu → „Zapisz jako szablon”
+    await p.goto(base + 'trener.html#kalendarz'); await p.waitForSelector('.kal');
+    await p.evaluate(() => [...document.querySelectorAll('[data-ku]')].find(x => /Ania/.test(x.textContent) && /done/.test(x.className)).click());
+    await p.waitForSelector('#kw-sz');
+    const title = await p.textContent('#kw-t');
+    assert.equal(await p.inputValue('#ksz-n'), title.replace(/^Własny( · )?/, ''));
+    await p.fill('#ksz-n', 'Nogi i plecy'); await p.click('[data-kszgo]');
+    await p.waitForSelector('#kw-sz .saved');
+    const sv = (await waitCalls(calls, 'trSzablon')).pop().args[0];
+    assert.equal(sv.name, 'Nogi i plecy'); assert.ok(sv.ex.length >= 1);
+    assert.deepEqual(Object.keys(sv.ex[0]).sort(), ['circuit', 'name', 'note', 'prio', 'reps', 'rpe', 'section', 'sets', 'tempo']);
+    assert.ok(sv.ex.every(x => !('kg' in x)), 'szablon bez kg');
+    assert.match(await p.textContent('#kw-sz .saved'), /Zapisano szablon „Nogi i plecy”/);
+    if (vp) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390));
+    await shot(p, 'trener-kw-szablon-' + sfx + '.png');
+    // Biblioteka → „＋ Do planu klienta”: klient i dzień → podgląd → wstaw
+    await p.goto(base + 'trener.html#biblioteka/szablony'); await p.waitForSelector('#sz-list');
+    await p.click('[data-szt="Full body A"] [data-szw]'); await p.waitForSelector('#szw');
+    assert.ok(await p.$('[data-szwgo][disabled]'), 'bez klienta nie da się wstawić');
+    await p.selectOption('#szw-k', 'ania');
+    await p.waitForFunction(() => /tydz\. 13 · blok B2 · nowa jednostka T3/.test(document.querySelector('#szw-to').textContent));
+    assert.match(await p.textContent('#szw .szwp'), /Przysiad tylny.*3 × 5 · 85 kg z historii/s);
+    const pv = (await waitCalls(calls, 'trSzablonWstaw')).pop().args;
+    assert.deepEqual([pv[0], pv[1].name, pv[1].preview], ['ania', 'Full body A', true]);
+    if (vp) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390));
+    await shot(p, 'trener-szablon-do-planu-' + sfx + '.png');
+    await p.click('[data-szwgo]'); await p.waitForSelector('#szw .saved');
+    const go = calls.filter(c => c.fn === 'trSzablonWstaw').pop().args;
+    assert.deepEqual([go[0], go[1].name, !!go[1].preview], ['ania', 'Full body A', false]);
+    assert.match(await p.textContent('#szw .saved'), /Wstawiono do planu: Ania · tydz\. 13 · T3/);
+    assert.equal(await p.getAttribute('#szw .saved a', 'href'), '#k/ania/plan');
+    // błąd z serwera (dzień przed planem) = komunikat, bez wstawiania
+    await p.click('[data-szwx]'); await p.click('[data-szt="Rozruch"] [data-szw]'); await p.selectOption('#szw-k', 'bartek');
+    await p.fill('#szw-d', '2020-01-06'); await p.dispatchEvent('#szw-d', 'change');
+    await p.waitForSelector('#szw .err'); assert.match(await p.textContent('#szw .err'), /przed początkiem planu/);
+    assert.ok(await p.$('[data-szwgo][disabled]'));
+    assert.deepEqual(p.errors, []);
     await ctx.close();
   }
 });
@@ -1246,6 +1345,7 @@ test('panel: prywatne wnioski trenera przy filmie i „Twoje wnioski” w Blokac
   const calls = [], { ctx, p } = await page(calls, { loggedIn: true, wn: true, vp: { width: 1180, height: 820 } });
   await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('[data-vk="film1|3"]');
   await p.click('[data-vk="film1|3"]'); await p.waitForSelector('#kf-pn-txt');
+  await p.waitForSelector('#kf-ins:not([disabled])');                              // film wczytany: przerysowanie okna już było (jak w teście autozapisu)
   assert.match(await p.textContent('#kf-pn'), /klient tego nie widzi/);
   await p.fill('#kf-txt', 'Łokcie wysoko.');
   await p.fill('#kf-pn-txt', 'Kolana do środka w 3 seriach. Następny blok: przysiad z pauzą.');
@@ -1267,11 +1367,24 @@ test('panel: prywatne wnioski trenera przy filmie i „Twoje wnioski” w Blokac
   await ctx.close();
 });
 
+// Filmy w oknie: po zmianie filmu `filmLoad` przerysowuje okno dopiero po odpowiedzi Dysku (rozmiar, plik). Kliknięcie
+// trafione w tę chwilę gubi się (wciśnięcie na starym przycisku, puszczenie na nowym), więc test czeka na stan, nie na czas:
+// najpierw film wczytany (#pvv, nic już nie przerysuje okna), potem strzałka, potem nagłówek z właściwą serią i jej film.
+async function vReady(p, set) {
+  await p.waitForFunction(s => { const t = document.querySelector('.vwin .vwh .t span');
+    return !!t && t.textContent.endsWith('seria ' + s) && !!document.querySelector('.vwin #pvv'); }, set);
+}
+async function vGo(p, d, set) {
+  await p.waitForSelector('.vwin #pvv');
+  await p.click('.vwin [data-vgo="' + d + '"]');
+  await vReady(p, set);
+}
+
 test('panel: ta sama uwaga do kilku serii, „Jak w serii N” i ostatnie uwagi do ćwiczenia (29.11)', async () => {
   // Ania ma dwa filmy przysiadu z tej samej jednostki (seria 3 i 1), bez komentarza; od 761 px film otwiera się w oknie
   const calls = [], { ctx, p } = await page(calls, { loggedIn: true, vp: { width: 1180, height: 820 } });
   await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('[data-vk="film1|3"]');
-  await p.click('[data-vk="film1|3"]'); await p.waitForSelector('#kf-txt');
+  await p.click('[data-vk="film1|3"]'); await vReady(p, 3); await p.waitForSelector('#kf-txt');
   assert.match(await p.textContent('#kf-same'), /Seria 3 · ten film/);
   assert.equal(await p.getAttribute('[data-kfa]', 'aria-pressed'), 'false');              // nic z góry: kolejnych filmów jeszcze nie widział
   assert.equal(await p.$('#kf-like'), null);                                               // nikt jeszcze nie skomentował tej jednostki
@@ -1287,19 +1400,19 @@ test('panel: ta sama uwaga do kilku serii, „Jak w serii N” i ostatnie uwagi 
   assert.match(await p.textContent('#kfw .saved'), /przy seriach 1, 3/);
   assert.equal(await p.$$eval('.vi .new.done', a => a.length), 2);                          // oba filmy oznaczone jako skomentowane
   // seria 1: ma już wspólną uwagę; „Jak w serii 3” w rzędzie przycisków i pigułka „ma komentarz”
-  await p.click('[data-vgo="1"]'); await p.waitForSelector('#kf-like');
+  await vGo(p, 1, 1); await p.waitForSelector('#kf-like');
   assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wysoko.');
   assert.match(await p.textContent('#kf-like'), /Jak w serii 3/);
   assert.match(await p.textContent('[data-kfa]'), /ma komentarz · dopisze/);
   // pusty komentarz: duża karta „Seria 3 ma już uwagę” z jednym przyciskiem (zwykła kolejność: film po filmie)
-  await p.fill('#kf-txt', ''); await p.click('[data-vgo="-1"]'); await p.click('[data-vgo="1"]'); await p.waitForSelector('#kf-likebox');
+  await p.fill('#kf-txt', ''); await vGo(p, -1, 3); await vGo(p, 1, 1); await p.waitForSelector('#kf-likebox');
   assert.match(await p.textContent('#kf-likebox'), /Seria 3 ma już uwagę\s*Łokcie wysoko\./);
   await shot(p, 'trener-filmy-jak-w-serii.png');
   await p.click('#kf-like');
   assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wysoko.');                            // bez linii z chwilą innego filmu
   assert.equal(await p.$('#kf-likebox'), null);
   // ostatnie uwagi do ćwiczenia: z komentarzy z 14 dni, bez tych, które już są w polu
-  await p.fill('#kf-txt', ''); await p.click('[data-vgo="-1"]'); await p.click('[data-vgo="1"]'); await p.waitForSelector('[data-kfq]');
+  await p.fill('#kf-txt', ''); await vGo(p, -1, 3); await vGo(p, 1, 1); await p.waitForSelector('[data-kfq]');
   assert.deepEqual(await p.$$eval('[data-kfq]', a => a.map(b => b.textContent)), ['+ Łokcie wysoko.']);
   await p.click('[data-kfq="0"]');
   assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wysoko.');
@@ -1482,14 +1595,15 @@ test('panel: Ustawienia → Mój trening: wybór siebie zapamiętuje klucz planu
 test('panel: odpowiedzi klientów na komentarze (pulpit, sesja, film)', async () => {
   const calls = [];
   const { ctx, p } = await page(calls, { loggedIn: true });
-  await p.goto(base + 'trener.html'); await p.waitForSelector('.reps .it');
-  // karta na pulpicie: kto, czego dotyczy, Twój komentarz, odpowiedź (tekst, nie HTML) i przejście
-  assert.deepEqual(await p.$$eval('.reps .it', a => a.map(x => [x.querySelector('.h b').textContent, x.querySelector('.q').textContent, x.querySelector('.a').textContent, x.querySelector('.sb').textContent])),
-    [['Ania', 'Bardzo równe serie, tak trzymaj.', 'Dzięki! Kolano dziś <b>1/10</b>.', 'Sesja ›'], ['Bartek', 'Dobra pozycja startowa', 'Dzięki, w końcu poczułem start z podłogi', 'Film ›']]);
-  assert.equal(await p.getAttribute('.reps .it:nth-of-type(1) .sb', 'href'), '#k/ania/sesje');
+  await p.goto(base + 'trener.html'); await p.waitForSelector('.rp .post');
+  // karteczki „Odpisali” na ekranie Dziś: kto, odpowiedź (tekst, nie HTML), czego dotyczy i przejście
+  assert.deepEqual(await p.$$eval('.rp .post', a => a.map(x => [x.querySelector('b').textContent, x.querySelector('p').textContent, x.querySelector('small').textContent, x.querySelector('.sb').textContent.trim()])),
+    [['Ania', 'Dzięki! Kolano dziś <b>1/10</b>.', 'wt 17.11 · Trening T1', 'Sesja'], ['Bartek', 'Dzięki, w końcu poczułem start z podłogi', 'pn 16.11 · Rwanie · seria 2', 'Film']]);
+  assert.equal(await p.$('.rp .post p b'), null);                                     // tekst klienta nie jest HTML-em
+  assert.equal(await p.getAttribute('.rp .post:nth-of-type(1) .sb', 'href'), '#k/ania/sesje');
   await shot(p, 'trener-odpowiedzi-pulpit.png');
-  // „Film ›”: skomentowany film, więc lista „Wszystkie” i od razu ten film z odpowiedzią pod komentarzem
-  await p.click('.reps .it:nth-of-type(2) .sb');
+  // „Film”: skomentowany film, więc lista „Wszystkie” i od razu ten film z odpowiedzią pod komentarzem
+  await p.click('.rp .post:nth-of-type(2) .sb');
   await p.waitForSelector('.pv[data-file="film4"]');
   assert.equal(await p.getAttribute('[data-vall="1"]', 'aria-pressed'), 'true');
   assert.match(await p.textContent('#kfw .rep'), /Bartek odpowiada · pn 16\.11\s*Dzięki, w końcu poczułem start z podłogi/);
@@ -1505,7 +1619,7 @@ test('panel: odpowiedzi klientów na komentarze (pulpit, sesja, film)', async ()
 
 test('panel: blokada obcych skryptów (CSP) zatrzymuje wstrzyknięty kod', async () => {
   const { ctx, p } = await page([], { loggedIn: true });
-  await p.goto(base + 'trener.html'); await p.waitForSelector('.dr');
+  await p.goto(base + 'trener.html'); await p.waitForSelector('.r5');
   // tak wyglądałby atak przez tekst klienta, gdyby gdzieś zabrakło esc(): obrazek z kodem w onerror i wstawiony <script>
   await p.evaluate(() => {
     const d = document.createElement('div'); d.innerHTML = '<img src="nie-ma.png" onerror="window.__xss = 1">'; document.body.append(d);
@@ -1631,12 +1745,12 @@ test('panel: pakiet treningów (Wymaga uwagi, Dziś trenują, karta klienta: now
   const calls = [];
   const { ctx, p } = await page(calls, { loggedIn: true, pkg: true });
   await p.goto(base + 'trener.html');
-  await p.waitForSelector('.dr');
+  await p.waitForSelector('.r5');
   const todo = await p.textContent('#main');
   assert.match(todo, /Bartek: 1 trening poza pakietem/);
   assert.match(todo, /Ania: zostały 2 treningi z pakietu/);
   assert.match(todo, /Celina: pakiet ważny do/);
-  assert.match(await p.textContent('.dr[data-dz^="ania|"]'), /pakiet 2 z 10/);
+  assert.match(await p.textContent('.r5[data-dz^="ania|"] .stc'), /pakiet 2 z 10/);
   await p.goto(base + 'trener.html#k/ania/przeglad'); await p.waitForSelector('#pakiet');
   assert.match(await p.textContent('.kpl'), /pakiet 2 z 10/);
   assert.match(await p.textContent('#pakiet'), /Pakiet treningów\s*Klient widzi licznik\s*2z 10 zostało/);
@@ -1720,9 +1834,9 @@ test('panel: asystent AI klienta (zasady w Ustawieniach, klucz i uprawnienia kli
     window.SpeechRecognition = window.webkitSpeechRecognition = class { start(){ window.__mic = this; } stop(){ this.onend && this.onend(); }
       say(t){ this.onresult({ results: [[{ transcript: t }]] }); } };
   });
-  await p.goto(base + 'trener.html'); await p.waitForSelector('.todo .it');
-  const it = await p.$$eval('.todo .it', a => a.map(x => [x.querySelector('b').textContent, x.querySelector('.dot').className]));
-  assert.deepEqual(it.filter(x => /asystenta AI/.test(x[0])).map(x => [x[0], /lv-bad/.test(x[1])]), [['Ania: czerwona flaga od asystenta AI', true]], 'propozycje tylko w karcie');
+  await p.goto(base + 'trener.html'); await p.waitForSelector('.todo2 .ck');
+  const it = await p.$$eval('.todo2 .ck', a => a.map(x => [x.querySelector('.tx span').textContent, x.className]));
+  assert.deepEqual(it.filter(x => /asystenta AI/.test(x[0])).map(x => [x[0], /\bbad\b/.test(x[1])]), [['Ania: czerwona flaga od asystenta AI', true]], 'propozycje tylko w karcie');
   // karta „Od asystenta AI”: zatwierdź (plan się zmienia), odrzuć z powodem i „zapamiętaj”, przeczytane zgłoszenie, odrzucone przez serwer
   assert.match(await p.textContent('#asy h2'), /Od asystenta AI · 3/);
   assert.match(await p.textContent('#asy .aodrz'), /Odrzucone przez serwer · 1/);
@@ -1740,10 +1854,10 @@ test('panel: asystent AI klienta (zasady w Ustawieniach, klucz i uprawnienia kli
   await p.click('[data-asy-ok="ania|p|2"]'); await p.waitForFunction(() => !document.querySelector('[data-asy="ania|p|2"]'));
   assert.deepEqual(calls.filter(c => c.fn === 'trPropozycja').pop().args, ['ania|p|2', { mode: 'tak', why: '', zasada: false }]);
   assert.match(await p.textContent('#asy .saved'), /Ania: zatwierdzone, plan zmieniony/);
-  await p.click('.todo [data-asygo]');
+  await p.click('.todo2 [data-asygo]');
   await p.click('[data-asy-read="ania|z|1"]'); await p.waitForFunction(() => !document.querySelector('[data-asy="ania|z|1"]'));
   assert.deepEqual(calls.filter(c => c.fn === 'trPropozycja').pop().args, ['ania|z|1', { mode: 'czytane', why: '', zasada: false }]);
-  assert.equal(await p.$$eval('.todo .it', a => a.filter(x => /asystenta AI/.test(x.textContent)).length), 0, 'przeczytana flaga znika z „Wymaga uwagi”');
+  assert.equal(await p.$$eval('.todo2 .ck', a => a.filter(x => /asystenta AI/.test(x.textContent)).length), 0, 'przeczytana flaga znika z „Wymaga uwagi”');
   assert.match(await p.textContent('#asy'), /Nic nie czeka na decyzję/);
   // „Zrobił sam”: zmiana bota bez czekania, Cofnij po drugim dotknięciu
   assert.match(await p.textContent('#asy .asec'), /Zrobił sam · 7 dni/);
@@ -1828,6 +1942,45 @@ test('panel: asystent AI klienta (zasady w Ustawieniach, klucz i uprawnienia kli
   await p.click('#ach-clr'); assert.equal(await p.$$eval('#agchat .acm', a => a.length), 0);
   await p.click('#ag-off'); await p.click('#ag-off'); await p.waitForFunction(() => /Wyłączony/.test(document.querySelector('#agent .kstat').textContent));
   assert.equal(await p.$('#ag-key'), null, 'klucz znika po wyłączeniu');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('panel: Filmy → Raport z filmu (kontrole powtórzeń z toru, szkic AI do komentarza, tabela do wniosków)', async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls, { loggedIn: true, vp: { width: 1180, height: 820 } });
+  await p.goto(base + 'trener.html#filmy'); await p.click('.vi'); await p.waitForSelector('.pv video'); await p.waitForSelector('#pv-tor');
+  await p.click('#pv-tor summary'); await p.waitForSelector('.torc');
+  // film testowy nie ma talerza: wynik analizy z ruchu wzorcowego (przysiad od góry, zejście ok. 1 s, 3 powtórzenia, ostatnie płytsze i z odjazdem toru)
+  await p.evaluate(() => { const pts = [], ss = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u); let T = 0;
+    const seg = (dur, f) => { for (let k = 0; k < Math.round(dur * 30); k++, T += 1 / 30) pts.push(Object.assign({ t: T }, f(k / Math.round(dur * 30)))); };
+    seg(0.3, () => ({ x: 0, y: 0 }));
+    [[0.55, 0.02], [0.55, 0.03], [0.48, 0.08]].forEach(([r, w]) => { seg(1.1, u => ({ x: w * ss(u), y: -r * ss(u) })); seg(0.3, () => ({ x: w, y: -r })); seg(0.7, u => ({ x: w * (1 - ss(u)), y: -r + r * ss(u) })); seg(0.5, () => ({ x: 0, y: 0 })); });
+    rapDraw(PUL.videos.find(v => v.file === 'film1'), '', TL.analyse(pts, '')); });
+  await p.waitForSelector('#pv-rap .rap');
+  assert.match(await p.textContent('#pv-rap summary'), /Raport z filmu · 3 powtórzenia/);
+  assert.match(await p.textContent('#pv-rap .hint'), /tempa z planu 3010/);
+  assert.equal(await p.$$eval('#pv-rap .rck li', l => l.length), 4);
+  assert.deepEqual(await p.$$eval('#pv-rap .rs', a => a.map(x => x.dataset.st)), ['bad', 'ok', 'warn', 'warn']);   // zejście, prędkość, zakres, tor
+  assert.match(await p.textContent('#pv-rap .rck'), /Za szybko.*Płycej: P3.*Ucieka od pionu/s);
+  await shot(p, 'trener-raport-filmu-jasny.png');
+  // szkic AI: liczby z raportu do serwera, tekst do pola komentarza (bez zapisu)
+  await p.click('[data-rap="ai"]'); await p.waitForSelector('#pv-rap .rat');
+  const ai = (await callsOf(calls, 'trRaportSzkic', 1))[0].args;
+  assert.deepEqual(ai.slice(0, 5), ['ania', 12, 'T1', 1, '3']);
+  assert.match(ai[5], /^Zejście \(s\): .* → Za szybko/);
+  await p.click('[data-rap="short"]'); await p.waitForFunction(() => /Krótko/.test(document.querySelector('#pv-rap .rat').textContent));
+  assert.deepEqual((await callsOf(calls, 'trRaportSzkic', 2))[1].args[6].tweak, 'krocej');
+  await p.click('[data-rap="ins"]');
+  assert.match(await p.inputValue('#kf-txt'), /^1\. Krótko\./);
+  assert.equal(calls.filter(c => c.fn === 'trKomentarzFilm').length, 0);                // klient zobaczy dopiero po „Zapisz”
+  await p.click('[data-rap="pn"]');
+  assert.match(await p.inputValue('#kf-pn-txt'), /^Raport z filmu, seria 3:\nZejście \(s\)/);
+  assert.equal(calls.filter(c => c.fn === 'trWnioskiFilm').length, 0);
+  // boje: bez raportu, tylko dopisek
+  await p.evaluate(() => { const pts = Array.from({ length: 40 }, (_, k) => ({ t: k / 30, x: 0, y: k < 30 ? 0.9 * (1 - Math.cos(Math.PI * k / 30)) / 2 : 0.9 }));
+    rapDraw(PUL.videos.find(v => v.file === 'film1'), '', TL.analyse(pts, 'R')); });
+  assert.match(await p.textContent('#pv-rap'), /tylko dla ćwiczeń siłowych/);
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
@@ -1975,6 +2128,61 @@ test('panel: rysowanie po filmie (✎ Rysuj: linia, kąt, cofnij, zapis do Log.r
   await ctx.close();
 });
 
+test('panel: porównanie dwóch filmów obok siebie (Porównaj → wybór → wspólny pasek, wyrównanie startu, zamiana; 3.12)', async () => {
+  for (const [scheme, vp] of [['light', { width: 1180, height: 820 }], ['dark', { width: 1180, height: 820 }], ['light', { width: 820, height: 1180 }]]) {
+    const calls = [], errs = [], { ctx, p } = await page(calls, { loggedIn: true, scheme, vp });
+    p.on('pageerror', e => errs.push(e.message));
+    const sfx = (vp.width > vp.height ? 'poziom-' : 'pion-') + (scheme === 'dark' ? 'ciemny' : 'jasny');
+    await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('[data-vk="film1|3"]');
+    // film bez drugiego filmu tego ćwiczenia: bez przycisku
+    await p.click('[data-vall="1"]'); await p.click('[data-vk="film3|2"]'); await p.waitForFunction(() => document.querySelector('#pvv') && document.querySelector('#pvv').duration > 1);
+    assert.equal(await p.$('[data-pv="cmp"]'), null);
+    await p.click('.vwh [data-vx]'); await p.click('[data-vk="film1|3"]'); await p.waitForFunction(() => document.querySelector('#pvv') && document.querySelector('#pvv').duration > 1);
+    await p.click('[data-pv="cmp"]'); await p.waitForSelector('#cmpk');
+    assert.equal(await p.getAttribute('[data-cmpb="film2|1"]', 'aria-checked'), 'true');          // jedyny kandydat zaznaczony od razu
+    assert.match(await p.textContent('[data-cmpb="film2|1"]'), /seria 1 · 80 kg × 5.*ta jednostka/s);
+    if (vp.width > vp.height) await shot(p, 'trener-porownanie-wybor-' + sfx + '.png');
+    await p.click('#cmp-go');
+    await p.waitForFunction(() => ['#cv0', '#cv1'].every(s => document.querySelector(s) && document.querySelector(s).duration > 1));
+    assert.match(await p.textContent('.vwh .t'), /Porównanie · obok siebie/);
+    assert.match(await p.textContent('.cmpt'), /Ciężar.*80 kg × 5.*80 kg × 5.*Wysiłek.*🟡 średnio.*🟢 lekko/s);
+    const t = () => p.evaluate(() => ['#cv0', '#cv1'].map(s => Math.round(document.querySelector(s).currentTime * 30)));
+    // klatka naprzód przesuwa oba
+    await p.click('[data-cm="fwd"]'); await p.waitForFunction(() => document.querySelector('#cv1').currentTime > 0.02);
+    assert.deepEqual(await t(), [1, 1]);
+    // mały pasek przesuwa tylko prawy film; „Wyrównaj start” = oba od tej chwili
+    await p.$eval('#cmr1', el => { el.value = 0.5; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.waitForFunction(() => Math.abs(document.querySelector('#cv1').currentTime - 0.5) < 0.02);
+    assert.deepEqual(await t(), [1, 15]);
+    await p.click('[data-cm="sync"]'); assert.match(await p.textContent('#cmm'), /Wyrównane/);
+    assert.equal(await p.isVisible('#cms1'), true);
+    await p.click('[data-cm="fwd"]'); await p.click('[data-cm="fwd"]');
+    await p.waitForFunction(() => Math.round(document.querySelector('#cv1').currentTime * 30) === 17);
+    assert.deepEqual(await t(), [3, 17]);
+    // wspólny pasek: chwila 0,5 s od startu w obu filmach
+    await p.$eval('#cmr', el => { el.value = 0.5; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.waitForFunction(() => Math.round(document.querySelector('#cv1').currentTime * 30) === 30);
+    assert.deepEqual(await t(), [16, 30]);
+    // odtwarzanie: oba grają, drugi trzyma się pierwszego
+    await p.click('[data-cm="play"]'); await p.waitForTimeout(500);
+    const d = await p.evaluate(() => { const a = document.querySelector('#cv0'), b = document.querySelector('#cv1'); return { pa: a.paused, pb: b.paused, drift: Math.abs((b.currentTime - 1 / 30 * 15) - a.currentTime) }; });
+    assert.equal(d.pa, false); assert.equal(d.pb, false); assert.ok(d.drift < 0.15, 'rozjazd ' + d.drift);
+    await p.click('[data-cm="play"]'); await p.waitForFunction(() => document.querySelector('#cv1').paused);
+    await p.$eval('#cmr', el => { el.value = 0.4; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.waitForTimeout(200);
+    await shot(p, 'trener-porownanie-' + sfx + '.png');
+    // zamiana stron i koniec porównania
+    const tag0 = await p.textContent('.cst.ca .ctag');
+    await p.click('[data-cm="swap"]'); await p.waitForFunction(() => document.querySelector('#cv0') && document.querySelector('#cv0').duration > 1);
+    assert.notEqual(await p.textContent('.cst.ca .ctag'), tag0);
+    await p.click('[data-cm="x"]'); await p.waitForSelector('#pvv');
+    assert.equal(await p.$('.pv.cmp'), null);
+    assert.equal(calls.filter(c => !/^tr(Pulpit|Film|Klienci|Cw)/.test(c.fn)).length, 0, 'porównanie nic nie zapisuje: ' + calls.map(c => c.fn).join(','));
+    assert.deepEqual(errs, []); assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
+
 // Czytelność głównych ekranów panelu (1.12, przegląd po #195, D6): kontrast tekstu wg WCAG 1.4.3, czcionki ≥ 12 px, bez poziomego przewijania,
 // a na telefonie i iPadzie (dotyk) także cele ≥ 44 px. KNOWN = problemy znane z przeglądu, do poprawy w PR „panel na wspólnych częściach”;
 // lista tylko maleje (nowy problem przerywa test). A11Y_DUMP=plik zapisuje pełną listę.
@@ -2079,21 +2287,28 @@ const A11Y_KNOWN_PANEL = [];
 test('panel = aplikacja: przyciski zwykły, główny i niszczący wyglądają tak samo (jasny i ciemny)', { timeout: 60000 }, async () => {
   const PROPS = ['fontFamily', 'fontSize', 'fontWeight', 'textTransform', 'letterSpacing', 'borderTopStyle', 'borderTopWidth', 'borderTopColor', 'backgroundColor', 'color', 'borderTopLeftRadius'];
   const look = (p, sel) => p.$eval(sel, (e, props) => { const cs = getComputedStyle(e); return Object.fromEntries(props.map(k => [k, cs[k]])); }, PROPS);
+  let lightApp;
   for (const scheme of ['light', 'dark']) {
     const { ctx, p } = await page([], { loggedIn: true, scheme, pkg: true });
     await p.goto(base + 'styl.html'); await p.waitForSelector('#s-main');
     const app = { main: await look(p, '#s-main'), std: await look(p, '#s-std'), bad: await look(p, '#s-bad') };
-    await p.goto(base + 'trener.html#dzis'); await p.waitForSelector('.dr .sb.acc');
-    assert.deepEqual(await look(p, '.dr .sb.acc'), app.main, scheme + ': ▶ Prowadź = przycisk główny');
-    assert.deepEqual(await look(p, '.dz-para'), app.std, scheme + ': ⇆ Prowadź parę = przycisk zwykły');
-    assert.deepEqual(await look(p, '.todo .sb'), app.std, scheme + ': Skrzynka = przycisk zwykły');
+    lightApp = lightApp || app;
+    // kajet (docs/wyglad.md „Kajet”): przyciski na karteczkach są obłe i z grubszym obrysem, ale krój, rozmiar, wersaliki i kolory jak w aplikacji;
+    // karteczki wyglądają tak samo w obu motywach, więc ich przyciski porównujemy z jasnym motywem aplikacji
+    const KJ = ['fontFamily', 'fontSize', 'textTransform', 'letterSpacing', 'backgroundColor', 'color'], kj = o => Object.fromEntries(KJ.map(k => [k, o[k]]));
+    await p.goto(base + 'trener.html#dzis'); await p.waitForSelector('.r5 .sb.acc');
+    assert.deepEqual(kj(await look(p, '.r5 .sb.acc')), kj(lightApp.main), scheme + ': ▶ Prowadź = przycisk główny');
+    const ch = o => { const r = kj(o); if (scheme === 'dark') delete r.color; return r; };   // ciemny: na tablicy tekst kredą (--chalk-*)
+    assert.deepEqual(ch(await look(p, '.dz-para')), ch(app.std), scheme + ': ⇆ Prowadź parę = przycisk zwykły');
     await p.goto(base + 'trener.html#k/ania/przeglad'); await p.waitForSelector('.kgo');
     const kgo = await look(p, '.kgo'); delete kgo.borderTopStyle; delete kgo.borderTopWidth; delete kgo.borderTopColor;
-    const m = Object.assign({}, app.main); delete m.borderTopStyle; delete m.borderTopWidth; delete m.borderTopColor;
+    // kajet: główny na kartce i na tablicy w kolorach jasnego motywu
+    const m = Object.assign({}, app.main, { backgroundColor: lightApp.main.backgroundColor, color: lightApp.main.color }); delete m.borderTopStyle; delete m.borderTopWidth; delete m.borderTopColor;
     assert.deepEqual(kgo, m, scheme + ': ▶ Prowadź trening w nagłówku karty = przycisk główny');
     await p.goto(base + 'trener.html#k/ania/ustawienia/rodo'); await p.waitForSelector('#rodo-del');
     const bad = await look(p, '#rodo-del'), b2 = Object.assign({}, app.bad);
-    for (const k of ['borderTopStyle', 'borderTopWidth', 'borderTopColor', 'color']) assert.equal(bad[k], b2[k], scheme + ': Usuń dane klienta = niszczący (' + k + ')');
+    // ciemny: na tablicy kolor niszczący to kreda --chalk-bad (5,6:1), więc sprawdzamy tylko obrys
+    for (const k of scheme === 'dark' ? ['borderTopStyle', 'borderTopWidth'] : ['borderTopStyle', 'borderTopWidth', 'borderTopColor', 'color']) assert.equal(bad[k], b2[k], scheme + ': Usuń dane klienta = niszczący (' + k + ')');
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }
@@ -2179,6 +2394,91 @@ test('panel: szkielet bez sylwetki w kadrze = komunikat', { timeout: 120000 }, a
   await p.click('[data-pv="szk"]'); await p.waitForSelector('#pv-szkb .err', { timeout: 100000 });
   assert.match(await p.textContent('#pv-szkb .err'), /Nie znalazłem sylwetki/);
   assert.ok(await p.$('#pv-szkb [data-sk="run"]'));
+test('panel: autozapis szkiców w karcie przeglądarki (komentarz sesji, edytor jednostki)', async () => {
+  const calls = [], { ctx, p } = await page(calls, { loggedIn: true });
+  const T = 'details.ses[open] .kedit textarea';
+  // komentarz do sesji: pisanie → dopisek „Szkic zachowany”, tekst tylko w sessionStorage (localStorage bez danych klientów)
+  await p.goto(base + 'trener.html#k/ania/sesje'); await p.waitForSelector(T);
+  await p.fill(T, 'Kolano: w czwartek lżej.');
+  await p.waitForFunction(() => /Szkic zachowany/.test((document.querySelector('details.ses[open] .dft') || {}).textContent));
+  assert.match(await p.evaluate(() => sessionStorage.getItem('tr_szkice')), /Kolano: w czwartek lżej/);
+  assert.ok(!/Kolano/.test(await p.evaluate(() => JSON.stringify(localStorage))));
+  // odświeżenie: tekst wraca z paskiem „Przywrócono…”; „Odrzuć szkic” czyści pole i pamięć karty
+  await p.reload(); await p.waitForSelector(T);
+  assert.equal(await p.inputValue(T), 'Kolano: w czwartek lżej.');
+  assert.match(await p.textContent('details.ses[open] .rst'), /Przywrócono niezapisany komentarz/);
+  await p.click('details.ses[open] [data-drx]'); await p.waitForSelector('details.ses[open] .rst', { state: 'detached' });
+  assert.equal(await p.inputValue(T), '');
+  assert.equal(await p.evaluate(() => sessionStorage.getItem('tr_szkice')), null);
+  // zapis = szkic znika (po odświeżeniu bez paska)
+  await p.fill(T, 'Równe serie.');
+  await p.waitForFunction(() => /Równe serie/.test(sessionStorage.getItem('tr_szkice') || ''));
+  await p.click('details.ses[open] .kedit [data-k="save"]'); await p.waitForSelector('details.ses[open] .kedit .saved');
+  await p.waitForFunction(() => sessionStorage.getItem('tr_szkice') === null);
+  await p.reload(); await p.waitForSelector('details.ses[open] .kedit');
+  assert.ok(!(await p.$('details.ses[open] .rst')), 'details.ses[open] .rst');
+  // komentarz do filmu: po odświeżeniu film ze szkicem ma znacznik „szkic”, a w polu wraca tekst
+  await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('.vi');
+  // film wczytuje się w tle, a po wczytaniu okno komentarza rysuje się od nowa: pisanie przed tym trafiało w znikające pole (CI 3.12)
+  await p.click('.vi'); await p.waitForSelector('#kf-ins:not([disabled])');
+  await p.fill('#kf-txt', 'Łokcie wyżej.');
+  await p.waitForFunction(() => /Łokcie wyżej/.test(sessionStorage.getItem('tr_szkice') || ''));
+  await p.reload(); await p.waitForSelector('.vi .drf');
+  await p.click('.vi:has(.drf)'); await p.waitForSelector('#kf-ins:not([disabled])');
+  assert.equal(await p.inputValue('#kf-txt'), 'Łokcie wyżej.');
+  assert.match(await p.textContent('#kfw .rst'), /Przywrócono niezapisany komentarz do filmu/);
+  await p.keyboard.press('Escape');
+  // edytor jednostki: okno zamyka się przy odświeżeniu → w Kalendarzu „Wróć do edycji” z tymi samymi zmianami
+  await p.goto(base + 'trener.html#kalendarz'); await p.waitForSelector('.kal');
+  await p.click('.ku:has-text("Ania"):has-text("Góra")'); await p.click('#kw [data-kwedit]'); await p.waitForSelector('#kw .ke[data-ke]');
+  await p.fill('#kw [data-ke="0"] [data-kef="sets"]', '5');
+  await p.waitForFunction(() => /"ke\|ania/.test(sessionStorage.getItem('tr_szkice') || ''));
+  await p.reload(); await p.waitForSelector('.kal');
+  assert.ok(!(await p.$('#kw')), '#kw');
+  assert.match(await p.textContent('.drk'), /Niezapisane zmiany jednostki.*Ania/);
+  await p.click('.drk [data-drke]'); await p.waitForSelector('#kw .ke[data-ke]');
+  assert.equal(await p.inputValue('#kw [data-ke="0"] [data-kef="sets"]'), '5');
+  assert.equal(await p.isDisabled('#kw [data-kesave]'), false);
+  assert.ok(!(await p.$('.drk')), '.drk');
+  // wylogowanie czyści szkice tej karty
+  await p.evaluate(() => logout());
+  assert.equal(await p.evaluate(() => sessionStorage.getItem('tr_szkice')), null);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('panel: samo odświeżanie karty klienta co 60 s (bez „Przelicz”), nie przy wpisywaniu', async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls, { loggedIn: true });
+  await p.clock.install();
+  await p.goto(base + 'trener.html#k/ania'); await p.waitForSelector('.tabs');
+  const n = fn => calls.filter(c => c.fn === fn).length;
+  const k0 = n('trKlient'), p0 = n('trPulpit');
+  await p.clock.fastForward(66000); await p.clock.runFor(6000);
+  for (let i = 0; i < 100 && n('trKlient') === k0; i++) await new Promise(z => setTimeout(z, 30));
+  assert.equal(n('trKlient'), k0 + 1); assert.equal(n('trPulpit'), p0 + 1); assert.equal(n('trPrzelicz'), 0);
+  // kursor w polu (np. komentarz) → czeka
+  await p.click('.tabs a[href$="/sesje"]'); await p.waitForSelector('textarea');
+  const k1 = n('trKlient'); await p.focus('textarea');
+  await p.clock.fastForward(70000); await p.clock.runFor(6000);
+  assert.equal(n('trKlient'), k1);
+  await ctx.close();
+});
+
+// czytnik ekranu (6.12, przegląd dostępności W5–W7, W17): bez przycisku w <summary>, link widoku z aria-current, bez pustych nagłówków tabel
+test('panel: czytnik ekranu (✎ poza <summary> w Sesjach, Tydzień / Miesiąc z aria-current, nagłówki tabel z nazwą)', async () => {
+  const { ctx, p } = await page([], { loggedIn: true, pkg: true, agent: true });
+  await p.goto(base + 'trener.html#k/ania/sesje'); await p.waitForSelector('details.ses');
+  assert.equal(await p.$('summary button, summary a, summary input'), null);
+  assert.ok(await p.$$eval('.sesw > .sren', b => b.length) > 1);
+  await p.goto(base + 'trener.html#kalendarz'); await p.waitForSelector('.seg a');
+  assert.equal(await p.$('.seg a[aria-pressed]'), null);
+  assert.equal(await p.textContent('.seg a[aria-current="page"]'), 'Tydzień');
+  for (const r of ['klienci', 'bloki']) {
+    await p.goto(base + 'trener.html#' + r); await p.waitForSelector('#main h1, #main h2'); await p.waitForTimeout(200);
+    assert.deepEqual(await p.$$eval('th', t => t.filter(x => !x.textContent.trim()).length), 0, r);
+  }
+  assert.ok((await p.textContent('#recalc-m')).includes('Przelicz dane teraz'));
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });

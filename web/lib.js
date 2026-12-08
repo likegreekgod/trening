@@ -34,6 +34,21 @@
   /** rodzaj + pole → wartość kg do zapisu: bw → „BW”, band → „guma” + kolor, kg → pole bez zmian */
   L.loadKg = (kind, v) => { const t = String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim();
     return kind === 'bw' ? 'BW' : kind === 'band' ? ('guma ' + t.replace(/^guma\b[\s:·-]*/i, '')).trim().slice(0, L.KG_TXT) : t; };
+  /** ciężar z planu do pustych pól serii (4.12): liczba i guma z planu zostają; pusty albo „BW” → „BW” albo '' (kg).
+   *  pref = wybór klienta dla ćwiczenia („⋯ → Masa ciała” / „Z ciężarem”: true / false, brak = undefined);
+   *  bez wyboru: „BW” z planu; seen = co było w tej jednostce albo ostatnio: 'bw' (albo true) → „BW”, 'kg' → '';
+   *  nic nie wiadomo → dflt (5.12: plan bez kg zwykle znaczy masę ciała, np. wykroki bułgarskie) */
+  L.bwPlan = (planKg, pref, seen, dflt) => {
+    const bw = L.loadKind(planKg) === 'bw';
+    if (!L.blank(planKg) && String(planKg).trim() !== '' && !bw) return planKg;
+    if (pref !== undefined) return pref ? 'BW' : '';
+    if (bw || seen === true || seen === 'bw') return 'BW';
+    return seen === 'kg' ? '' : dflt ? 'BW' : '';
+  };
+  /** czy BW ma być domyślne przy pustym kg w planie (5.12): nie w korekcyjnych K (gumy, rozciąganie) i nie na minuty / metry */
+  L.bwDefault = (prio, reps) => String(prio || '').toUpperCase() !== 'K' && !/^(min|m)$/.test(L.timeUnit(reps));
+  /** czy ćwiczenie może przełączać masa ciała ↔ kg: plan bez liczby i bez gumy */
+  L.bwSwitch = planKg => L.blank(planKg) || String(planKg).trim() === '' || L.loadKind(planKg) === 'bw';
   L.repsLabel = v => ({ s: 'sek.', min: 'min', m: 'metry' }[L.timeUnit(v)] || 'powt.');
   /* ---------- strony L/P (1.12): seria „/str” = lewa i prawa osobno; Log.strony „L10 P8”, Log.powt = słabsza strona ---------- */
   /** plan „8/str”, „30 s/str”, „8 na stronę”, „8 każda” → true (= perSide_ w Code.gs) */
@@ -131,6 +146,18 @@
     if (!type && name && !ext.test(name)) return 'To nie jest film (' + name + '). Wybierz nagranie wideo.';
     return '';
   };
+  /**
+   * duży film (3.12.2026, pomysł z przeglądu rynku): od L.FILM_BIG aplikacja pokazuje kartę z rozmiarem, długością i „Jak przyciąć film”
+   * przed wysyłką (wybór Damiana: 300 MB, karta decyzji 3.12). 'over' = ponad limit 1 GB (nie wyśle się), 'big' = można wysłać, '' = bez karty.
+   */
+  L.FILM_BIG = 300 * 1024 * 1024;
+  L.filmBig = size => { const n = Number(size); return !(n > 0) ? '' : n > L.FILM_MAX ? 'over' : n >= L.FILM_BIG ? 'big' : ''; };
+  /** rozmiar filmu po polsku: „640 MB”, „1,3 GB” (MB bez części ułamkowej, GB z jedną) */
+  L.filmSize = size => { const mb = Number(size) / 1048576; if (!(mb >= 0)) return '';
+    return mb >= 1024 ? String(Math.round(mb / 102.4) / 10).replace('.', ',') + ' GB' : Math.max(1, Math.round(mb)) + ' MB'; };
+  /** długość filmu „1:12 min”, „0:45 min”; brak / zero / nieskończoność = '' */
+  L.filmTime = sec => { const s = Math.round(Number(sec)); if (!(s > 0) || !isFinite(s)) return '';
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' min'; };
   /** podpis światła: przy skali RIR (PRO) liczba RIR na początku zamiast „zapas …” (23.11.2026); zapis bez zmian */
   L.EFF_RIR = { L: 'RIR ≥ 3 · szybko, czysto', S: 'RIR 2 · wolniej albo z poprawką', W: 'RIR 0–1 · walka', X: 'Seria nie wyszła' };
   /**
@@ -833,6 +860,68 @@
     const r2 = v => Math.round(v * 100) / 100;
     return { vbt: r2(res.kind === 'oly' ? res.vmax : res.mcv), vbtPeak: r2(res.peak), height: res.h, path };
   };
+  /* ---------- raport z filmu (8.12.2026, docs/zmiany/2026-12-08-raport-z-filmu.md): kontrole powtórzenie po powtórzeniu z toru talerza
+   * i tempa z planu, tylko dla trenera (panel → Filmy). Bez oceny w punktach i bez norm „z książki”: progi z planu albo porównanie
+   * powtórzeń w tym samym filmie. Progi uzgodnione z Damianem 8.12 (szkic raport-filmu), poprawione po badaniu 8.12: zakres 5 cm
+   * (błąd zakresu z jednej kamery ok. ±5 cm, Trowell i in. 2024, doi 10.7717/peerj.17789), zapas zejścia 1 s, wyciskanie leżąc bez
+   * reguły pionu (tor „J” 8,6–13 cm, Król i Gołaś 2017, doi 10.1519/JSC.0000000000001816). */
+  L.RAP = { loss: 20, depth: 5, path: 5, slack: 1, downMin: 0.1 };
+  /** wyciskanie leżąc i pokrewne: tor po łuku „J” od klatki nad barki jest normą, więc bez progu „od pionu” */
+  L.rapArc = ex => /wyciskani[ea].*(le[żz]|ław|law|skos|podłog|podlog)|bench|floor press|larsen|spoto/i.test(String(ex || ''));
+  /** czas zejścia każdego powtórzenia [s] albo null: odcinki w dół ≥ 10 cm; ruch zaczęty od zejścia (przysiad) = zejście przed
+   *  powtórzeniem, od wejścia w górę (martwy ciąg) = opuszczanie po nim. Pomiar kończy się na pauzie, więc zaniża o ok. 0,3–0,5 s. */
+  L.repDowns = res => {
+    if (!res || !res.reps || !res.reps.length) return [];
+    const { t, y, v } = res, segs = []; let i = 0;
+    while (i < v.length) {
+      if (v[i] < -0.1) {
+        let s = i; while (s > 0 && v[s - 1] < -0.05) s--;
+        let e = i; while (e < v.length - 1 && v[e + 1] < -0.05) e++;
+        if (y[s] - y[e] >= L.RAP.downMin) segs.push({ s, e, dur: t[e] - t[s], dy: y[s] - y[e] });
+        i = e + 1;
+      } else i++;
+    }
+    const first = res.reps[0], downFirst = segs.some(d => d.e <= first.s);
+    return res.reps.map((r, k) => {
+      const prev = res.reps[k - 1], next = res.reps[k + 1];
+      const d = downFirst ? segs.filter(x => x.e <= r.s && (!prev || x.s >= prev.e)).pop()
+        : segs.find(x => x.s >= r.e && (!next || x.e <= next.s));
+      return d ? Math.round(d.dur * 10) / 10 : null;
+    });
+  };
+  /** największe odejście toru od pionu startu w każdym powtórzeniu [cm], razem z jego zejściem */
+  L.repDrift = res => (res && res.reps || []).map(r => {
+    let m = 0; for (let k = r.s; k <= r.e; k++) m = Math.max(m, Math.abs(res.x[k]));
+    return Math.round(m * 100);
+  });
+  /** raport: res z L.analyse (tylko siłowe, nie boje), o = {tempo: „3010”, ex: nazwa ćwiczenia} → null albo {n, kpi, checks: [{k, name, vals, hi, st, word, why}]};
+   *  st: ok | warn | bad | info; hi = indeksy powtórzeń do wyróżnienia */
+  L.filmReport = (res, o) => {
+    if (!res || res.kind !== 'str' || !res.reps || !res.reps.length) return null;
+    o = o || {}; const R = L.RAP, reps = res.reps, n = reps.length, f1 = v => Math.round(v * 10) / 10, f2 = v => Math.round(v * 100) / 100;
+    const P = i => 'P' + (i + 1), list = a => a.map(P).join(', '), num = v => String(v).replace('.', ',');
+    const checks = [], tempo = L.tempoNorm(o.tempo).t, eDown = tempo ? +tempo[0] : 0;
+    const downs = L.repDowns(res), dv = downs.filter(x => x !== null);
+    if (dv.length) {
+      const lim = f1(eDown - R.slack), hi = eDown ? downs.map((x, i) => x !== null && x < lim ? i : -1).filter(i => i >= 0) : [];
+      checks.push({ k: 'down', name: 'Zejście (s)', vals: downs, hi, st: !eDown ? 'info' : hi.length ? 'bad' : 'ok',
+        word: !eDown ? 'Bez tempa w planie' : hi.length ? 'Za szybko' : 'Zgodnie z tempem',
+        why: eDown ? 'plan ' + eDown + ' s w dół (tempo ' + tempo + '); pomiar zaniża ok. 0,5 s, więc alarm poniżej ' + num(lim) + ' s' : 'od góry do dołu, bez pauzy' });
+    }
+    const mcv = reps.map(r => f2(r.mcv)), bi = mcv.indexOf(Math.max(...mcv)), loss = n > 1 ? Math.round(res.loss) : 0;
+    checks.push({ k: 'speed', name: 'W górę, MCV (m/s)', vals: mcv, hi: n > 1 && loss >= R.loss ? [n - 1] : [], st: n < 2 ? 'info' : loss >= R.loss ? 'warn' : 'ok',
+      word: n < 2 ? 'Jedno powtórzenie' : 'Spadek ' + loss + '%', why: n < 2 ? 'spadek liczy się od dwóch powtórzeń' : 'od najlepszego (' + P(bi) + ') do ostatniego; zwróć uwagę od ' + R.loss + '%' });
+    const rom = reps.map(r => Math.round(r.dy * 100)), hiR = rom.map((v, i) => i && rom[0] - v >= R.depth ? i : -1).filter(i => i >= 0);
+    checks.push({ k: 'depth', name: 'Zakres ruchu (cm)', vals: rom, hi: hiR, st: n < 2 ? 'info' : hiR.length ? 'warn' : 'ok',
+      word: n < 2 ? 'Zakres' : hiR.length ? 'Płycej: ' + list(hiR) : 'Równo', why: hiR.length ? 'najwięcej ' + Math.max(...hiR.map(i => rom[0] - rom[i])) + ' cm mniej niż ' + P(0) + '; sprawdź głębokość na filmie' : 'droga sztangi w górę; płycej = ' + R.depth + ' cm mniej niż ' + P(0) });
+    const arc = L.rapArc(o.ex), dr = L.repDrift(res), hiP = arc ? [] : dr.map((v, i) => v > R.path ? i : -1).filter(i => i >= 0), mx = Math.max(...dr);
+    checks.push({ k: 'path', name: 'Tor od pionu startu (cm)', vals: dr, hi: hiP, st: arc ? 'info' : hiP.length ? 'warn' : 'ok',
+      word: arc ? 'Łuk „J”' : hiP.length ? 'Ucieka od pionu' : 'W porządku',
+      why: arc ? 'najwięcej ' + mx + ' cm; w wyciskaniu leżąc sztanga idzie po łuku od klatki nad barki, porównaj powtórzenia między sobą' : 'najwięcej ' + mx + ' cm; w porządku do ' + R.path + ' cm' });
+    return { n, checks, kpi: { mcv: Math.max(...mcv), best: bi, loss: n > 1 ? loss : null, down: dv.length ? [Math.min(...dv), Math.max(...dv)] : null, tempoDown: eDown || null, path: mx } };
+  };
+  /** raport jako tekst (szkic AI, wnioski trenera): „Zejście (s): 1,9 · 1,7 → Za szybko (plan 3 s…)” */
+  L.filmReportTxt = rep => !rep ? '' : rep.checks.map(c => c.name + ': ' + c.vals.map(v => v === null ? '–' : String(v).replace('.', ',')).join(' · ') + ' → ' + c.word + ' (' + c.why + ')').join('\n');
   /** rysunek ścieżki z punktów w cm (poziom ×2, żeby było widać odchylenie od pionu startu) */
   L.pathSVG = pts => {
     if (!pts || pts.length < 2) return '';
@@ -1005,6 +1094,19 @@
       return { week: u.week, day: u.day, date: u.date, runs,
         top: t ? { kg: kgOf(t), reps: t.powt, rpe: t.rpe, ocena: String(t.ocena || '').toUpperCase() } : null };
     });
+  };
+  /**
+   * słupki do okna „Historia” dla ćwiczeń bez ciężaru (BW, guma) i na czas / dystans (5.12.2026): z L.exHistory (od najnowszej)
+   * robi [{date, day, v, q}] od najstarszej: v = powt. (sekundy, metry) najlepszej zaliczonej serii, q = światło (L.lightOf).
+   * Ćwiczenie z ciężarem (top.kg > 0 w którejś jednostce) = null, bo ma linię siły. Mniej niż 2 jednostki z liczbą = null.
+   * same: true, gdy wszystkie v równe (okno pokazuje wtedy jedno zdanie zamiast słupków).
+   */
+  L.histBars = hist => {
+    const h = (hist || []).filter(u => u.top);
+    if (h.some(u => typeof u.top.kg === 'number' && u.top.kg > 0)) return null;
+    const pts = h.map(u => ({ date: u.date, day: u.day, v: nf(u.top.reps), q: L.lightOf(u.top.rpe) })).filter(p => p.v > 0).reverse();
+    if (pts.length < 2) return null;
+    return { pts, same: pts.every(p => p.v === pts[0].v), max: Math.max(...pts.map(p => p.v)) };
   };
   /* ---------- postęp: siła, objętość, obciążenie (cała historia z Logu) ---------- */
   const mondayOf = d => L.addDays(d, -((new Date(utc(d)).getUTCDay() + 6) % 7));
@@ -1292,6 +1394,12 @@
    * (najpierw do całego treningu, potem wg kolejności ćwiczeń i serii). dates: {tydzień|jednostka → faktyczny dzień}.
    * → [{week, from, to, units: [{unit, date, notes}]}]
    */
+  /**
+   * archiwum w zakładce Trener (5.12.2026, docs/zmiany/2026-12-05-archiwum-komentarzy.md): komentarz (też scalony z notesMerge)
+   * przeczytany (fresh = false) i z odpowiedzią klienta albo starszy niż CN_ARCH_D dni. Przeczytany bez odpowiedzi czeka na górze.
+   */
+  L.CN_ARCH_D = 14;
+  L.noteArch = (n, fresh, today) => !fresh && (!!String(n.rep || '').trim() || (!!n.date && n.date < L.addDays(today, -L.CN_ARCH_D)));
   L.notesByWeek = (notes, dates = {}) => {
     const W = {}, sn = v => { const n = parseFloat(String(v).replace(/^\D+/, '')); return isNaN(n) ? 0 : n; };
     (notes || []).forEach(n => {
@@ -1709,9 +1817,15 @@
   L.pickUnit = (list, today) => {
     const dk = u => u.date || u.win || '';
     const s = (list || []).slice().sort((a, b) => dk(a).localeCompare(dk(b)) || L.dayCmp(a, b)), a = s.filter(u => !u.skip);
-    const wq = L.winQueue(a, today);
-    return a.find(u => u.date === today && !u.done) || wq[0] || a.find(u => dk(u) >= today && !u.done) || a.find(u => dk(u) >= today) || a[a.length - 1] || s[s.length - 1] || null;
+    const wq = L.winQueue(a, today), fq = L.freeQueue(a);
+    return a.find(u => u.date === today && !u.done) || wq[0] || fq[0] || a.find(u => dk(u) >= today && !u.done) || a.find(u => dk(u) >= today) || a[a.length - 1] || s[s.length - 1] || null;
   };
+  /**
+   * Kolejka „w dowolnym terminie” (3.12.2026): niezrobione jednostki planu bez daty i bez okna tygodnia (bez własnych, prowadzonych
+   * i pominiętych) po kolei: tydzień, potem kod jednostki. Klient widzi tylko pierwszą (rotacja A/B: po zrobieniu A przychodzi B);
+   * bez daty nie ma stanu „zaległa” ani „dziś”. list jak w pickUnit (date = '' u niezrobionej bez daty).
+   */
+  L.freeQueue = list => (list || []).filter(u => !u.date && !u.win && !u.done && !u.skip && !u.own && !u.led).sort(L.dayCmp);
 
   /* ---------- okno tygodnia (29.11.2026, Plan.okno): treningi w dowolne dni tygodnia, klient bierze następny z kolejki ---------- */
   L.WIN_GAP_H = 48;          // krótka przerwa: < 48 h przy tych samych partiach (ACSM 2009, ta sama grupa mięśni)
@@ -1747,6 +1861,90 @@
     } else if (left > 1 && left >= days) note = { k: 'few', left, days };
     return { from: r.from, to: r.to, n, done, left, days, queue, next, items, note };
   };
+  /* ---------- frekwencja i tydzień bloku (3.12.2026, karta klienta w panelu) ----------
+   * Jednostka planu = wiersze Planu trenera (bez własnych W / historii H, prowadzonych P i samych dopisanych przez klienta).
+   * Zrobiona = doneUnits (ta sama reguła co unitsDone_). Dzień zrobionej = Sesje.start, bez niego pierwsza zaliczona seria, potem data z planu
+   * (tak jak Kalendarz w panelu, trKalendarz_). Niezrobiona: data z planu; okno tygodnia (Plan „okno”) jest zaległe dopiero po niedzieli.
+   * Bez daty = nie liczy się do frekwencji (osobny licznik). Pominięta przez trenera (Plan „pominieta”) = poza frekwencją.
+   * Serwer (fillDates_) wpisywał niezrobionym jednostkom bez daty dzisiejszy dzień: z kilku tygodni z niezrobionymi jednostkami „na dziś”
+   * zostaje tylko najwcześniejszy, reszta liczy się jak bez daty.
+   */
+  L.ATT_WEEKS = 8;
+  L.ATT_OK = 80;            // frekwencja ≥ 80% = zielona, ≥ 60% = uwaga, niżej = czerwona [do ustalenia z trenerem]
+  L.ATT_WARN = 60;
+  /** jednostki planu klienta z datą i stanem: [{week, day, title, block, date, st: done | miss | wait | undated | skip, kind: plan | extra, win}] */
+  L.attUnits = (d, today) => {
+    const t = v => String(v === undefined || v === null ? '' : v).trim(), key = (w, j) => Number(w) + '|' + t(j);
+    const U = {}, order = [];
+    (d.plan || []).forEach(r => {
+      const k = key(r.week, r.day); if (!t(r.day)) return;
+      const u = U[k] || (U[k] = { week: Number(r.week), day: t(r.day), title: '', block: '', date: '', own: false, led: false, rows: 0, skip: false, win: false });
+      if (!order.includes(k)) order.push(k);
+      if (r.own) u.own = true; if (r.led) u.led = true; if (r.uskip) u.skip = true; if (r.win) u.win = true;
+      if (r.added && !r.coach) return;               // ćwiczenie dopisane przez klienta nie robi z jednostki planu
+      u.rows++; u.title = u.title || t(r.title); u.block = u.block || t(r.block);
+      const dt = t(r.date).slice(0, 10); if (/^\d{4}-\d{2}-\d{2}$/.test(dt) && (!u.date || dt < u.date)) u.date = dt;
+    });
+    const done = L.doneUnits(d.plan, d.sessions, d.logs), real = {};
+    (d.logs || []).forEach(l => { const se = t(l.seria); if (!se || se === '0' || /^R/i.test(se)) return;
+      if (t(l.wykonane).toUpperCase() !== 'TAK' && !/FAIL/i.test(t(l.typ))) return;
+      const k = key(l.tydzien, l.jednostka), dy = l.zapisano ? L.stanDay(l.zapisano) : ''; if (dy && (!real[k] || dy < real[k])) real[k] = dy; });
+    (d.sessions || []).forEach(s => { if (/T/.test(t(s.start))) real[key(s.tydzien, s.jednostka)] = L.stanDay(s.start); });
+    const out = order.map(k => { const u = U[k], extra = u.own || u.led;
+      if (!u.rows && !extra) return null;
+      const o = { week: u.week, day: u.day, title: u.title, block: u.block, date: u.date, win: u.win, kind: extra ? 'extra' : 'plan', st: '' };
+      if (done[k]) { o.st = 'done'; o.date = real[k] || u.date; }
+      else if (extra) return null;                   // niezrobiony własny / prowadzony nie jest zaległością
+      else if (u.skip) o.st = 'skip';
+      else if (!u.date) o.st = 'undated';
+      return o; }).filter(Boolean);
+    // dawne fillDates_: niezrobione „na dziś” z kilku tygodni = jednostki bez daty, poza najwcześniejszym tygodniem
+    const tw = out.filter(o => !o.st && !o.win && o.kind === 'plan' && o.date === today).map(o => o.week), low = tw.length ? Math.min(...tw) : null;
+    out.forEach(o => { if (o.st) return; if (low !== null && !o.win && o.date === today && o.week !== low) { o.st = 'undated'; o.date = ''; return; }
+      o.st = (o.win ? L.winRange(o.date).to : o.date) < today ? 'miss' : 'wait'; });
+    return out;
+  };
+  /**
+   * Frekwencja z ostatnich n tygodni (pn–nd, z bieżącym): d = {plan, sessions, logs} jak w getData / trKlient.
+   * → {weeks: [{mon, done, miss, wait, extra, units}], done, due, pct, w4: {done, due, pct}, undated, skip}; pct = zrobione ÷ (zrobione + zaległe), null bez zaległych i zrobionych.
+   * Zrobiona liczy się w tygodniu, w którym ją zrobiono; jeszcze nie zaległa (wait) nie obniża frekwencji.
+   */
+  L.attendance = (d, today, n) => {
+    n = n || L.ATT_WEEKS;
+    const all = L.attUnits(d, today), mon = L.mondayOf(today), from = L.addDays(mon, -7 * (n - 1)), to = L.addDays(mon, 6);
+    const weeks = Array.from({ length: n }, (_, i) => ({ mon: L.addDays(from, 7 * i), done: 0, miss: 0, wait: 0, extra: 0, units: [] }));
+    all.forEach(u => { if (!u.date || u.date < from || u.date > to || u.st === 'undated' || u.st === 'skip') return;
+      const w = weeks[Math.floor(L.dayDiff(from, u.date) / 7)];
+      w.units.push(u); if (u.kind === 'extra') w.extra++; else w[u.st]++; });
+    weeks.forEach(w => w.units.sort((a, b) => a.date.localeCompare(b.date) || L.dayCmp(a, b)));
+    const pc = (a, b) => b ? Math.round(a / b * 100) : null, sum = (ws, f) => ws.reduce((s, w) => s + w[f], 0);
+    const W4 = weeks.slice(-4), done = sum(weeks, 'done'), due = done + sum(weeks, 'miss'), d4 = sum(W4, 'done'), u4 = d4 + sum(W4, 'miss');
+    return { weeks, done, due, pct: pc(done, due), w4: { done: d4, due: u4, pct: pc(d4, u4) },
+      undated: all.filter(u => u.st === 'undated').length, skip: all.filter(u => u.st === 'skip' && u.date >= from && u.date <= to).length };
+  };
+  /** poziom frekwencji: lv-ok / lv-warn / lv-bad, '' bez danych */
+  L.attLv = p => p === null || p === undefined ? '' : p >= L.ATT_OK ? 'lv-ok' : p >= L.ATT_WARN ? 'lv-warn' : 'lv-bad';
+  /**
+   * Bieżący tydzień bloku: ostatni (najwyższy) tydzień planu z jednostką zrobioną albo z datą do dziś; tydzień bloku = miejsce wśród tygodni tego bloku.
+   * → {block, w, n, week} | + ended: true (blok skończony, dalej nic) | + start: dzień (ten tydzień bloku zacznie się później, np. nowy blok) | null bez planu
+   * Plan bez dat (sam „undated”): pierwszy tydzień z niezrobioną jednostką.
+   */
+  L.blockWeek = (d, today) => {
+    const all = L.attUnits(d, today).filter(u => u.kind === 'plan' && u.st !== 'skip');
+    if (!all.length) return null;
+    const at = all.filter(u => u.st === 'done' || (u.date && u.date <= today)).sort((a, b) => a.week - b.week).pop()
+      || all.filter(u => u.st === 'undated').sort((a, b) => a.week - b.week)[0];
+    if (!at) { const nx = all.filter(u => u.date).sort((a, b) => a.date.localeCompare(b.date))[0]; return { block: nx.block, w: 1, n: [...new Set(all.filter(x => x.block === nx.block).map(x => x.week))].length, week: nx.week, start: nx.date }; }
+    const pos = u => { const ws = [...new Set(all.filter(x => x.block === u.block).map(x => x.week))].sort((a, b) => a - b); return { block: u.block, w: ws.indexOf(u.week) + 1, n: ws.length, week: u.week }; };
+    const mon = L.mondayOf(today), endOf = u => u.win ? L.winRange(u.date).to : u.date;
+    const last = all.filter(u => u.week === at.week && u.date).map(endOf).sort().pop();
+    if (!last || L.mondayOf(last) >= mon || all.some(u => u.week === at.week && u.st === 'wait')) return pos(at);
+    // tydzień planu już za nami: następny z datą (w tym tygodniu = bieżący, później = start), bez daty = bieżący, nic = blok skończony
+    const nx = all.filter(u => u.week > at.week && u.date).sort((a, b) => a.date.localeCompare(b.date))[0];
+    if (nx) return L.mondayOf(nx.date) <= mon ? pos(nx) : Object.assign(pos(nx), { start: nx.date });
+    const un = all.filter(u => u.week > at.week && u.st === 'undated').sort((a, b) => a.week - b.week)[0];
+    return un ? pos(un) : Object.assign(pos(at), { ended: true });
+  };
   /**
    * Ostatnio otwarta jednostka po ponownym uruchomieniu aplikacji (system zamknął ją w tle).
    * saved = {w, d, t (dzień RRRR-MM-DD), at (ms)} z pamięci telefonu; wraca do niej tego samego dnia albo do KEEP_UNIT_H godzin
@@ -1767,12 +1965,15 @@
    *   albo nie ma ani zrobionej dziś, ani następnej; inaczej {done, next}:
    *   done = ostatnia zrobiona dziś jednostka (każdego rodzaju) albo null (dzień wolny),
    *   next = najbliższa niezrobiona jednostka planu od jutra (bez treningu z trenerem, własnych i pominiętych) albo null.
+   * Kolejka bez daty (freeQueue, 3.12): bez zrobionego dziś = null (trening do zrobienia); po zrobionym dziś next = pierwsza z kolejki
+   * („Następny · dowolny termin”, nie wpycha drugiego treningu na ten sam dzień).
    */
   L.homeInfo = (list, today) => {
     const a = (list || []).filter(u => u.done || !u.skip), dk = u => u.date || u.win || '';
     if (a.some(u => !u.done && !u.led && u.date === today) || L.winQueue(a.filter(u => !u.led), today).length) return null;
-    const done = a.filter(u => u.done && u.date === today).sort(L.dayCmp).pop() || null;
-    const next = a.filter(u => !u.done && !u.led && !u.own && dk(u) > today).sort((x, y) => dk(x).localeCompare(dk(y)) || L.dayCmp(x, y))[0] || null;
+    const done = a.filter(u => u.done && u.date === today).sort(L.dayCmp).pop() || null, fq = L.freeQueue(a);
+    if (fq.length && !done) return null;                 // „w dowolnym terminie” czeka, a dziś jeszcze nic: zwykły trening
+    const next = fq[0] || a.filter(u => !u.done && !u.led && !u.own && dk(u) > today).sort((x, y) => dk(x).localeCompare(dk(y)) || L.dayCmp(x, y))[0] || null;
     return done || next ? { done, next } : null;
   };
 
@@ -1858,7 +2059,9 @@
     const t = String(v || '').trim();
     const m = t.match(/[?&#]k=([^&#\s]+)/);
     if (m) { let v = m[1]; try { v = decodeURIComponent(v); } catch (e) {}   // klucz to litery i cyfry: kropka, nawias, gwiazdki, cudzysłów z wklejonego zdania odpadają
-      const c = v.match(/^[0-9a-z]+/i); return c ? c[0] : ''; }
+      // klucz ma zawsze k + 11 znaków hex: pole <input> usuwa końce linii, więc „…?k=k26b…510⏎Ten sam link” wkleja się jako
+      // „…510Ten”; bez tego przycięcia telefon wysyłał zły klucz i dostawał „Brak dostępu” (4.12, docs/zmiany/2026-12-04-wklejanie-linku.md)
+      const c = v.match(/^k[0-9a-f]{11}/i) || v.match(/^[0-9a-z]+/i); return c ? c[0] : ''; }
     const c = t.match(/(?:^|[^0-9a-z])(k[0-9a-f]{11})(?![0-9a-z])/i);
     return c ? c[1] : '';
   };
@@ -2217,6 +2420,45 @@
     return [(n ? 'Cześć ' + n + '!' : 'Cześć!') + ' Twój link do aplikacji treningowej:', link, '',
       'Jak zacząć (2 minuty): dodaj aplikację na ekran główny, zapisz pierwszą serię i nagraj film.', pk].join('\n');
   };
+
+  /** Autozapis szkiców w panelu (3.12, docs/zmiany/2026-12-03-autozapis-szkicow.md): magazyn {id: {v, at}} w sessionStorage karty.
+   *  draftMerge: bieżące szkice {id: v} (null / brak = usunięty) → nowy magazyn; niezmieniony szkic zachowuje chwilę zapisu `at`.
+   *  draftPrune: bez wpisów starszych niż maxH godzin i bez uszkodzonych. */
+  L.draftMerge = (store, cur, now) => {
+    const out = {};
+    Object.keys(cur || {}).forEach(id => { const v = cur[id]; if (v === null || v === undefined) return;
+      const old = (store || {})[id], j = JSON.stringify(v);
+      out[id] = old && JSON.stringify(old.v) === j ? old : { v: JSON.parse(j), at: now }; });
+    return out;
+  };
+  L.draftPrune = (store, now, maxH) => {
+    const out = {};
+    Object.keys(store && typeof store === 'object' ? store : {}).forEach(id => { const e = store[id];
+      if (e && typeof e === 'object' && typeof e.at === 'number' && e.v !== undefined && now - e.at <= maxH * 36e5) out[id] = e; });
+    return out;
+  };
+  /** szkic tekstu: niepusty tekst, który różni się od zapisanego */
+  L.draftText = (text, saved) => text !== undefined && text !== null && String(text).trim() !== '' && String(text).trim() !== String(saved || '').trim() ? String(text) : null;
+
+  /** Porównanie dwóch filmów w panelu (3.12, docs/zmiany/2026-12-03-porownanie-filmow.md).
+   *  cmpCands: filmy tego samego klienta i ćwiczenia (nazwa bez wielkości liter) poza samym filmem v; najpierw wcześniejsze
+   *  treningi od najnowszego (pierwszy = „poprzedni”), potem inne serie tej jednostki („ta jednostka”), na końcu późniejsze.
+   *  Film = obiekt z trPulpit.videos ({id, ex, file, set, week, day, at}). */
+  L.cmpCands = (videos, v) => {
+    if (!v) return [];
+    const ex = s => String(s || '').trim().toLowerCase(), same = x => String(x.week) === String(v.week) && String(x.day) === String(v.day);
+    const sn = s => /^\d+$/.test(s) ? +s : 1e3;
+    const all = (videos || []).filter(x => x !== v && x.id === v.id && ex(x.ex) === ex(v.ex) && !(x.file === v.file && String(x.set) === String(v.set)));
+    const byNew = (a, b) => String(b.at).localeCompare(String(a.at)) || sn(a.set) - sn(b.set);
+    const before = all.filter(x => !same(x) && String(x.at) <= String(v.at)).sort(byNew);
+    const unit = all.filter(same).sort((a, b) => sn(a.set) - sn(b.set) || String(a.set).localeCompare(String(b.set)));
+    const after = all.filter(x => !same(x) && String(x.at) > String(v.at)).sort(byNew);
+    return before.map((x, i) => ({ v: x, tag: i ? '' : 'poprzedni' })).concat(unit.map(x => ({ v: x, tag: 'ta jednostka' })), after.map(x => ({ v: x, tag: 'później' })));
+  };
+  /** wspólna oś czasu: t = 0 w chwili startu obu filmów (sa, sb = start w sekundach filmu, da, db = długości) */
+  L.cmpRange = (sa, sb, da, db) => ({ lo: -Math.min(sa, sb), hi: Math.max(0, Math.min(da - sa, db - sb)) });
+  /** o ile drugi film odjechał od pierwszego (s): dodatnie = drugi jest dalej */
+  L.cmpDrift = (ta, tb, sa, sb) => tb - (sb + ta - sa);
 
   root.TL = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
