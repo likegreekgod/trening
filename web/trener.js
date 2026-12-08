@@ -3306,7 +3306,7 @@ function szkBind(v){
   const S = SKL[v.file] = SKL[v.file] || { fix: {}, on: true };
   S.meta = { id: v.id, ex: v.ex, set: v.set };
   const msg = t => { S.msg = t; const m = box.querySelector('.skm'); if (m) m.textContent = t; };
-  const at = () => S.res ? TL.poseAt(S.res.frames, vid.currentTime) : -1;
+  const at = () => S.res ? TL.poseAt(S.res.frames, ($('#pvv') || vid).currentTime) : -1;   // odtwarzacz mógł zostać narysowany od nowa (np. autozapis szkicu)
   const btnP = () => { const b = document.querySelector('[data-pv="szk"]'); if (b) b.setAttribute('aria-pressed', !!(S.res && S.on)); };
   const draw = S.draw = () => {
     if (!box.isConnected) return;

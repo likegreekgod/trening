@@ -2365,11 +2365,12 @@ test('panel: szkielet ruchu przy filmie (iPad): wykresy, najniżej, przesunięci
       assert.notEqual(await p.evaluate(() => { const S = SKL.film1; return S.ser.knee[TL.poseAt(S.res.frames, document.querySelector('#pvv').currentTime)]; }), hip[2]);
       await p.click('[data-sk="edit"]'); assert.equal(await p.$('.pv.szkfix'), null);
     }
-    if (scheme === 'dark') { await p.$eval('.pv', e => e.scrollIntoView({ block: 'start' })); await shot(p, 'trener-szkielet-ipad-pionowo-ciemny.png'); }
     // „Wstaw do komentarza”: linia z chwilą w polu komentarza, zapis zwykłym „Zapisz”
     await p.click('[data-sk="ins"]');
     assert.match(await p.inputValue('#kf-txt'), /^0:0[3-5],\d kolano \d+°, tułów \d+° od pionu \(szkielet\)$/);
     if (scheme === 'light') await shot(p, 'trener-szkielet-ipad-poziomo-jasny.png');
+    // zrzut pełnej strony zmienia na chwilę rozmiar okna, a panel rysuje wtedy odtwarzacz od nowa (film wraca na 0:00): zrzut po wstawieniu
+    if (scheme === 'dark') { await p.$eval('.pv', e => e.scrollIntoView({ block: 'start' })); await shot(p, 'trener-szkielet-ipad-pionowo-ciemny.png'); }
     if (scheme === 'light') {
       await p.click('#kf-save'); await p.waitForSelector('#kfw .saved');
       assert.match(calls.find(c => c.fn === 'trKomentarzFilm').args[5], /kolano \d+°/);
@@ -2394,6 +2395,10 @@ test('panel: szkielet bez sylwetki w kadrze = komunikat', { timeout: 120000 }, a
   await p.click('[data-pv="szk"]'); await p.waitForSelector('#pv-szkb .err', { timeout: 100000 });
   assert.match(await p.textContent('#pv-szkb .err'), /Nie znalazłem sylwetki/);
   assert.ok(await p.$('#pv-szkb [data-sk="run"]'));
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 test('panel: autozapis szkiców w karcie przeglądarki (komentarz sesji, edytor jednostki)', async () => {
   const calls = [], { ctx, p } = await page(calls, { loggedIn: true });
   const T = 'details.ses[open] .kedit textarea';
