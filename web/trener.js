@@ -3331,6 +3331,7 @@ function szkBind(v){
         '<span class="sp"></span><button class="b" type="button" data-sk="ins">' + ik('add') + ' Wstaw do komentarza</button></div>' +
         '<p class="hint skm" role="status">' + esc(S.msg || (S.edit ? 'Zatrzymaj film i przeciągnij punkt rysikiem (albo palcem, myszą). Kąt w tej klatce policzy się od nowa.' : '')) + '</p>' +
         '<p class="hint">Jedna kamera myli się o ok. 10–20°: porównuj serie nagrane z tego samego miejsca, nie liczby z różnych kadrów. ' +
+        'Tułów: gdy talerz zasłania bark (przysiad, martwy ciąg z boku), model stawia bark za nisko i zaniża kąt. Sprawdź na filmie i w razie potrzeby przesuń bark. ' +
         'Liczenie: ' + n + ' klatek, ' + pl(r.ms) + ' ms na klatkę' + (SZK.loadMs ? ', model wczytany w ' + pl((SZK.loadMs / 1000).toFixed(1)) + ' s' : '') + '. <button class="txl" type="button" data-sk="run">Policz od nowa od tej chwili</button></p>';
     }
     box.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => { const a = b.dataset.sk;

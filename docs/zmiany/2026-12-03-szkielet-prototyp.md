@@ -22,6 +22,8 @@ Wersja robocza (draft) do zgody Damiana: zmienia blokadę obcych skryptów panel
 - Bez zapisu punktów na serwer (dane o ciele, RODO), bez oceny „dobrze / źle”, bez aplikacji klienta. Wynik idzie do klienta tylko słowami w komentarzu, po decyzji trenera.
 - Liczby z jednej kamery mylą się o 10–20° (Turner i in. 2026: kolano w przysiadzie RMSE ≈ 17,6°): napis pod wykresami mówi, żeby porównywać serie z tego samego kadru.
 - Rwanie: fazy dalej z toru sztangi (`track()`), szkielet tylko orientacyjnie.
+- Test 8.12 na nagraniu przysiadu z boku (cudzy film, tylko lokalnie): nogi trzymane we wszystkich fazach, oba powtórzenia znalezione, dół kolano 60°; bark zasłonięty talerzem → model stawia go przy ramieniu, tułów 27–30° zamiast ok. 40–45° na oko. Dlatego pod wykresami dopisek „przesuń bark”, gdy talerz go zasłania.
+- 8.12 przejęte przez wątek szkieletu (PR zastępuje #224): wciągnięty `main`; chwila do „Wstaw do komentarza” z bieżącego odtwarzacza (`$('#pvv')`), bo odtwarzacz bywa rysowany od nowa (np. zmiana rozmiaru okna wraca film na 0:00, znane z `main`).
 
 ## Do sprawdzenia przez Damiana (iPad)
 
