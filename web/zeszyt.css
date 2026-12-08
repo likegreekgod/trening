@@ -187,12 +187,12 @@ html[data-flip] body.zs main{background:inherit}
 /* fiszki: każda osobno, nad kartką; wybrana rośnie, poprzednia zjeżdża (bez przenikania napisów) */
 #nav [data-tab="trening"]{view-transition-name:f-trening}#nav [data-tab="dysp"]{view-transition-name:f-dysp}#nav [data-tab="plan"]{view-transition-name:f-plan}
 #nav [data-tab="postep"]{view-transition-name:f-postep}#nav [data-tab="trener"]{view-transition-name:f-trener}
-::view-transition-group(f-trening),::view-transition-group(f-dysp),::view-transition-group(f-plan),::view-transition-group(f-postep),::view-transition-group(f-trener){z-index:calc(var(--z-menu) + 2);animation-duration:.38s;animation-timing-function:cubic-bezier(.3,.7,.3,1)}
+::view-transition-group(f-trening),::view-transition-group(f-dysp),::view-transition-group(f-plan),::view-transition-group(f-postep),::view-transition-group(f-trener){z-index:calc(var(--z-menu) + 2);animation-duration:var(--t-4);animation-timing-function:var(--e-out)}
 header{view-transition-name:okladka}::view-transition-group(okladka){z-index:calc(var(--z-menu) + 2)}::view-transition-old(okladka){animation:none;opacity:0}::view-transition-new(okladka){animation:none}
-html[data-flip="f"]::view-transition-old(page){z-index:var(--z-tresc);transform-origin:30% 100%;animation:d-out .5s cubic-bezier(.4,0,.5,1) both}
-html[data-flip="f"]::view-transition-new(page){animation:d-under .5s ease-out both}
-html[data-flip="b"]::view-transition-new(page){z-index:var(--z-tresc);transform-origin:30% 100%;animation:d-out .5s cubic-bezier(.4,0,.5,1) reverse both}
-html[data-flip="b"]::view-transition-old(page){animation:d-under .5s ease-out reverse both}
+html[data-flip="f"]::view-transition-old(page){z-index:var(--z-tresc);transform-origin:30% 100%;animation:d-out var(--t-3) var(--e-io) both}
+html[data-flip="f"]::view-transition-new(page){animation:d-under var(--t-3) var(--e-out) both}
+html[data-flip="b"]::view-transition-new(page){z-index:var(--z-tresc);transform-origin:30% 100%;animation:d-out var(--t-3) var(--e-io) reverse both}
+html[data-flip="b"]::view-transition-old(page){animation:d-under var(--t-3) var(--e-out) reverse both}
 @keyframes d-out{0%{transform:none;box-shadow:0 0 0 rgba(0,0,0,0)}30%{transform:translateY(-6px) scale(.98) rotate(-1deg);box-shadow:0 18px 34px rgba(0,0,0,.35)}100%{transform:translate(-112%,-10px) rotate(-6deg);box-shadow:0 18px 34px rgba(0,0,0,.35)}}
 @keyframes d-under{from{transform:scale(.97);filter:brightness(.85)}to{transform:none;filter:none}}
 /* dolne menu (tło paska) też nad kartką, bez animacji: żadnej luki przy fiszkach */
