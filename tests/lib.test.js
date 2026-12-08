@@ -317,10 +317,14 @@ test('raport z filmu: zejście, spadek prędkości, zakres i tor powtórzenie po
   L.repDowns(L.analyse(SY.strength(), 'PS')).forEach(d => assert.ok(Math.abs(d - 0.8) <= 0.15, 'opuszczanie ' + d));
   const rep = L.filmReport(r, { tempo: '3-0-1-0' }), c = k => rep.checks.find(x => x.k === k);
   assert.equal(rep.n, 3);
-  assert.equal(c('down').st, 'bad'); assert.deepEqual(c('down').hi, [0, 1, 2]); assert.match(c('down').why, /plan 3 s w dół \(tempo 3010\).*poniżej 2,4 s/);
+  assert.equal(c('down').st, 'bad'); assert.deepEqual(c('down').hi, [0, 1, 2]); assert.match(c('down').why, /plan 3 s w dół \(tempo 3010\).*poniżej 2 s/);
   assert.equal(c('speed').st, 'ok'); assert.match(c('speed').word, /^Spadek \d+%$/);
   assert.equal(c('depth').st, 'warn'); assert.deepEqual(c('depth').hi, [2]); assert.equal(c('depth').word, 'Płycej: P3');
   assert.equal(c('path').st, 'warn'); assert.deepEqual(c('path').hi, [2]); assert.equal(rep.kpi.path, 7);
+  // wyciskanie leżąc: łuk „J” to norma, tor tylko jako informacja (bez „Ucieka od pionu”)
+  const arc = L.filmReport(r, { ex: 'Wyciskanie leżąc' }).checks.find(x => x.k === 'path');
+  assert.equal(arc.st, 'info'); assert.deepEqual(arc.hi, []); assert.equal(arc.word, 'Łuk „J”');
+  assert.ok(L.rapArc('Bench press') && L.rapArc('Wyciskanie na ławce skośnej') && !L.rapArc('Wyciskanie żołnierskie') && !L.rapArc('Przysiad'));
   // tempo 1010: zejście ~1 s mieści się w planie; bez tempa = tylko informacja
   assert.equal(L.filmReport(r, { tempo: '1010' }).checks[0].st, 'ok');
   assert.equal(L.filmReport(r, {}).checks[0].st, 'info'); assert.equal(L.filmReport(r, {}).kpi.tempoDown, null);

@@ -603,7 +603,7 @@ function rapHtml(v, rep, st){
 }
 function rapDraw(v, who, res){
   const box = $('#pv-rap'), k = vKey(v); if (!box) return;
-  if (res !== undefined) { const st = RAPS[k] = RAPS[k] || {}; st.rep = res && TL.filmReport(res, { tempo: v.tempo }); st.oly = !!(res && res.kind === 'oly' && res.reps.length); }
+  if (res !== undefined) { const st = RAPS[k] = RAPS[k] || {}; st.rep = res && TL.filmReport(res, { tempo: v.tempo, ex: v.ex }); st.oly = !!(res && res.kind === 'oly' && res.reps.length); }
   const st = RAPS[k] || {};
   if (!st.rep) { box.innerHTML = st.oly ? '<p class="hint mt8">Raport z filmu jest na razie tylko dla ćwiczeń siłowych. W bojach zostają v max i uniesienie powyżej.</p>' : ''; return; }
   box.innerHTML = rapHtml(v, st.rep, st);
