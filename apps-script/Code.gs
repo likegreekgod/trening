@@ -32,7 +32,7 @@ const CHUNK = 4 * 1024 * 1024; // musi być wielokrotnością 256 KB
 
 const LOG_HEADERS = ['id', 'zapisano', 'klient', 'tydzien', 'jednostka', 'data', 'nr_cw', 'cwiczenie',
   'seria', 'kg', 'powt', 'rpe', 'vbt_ms', 'wykonane', 'film_link', 'uwagi', 'typ',
-  'ocena', 'vbt_peak', 'wysokosc_cm', 'sciezka', 'zamiana', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo', 'autor', 'rysunki', 'strony'];
+  'ocena', 'vbt_peak', 'wysokosc_cm', 'sciezka', 'zamiana', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo', 'autor', 'rysunki', 'strony', 'omowienie'];
 const SES_HEADERS = ['id', 'zapisano', 'klient', 'tydzien', 'jednostka', 'data',
   'bol_kolano', 'bol_bark', 'samopoczucie', 'czas_min', 'uwagi', 'start', 'koniec', 'bol', 'bol_max', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at', 'prowadzil'];
 const DYS_HEADERS = ['id', 'zapisano', 'klient', 'data', 'cmj1', 'cmj2', 'cmj3', 'cmj_sr',
@@ -75,6 +75,7 @@ const API_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-
   filmPart,
   getData,
   getExNames,
+  glosPart,
   logError,
   logNote,
   logReadyVideo,
@@ -614,9 +615,10 @@ function filmPartRange_(start, size) {
  * Film serii leży w „<Imię>/<data>_<jednostka>/” (up[1]), film CMJ w „<Imię>/Dyspozycja/<data>/” (up[2]).
  */
 const FILM_POZIOMY = 3;
-function filmWlasny_(f, up, own) {
+function filmWlasny_(f, up, own, kind) {
   const t = String(f && f.mimeType || ''), n = String(f && f.name || '');
-  if (!/^video\//i.test(t) && !FILM_EXT.test(n)) return 'To nie jest film.';
+  if (kind === 'glos') { if (!/^audio\//i.test(t) && !((!t || /octet-stream/i.test(t)) && GLOS_EXT.test(n))) return 'To nie jest nagranie głosu.'; }   // omówienie trenera (Omowienie.gs)
+  else if (!/^video\//i.test(t) && !FILM_EXT.test(n)) return 'To nie jest film.';
   const ids = [].concat(own || []).map(String).filter(Boolean);
   if (!ids.length || ![].concat(up || []).slice(0, FILM_POZIOMY).some(id => ids.indexOf(String(id)) >= 0)) return 'Tego filmu nie ma w Twoim folderze na Dysku. Poproś trenera o ponowne wgranie.';
   return '';
@@ -644,24 +646,30 @@ function filmLink_(link) {
   return !s || /^https:\/\/drive\.google\.com\/file\/d\/[\w-]{20,}(\/|\?|$)/.test(s);
 }
 function filmPart(key, r) {
-  const client = mustClient_(key), id = String(r && r.id || '').trim();
+  return drivePart_(mustClient_(key), r, 'film');
+}
+/** Plik z Dysku przy serii klienta kawałkami: kind 'film' = Log.film_link, 'glos' = plik z Log.omowienie (glosPart). */
+function drivePart_(client, r, kind) {
+  const id = String(r && r.id || '').trim();
   if (id.toLowerCase().indexOf(String(client.id).toLowerCase() + '|') !== 0) throw new Error('Brak dostępu.');
-  const cache = CacheService.getScriptCache(), ck = 'fp_' + Utilities.base64EncodeWebSafe(id).slice(0, 200);
+  const cache = CacheService.getScriptCache(), ck = (kind === 'glos' ? 'gp_' : 'fp_') + Utilities.base64EncodeWebSafe(id).slice(0, 200);
   let meta = null; try { meta = JSON.parse(cache.get(ck) || 'null'); } catch (e) {}
   const tok = ScriptApp.getOAuthToken(), api = 'https://www.googleapis.com/drive/v3/files/';
   if (!meta || !Number(r.start)) {
     const sh = sheet_('Log', LOG_HEADERS);
     const hit = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 1).createTextFinder(id).matchEntireCell(true).findNext();
     if (!hit || hit.getRow() < 2) throw new Error('Nie ma już tej serii.');
-    const file = fileIdOf_(sh.getRange(hit.getRow(), LOG_HEADERS.indexOf('film_link') + 1).getValue());
-    if (!file) throw new Error('Ta seria nie ma filmu.');
+    const col = LOG_HEADERS.indexOf(kind === 'glos' ? 'omowienie' : 'film_link') + 1;
+    const cell = col <= sh.getLastColumn() ? sh.getRange(hit.getRow(), col).getValue() : '';
+    const file = kind === 'glos' ? (omInfo_(cell) || {}).f : fileIdOf_(cell);
+    if (!file) throw new Error(kind === 'glos' ? 'Ta seria nie ma omówienia.' : 'Ta seria nie ma filmu.');
     const m = UrlFetchApp.fetch(api + file + '?fields=size,mimeType,name,parents', { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
-    if (m.getResponseCode() === 404) throw new Error('Filmu nie ma już na Dysku.');
+    if (m.getResponseCode() === 404) throw new Error(kind === 'glos' ? 'Nagrania nie ma już na Dysku.' : 'Filmu nie ma już na Dysku.');
     if (m.getResponseCode() !== 200) throw new Error('Dysk: ' + m.getResponseCode());
     const j = JSON.parse(m.getContentText());
-    const bad = filmWlasny_(j, filmPrzodkowie_(j.parents, tok), filmFoldery_(client));   // tylko film z folderu tego klienta (przegląd bezpieczeństwa 3.12, punkt A)
+    const bad = filmWlasny_(j, filmPrzodkowie_(j.parents, tok), filmFoldery_(client), kind);   // tylko film z folderu tego klienta (przegląd bezpieczeństwa 3.12, punkt A)
     if (bad) throw new Error(bad);
-    meta = { file: file, size: Number(j.size) || 0, type: String(j.mimeType || 'video/mp4') };
+    meta = { file: file, size: Number(j.size) || 0, type: String(j.mimeType || (kind === 'glos' ? 'audio/mp4' : 'video/mp4')) };
     cache.put(ck, JSON.stringify(meta), 3600);
   }
   const g = filmPartRange_(r.start, meta.size);
@@ -724,15 +732,16 @@ function startUpload(key, meta) {
  * meta.origin = adres strony, która wyśle plik prosto do Google (CORS); wspólne dla aplikacji (startUpload) i panelu (trFilmWgraj).
  */
 function uploadInit_(client, meta) {
-  const bad = filmOk_(meta); if (bad) throw new Error(bad);          // limit 1 GB i tylko filmy (Kopia.gs)
+  const glos = meta.kind === 'glos';                                 // nagranie omówienia trenera (Omowienie.gs)
+  const bad = glos ? glosOk_(meta) : filmOk_(meta); if (bad) throw new Error(bad);   // limit 1 GB i tylko filmy (Kopia.gs)
   meta.date = meta.date || today_();
   const folder = meta.kind === 'cmj' ? readyFolder_(client, meta.date) : sessionFolder_(client, meta.date, meta.day);
   const safe = String(meta.name).replace(/[^\wąćęłńóśźżĄĆĘŁŃÓŚŹŻ \-]/g, '').slice(0, 40);
-  const ext = (String(meta.fileName).match(/\.[a-z0-9]+$/i) || ['.mp4'])[0];
-  const fileName = meta.kind === 'cmj' ? `${meta.date}_CMJ_skok${meta.set || 0}${ext}` : `${meta.date}_${meta.day}_${safe}_s${meta.set || 0}${ext}`;
+  const ext = (String(meta.fileName).match(/\.[a-z0-9]+$/i) || [glos ? '.m4a' : '.mp4'])[0];
+  const fileName = glos ? `${meta.date}_${meta.day}_${safe}_s${meta.set || 0}_omowienie_${Date.now()}${ext}` : meta.kind === 'cmj' ? `${meta.date}_CMJ_skok${meta.set || 0}${ext}` : `${meta.date}_${meta.day}_${safe}_s${meta.set || 0}${ext}`;
   const headers = {
     Authorization: 'Bearer ' + ScriptApp.getOAuthToken(),
-    'X-Upload-Content-Type': meta.mimeType || 'video/mp4',
+    'X-Upload-Content-Type': meta.mimeType || (glos ? 'audio/mp4' : 'video/mp4'),
     'X-Upload-Content-Length': String(meta.size)
   };
   // Tryb bezpośredni: sesja z nagłówkiem Origin pozwala telefonowi wysłać plik prosto do Google (CORS)
