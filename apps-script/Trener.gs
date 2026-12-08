@@ -71,6 +71,7 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trPrzelicz,
   trPrzesun,
   trPulpit,
+  trRaportSzkic,
   trRysunki,
   trSerie,
   trSzablon,
@@ -193,9 +194,9 @@ function ustawPanel() {
 function trPulpit() {
   const tz = Session.getScriptTimeZone(), localDay = t => Utilities.formatDate(new Date(t), tz, 'yyyy-MM-dd');
   const log = pgTable_('Log', ['klient', 'zapisano', 'tydzien', 'jednostka', 'nr_cw', 'cwiczenie', 'seria', 'kg', 'powt', 'rpe', 'film_link',
-    'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana', 'notatka_trenera', 'rysunki', 'strony']);
+    'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana', 'notatka_trenera', 'rysunki', 'strony', 'tempo']);
   const ses = pgTable_('Sesje', ['klient', 'tydzien', 'jednostka', 'start', 'czas_min', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at']);
-  const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'cwiczenie', 'serie', 'zrodlo', 'pominieta', 'okno']);
+  const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', 'cwiczenie', 'serie', 'zrodlo', 'pominieta', 'okno', 'tempo']);
   const pk = pkgAll_(tableOf_('Pakiety')), kl = tableOf_('Klienci');
   const out = trPulpit_({ prz: tableOf_('Przegląd'), sum: tableOf_('Podsumowanie'), bloki: tableOf_('Bloki'), klienci: kl, log: log, ses: ses, plan: plan },
     { today: today_(), localDay: localDay, at: PropertiesService.getScriptProperties().getProperty('PODSUM_AT') || '' });
@@ -294,7 +295,9 @@ function trPulpit_(t, o) {
     .filter(b => b.to && Math.round((day_(b.to) - day_(o.today)) / 864e5) <= 7 && !b.wnioski)
     .sort((a, b) => a.to.localeCompare(b.to));
 
-  // filmy z ostatnich 14 dni (po dniu zapisu), najnowsze pierwsze
+  // filmy z ostatnich 14 dni (po dniu zapisu), najnowsze pierwsze; tempo serii (raport z filmu, 8.12): inne tempo zapisane w Logu albo tempo z planu
+  const tmp = {}; (t.plan || []).forEach(r => { const tp = tempoNorm_(r.tempo).t; if (tp) tmp[[lc(r.klient), Number(r.tydzien), String(r.jednostka || '').trim(), Number(r.nr)].join('|')] = tp; });
+  const tempoOfLog = l => /^[0-9X]{4}$/.test(String(l.tempo || '')) ? String(l.tempo) : String(l.tempo || '') === '-' ? '' : tmp[[lc(l.klient), Number(l.tydzien), String(l.jednostka || '').trim(), Number(l.nr_cw)].join('|')] || '';
   const videos = (t.log || []).filter(l => !blank_(l.film_link) && fileIdOf_(l.film_link)).map(l => ({
     id: lc(l.klient), name: names[lc(l.klient)] || String(l.klient), at: d10(l.zapisano), week: l.tydzien, day: String(l.jednostka || ''),
     order: l.nr_cw, ex: String(l.cwiczenie || ''), set: String(l.seria), kg: l.kg === '' ? '' : l.kg, reps: sidesOf_(l.strony) ? String(l.strony).replace(' ', '/') : String(l.powt === undefined ? '' : l.powt),
@@ -303,7 +306,7 @@ function trPulpit_(t, o) {
     komT: blank_(l.komentarz_trenera) ? '' : String(l.komentarz_trenera), komD: blank_(l.komentarz_dysk) ? '' : String(l.komentarz_dysk),
     rep: blank_(l.odpowiedz_klienta) ? '' : String(l.odpowiedz_klienta).trim(), repAt: d10(l.odpowiedz_at),
     pn: blank_(l.notatka_trenera) ? '' : String(l.notatka_trenera), rys: blank_(l.rysunki) ? '' : String(l.rysunki),
-    vbt: blank_(l.vbt_ms) ? '' : l.vbt_ms }))   // prędkość z serii: tabela porównania filmów (3.12)
+    vbt: blank_(l.vbt_ms) ? '' : l.vbt_ms, tempo: tempoOfLog(l) }))   // prędkość z serii: tabela porównania filmów (3.12)
     .filter(v => v.at && Math.round((day_(o.today) - day_(v.at)) / 864e5) < TR_FILM_DNI && Math.round((day_(o.today) - day_(v.at)) / 864e5) >= 0)
     .sort((a, b) => b.at.localeCompare(a.at) || a.name.localeCompare(b.name) || Number(a.order) - Number(b.order) || a.set.localeCompare(b.set));
 
@@ -902,6 +905,59 @@ function trSzkic(id, week, day, opt) {
   if (!ctx) throw new Error('Nie ma tej jednostki w zakładce Sesje.');
   if (!trSzkicSets_(d, week, day)) throw new Error('Klient nie zapisał w tej jednostce żadnej serii, więc szkic AI nie ma z czego pisać (bez opłaty).');
   return aiCall_(aiReq_(ctx, opt), ['szkic komentarza' + (opt && AI_POPRAW[opt.tweak] ? ' · ' + opt.tweak : ''), id, Number(week), String(day)]);
+}
+
+/* ---------- raport z filmu (8.12.2026, docs/zmiany/2026-12-08-raport-z-filmu.md): „✦ Szkic AI: 3 rzeczy na następny trening”
+ * z liczb raportu (web/lib.js L.filmReport, liczone w przeglądarce trenera) + plan i seria z arkusza. Bez imienia; tekst idzie do pola
+ * komentarza w panelu, klient widzi go dopiero po „Zapisz”. ---------- */
+const TR_RAP_MAX = 2000;
+const AI_SYSTEM_RAPORT = [
+  'Jesteś asystentem trenera personalnego (trening siłowy). Dostajesz pomiary z filmu jednej serii klienta: tor sztangi z jednej kamery, powtórzenie po powtórzeniu, z wnioskami policzonymi przez program, oraz plan tej serii.',
+  'Piszesz szkic: trzy rzeczy na następny trening. Trener przeczyta go, poprawi i dopiero wtedy wyśle klientowi.',
+  'Zasady:',
+  '- Po polsku, w drugiej osobie, jak trener do podopiecznego. Dokładnie 3 punkty, numerowane „1.”, „2.”, „3.”, każdy najwyżej 2 krótkie zdania. Bez wstępu, nagłówków, emoji i podpisu.',
+  '- Wskazówki z uwagą na zewnątrz (na sztangę, podłogę, tor), np. „odpychaj podłogę”, „prowadź sztangę nad barki”, a nie polecenia dla pojedynczych stawów.',
+  '- Opisuj to, co widać w liczbach („ostatnie powtórzenie wolniejsze”), nie przyczyny w ciele. Nie używaj słów straszących urazem (kontuzja, przeciążenie, dysfunkcja, „zapadające się kolana”).',
+  '- Wniosek „Łuk „J”” w wyciskaniu leżąc to norma, nie błąd.',
+  '- Kolejność: najpierw rzecz oznaczona „Za szybko” albo „Ucieka od pionu” albo „Płycej”, potem spadek prędkości, na końcu decyzja o ciężarze na następny raz.',
+  '- Każdy punkt zawiera jedną liczbę z danych (sekundy, cm, procent, kg). Używaj tylko liczb z danych, niczego nie dopisuj.',
+  '- Pomiar z jednej kamery jest przybliżony: nie podawaj dokładności, której nie ma (zaokrąglaj, „ok.”), i nie oceniaj techniki w punktach.',
+  '- Gdy kontrola ma wniosek „W porządku”, „Równo” albo „Zgodnie z tempem”, możesz ją pochwalić jednym zdaniem zamiast uwagi.',
+  '- Nie stawiaj diagnoz i nie mów o kontuzjach. Przy komentarzu klienta o bólu napisz tylko, że trener chce o tym porozmawiać.',
+  '- Zwróć wyłącznie trzy punkty.'
+].join('\n');
+
+/** Treść zapytania „3 rzeczy” (czysta). d = clientData_; raport = tekst L.filmReportTxt z panelu → string albo null (brak serii). */
+function trRaportCtx_(d, week, day, order, set, raport) {
+  const W = Number(week), D = String(day || '').trim(), O = Number(order), S = String(set), str = v => v === undefined || v === null ? '' : String(v).trim();
+  const num = v => str(v).replace('.', ',');
+  const rap = str(raport).replace(/\r\n?/g, '\n');
+  if (!rap) throw new Error('Brak pomiarów z filmu: najpierw „Tor sztangi i prędkość” → Analizuj.');
+  if (rap.length > TR_RAP_MAX) throw new Error('Raport jest za długi (najwyżej ' + TR_RAP_MAX + ' znaków).');
+  const l = (d.logs || []).find(x => Number(x.tydzien) === W && str(x.jednostka) === D && Number(x.nr_cw) === O && str(x.seria) === S);
+  if (!l) return null;
+  const r = (d.plan || []).find(x => Number(x.week) === W && str(x.day) === D && Number(x.order) === O) || {};
+  const plan = r.name ? 'plan ' + r.sets + '×' + str(r.reps) + (str(r.kg) ? ' ' + num(r.kg) + (typeof r.kg === 'number' ? ' kg' : '') : '') +
+    (str(r.rpe) ? ', RPE do ' + num(r.rpe) : '') + (str(r.tempo) ? ', tempo ' + str(r.tempo).split('').join('-') : '') : 'poza planem';
+  const name = str(l.zamiana) ? str(l.zamiana).split('|')[0].split('→').pop().trim() : str(l.cwiczenie) || str(r.name);
+  const out = ['Ćwiczenie: ' + name + ' · ' + plan + '.',
+    'Seria ' + S + ': ' + (str(l.kg) ? num(l.kg) + (isFinite(Number(str(l.kg).replace(',', '.'))) ? ' kg' : '') + ' × ' : '') + str(l.powt) +
+      (str(l.rpe) ? ' @RPE ' + num(l.rpe) : '') + (/FAIL/.test(str(l.typ)) ? ' (nieudana)' : '') + '.'];
+  if (str(l.uwagi)) out.push('Komentarz klienta: „' + str(l.uwagi) + '”.');
+  out.push('', 'Pomiary z filmu (każde powtórzenie po kolei, → wniosek programu):', rap);
+  return out.join('\n');
+}
+
+/** Panel → Filmy → Raport z filmu → „✦ Szkic AI”: trzy rzeczy na następny trening. opt: {tweak: 'krocej', draft}. */
+function trRaportSzkic(id, week, day, order, set, raport, opt) {
+  id = String(id || '').trim().toLowerCase();
+  aiPre_();
+  const ctx = trRaportCtx_(clientData_(clientOf_(trRow_(id)), Date.now()), week, day, order, set, raport);
+  if (!ctx) throw new Error('Nie ma tej serii w zakładce Log.');
+  opt = opt || {};
+  const tw = opt.tweak === 'krocej' && String(opt.draft || '').trim() ? '\n\nPoprzedni szkic:\n' + String(opt.draft).trim().slice(0, TR_KOM_MAX) + '\n\nSkróć każdy punkt do jednego zdania.' : '\n\nNapisz trzy rzeczy na następny trening.';
+  return aiCall_({ model: AI_MODEL, max_tokens: 2000, system: AI_SYSTEM_RAPORT, messages: [{ role: 'user', content: 'Dane serii:\n\n' + ctx + tw }],
+    output_config: { effort: 'low' }, fallbacks: 'default' }, ['raport z filmu' + (opt.tweak === 'krocej' ? ' · krocej' : ''), id, Number(week), String(day)]);
 }
 
 /** Klucz i dzienny limit przed zapytaniem do AI (wspólne dla szkiców). → {key, limit, today} */

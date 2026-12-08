@@ -537,7 +537,7 @@ function renderFilmy(who){
   const who1 = who ? (PUL.clients.find(c => c.id === who) || {}).name || who : '';
   const sw = cur && list.length > 1 ? '<div class="vsw"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t"><b>Film ' + (ix + 1) + ' z ' + list.length + (cur.kom ? '' : ' · bez komentarza') + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span></div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button></div>' : '';
   const view = cmpB ? cmpHtml(cur, cmpB) : cur ? '<div class="card">' + playerHtml(cur) + (CMP.pick ? cmpPickHtml(cur) : '') +
-    (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="wgtor" id="pv-tor"><summary>Tor sztangi i prędkość</summary><div id="pv-torb"></div><p class="row2" id="pv-tors" hidden><button class="b p" type="button" id="pv-torsave">Zapisz tor przy serii</button><span class="hint" id="pv-torm" role="status"></span></p></details>' : '') +
+    (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="wgtor" id="pv-tor"><summary>Tor sztangi i prędkość</summary><div id="pv-torb"></div><p class="row2" id="pv-tors" hidden><button class="b p" type="button" id="pv-torsave">Zapisz tor przy serii</button><span class="hint" id="pv-torm" role="status"></span></p></details><div id="pv-rap"></div>' : '') +
     '<h2 class="mt14">' + esc(cur.name) + ' · ' + esc(cur.ex) + '</h2><p class="muted">' + esc(dowDm(cur.at)) + ' · tydz. ' + esc(cur.week) + ' · ' + esc(cur.day) + ' · seria ' + esc(cur.set) + ' · ' + what(cur) + (FB[cur.file] && FB[cur.file].size ? ' · plik ' + pl((FB[cur.file].size / 1048576).toFixed(FB[cur.file].size < 10485760 ? 1 : 0)) + ' MB' : '') + '</p>' +
     (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="pvh" id="pvh"><summary>Czarny obraz, a słychać dźwięk?</summary><div id="pvh-b" class="hint">Sprawdzam plik…</div></details>' : '') +
     (cur.swap && TL.parseSwap(cur.swap) ? '<p class="note">' + swapTxt(TL.parseSwap(cur.swap)) + '</p>' : '') +
@@ -570,12 +570,57 @@ function renderFilmy(who){
         (hevc ? '<li>Film jest w HEVC (H.265). W Edge pomaga rozszerzenie „HEVC Video Extensions” ze Sklepu Microsoft.</li>' : '') + '<li>' + esc(VSRTIP) + '</li><li>' + esc(HWTIP) + '</li><li>„Otwórz na Dysku” zawsze pokaże film.</li></ul>'; };
     draw(null); draw(await filmFmt(cur.file, (FB[cur.file] || {}).size || 0)); };
   const pt = $('#pv-tor'); if (pt) pt.ontoggle = () => { if (!pt.open || pt.dataset.on) return; pt.dataset.on = '1'; let res = null;
-    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '' }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; });
+    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '' }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; rapDraw(cur, who, r); });
     $('#pv-torsave').onclick = async () => { const o = res && TL.vbtOut(res); if (!o) return; const b = $('#pv-torsave'); b.disabled = true; $('#pv-torm').textContent = 'Zapisuję…';
       try { await guard(api('trFilmSeria', cur.id, { week: cur.week, day: cur.day, order: cur.order, set: cur.set, name: cur.ex, vbt: o.vbt, vbtPeak: o.vbtPeak, height: o.height, path: JSON.stringify(o.path) }));
         delete CK[cur.id]; $('#pv-torm').textContent = 'Zapisano: ' + torHead(res) + '. '; }
       catch (e) { if (!e.auth) $('#pv-torm').textContent = 'Nie udało się: ' + e.message; } b.disabled = false; }; };
   komFilmDraw(cur, who);
+  rapDraw(cur, who);                                  // raport z filmu policzony w tej wizycie zostaje po przerysowaniu
+}
+/* ---------- Raport z filmu (8.12.2026, docs/zmiany/2026-12-08-raport-z-filmu.md): po „Analizuj” w „Tor sztangi i prędkość” kontrole
+ * powtórzenie po powtórzeniu (TL.filmReport: zejście wobec tempa z planu, spadek prędkości, zakres, tor), bez oceny w punktach.
+ * „Szkic AI” (trRaportSzkic) pisze 3 rzeczy na następny trening do pola komentarza; „Wstaw do wniosków” dopisuje tabelę do Twoich wniosków.
+ * Stan tylko w pamięci strony (RAPS), nic nie zapisuje się samo. */
+const RAPS = {};
+const RAP_ST = { ok: 'w porządku', warn: 'zwróć uwagę', bad: 'popraw', info: 'informacja' };
+function rapHtml(v, rep, st){
+  const n = x => x === null ? '–' : pl(x), s1 = x => x === null ? '–' : pl(x.toFixed(1)), k = rep.kpi, dis = st.busy ? ' disabled' : '';
+  const kp = (b, l, sm) => '<div class="kp"><b>' + b + '</b><span>' + l + '</span>' + (sm ? '<small>' + sm + '</small>' : '') + '</div>';
+  return '<details class="rap" open><summary>Raport z filmu · ' + rep.n + ' ' + (rep.n === 1 ? 'powtórzenie' : rep.n < 5 ? 'powtórzenia' : 'powtórzeń') + '</summary>' +
+    '<p class="hint">Z toru sztangi (talerz 450 mm = skala)' + (v.tempo ? ' i tempa z planu ' + esc(v.tempo) : ', w planie bez tempa') + '. Bez oceny w punktach. Klient nie widzi raportu, dopóki nie wstawisz go do komentarza i nie zapiszesz.</p>' +
+    '<div class="kpis rapk">' + kp(n(k.mcv), 'MCV najlepsze', 'm/s, P' + (k.best + 1)) + kp(k.loss === null ? '–' : k.loss + '%', 'spadek prędkości', 'do ' + rep.n + '. powt.') +
+      kp(k.down ? (k.down[0] === k.down[1] ? s1(k.down[0]) : s1(k.down[0]) + '–' + s1(k.down[1])) + ' s' : '–', 'zejście', k.tempoDown ? 'plan ' + k.tempoDown + ' s' : 'bez tempa w planie') + kp(k.path + ' cm', 'tor od pionu', 'najwięcej') + '</div>' +
+    '<ul class="rck">' + rep.checks.map(c => '<li><div class="h"><b>' + esc(c.name) + '</b><span class="rs" data-st="' + c.st + '"><span class="vh">' + RAP_ST[c.st] + ': </span>' + esc(c.word) + '</span></div>' +
+      '<div class="v">' + c.vals.map((x, i) => '<i' + (c.hi.indexOf(i) >= 0 && (c.st === 'warn' || c.st === 'bad') ? ' class="hl"' : '') + '><small>P' + (i + 1) + '</small>' + (c.k === 'down' ? s1(x) : n(x)) + '</i>').join('') + '</div>' +
+      '<span class="why">' + esc(c.why) + '</span></li>').join('') + '</ul>' +
+    (st.text ? '<div class="rai"><div class="eb">' + SPARK + 'Szkic AI · do poprawienia</div><p class="rat">' + esc(st.text) + '</p>' +
+      '<div class="row2"><button class="b p" type="button" data-rap="ins"' + dis + '>Wstaw do komentarza</button><button class="b" type="button" data-rap="short"' + dis + '>' + (st.busy ? 'Piszę…' : 'Krócej') + '</button><button class="b q" type="button" data-rap="drop"' + dis + '>Odrzuć</button></div>' +
+      '<p class="hint">Liczby z tabeli i plan serii, bez imienia' + (st.cost ? ' · koszt ' + pl(st.cost) + ' USD' : '') + '. Klient zobaczy tekst dopiero po „Zapisz” w komentarzu.</p></div>'
+      : '<div class="row2"><button class="b ai" type="button" data-rap="ai"' + dis + '>' + SPARK + (st.busy ? 'Piszę szkic…' : 'Szkic AI: 3 rzeczy na następny trening') + '</button></div>') +
+    '<div class="row2"><button class="b" type="button" data-rap="pn">' + ik('lock') + ' Wstaw tabelę do wniosków</button>' + (st.msg ? '<span class="hint" role="status">' + esc(st.msg) + '</span>' : '') + '</div>' +
+    (st.err ? '<p class="err" role="alert">' + esc(st.err) + '</p>' : '') + '</details>';
+}
+function rapDraw(v, who, res){
+  const box = $('#pv-rap'), k = vKey(v); if (!box) return;
+  if (res !== undefined) { const st = RAPS[k] = RAPS[k] || {}; st.rep = res && TL.filmReport(res, { tempo: v.tempo, ex: v.ex }); st.oly = !!(res && res.kind === 'oly' && res.reps.length); }
+  const st = RAPS[k] || {};
+  if (!st.rep) { box.innerHTML = st.oly ? '<p class="hint mt8">Raport z filmu jest na razie tylko dla ćwiczeń siłowych. W bojach zostają v max i uniesienie powyżej.</p>' : ''; return; }
+  box.innerHTML = rapHtml(v, st.rep, st);
+  const txt = () => TL.filmReportTxt(st.rep), again = () => { if (VSEL === k) rapDraw(v, who); };
+  const ask = async tweak => { st.busy = true; st.err = st.msg = ''; again();
+    try { const r = await guard(api('trRaportSzkic', v.id, v.week, v.day, v.order, v.set, txt(), ...(tweak ? [{ tweak, draft: st.text }] : []))); st.text = r.text; st.cost = r.cost; }
+    catch (e) { if (!e.auth) st.err = e.message; }
+    st.busy = false; again(); };
+  box.querySelectorAll('[data-rap]').forEach(b => b.onclick = () => { const a = b.dataset.rap;
+    if (a === 'ai') ask(); if (a === 'short') ask('krocej');
+    if (a === 'drop') { st.text = ''; st.msg = ''; again(); }
+    if (a === 'ins') { const kf = KF[k] = KF[k] || {}, cur = String(kf.text !== undefined ? kf.text : v.komT || '').replace(/\s+$/, '');
+      kf.text = cur ? cur + '\n' + st.text : st.text; kf.ok = false; komFilmDraw(v, who); st.msg = 'Wstawione do komentarza: popraw i kliknij „Zapisz”.'; again();
+      const ta = $('#kf-txt'); if (ta) { ta.scrollIntoView({ block: 'center' }); ta.focus(); } }
+    if (a === 'pn') { const p = PN[k] = PN[k] || {}, cur = String(p.text !== undefined ? p.text : v.pn || '').replace(/\s+$/, ''), add = 'Raport z filmu, seria ' + v.set + ':\n' + txt();
+      p.text = cur ? cur + '\n\n' + add : add; p.ok = false; const pb = $('#kf-pn'); if (pb) { pb.outerHTML = pnBox(v); pnBind(v); }
+      st.msg = 'Dopisane do Twoich wniosków: kliknij „Zapisz wnioski”.'; again(); } });
 }
 /** format obrazu z początku (256 KB) i końca (3 MB) pliku na Dysku: kodek, wymiary, 10 bitów, HDR (TL.videoCodec); pamięć na czas wizyty */
 const FMT = {};

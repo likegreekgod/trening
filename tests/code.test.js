@@ -1226,7 +1226,9 @@ test('trPulpit_: klienci z Przeglądu, sygnały czerwone i pomarańczowe, 12 tyg
       { klient: 'bartek', tydzien: 2, jednostka: 'T2', komentarz_trenera: 'x', odpowiedz_klienta: '  ', odpowiedz_at: '' },
       { klient: 'obcy', tydzien: 2, jednostka: 'T2', komentarz_trenera: 'x', odpowiedz_klienta: 'nieznany klient', odpowiedz_at: '2026-11-16T20:00:00Z' }]
   };
+  t.plan = [{ klient: 'anna', tydzien: 13, jednostka: 'T2', nr: 1, cwiczenie: 'Przysiad', tempo: '3-0-1-0' }, { klient: 'anna', tydzien: 12, jednostka: 'T1', nr: 1, cwiczenie: 'Rwanie', tempo: '' }];
   const r = C.trPulpit_(t, { today, at: '2026-11-17T04:02:00Z' });
+  assert.deepEqual(r.videos.map(v => v.tempo), ['3010', '']);                    // tempo serii z planu (raport z filmu)
   assert.equal(r.clients.length, 2);
   const a = r.clients[0];
   assert.equal(a.name, 'Anna'); assert.equal(a.urg, 4); assert.equal(a.status, 'za dużo'); assert.equal(a.filmsNew, 1); assert.equal(a.planLeft, 30);
@@ -1342,6 +1344,20 @@ function szkicData() {
   plan.push({ week: 12, day: 'T2', title: 'Góra', date: '2026-11-19', order: 1, name: 'Wyciskanie na ławce', prio: 'A', sets: 3, reps: '5', kg: 47.5, rpe: 8, block: 'B2', own: false });
   return { cfg: { name: 'Ania Testowa', simple: false, scale: 'RPE' }, plan, logs, sessions, readiness: [{ data: '2026-11-17', werdykt: 'Uwaga', powody: 'CMJ −6%' }] };
 }
+test('trRaportCtx_: seria i plan do szkicu „3 rzeczy” z raportu z filmu (bez imienia i linków)', () => {
+  const d = szkicData(); d.plan[0].tempo = '3010'; d.plan.find(r => r.week === 12 && r.order === 1).tempo = '3010';
+  const rap = 'Zejście (s): 1,9 · 1,2 → Za szybko (plan 3 s w dół)\nW górę, MCV (m/s): 0,52 · 0,4 → Spadek 23%';
+  const t = C.trRaportCtx_(d, 12, 'T1', 1, '3', rap);
+  assert.doesNotMatch(t, /Ania|drive\.google|tajne/);
+  assert.match(t, /^Ćwiczenie: Przysiad tylny · plan 3×5 84 kg, RPE do 8, tempo 3-0-1-0\./);
+  assert.match(t, /Seria 3: 84 kg × 5 @RPE 8,5\./);
+  assert.match(t, /Komentarz klienta: „Ostatnie powtórzenie wolne”/);
+  assert.match(t, /Pomiary z filmu[^\n]*\nZejście \(s\): 1,9 · 1,2 → Za szybko/);
+  assert.equal(C.trRaportCtx_(d, 12, 'T1', 1, '9', rap), null);                    // nie ma takiej serii
+  assert.throws(() => C.trRaportCtx_(d, 12, 'T1', 1, '3', ''), /Analizuj/);
+  assert.throws(() => C.trRaportCtx_(d, 12, 'T1', 1, '3', 'x'.repeat(2001)), /za długi/);
+});
+
 test('trSzkicCtx_: dane jednostki do szkicu AI (bez imienia i linków), poprzednie jednostki, następna, styl trenera', () => {
   const t = C.trSzkicCtx_(szkicData(), 12, 'T1');
   assert.doesNotMatch(t, /Ania|drive\.google|tajne/);                          // bez imienia i linków do filmów

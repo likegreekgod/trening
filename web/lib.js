@@ -860,6 +860,68 @@
     const r2 = v => Math.round(v * 100) / 100;
     return { vbt: r2(res.kind === 'oly' ? res.vmax : res.mcv), vbtPeak: r2(res.peak), height: res.h, path };
   };
+  /* ---------- raport z filmu (8.12.2026, docs/zmiany/2026-12-08-raport-z-filmu.md): kontrole powtórzenie po powtórzeniu z toru talerza
+   * i tempa z planu, tylko dla trenera (panel → Filmy). Bez oceny w punktach i bez norm „z książki”: progi z planu albo porównanie
+   * powtórzeń w tym samym filmie. Progi uzgodnione z Damianem 8.12 (szkic raport-filmu), poprawione po badaniu 8.12: zakres 5 cm
+   * (błąd zakresu z jednej kamery ok. ±5 cm, Trowell i in. 2024, doi 10.7717/peerj.17789), zapas zejścia 1 s, wyciskanie leżąc bez
+   * reguły pionu (tor „J” 8,6–13 cm, Król i Gołaś 2017, doi 10.1519/JSC.0000000000001816). */
+  L.RAP = { loss: 20, depth: 5, path: 5, slack: 1, downMin: 0.1 };
+  /** wyciskanie leżąc i pokrewne: tor po łuku „J” od klatki nad barki jest normą, więc bez progu „od pionu” */
+  L.rapArc = ex => /wyciskani[ea].*(le[żz]|ław|law|skos|podłog|podlog)|bench|floor press|larsen|spoto/i.test(String(ex || ''));
+  /** czas zejścia każdego powtórzenia [s] albo null: odcinki w dół ≥ 10 cm; ruch zaczęty od zejścia (przysiad) = zejście przed
+   *  powtórzeniem, od wejścia w górę (martwy ciąg) = opuszczanie po nim. Pomiar kończy się na pauzie, więc zaniża o ok. 0,3–0,5 s. */
+  L.repDowns = res => {
+    if (!res || !res.reps || !res.reps.length) return [];
+    const { t, y, v } = res, segs = []; let i = 0;
+    while (i < v.length) {
+      if (v[i] < -0.1) {
+        let s = i; while (s > 0 && v[s - 1] < -0.05) s--;
+        let e = i; while (e < v.length - 1 && v[e + 1] < -0.05) e++;
+        if (y[s] - y[e] >= L.RAP.downMin) segs.push({ s, e, dur: t[e] - t[s], dy: y[s] - y[e] });
+        i = e + 1;
+      } else i++;
+    }
+    const first = res.reps[0], downFirst = segs.some(d => d.e <= first.s);
+    return res.reps.map((r, k) => {
+      const prev = res.reps[k - 1], next = res.reps[k + 1];
+      const d = downFirst ? segs.filter(x => x.e <= r.s && (!prev || x.s >= prev.e)).pop()
+        : segs.find(x => x.s >= r.e && (!next || x.e <= next.s));
+      return d ? Math.round(d.dur * 10) / 10 : null;
+    });
+  };
+  /** największe odejście toru od pionu startu w każdym powtórzeniu [cm], razem z jego zejściem */
+  L.repDrift = res => (res && res.reps || []).map(r => {
+    let m = 0; for (let k = r.s; k <= r.e; k++) m = Math.max(m, Math.abs(res.x[k]));
+    return Math.round(m * 100);
+  });
+  /** raport: res z L.analyse (tylko siłowe, nie boje), o = {tempo: „3010”, ex: nazwa ćwiczenia} → null albo {n, kpi, checks: [{k, name, vals, hi, st, word, why}]};
+   *  st: ok | warn | bad | info; hi = indeksy powtórzeń do wyróżnienia */
+  L.filmReport = (res, o) => {
+    if (!res || res.kind !== 'str' || !res.reps || !res.reps.length) return null;
+    o = o || {}; const R = L.RAP, reps = res.reps, n = reps.length, f1 = v => Math.round(v * 10) / 10, f2 = v => Math.round(v * 100) / 100;
+    const P = i => 'P' + (i + 1), list = a => a.map(P).join(', '), num = v => String(v).replace('.', ',');
+    const checks = [], tempo = L.tempoNorm(o.tempo).t, eDown = tempo ? +tempo[0] : 0;
+    const downs = L.repDowns(res), dv = downs.filter(x => x !== null);
+    if (dv.length) {
+      const lim = f1(eDown - R.slack), hi = eDown ? downs.map((x, i) => x !== null && x < lim ? i : -1).filter(i => i >= 0) : [];
+      checks.push({ k: 'down', name: 'Zejście (s)', vals: downs, hi, st: !eDown ? 'info' : hi.length ? 'bad' : 'ok',
+        word: !eDown ? 'Bez tempa w planie' : hi.length ? 'Za szybko' : 'Zgodnie z tempem',
+        why: eDown ? 'plan ' + eDown + ' s w dół (tempo ' + tempo + '); pomiar zaniża ok. 0,5 s, więc alarm poniżej ' + num(lim) + ' s' : 'od góry do dołu, bez pauzy' });
+    }
+    const mcv = reps.map(r => f2(r.mcv)), bi = mcv.indexOf(Math.max(...mcv)), loss = n > 1 ? Math.round(res.loss) : 0;
+    checks.push({ k: 'speed', name: 'W górę, MCV (m/s)', vals: mcv, hi: n > 1 && loss >= R.loss ? [n - 1] : [], st: n < 2 ? 'info' : loss >= R.loss ? 'warn' : 'ok',
+      word: n < 2 ? 'Jedno powtórzenie' : 'Spadek ' + loss + '%', why: n < 2 ? 'spadek liczy się od dwóch powtórzeń' : 'od najlepszego (' + P(bi) + ') do ostatniego; zwróć uwagę od ' + R.loss + '%' });
+    const rom = reps.map(r => Math.round(r.dy * 100)), hiR = rom.map((v, i) => i && rom[0] - v >= R.depth ? i : -1).filter(i => i >= 0);
+    checks.push({ k: 'depth', name: 'Zakres ruchu (cm)', vals: rom, hi: hiR, st: n < 2 ? 'info' : hiR.length ? 'warn' : 'ok',
+      word: n < 2 ? 'Zakres' : hiR.length ? 'Płycej: ' + list(hiR) : 'Równo', why: hiR.length ? 'najwięcej ' + Math.max(...hiR.map(i => rom[0] - rom[i])) + ' cm mniej niż ' + P(0) + '; sprawdź głębokość na filmie' : 'droga sztangi w górę; płycej = ' + R.depth + ' cm mniej niż ' + P(0) });
+    const arc = L.rapArc(o.ex), dr = L.repDrift(res), hiP = arc ? [] : dr.map((v, i) => v > R.path ? i : -1).filter(i => i >= 0), mx = Math.max(...dr);
+    checks.push({ k: 'path', name: 'Tor od pionu startu (cm)', vals: dr, hi: hiP, st: arc ? 'info' : hiP.length ? 'warn' : 'ok',
+      word: arc ? 'Łuk „J”' : hiP.length ? 'Ucieka od pionu' : 'W porządku',
+      why: arc ? 'najwięcej ' + mx + ' cm; w wyciskaniu leżąc sztanga idzie po łuku od klatki nad barki, porównaj powtórzenia między sobą' : 'najwięcej ' + mx + ' cm; w porządku do ' + R.path + ' cm' });
+    return { n, checks, kpi: { mcv: Math.max(...mcv), best: bi, loss: n > 1 ? loss : null, down: dv.length ? [Math.min(...dv), Math.max(...dv)] : null, tempoDown: eDown || null, path: mx } };
+  };
+  /** raport jako tekst (szkic AI, wnioski trenera): „Zejście (s): 1,9 · 1,7 → Za szybko (plan 3 s…)” */
+  L.filmReportTxt = rep => !rep ? '' : rep.checks.map(c => c.name + ': ' + c.vals.map(v => v === null ? '–' : String(v).replace('.', ',')).join(' · ') + ' → ' + c.word + ' (' + c.why + ')').join('\n');
   /** rysunek ścieżki z punktów w cm (poziom ×2, żeby było widać odchylenie od pionu startu) */
   L.pathSVG = pts => {
     if (!pts || pts.length < 2) return '';

@@ -733,3 +733,21 @@ svg.path .plumb{stroke:var(--olive);stroke-dasharray:3 4;stroke-width:1}svg.path
 .szwr{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px}.szwr .szl{flex:0 1 240px;margin:0}.szwr .hint{flex:1 1 200px;margin:0 0 12px;font-size:13px}
 .szwp{margin:10px 0 4px}.szwp > div{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
 .szwp .mono{white-space:nowrap}
+/* Raport z filmu (8.12, docs/zmiany/2026-12-08-raport-z-filmu.md): pod „Tor sztangi i prędkość”, kontrole powtórzenie po powtórzeniu */
+.rap{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.rap>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.rapk{grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0}
+.rapk .kp b{font-size:22px}
+.rck{list-style:none;margin:0;padding:0}
+.rck li{padding:10px 0;border-bottom:1px solid var(--line)}
+.rck .h{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.rck .v{font-family:var(--f-mono);font-size:15px;margin:6px 0 4px;display:flex;gap:4px;flex-wrap:wrap}
+.rck .v i{font-style:normal;min-width:44px;padding:2px 6px;border-radius:var(--r-s);background:var(--surface-2);text-align:center}
+.rck .v i small{display:block;font:600 12px/1.2 var(--f-body);color:var(--muted)}
+.rck .v i.hl{color:var(--bad);font-weight:700}
+.rck .why{display:block;font-size:13px;color:var(--muted)}
+.rs{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.rs::before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor;flex:none}
+.rs[data-st=ok]{color:var(--ok)}.rs[data-st=warn]{color:var(--warn)}.rs[data-st=bad]{color:var(--bad)}.rs[data-st=info]{color:var(--muted)}
+.rai{margin-top:12px;background:var(--surface-2);border-radius:var(--rc);padding:12px 14px}
+.rat{white-space:pre-line;margin:6px 0 0}
