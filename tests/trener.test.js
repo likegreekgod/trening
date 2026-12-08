@@ -26,7 +26,7 @@ const PULPIT = {
   ],
   blocks: [{ id: 'bartek', name: 'Bartek', block: 'B1', from: addDays(TODAY, -40), to: addDays(TODAY, -2), wnioski: '', dlaKlienta: '' }],
   videos: [
-    { id: 'ania', name: 'Ania', at: TODAY, week: 12, day: 'T1', order: 1, ex: 'Przysiad tylny', set: 3, kg: 80, reps: 5, rpe: 8.5, ocena: '', typ: '', note: 'Ostatnie powtórzenie wolne', file: 'film1', link: 'https://drive.google.com/file/d/film1/view', kom: '' },
+    { id: 'ania', name: 'Ania', at: TODAY, week: 12, day: 'T1', order: 1, ex: 'Przysiad tylny', set: 3, kg: 80, reps: 5, rpe: 8.5, ocena: '', typ: '', note: 'Ostatnie powtórzenie wolne', tempo: '3010', file: 'film1', link: 'https://drive.google.com/file/d/film1/view', kom: '' },
     { id: 'ania', name: 'Ania', at: TODAY, week: 12, day: 'T1', order: 1, ex: 'Przysiad tylny', set: 1, kg: 80, reps: 5, rpe: 7.5, ocena: '', typ: '', note: '', file: 'film2', link: 'https://drive.google.com/file/d/film2/view', kom: '' },
     { id: 'ania', name: 'Ania', at: addDays(TODAY, -5), week: 11, day: 'T2', order: 2, ex: 'Wyciskanie na ławce', set: 2, kg: 45, reps: 6, rpe: 9, ocena: '', typ: 'FAIL', note: '', file: 'film3', link: 'https://drive.google.com/file/d/film3/view', kom: '0:04 łokcie za szeroko', komD: '0:04 łokcie za szeroko', komT: '' },
     { id: 'bartek', name: 'Bartek', at: addDays(TODAY, -6), week: 4, day: 'T1', order: 1, ex: 'Rwanie', set: 2, kg: 60, reps: 1, rpe: '', ocena: 'S', typ: '', note: '', file: 'film4', link: 'https://drive.google.com/file/d/film4/view', kom: 'Dobra pozycja startowa', komD: '', komT: 'Dobra pozycja startowa',
@@ -202,6 +202,7 @@ async function page(calls, opt = {}) {
     else if (b.fn === 'trKomentarzFilm') { await new Promise(res => setTimeout(res, 100)); out = { ok: true, result: { text: String(b.args[5]).trim(), at: TODAY + 'T20:00:00.000Z',
       also: (b.args[6] || []).map(a => Object.assign({}, a, { text: String(b.args[5]).split('\n').filter(l => !/^\s*\d{1,3}:[0-5]\d/.test(l)).join('\n').trim() })) } }; }
     else if (b.fn === 'trRysunki') { await new Promise(res => setTimeout(res, 60)); const items = (b.args[5] && b.args[5].items) || []; out = { ok: true, result: { rys: items.length ? JSON.stringify({ v: 1, items }) : '', n: items.length, at: TODAY + 'T20:00:00.000Z' } }; }
+    else if (b.fn === 'trRaportSzkic') { await new Promise(res => setTimeout(res, 80)); out = { ok: true, result: { text: (b.args[6] && b.args[6].tweak === 'krocej' ? '1. Krótko.\n2. Krótko.\n3. Krótko.' : '1. Schodź wolniej: liczymy 3 s w dół, dziś ok. 1 s.\n2. Piąte płycej o ok. 4 cm.\n3. W czwartek 80 kg, bez dokładania.'), cost: 0.012, n: 1, limit: 30, model: 'claude-opus-5-5' } }; }
     else if (b.fn === 'trWnioskiFilm') { await new Promise(res => setTimeout(res, 60)); out = { ok: true, result: { text: String(b.args[5]).trim(), at: TODAY + 'T20:00:00.000Z' } }; }
     else if (b.fn === 'trFilmWgraj') { st.wg = b.args; out = { ok: true, result: { url: 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=test-wg' } }; }
     else if (b.fn === 'trFilmSeria') { await new Promise(res => setTimeout(res, 60)); (st.fs = st.fs || []).push(b.args); out = { ok: true, result: { id: b.args[0] + '|x', added: false } }; }
@@ -339,6 +340,14 @@ async function page(calls, opt = {}) {
   p.st = st;
   return { ctx, p };
 }
+/** czeka na n wywołań funkcji serwera (nie stały czas: pod obciążeniem CI zapytanie dochodzi później) → wywołania {fn, args} */
+const callsOf = async (calls, fn, n = 1, ms = 5000) => {
+  for (const t0 = Date.now(); ;) {
+    const c = calls.filter(x => x.fn === fn); if (c.length >= n) return c;
+    if (Date.now() - t0 > ms) assert.fail(fn + ': ' + c.length + ' z ' + n + ' wywołań po ' + ms + ' ms');
+    await new Promise(z => setTimeout(z, 20));
+  }
+};
 const shot = async (p, name) => { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, name), fullPage: true }); };
 
 test('panel: logowanie przyciskiem Google → ekran Dziś (liczby, kto dziś trenuje, co wymaga uwagi, klienci)', async () => {
@@ -1933,6 +1942,45 @@ test('panel: asystent AI klienta (zasady w Ustawieniach, klucz i uprawnienia kli
   await p.click('#ach-clr'); assert.equal(await p.$$eval('#agchat .acm', a => a.length), 0);
   await p.click('#ag-off'); await p.click('#ag-off'); await p.waitForFunction(() => /Wyłączony/.test(document.querySelector('#agent .kstat').textContent));
   assert.equal(await p.$('#ag-key'), null, 'klucz znika po wyłączeniu');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('panel: Filmy → Raport z filmu (kontrole powtórzeń z toru, szkic AI do komentarza, tabela do wniosków)', async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls, { loggedIn: true, vp: { width: 1180, height: 820 } });
+  await p.goto(base + 'trener.html#filmy'); await p.click('.vi'); await p.waitForSelector('.pv video'); await p.waitForSelector('#pv-tor');
+  await p.click('#pv-tor summary'); await p.waitForSelector('.torc');
+  // film testowy nie ma talerza: wynik analizy z ruchu wzorcowego (przysiad od góry, zejście ok. 1 s, 3 powtórzenia, ostatnie płytsze i z odjazdem toru)
+  await p.evaluate(() => { const pts = [], ss = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u); let T = 0;
+    const seg = (dur, f) => { for (let k = 0; k < Math.round(dur * 30); k++, T += 1 / 30) pts.push(Object.assign({ t: T }, f(k / Math.round(dur * 30)))); };
+    seg(0.3, () => ({ x: 0, y: 0 }));
+    [[0.55, 0.02], [0.55, 0.03], [0.48, 0.08]].forEach(([r, w]) => { seg(1.1, u => ({ x: w * ss(u), y: -r * ss(u) })); seg(0.3, () => ({ x: w, y: -r })); seg(0.7, u => ({ x: w * (1 - ss(u)), y: -r + r * ss(u) })); seg(0.5, () => ({ x: 0, y: 0 })); });
+    rapDraw(PUL.videos.find(v => v.file === 'film1'), '', TL.analyse(pts, '')); });
+  await p.waitForSelector('#pv-rap .rap');
+  assert.match(await p.textContent('#pv-rap summary'), /Raport z filmu · 3 powtórzenia/);
+  assert.match(await p.textContent('#pv-rap .hint'), /tempa z planu 3010/);
+  assert.equal(await p.$$eval('#pv-rap .rck li', l => l.length), 4);
+  assert.deepEqual(await p.$$eval('#pv-rap .rs', a => a.map(x => x.dataset.st)), ['bad', 'ok', 'warn', 'warn']);   // zejście, prędkość, zakres, tor
+  assert.match(await p.textContent('#pv-rap .rck'), /Za szybko.*Płycej: P3.*Ucieka od pionu/s);
+  await shot(p, 'trener-raport-filmu-jasny.png');
+  // szkic AI: liczby z raportu do serwera, tekst do pola komentarza (bez zapisu)
+  await p.click('[data-rap="ai"]'); await p.waitForSelector('#pv-rap .rat');
+  const ai = (await callsOf(calls, 'trRaportSzkic', 1))[0].args;
+  assert.deepEqual(ai.slice(0, 5), ['ania', 12, 'T1', 1, '3']);
+  assert.match(ai[5], /^Zejście \(s\): .* → Za szybko/);
+  await p.click('[data-rap="short"]'); await p.waitForFunction(() => /Krótko/.test(document.querySelector('#pv-rap .rat').textContent));
+  assert.deepEqual((await callsOf(calls, 'trRaportSzkic', 2))[1].args[6].tweak, 'krocej');
+  await p.click('[data-rap="ins"]');
+  assert.match(await p.inputValue('#kf-txt'), /^1\. Krótko\./);
+  assert.equal(calls.filter(c => c.fn === 'trKomentarzFilm').length, 0);                // klient zobaczy dopiero po „Zapisz”
+  await p.click('[data-rap="pn"]');
+  assert.match(await p.inputValue('#kf-pn-txt'), /^Raport z filmu, seria 3:\nZejście \(s\)/);
+  assert.equal(calls.filter(c => c.fn === 'trWnioskiFilm').length, 0);
+  // boje: bez raportu, tylko dopisek
+  await p.evaluate(() => { const pts = Array.from({ length: 40 }, (_, k) => ({ t: k / 30, x: 0, y: k < 30 ? 0.9 * (1 - Math.cos(Math.PI * k / 30)) / 2 : 0.9 }));
+    rapDraw(PUL.videos.find(v => v.file === 'film1'), '', TL.analyse(pts, 'R')); });
+  assert.match(await p.textContent('#pv-rap'), /tylko dla ćwiczeń siłowych/);
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });

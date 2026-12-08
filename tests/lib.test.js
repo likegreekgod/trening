@@ -307,6 +307,34 @@ test('analyse: siła → MCV każdego powtórzenia, najlepsze MCV, spadek prędk
   assert.ok(o.vbtPeak >= o.vbt);
 });
 
+test('raport z filmu: zejście, spadek prędkości, zakres i tor powtórzenie po powtórzeniu (filmReport)', () => {
+  const r = L.analyse(SY.squat(), 'PS');
+  assert.equal(r.reps.length, 3);
+  // przysiad zaczyna się od zejścia: zejście przed powtórzeniem; pomiar kończy się na pauzie, więc zaniża (do 0,3 s na gładkim ruchu)
+  L.repDowns(r).forEach((d, i) => assert.ok(d <= SY.SQ_DOWN[i] && d >= SY.SQ_DOWN[i] - 0.3, `zejście ${i + 1}: ${d} vs ${SY.SQ_DOWN[i]}`));
+  assert.deepEqual(L.repDrift(r), SY.SQ_DRIFT.map(v => Math.round(v * 100)));
+  // wyciskanie z synth zaczyna od ruchu w górę: opuszczanie po powtórzeniu (0,8 s)
+  L.repDowns(L.analyse(SY.strength(), 'PS')).forEach(d => assert.ok(Math.abs(d - 0.8) <= 0.15, 'opuszczanie ' + d));
+  const rep = L.filmReport(r, { tempo: '3-0-1-0' }), c = k => rep.checks.find(x => x.k === k);
+  assert.equal(rep.n, 3);
+  assert.equal(c('down').st, 'bad'); assert.deepEqual(c('down').hi, [0, 1, 2]); assert.match(c('down').why, /plan 3 s w dół \(tempo 3010\).*poniżej 2,4 s/);
+  assert.equal(c('speed').st, 'ok'); assert.match(c('speed').word, /^Spadek \d+%$/);
+  assert.equal(c('depth').st, 'warn'); assert.deepEqual(c('depth').hi, [2]); assert.equal(c('depth').word, 'Płycej: P3');
+  assert.equal(c('path').st, 'warn'); assert.deepEqual(c('path').hi, [2]); assert.equal(rep.kpi.path, 7);
+  // tempo 1010: zejście ~1 s mieści się w planie; bez tempa = tylko informacja
+  assert.equal(L.filmReport(r, { tempo: '1010' }).checks[0].st, 'ok');
+  assert.equal(L.filmReport(r, {}).checks[0].st, 'info'); assert.equal(L.filmReport(r, {}).kpi.tempoDown, null);
+  // spadek ≥ 20% = zwróć uwagę na ostatnim powtórzeniu (synth wyciskania: ok. 25%)
+  const b = L.filmReport(L.analyse(SY.strength(), 'PS'), {}).checks.find(x => x.k === 'speed');
+  assert.equal(b.st, 'warn'); assert.deepEqual(b.hi, [2]);
+  // boje i brak powtórzeń: bez raportu
+  assert.equal(L.filmReport(L.analyse(SY.snatch(), 'R'), {}), null);
+  assert.equal(L.filmReport(null, {}), null);
+  const txt = L.filmReportTxt(rep);
+  assert.match(txt, /^Zejście \(s\): \d,\d · \d,\d · \d,\d → Za szybko/);
+  assert.equal(txt.split('\n').length, 4);
+});
+
 test('analyse / vbtOut / pathSVG: brak ruchu i rysunek', () => {
   const still = Array.from({ length: 60 }, (_, k) => ({ t: k / 30, x: 0, y: 0.01 * Math.sin(k) }));
   assert.equal(L.analyse(still, 'PS').reps.length, 0);
