@@ -1799,3 +1799,23 @@ test('histBars: słupki do okna „Historia” dla ćwiczeń bez ciężaru i na 
   assert.equal(L.histBars([U('2026-11-28', 'BW', 8, 7), { date: '2026-11-21', day: 'T1', top: null }]), null);   // jeden punkt = bez wykresu
   assert.equal(L.histBars([]), null);
 });
+
+test('omówienie u klienta (9.12): coachNotes z om (linia „🎙 Omówienie” zamiast tekstu, cichy bez linii, tylko przy filmie), notesMerge, omTime', () => {
+  const F = 'https://drive.google.com/file/d/abcdefghijklmnopqrstuv/view', OM = JSON.stringify({ v: 1, f: 'glos123', dur: 83, mime: 'audio/mp4', ev: [{ t: 0, k: 'play', at: 0 }] });
+  const lg = (s, o) => Object.assign({ id: 'anna|3|A|1|' + s, data: '2026-12-08', tydzien: 3, jednostka: 'A', nr_cw: 1, cwiczenie: 'Przysiad', seria: s, film_link: F }, o);
+  assert.equal(L.omTime(83), '1:23'); assert.equal(L.omTime(0), '0:00'); assert.ok(L.omIs(' 🎙 Omówienie 1:23')); assert.ok(!L.omIs('Omówienie'));
+  // z linią w komentarzu: linia znika z tekstu, zostaje przycisk (om), komentarz normalny (NOWE)
+  const [a] = L.coachNotes([lg(1, { komentarz_trenera: '🎙 Omówienie 1:23\n0:05 Kolana na zewnątrz', omowienie: OM })], []);
+  assert.equal(a.om.dur, 83); assert.equal(a.om.f, 'glos123'); assert.ok(!a.quiet);
+  assert.deepEqual(a.lines.map(l => l.txt), ['Kolana na zewnątrz']);
+  // bez linii (trener odznaczył „Też jako komentarz”): komentarz powstaje, ale cichy
+  const [b] = L.coachNotes([lg(2, { omowienie: OM })], []);
+  assert.ok(b.quiet); assert.deepEqual(b.lines, []); assert.equal(b.om.dur, 83);
+  // bez filmu albo z zepsutym JSON: bez omówienia
+  assert.deepEqual(L.coachNotes([lg(3, { film_link: '', omowienie: OM })], []), []);
+  const [c] = L.coachNotes([lg(4, { komentarz_trenera: 'Dobrze', omowienie: '{zepsute' })], []);
+  assert.equal(c.om, undefined); assert.deepEqual(c.lines.map(l => l.txt), ['Dobrze']);
+  // ta sama uwaga przy kilku seriach: omówienie przy filmie swojej serii
+  const m = L.notesMerge(L.coachNotes([lg(1, { komentarz_trenera: '🎙 Omówienie 1:23\nŁokcie wysoko.', omowienie: OM }), lg(2, { komentarz_trenera: 'Łokcie wysoko.' })], []));
+  assert.equal(m.length, 1); assert.deepEqual(m[0].films.map(f => [f.set, f.om]), [[1, 83], [2, 0]]); assert.ok(!m[0].quiet);
+});

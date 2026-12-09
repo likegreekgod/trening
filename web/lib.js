@@ -1251,7 +1251,7 @@
       const f = x[0], sets = x.map(n => n.set);
       return Object.assign({}, f, { title: f.ex + ' · serie ' + L.setsRange(sets), merged: true, keys: x.map(n => n.key),
         lines: x.flatMap(n => n.lines.filter(l => l.t).map(l => Object.assign({ set: n.set, rk: n.kind + '|' + n.id, video: n.video }, l))).concat(f.lines.filter(l => !l.t)),
-        films: x.filter(n => n.video).map(n => ({ set: n.set, rk: n.kind + '|' + n.id })), video: x.some(n => n.video) });
+        films: x.filter(n => n.video).map(n => ({ set: n.set, rk: n.kind + '|' + n.id, om: n.om ? n.om.dur : 0 })), video: x.some(n => n.video), om: null, quiet: x.every(n => n.quiet) });
     });
   };
 
@@ -1319,11 +1319,18 @@
     const lines = txt => txt.split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => { const m = /^(\d{1,3}:[0-5]\d(?:[,.]\d)?)\s+(.*)$/.exec(x); return m ? { t: m[1], s: L.filmSec(m[1]), txt: m[2] } : { t: '', s: -1, txt: x }; });
     const add = (kind, r, title, txt, ord) => { if (txt) out.push({ key: kind + '|' + r.id + '|' + hash(txt), date: String(r.data || '').slice(0, 10), title, lines: lines(txt),
       week: t(r.tydzien), unit: t(r.jednostka), ord, kind, id: t(r.id), ex: kind === 'L' ? t(r.cwiczenie) : '', set: kind === 'L' ? t(r.seria) : '', rep: t(r.odpowiedz_klienta), repAt: t(r.odpowiedz_at).slice(0, 10), video: kind === 'L' && /^https:\/\/drive\.google\.com\//.test(t(r.film_link)) }); };
-    (logs || []).forEach(l => { const rys = L.rysNorm(l.rysunki).items, txt = [t(l.komentarz_trenera), t(l.komentarz_dysk)].filter(Boolean).join('\n');
+    (logs || []).forEach(l => { const rys = L.rysNorm(l.rysunki).items, om = /^https:\/\/drive\.google\.com\//.test(t(l.film_link)) ? L.omParse(t(l.omowienie)) : null;
+      let txt = [t(l.komentarz_trenera), t(l.komentarz_dysk)].filter(Boolean).join('\n');
+      // omówienie głosem (9.12): linia „🎙 Omówienie m:ss” nie idzie do tekstu (zamiast niej przycisk), bez niej (trener odznaczył
+      // „Też jako komentarz”) komentarz i tak powstaje, ale cichy: bez znacznika NOWE (quiet)
+      const quiet = !!om && !txt.trim();
+      if (om) txt = txt || L.OM_KOM + ' ' + L.omTime(om.dur);
       // rysunek trenera bez linii tekstu w tej chwili = osobna linia „✎ rysunek” (klient przewija do niej film)
       const have = new Set(lines(txt).filter(x => x.s >= 0).map(x => Math.round(x.s * 10))), extra = L.rysTimes(rys).filter(s => !have.has(Math.round(s * 10))).map(s => L.rysTxt(s) + ' ✎ rysunek trenera');
       add('L', l, t(l.cwiczenie) + ' · seria ' + t(l.seria), [txt].concat(extra).filter(Boolean).join('\n'), [nf(l.nr_cw) || 0, t(l.seria)]);
-      if (rys.length && out.length && out[out.length - 1].id === t(l.id)) out[out.length - 1].rys = rys; });
+      const last = out.length && out[out.length - 1].id === t(l.id) ? out[out.length - 1] : null;
+      if (last && rys.length) last.rys = rys;
+      if (last && om) { last.om = om; last.lines = last.lines.filter(x => !L.omIs(x.txt)); if (quiet) last.quiet = true; } });
     (sessions || []).forEach(s => add('S', s, 'Trening ' + t(s.jednostka), t(s.komentarz_trenera), [-1, '']));
     return out.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, 'pl'));
   };
@@ -2457,6 +2464,10 @@
     if (e.k === 'clear') return ['trash', 'usunięte rysunki z tej chwili'];
     return ['', e.k];
   };
+  /** linia omówienia w komentarzu (OM_KOM w Omowienie.gs) i długość nagrania „m:ss” jak omCzas_ */
+  L.OM_KOM = '🎙 Omówienie';
+  L.omIs = x => String(x || '').trim().indexOf(L.OM_KOM) === 0;
+  L.omTime = s => { s = Math.round(+s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   /** omówienie z Log.omowienie (tekst JSON) → obiekt {f, dur, mime, at, ev} albo null */
   L.omParse = txt => { if (!txt) return null; let o = txt; if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return null; } }
     return o && o.f && o.dur > 0 ? { f: String(o.f), dur: +o.dur, mime: String(o.mime || 'audio/mp4'), at: String(o.at || ''), ev: Array.isArray(o.ev) ? o.ev : [] } : null; };

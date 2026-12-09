@@ -152,6 +152,12 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Po nagraniu: „Omówienie · 2:14”, „Odsłuchaj z ruchami” (zwykły) z czasem, lista ruchów `.oml` (czas mono, ikona, opis słowami), rozmiar pliku, pole „Też jako komentarz do serii n” (domyślnie zaznaczone), „Od nowa” (zwykły) i „Wyślij do klienta” (główny).
 - Zapisane omówienie: „🎙 Omówienie 2:14 · n ruchów · dzień”, „Odsłuchaj z ruchami”, „Usuń” (cichy, drugie dotknięcie). Rysunki z „Rysuj” w czasie nagrania należą do nagrania, nie do stałych rysunków filmu (komunikat w pasku narzędzi).
 
+## Omówienie filmu głosem (aplikacja klienta)
+
+- Przy komentarzu z omówieniem zwykły mały przycisk `.cn-ob` „Omówienie · 1:23” (ikona `mic`) przed „Film”; przy uwadze do kilku serii „1 · 1:23” obok filmu swojej serii. Linia „🎙 Omówienie m:ss” z komentarza nie jest wypisywana jako tekst.
+- W oknie filmu (`openFilm`) pole `.fv-om` pod filmem (obrys `--line`, tło `--surface`): jeden przycisk główny „Posłuchaj omówienia” / „Pauza” / „Dalej” (ikona `mic`, `pause`, `play`), suwak nagrania (akcent) z czasem mono „0:20 / 1:23” i jedno zdanie stanu pod spodem. Na czas odsłuchu film nie ma własnych przycisków, a tempo ¼× / ½× / 1× jest wyszarzone, bo film prowadzi trener.
+- Samo omówienie bez linii w komentarzu (trener odznaczył „Też jako komentarz”) = komentarz cichy: jest na liście, ale bez „NOWE” i kropki przy „Trener”.
+
 ## Duży film
 
 - Okno kamery (`openCam`) przed wysyłką filmu ≥ 300 MB (lib `FILM_BIG`, `filmBig`) pokazuje kartę `.bigf` w `#cam-big`: tło `--surface-2`, kreska z lewej `--warn` (ponad 1 GB `.over` = `--bad`), nagłówek „Duży film: 640 MB · 1:12 min” (lib `filmSize`, `filmTime`; długość z nagłówka pliku), jedno zdanie, rozwijane „Jak przyciąć film” (iPhone, Android, 1080p zamiast 4K; ponad 1 GB otwarte od razu) i przyciski „Wyślij taki” (główny) + „Wybierz inny film” (zwykły, etykieta pola pliku). Na czas karty „Nagraj film” i „Wybierz film z telefonu” są schowane, żeby na ekranie był jeden główny przycisk. Ponad 1 GB bez „Wyślij”, „Wybierz inny film” staje się główny.

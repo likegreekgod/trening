@@ -2174,6 +2174,55 @@ test('Film z komentarza trenera: ▶ Film i chwile otwierają odtwarzacz (filmPa
   await ctx.close();
 });
 
+test('Omówienie filmu głosem u klienta (9.12): przycisk przy komentarzu, glosPart, głos prowadzi film i rysunki, koniec, cichy bez linii', async () => {
+  const FILMB = fs.readFileSync(path.join(__dirname, 'fixtures', 'film.webm'));
+  const wav = sec => { const sr = 8000, n = sr * sec, b = Buffer.alloc(44 + n * 2);           // syntetyczny głos: ton 440 Hz
+    b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+    b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+    for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(3000 * Math.sin(2 * Math.PI * 440 * i / sr)), 44 + i * 2); return b; };
+  const GLOS = wav(2.5), line = { k: 'line', c: 0, w: 4, t: 0.4, d: 0, p: [[0.1, 0.1], [0.9, 0.9]] };
+  const om = { v: 1, f: 'glosabcdefghijklmnopq', dur: 2.5, mime: 'audio/wav', at: '2026-12-08T20:00:00.000Z',
+    ev: [{ t: 0, k: 'play', at: 0, r: 1 }, { t: 0.4, k: 'pause', at: 0.4 }, { t: 0.5, k: 'draw', i: line }] };
+  const FL = 'https://drive.google.com/file/d/abcdefghijklmnopqrstuv/view';
+  const data = Object.assign({}, PROG, { logs: PROG.logs.map((l, i) => i === 0 ? Object.assign({}, l, { komentarz_trenera: '🎙 Omówienie 0:03\nKolano do środka', film_link: FL, omowienie: JSON.stringify(om) })
+    : i === 1 ? Object.assign({}, l, { film_link: FL, omowienie: JSON.stringify(om), komentarz_trenera: '' }) : l) });
+  const part = (buf, st, type) => ({ b64: buf.subarray(st).toString('base64'), start: st, size: buf.length, type });
+  const calls = [], api = b => b.fn === 'filmPart' ? part(FILMB, b.args[0].start, 'video/webm') : b.fn === 'glosPart' ? part(GLOS, b.args[0].start, 'audio/wav') : null;
+  const { ctx, p } = await page(calls, false, { data, api });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.cnote'); await notesOpen(p);
+  // jeden nowy komentarz (drugi, bez linii w komentarzu, jest cichy), przycisk omówienia zamiast linii „🎙”
+  assert.equal(await p.$$eval('.cnote .cn-l > li', a => a.length), 1);
+  assert.equal((await p.textContent('.cnote .cn-ob')).trim(), 'Omówienie · 0:03');
+  assert.deepEqual(await p.$$eval('.cnote .cn-l li > p', a => a.map(e => e.textContent.trim())), ['Kolano do środka']);
+  await p.click('.cnote .cn-ob'); await p.waitForSelector('#fv-om');
+  await callsOf(calls, 'glosPart', 1);
+  assert.deepEqual(calls.find(c => c.fn === 'glosPart').args[0], { id: data.logs[0].id, start: 0 });
+  // głos gra: film bez własnych przycisków i tempa, po 0,4 s pauza na 0,4 i rysunek na płótnie
+  await p.waitForFunction(() => /Pauza/.test(document.querySelector('#fv-op').textContent));
+  assert.equal(await p.$eval('#fv-v', v => v.controls), false);
+  assert.equal(await p.$eval('[data-rate="0.5"]', b => b.disabled), true);
+  await p.waitForFunction(() => document.querySelector('#fv-or').value > 0.8);
+  assert.ok(Math.abs(await p.$eval('#fv-v', v => v.currentTime) - 0.4) < 0.1);
+  assert.equal(await p.$eval('#fv-v', v => v.paused), true);
+  assert.equal(await p.$eval('#fv-c', c => c.hidden), false);
+  assert.ok(await p.$eval('#fv-c', c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return true; return false; }));
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true });
+    await p.screenshot({ path: path.join(SCREENS, 'film-omowienie.png') });
+    await p.emulateMedia({ colorScheme: 'dark' }); await p.screenshot({ path: path.join(SCREENS, 'film-omowienie-ciemny.png') }); await p.emulateMedia({ colorScheme: 'light' }); }
+  // pauza i dalej, potem koniec: przyciski filmu wracają
+  await p.click('#fv-op'); await p.waitForFunction(() => /Dalej/.test(document.querySelector('#fv-op').textContent));
+  await p.click('#fv-op'); await p.waitForFunction(() => /Koniec omówienia/.test(document.querySelector('#fv-os').textContent), null, { timeout: 8000 });
+  assert.equal(await p.$eval('#fv-v', v => v.controls), true);
+  assert.equal(await p.$eval('[data-rate="0.5"]', b => b.disabled), false);
+  await p.click('#sheet [data-close]');
+  // cichy komentarz (samo omówienie, bez linii w komentarzu) nie zapala kropki przy „Trener”, a przycisk ma
+  assert.equal(await p.$('#nav [data-tab="trener"] .nd'), null);
+  assert.deepEqual(await p.evaluate(() => cnAll().filter(n => n.quiet).map(n => [n.om.dur, cnList([n]).includes('cn-ob')])), [[2.5, true]]);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 test('Ta sama uwaga trenera przy kilku seriach: jedna pozycja „serie 1–3”, filmy ▶ 1 / 2 / 3, chwila z numerem serii, odpowiedź do serii 1', async () => {
   const D = '2026-11-28', F = n => 'https://drive.google.com/file/d/hs' + n + 'aaaaaaaaaaaaaaaaaaaa/view';
   const lg = (s, kom) => ({ id: 'robert|5|T2|1|' + s, zapisano: D + 'T17:00:00.000Z', tydzien: 5, jednostka: 'T2', data: D, nr_cw: 1, cwiczenie: 'Hang Snatch', seria: s, kg: 50, powt: 2, rpe: 8, wykonane: 'TAK', film_link: F(s), komentarz_trenera: kom });
