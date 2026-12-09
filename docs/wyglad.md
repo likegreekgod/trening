@@ -117,6 +117,10 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Na starcie na środku stoi dziś (albo dzień bieżącej jednostki, gdy oglądany tydzień nie jest bieżący). Po zatrzymaniu przewijania (`scrollend`, zapas 140 ms) tydzień dnia na środku staje się oglądanym tygodniem (`WK`, dzień `WKF`): tytuł „Blok · tydz.”, okno tygodnia i lista Planu. W trakcie przewijania lista stoi. Strzałki przewijają o tydzień, „Dziś” wraca. Dotknięcie dnia = trening, przytrzymanie = zmiana dnia (przewijanie przerywa przytrzymanie).
 - Kafle ≥ 44 px (telefon 46 / dziś 60, od 768 px 58 / 76). `docs/zmiany/2026-12-01-pasek-dni.md`.
 
+## Szkielet przy filmie (panel, prototyp 3.12)
+
+Sekcja „Szkielet: kąt kolana i tułowia” pod odtwarzaczem, jak „Tor sztangi i prędkość” (`details.wgtor`). Na obrazie: linie w kolorze talerza (`#e0a34a`, jak rysunki `RYS.COLORS[0]`), stawy jasne, punkt poprawiony rysikiem niebieski, niepewny czerwony i przerywany; liczby w lewym górnym rogu obrazu na ciemnym pasku (przy stawach nachodzą na siebie). Wykresy: jedna seria na wykres (kolano, tułów), linia `--accent`, dół powtórzenia kropką, kreska „teraz” `--ink`, napisy osi 12 px (szerokość `viewBox` = szerokość sekcji). Przyciski zwykłe (`.b`), bo główny na tym ekranie to „Zapisz” komentarza. Słowa: „Najniżej”, „Przesuń punkt”, „Wstaw do komentarza”, „bliżej kamery”, bez „landmark”, „pose”. Żywego przykładu w `styl.html` jeszcze nie ma (prototyp).
+
 ## Pomoc klienta
 
 - Ekran „Pomoc” (`openHelp`): przycisk ? w górnym pasku (`#help-b`, każda zakładka, bez „Prowadź” i ramki pary), „Pomoc i słowniczek” na dole zakładki Trener (`#help-open`), „Jak to działa?” pod podsumowaniem jednostki w PROSTYM (`helpCard`), przyciski `[data-help="<id tematu>"]` w pustych stanach.

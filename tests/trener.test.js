@@ -5,7 +5,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 
 const WEB = path.join(__dirname, '..', 'web');
-const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const SCREENS = path.join(__dirname, 'screens');
 const FILM = fs.readFileSync(path.join(__dirname, 'fixtures', 'film.webm'));   // syntetyczny film 2 s (ffmpeg testsrc2)
 const TODAY = '2026-11-17';
@@ -319,11 +319,11 @@ async function page(calls, opt = {}) {
     if (tok !== 'tok-film' || (opt.mediaExpired && u.searchParams.get('alt') === 'media' && !st.fresh)) return r.fulfill({ status: 401, headers: cors, body: '' });
     if (opt.film404) return r.fulfill({ status: 404, headers: cors, body: '' });
     if (opt.sniff && /^bytes=0-\d+$/.test(h.range || '')) return r.fulfill({ status: 206, headers: { ...cors, 'Content-Type': 'video/mp4' }, body: opt.sniff });   // początek pliku do odczytu formatu
-    if (u.searchParams.get('alt') !== 'media') return r.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify({ size: String(opt.filmSize || FILM.length), mimeType: 'video/webm' }) });
-    const m = /bytes=(\d+)-(\d*)/.exec(h.range || '');
-    if (!m) return r.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Length': String(FILM.length) }, body: FILM });
-    const a = Number(m[1]), b = m[2] ? Math.min(Number(m[2]), FILM.length - 1) : FILM.length - 1;
-    return r.fulfill({ status: 206, headers: { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes ' + a + '-' + b + '/' + FILM.length, 'Content-Length': String(b - a + 1) }, body: FILM.subarray(a, b + 1) });
+    if (u.searchParams.get('alt') !== 'media') return r.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify({ size: String(opt.filmSize || (opt.film || FILM).length), mimeType: 'video/webm' }) });
+    const m = /bytes=(\d+)-(\d*)/.exec(h.range || ''), F = opt.film || FILM;
+    if (!m) return r.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Length': String(F.length) }, body: F });
+    const a = Number(m[1]), b = m[2] ? Math.min(Number(m[2]), F.length - 1) : F.length - 1;
+    return r.fulfill({ status: 206, headers: { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes ' + a + '-' + b + '/' + F.length, 'Content-Length': String(b - a + 1) }, body: F.subarray(a, b + 1) });
   });
   await ctx.route('https://www.googleapis.com/upload/drive/v3/files**', async r => {   // wysyłka filmu z panelu prosto na Dysk (sesja resumable)
     const h = r.request().headers(), m = /bytes (\d+)-(\d+)\/(\d+)/.exec(h['content-range'] || ''), cors = { 'Access-Control-Allow-Origin': '*' };
@@ -2401,6 +2401,74 @@ test('panel: czytelność Dziś, Kalendarz, Klienci, karta klienta, link klienta
   }
   if (process.env.A11Y_DUMP) fs.writeFileSync(process.env.A11Y_DUMP, [...new Set(bad)].join('\n'));
   assert.deepEqual([...new Set(bad)], []);
+});
+
+// Szkielet ruchu (PR 4a, prototyp): prawdziwy MediaPipe Pose z web/mp/ (pobiera tools/mp-pobierz.js) pod blokadą CSP panelu
+// ('wasm-unsafe-eval'), na syntetycznym filmie przysiadu z boku (tests/fixtures/przysiad.webm: rysowana postać, 2 powtórzenia, 4,4 s, 30 kl./s;
+// prawdziwy kąt kolana na dole 54°, tułów 43° od pionu; rysuje go tests/fixtures/przysiad-film.js).
+const PRZYSIAD = fs.readFileSync(path.join(__dirname, 'fixtures', 'przysiad.webm'));
+test('panel: szkielet ruchu przy filmie (iPad): wykresy, najniżej, przesunięcie punktu, wstawienie do komentarza', { timeout: 240000 }, async () => {
+  require('child_process').execFileSync(process.execPath, [path.join(__dirname, '..', 'tools', 'mp-pobierz.js')], { stdio: 'inherit' });
+  for (const scheme of ['light', 'dark']) {
+    const calls = [], { ctx, p } = await page(calls, { loggedIn: true, film: PRZYSIAD, scheme, touch: true, vp: scheme === 'light' ? { width: 1194, height: 834 } : { width: 834, height: 1194 } });   // iPad poziomo / pionowo
+    await p.goto(base + 'trener.html#filmy'); await p.click('[data-vk="film1|3"]'); await p.waitForSelector('.pv video');
+    await p.waitForFunction(() => document.querySelector('#pvv').duration > 4);
+    assert.equal(await p.getAttribute('[data-pv="szk"]', 'aria-pressed'), 'false');
+    await p.click('[data-pv="szk"]');                                                 // „Szkielet”: sekcja się otwiera i liczy od razu
+    await p.waitForSelector('#pv-szkb svg.skg', { timeout: 180000 });
+    assert.equal(await p.getAttribute('[data-pv="szk"]', 'aria-pressed'), 'true');
+    assert.equal(await p.$$eval('#pv-szkb svg.skg', a => a.length), 2);              // kąt kolana i tułów
+    const lows = await p.$$eval('[data-skt]', a => a.map(b => [Number(b.dataset.skt), Number(/(\d+)°/.exec(b.textContent)[1])]));
+    assert.equal(lows.length, 2, 'dwa powtórzenia: ' + JSON.stringify(lows));
+    lows.forEach(([t, k], i) => { assert.ok(Math.abs(t - (1.4 + 2 * i)) < 0.4, 'dół powtórzenia ' + (i + 1) + ' w ' + t + ' s'); assert.ok(k > 35 && k < 95, 'kolano na dole ' + k + '°'); });
+    assert.match(await p.textContent('#pv-szkb'), /ms na klatkę/);
+    // dół drugiego powtórzenia: szkielet na filmie i liczby „teraz”
+    await p.click('[data-skt]:nth-of-type(2)'); await p.waitForFunction(() => /^0:03/.test(document.querySelector('#pvt').textContent) && /teraz \d+°/.test(document.querySelector('[data-skn="knee"]').textContent));
+    assert.ok(await p.$eval('#pvs', c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n > 500; }), 'szkielet narysowany');
+    if (scheme === 'light') {
+      // „Przesuń punkt”: palcem przeciągnięte biodro w zatrzymanej klatce → poprawka, inny kąt w tej klatce
+      await p.click('[data-sk="edit"]'); assert.ok(await p.$('.pv.szkfix'));
+      const hip = await p.evaluate(() => { const S = SKL.film1, i = TL.poseAt(S.res.frames, document.querySelector('#pvv').currentTime), j = TL.poseJoints(S.res.frames[i].p, S.side), r = document.querySelector('#pvs').getBoundingClientRect();
+        return [r.left + j.h[0] * r.width, r.top + j.h[1] * r.height, S.ser.knee[i]]; });
+      const ev = (type, x, y) => p.dispatchEvent('#pvs', type, { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true });
+      await ev('pointerdown', hip[0], hip[1]); await ev('pointermove', hip[0] - 20, hip[1] - 30); await ev('pointerup', hip[0] - 20, hip[1] - 30);
+      assert.match(await p.textContent('#pv-szkb .skm'), /Poprawione: biodro w 0:0\d,\d, kolano \d+°/);
+      assert.match(await p.textContent('[data-sk="unfix"]'), /Usuń poprawki \(1\)/);
+      assert.notEqual(await p.evaluate(() => { const S = SKL.film1; return S.ser.knee[TL.poseAt(S.res.frames, document.querySelector('#pvv').currentTime)]; }), hip[2]);
+      await p.click('[data-sk="edit"]'); assert.equal(await p.$('.pv.szkfix'), null);
+    }
+    // „Wstaw do komentarza”: linia z chwilą w polu komentarza, zapis zwykłym „Zapisz”
+    await p.click('[data-sk="ins"]');
+    assert.match(await p.inputValue('#kf-txt'), /^0:0[3-5],\d kolano \d+°, tułów \d+° od pionu \(szkielet\)$/);
+    if (scheme === 'light') await shot(p, 'trener-szkielet-ipad-poziomo-jasny.png');
+    // zrzut pełnej strony zmienia na chwilę rozmiar okna, a panel rysuje wtedy odtwarzacz od nowa (film wraca na 0:00): zrzut po wstawieniu
+    if (scheme === 'dark') { await p.$eval('.pv', e => e.scrollIntoView({ block: 'start' })); await shot(p, 'trener-szkielet-ipad-pionowo-ciemny.png'); }
+    if (scheme === 'light') {
+      await p.click('#kf-save'); await p.waitForSelector('#kfw .saved');
+      assert.match(calls.find(c => c.fn === 'trKomentarzFilm').args[5], /kolano \d+°/);
+      assert.equal(calls.filter(c => /szkielet|pose/i.test(JSON.stringify(c))).length, 1, 'punkty szkieletu nie idą na serwer, tylko linia komentarza');
+      // druga seria tego ćwiczenia: porównanie z policzoną wcześniej
+      await p.click('.vxb'); await p.click('[data-vk="film2|1"]'); await p.waitForFunction(() => document.querySelector('#pvv') && document.querySelector('#pvv').duration > 4);
+      await p.click('[data-pv="szk"]'); await p.waitForSelector('#pv-szkb svg.skg', { timeout: 180000 });
+      assert.match(await p.textContent('#pv-szkb'), /Seria 3 \(policzona wcześniej w tej wizycie\): najniżej kolano \d+°/);
+      // „Na filmie” chowa szkielet (przycisk w odtwarzaczu też)
+      await p.click('[data-pv="szk"]'); assert.equal(await p.getAttribute('[data-sk="on"]', 'aria-pressed'), 'false');
+    }
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
+// film bez człowieka (syntetyczny testsrc): komunikat zamiast wykresów
+test('panel: szkielet bez sylwetki w kadrze = komunikat', { timeout: 120000 }, async () => {
+  require('child_process').execFileSync(process.execPath, [path.join(__dirname, '..', 'tools', 'mp-pobierz.js')], { stdio: 'inherit' });
+  const calls = [], { ctx, p } = await page(calls, { loggedIn: true });
+  await p.goto(base + 'trener.html#filmy'); await p.click('.vi'); await p.waitForSelector('.pv video');
+  await p.waitForFunction(() => document.querySelector('#pvv').duration > 1);
+  await p.click('[data-pv="szk"]'); await p.waitForSelector('#pv-szkb .err', { timeout: 100000 });
+  assert.match(await p.textContent('#pv-szkb .err'), /Nie znalazłem sylwetki/);
+  assert.ok(await p.$('#pv-szkb [data-sk="run"]'));
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
 });
 
 test('panel: autozapis szkiców w karcie przeglądarki (komentarz sesji, edytor jednostki)', async () => {
