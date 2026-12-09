@@ -2646,8 +2646,10 @@ const cnTime = (n, l) => { const sl = l.set ? 's.' + l.set + ' · ' : '';
   return !l.t ? '' : (l.rk ? l.video : n.video) && l.s >= 0 ? `<button type="button" class="cn-t cn-tb" data-fv="${esc(l.rk || rkOf(n))}" data-ft="${l.s}" aria-label="Film${l.set ? ' serii ' + esc(l.set) : ''} od ${esc(l.t)}">${ik('play')} ${esc(sl + l.t)}</button> ` : `<b class="cn-t">${esc(sl + l.t)}</b> `; };
 /** przycisk filmu: jeden film = „▶ Film”, uwaga scalona z kilku serii (notesMerge) = „▶ 1”, „▶ 2”… */
 const cnFilms = n => LIVE || !n.video ? '' : n.films && n.films.length > 1
-  ? `<span class="cn-fs">${n.films.map(f => `<button type="button" class="btn sm cn-fb" data-fv="${esc(f.rk)}" aria-label="Obejrzyj film serii ${esc(f.set)}">${ik('play')} ${esc(f.set)}</button>`).join('')}</span>`
-  : `<button type="button" class="btn sm cn-fb" data-fv="${esc(n.films && n.films[0] ? n.films[0].rk : rkOf(n))}" aria-label="Obejrzyj film: ${esc(n.title)}">${ik('play')} Film</button>`;
+  ? `<span class="cn-fs">${n.films.map(f => `<button type="button" class="btn sm cn-fb" data-fv="${esc(f.rk)}" aria-label="Obejrzyj film serii ${esc(f.set)}">${ik('play')} ${esc(f.set)}</button>` + (f.om ? cnOm(f.rk, f.om, f.set) : '')).join('')}</span>`
+  : (n.om ? '<span class="cn-fs">' + cnOm(rkOf(n), n.om.dur) : '') + `<button type="button" class="btn sm cn-fb" data-fv="${esc(n.films && n.films[0] ? n.films[0].rk : rkOf(n))}" aria-label="Obejrzyj film: ${esc(n.title)}">${ik('play')} Film</button>` + (n.om ? '</span>' : '');
+/** omówienie głosem (9.12): „🎙 Omówienie · 1:23” otwiera film i od razu odtwarza głos trenera z ruchami filmu (openFilm z om) */
+const cnOm = (rk, dur, set) => `<button type="button" class="btn sm cn-fb cn-ob" data-fv="${esc(rk)}" data-fo aria-label="Posłuchaj omówienia trenera${set ? ' do serii ' + esc(set) : ''}, ${TL.omTime(dur)}">${ik('mic')} ${set ? esc(set) : 'Omówienie'} · ${TL.omTime(dur)}</button>`;
 const cnNew = (n, isNew) => !!isNew && (n.keys || [n.key]).some(k => isNew({ key: k }));
 const cnList = (notes, isNew, withDate = true) => '<ul class="cn-l">' + notesMerge(notes).map(n => `<li class="${cnNew(n, isNew) ? 'new' : ''}"><div class="cn-hr"><span class="cn-h">${esc(n.title)}${withDate && n.date ? ' · ' + ddmm(n.date) : ''}${cnNew(n, isNew) ? '<span class="cw-new">NOWE</span>' : ''}</span>` +
   cnFilms(n) + '</div>' +
@@ -2700,10 +2702,10 @@ document.addEventListener('input', e => {
 const FVC = new Map();                              // seria (kind|id) → adres pobranego filmu w pamięci strony, najwyżej 3
 function fvKeep(rk, url){ FVC.set(rk, url); while (FVC.size > 3) { const [k, u] = FVC.entries().next().value; URL.revokeObjectURL(u); FVC.delete(k); } }
 const fvMB = b => (b / 1048576).toLocaleString('pl-PL', { maximumFractionDigits: b < 10485760 ? 1 : 0 });
-async function fvLoad(n, st, prog){
-  const parts = []; let at = 0, size = 0, type = 'video/mp4';
+async function fvLoad(n, st, prog, fn = 'filmPart'){
+  const parts = []; let at = 0, size = 0, type = fn === 'glosPart' ? 'audio/mp4' : 'video/mp4';
   do {
-    const r = await call('filmPart', { id: n.id, start: at });
+    const r = await call(fn, { id: n.id, start: at });
     if (st.stop) return '';
     const bin = atob(r.b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
     parts.push(u); at += u.length; size = r.size || at; type = r.type || type; prog(at, size);
@@ -2711,14 +2713,14 @@ async function fvLoad(n, st, prog){
   } while (at < size);
   return URL.createObjectURL(new Blob(parts, { type }));
 }
-function openFilm(rk, sec){
+function openFilm(rk, sec, om){
   const n = cnAll().find(x => rkOf(x) === rk); if (!n || !n.video) return;
   cnRead(rk);
-  const times = n.lines.filter(l => l.t && l.s >= 0), st = { stop: false };
+  const times = n.lines.filter(l => l.t && l.s >= 0), st = { stop: false, om: false };
   const line = l => l.t && l.s >= 0 ? `<button type="button" class="fv-m" data-fs="${l.s}"><b class="cn-t">${esc(l.t)}</b><span>${esc(l.txt)}</span></button>` : `<p class="fv-p">${esc(l.txt)}</p>`;
-  openSheet(`<h2 id="sheet-t" data-free>${esc(n.title)}</h2><p class="sub">${n.date ? weekday(n.date) + ' ' + ddmm(n.date) + ' · ' : ''}${times.length ? 'dotknij chwili, żeby przewinąć film' : 'Twój film z tej serii'}</p>
+  openSheet(`<h2 id="sheet-t" data-free>${esc(n.title)}</h2><p class="sub">${n.date ? weekday(n.date) + ' ' + ddmm(n.date) + ' · ' : ''}${times.length ? 'dotknij chwili, żeby przewinąć film' : n.om ? 'trener omówił ten film głosem' : 'Twój film z tej serii'}</p>
     <div class="fv-box"><video id="fv-v" playsinline controls preload="auto" hidden></video><canvas class="fv-c" id="fv-c" aria-hidden="true" hidden></canvas><div class="fv-ld" id="fv-ld" role="status"><span id="fv-lt">Wczytuję film…</span><i><b id="fv-lb"></b></i></div></div>
-    <div class="fv-sp" role="group" aria-label="Tempo"><span>Tempo</span>${[0.25, 0.5, 1].map(v => `<button type="button" class="btn sm${v === 1 ? ' on' : ''}" data-rate="${v}" aria-pressed="${v === 1}">${v === 1 ? '1×' : v === 0.5 ? '½×' : '¼×'}</button>`).join('')}</div>
+    ${n.om ? fvOmHtml(n.om) : ''}<div class="fv-sp" role="group" aria-label="Tempo"><span>Tempo</span>${[0.25, 0.5, 1].map(v => `<button type="button" class="btn sm${v === 1 ? ' on' : ''}" data-rate="${v}" aria-pressed="${v === 1}">${v === 1 ? '1×' : v === 0.5 ? '½×' : '¼×'}</button>`).join('')}</div>
     <div class="fv-l">${n.lines.map(line).join('')}</div><button type="button" class="btn" data-close>Zamknij</button>`);
   const v = $('#fv-v'), box = $('#sheet-in'), cur = { t: sec >= 0 ? sec : -1 };
   const mark = () => box.querySelectorAll('.fv-m').forEach(b => b.classList.toggle('on', +b.dataset.fs === cur.t));
@@ -2726,9 +2728,12 @@ function openFilm(rk, sec){
   box.querySelectorAll('.fv-m').forEach(b => b.onclick = () => go(+b.dataset.fs));
   box.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => { v.playbackRate = +b.dataset.rate; box.querySelectorAll('[data-rate]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); });
   mark();
-  SHEET_ON_CLOSE = () => { st.stop = true; v.pause(); };
+  let ready; const vReady = new Promise(r => { ready = r; });
+  const omc = n.om ? fvOm(n, rk, v, st, vReady, om) : null;
+  SHEET_ON_CLOSE = () => { st.stop = true; if (omc) omc.end(); v.pause(); };
   fvRys(n, v, st);
   const show = url => { if (st.stop) return; $('#fv-ld').hidden = true; v.hidden = false; v.src = url;
+    v.addEventListener('loadedmetadata', ready, { once: true });
     v.addEventListener('loadedmetadata', () => { if (cur.t >= 0) go(cur.t); }, { once: true });
     v.addEventListener('error', () => { $('#fv-ld').hidden = false; v.hidden = true; $('#fv-lt').textContent = 'Telefon nie umie odtworzyć tego pliku. Poproś trenera o film w innym formacie.'; }, { once: true }); };
   if (FVC.has(rk)) return show(FVC.get(rk));
@@ -2737,23 +2742,68 @@ function openFilm(rk, sec){
     .then(url => { if (!url) return; fvKeep(rk, url); show(url); })
     .catch(e => { if (!st.stop) { $('#fv-lt').textContent = /Filmu nie ma/.test(e.message) ? 'Filmu nie ma już na Dysku trenera.' : 'Nie udało się wczytać filmu (' + e.message + '). Spróbuj za chwilę.'; $('#fv-lb').style.width = '0'; } });
 }
+/* Omówienie filmu głosem u klienta (9.12.2026, docs/zmiany/2026-12-09-omowienie-klient.md): głos trenera z Dysku (glosPart,
+ * kawałkami jak film) jest zegarem, film i rysunki idą za scenariuszem ruchów (RYS.omPlay, lib omState). Na czas odsłuchu film
+ * bez własnych przycisków i tempa (prowadzi trener), suwak przewija nagranie. Plik głosu w pamięci strony jak film (FVC). */
+const fvOmHtml = o => `<div class="fv-om" id="fv-om"><button type="button" class="btn go" id="fv-op">${ik('mic')}<span>Posłuchaj omówienia</span></button>
+  <div class="fv-ob"><input type="range" id="fv-or" min="0" max="${o.dur}" step="0.1" value="0" aria-label="Chwila omówienia" disabled><span id="fv-ot">0:00 / ${TL.omTime(o.dur)}</span></div>
+  <p class="fv-os" id="fv-os" role="status">Trener omawia film głosem: przewija go, zatrzymuje i rysuje, a Ty słuchasz.</p></div>`;
+function fvOm(n, rk, v, st, vReady, auto){
+  const O = n.om, ok = 'om|' + rk, au = new Audio();               // element utworzony w dotknięciu: iPhone pozwoli potem odtworzyć głos
+  au.preload = 'auto'; let play = null, busy = false;
+  if (auto) au.play().catch(() => {});
+  const btn = $('#fv-op'), rng = $('#fv-or'), tx = $('#fv-ot'), msg = $('#fv-os');
+  const say = t => { msg.textContent = t; };
+  const draw = () => { if (st.stop) return;
+    const on = !!play && !au.paused, lab = busy ? 'Wczytuję nagranie…' : on ? 'Pauza' : play ? 'Dalej' : 'Posłuchaj omówienia';
+    btn.innerHTML = ik(on ? 'pause' : busy ? 'mic' : play ? 'play' : 'mic') + '<span>' + lab + '</span>'; btn.disabled = busy; btn.setAttribute('aria-pressed', on);
+    rng.disabled = !play; document.querySelectorAll('#sheet-in [data-rate]').forEach(b => { b.disabled = !!play; }); };
+  const tick = t => { rng.value = t; tx.textContent = TL.omTime(t) + ' / ' + TL.omTime(O.dur); };
+  const end = () => { if (!play) return; play.stop(); play = null; st.om = false; au.pause(); v.controls = true; tick(0); au.currentTime = 0; if (st.paint) st.paint(); draw(); };
+  const start = () => { if (st.stop) return;
+    if (!play) { st.om = true; v.pause(); v.controls = false; play = RYS.omPlay(v, au, $('#fv-c'), O.ev, { onTick: tick }); }
+    au.play().then(() => { say('Słuchasz omówienia. Suwak przewija nagranie, film idzie za nim.'); draw(); })
+      .catch(e => { if (e && e.name === 'NotAllowedError') { end(); say('Nagranie gotowe: dotknij „Posłuchaj omówienia”.'); } else { end(); say('Telefon nie umie odtworzyć tego nagrania.'); } });
+    draw(); };
+  const load = () => {
+    if (au.src) return Promise.all([Promise.resolve(), vReady]);
+    if (FVC.has(ok)) { au.src = FVC.get(ok); return vReady; }
+    if (!navigator.onLine) { say('Nagranie jest na Dysku trenera: posłuchasz go po połączeniu z internetem.'); return Promise.reject(new Error('')); }
+    busy = true; draw();
+    return fvLoad(n, st, (a, b) => say('Wczytuję nagranie · ' + Math.round(100 * a / Math.max(b, 1)) + '%'), 'glosPart')
+      .then(url => { busy = false; if (!url) throw new Error(''); fvKeep(ok, url); au.src = url; draw(); return vReady; })
+      .catch(e => { busy = false; draw(); if (e.message && !st.stop) say(/Nagrania nie ma/.test(e.message) ? 'Nagrania nie ma już na Dysku trenera.' : 'Nie udało się wczytać nagrania (' + e.message + '). Spróbuj za chwilę.'); throw e; });
+  };
+  au.onended = () => { end(); say('Koniec omówienia. Możesz posłuchać jeszcze raz.'); };
+  au.onpause = au.onplay = draw;
+  au.onerror = () => { if (au.src) { end(); say('Telefon nie umie odtworzyć tego nagrania.'); } };
+  btn.onclick = () => { if (busy) return;
+    if (play) { if (au.paused) au.play().catch(() => {}); else au.pause(); return; }
+    au.play().catch(() => {});                                     // odblokowanie dźwięku w dotknięciu (iPhone), właściwy start po wczytaniu
+    load().then(start, () => {}); };
+  rng.oninput = () => { if (play) { au.currentTime = Math.min(+rng.value, O.dur); tick(au.currentTime); } };
+  if (auto) load().then(start, () => {});
+  draw();
+  return { end };
+}
 /* Rysunki trenera na filmie (30.11.2026, docs/zmiany/2026-11-30-rysowanie-film.md): płótno na obrazie filmu (bez dotyku,
  * sterowanie filmem zostaje), rysunek widać od swojej chwili przez d sekund, a film zatrzymuje się na chwili rysunku (RYS.stopper). */
 function fvRys(n, v, st){
-  const cv = $('#fv-c'), items = n.rys || []; if (!cv || !items.length || !window.RYS) return;
-  const paint = () => { if (!cv.hidden) RYS.render(cv, items, v.currentTime); };
+  const cv = $('#fv-c'), items = n.rys || []; if (!cv || (!items.length && !n.om) || !window.RYS) return;
+  const paint = () => { if (!cv.hidden && !st.om) RYS.render(cv, items, v.currentTime); };   // w trakcie omówienia rysuje RYS.omPlay
+  st.paint = paint;
   const place = () => { if (st.stop || v.hidden || !v.videoWidth) return;
     const bw = v.clientWidth, bh = v.clientHeight; let w = bw, h = bw * v.videoHeight / v.videoWidth; if (h > bh) { h = bh; w = bh * v.videoWidth / v.videoHeight; }
     RYS.size(cv, w, h); cv.style.left = Math.round(v.offsetLeft + (bw - w) / 2) + 'px'; cv.style.top = Math.round(v.offsetTop + (bh - h) / 2) + 'px'; cv.hidden = false; paint(); };
   const stop = RYS.stopper(v, () => items); let raf = 0;
-  const loop = () => { stop(); paint(); raf = v.paused || st.stop ? 0 : requestAnimationFrame(loop); };
+  const loop = () => { if (!st.om) stop(); paint(); raf = v.paused || st.stop ? 0 : requestAnimationFrame(loop); };
   v.addEventListener('loadedmetadata', place); v.addEventListener('resize', place);
   if (window.ResizeObserver) new ResizeObserver(place).observe(v);
   v.addEventListener('play', () => { if (!raf) raf = requestAnimationFrame(loop); });
   ['seeked', 'pause', 'timeupdate'].forEach(e => v.addEventListener(e, paint));
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-fv]'); if (b) openFilm(b.dataset.fv, b.dataset.ft !== undefined ? +b.dataset.ft : -1); });
-const cnFresh = () => { const seen = cnSeen(); return cnAll().filter(n => seen.indexOf(n.key) < 0); };
+document.addEventListener('click', e => { const b = e.target.closest('[data-fv]'); if (b) openFilm(b.dataset.fv, b.dataset.ft !== undefined ? +b.dataset.ft : -1, b.hasAttribute('data-fo')); });
+const cnFresh = () => { const seen = cnSeen(); return cnAll().filter(n => !n.quiet && seen.indexOf(n.key) < 0); };   // cichy = samo omówienie bez linii w komentarzu
 /** kropka na „Trener” w dolnym menu, gdy są nieprzeczytane komentarze */
 function navDot(){
   const b = document.querySelector('#nav [data-tab="trener"]'); if (!b) return;
@@ -2800,7 +2850,7 @@ function pkgClient(){
 }
 function renderTrener(){
   const all = cnAll(), seen = cnSeen();
-  all.forEach(n => { if (seen.indexOf(n.key) < 0) CNEW.add(n.key); });
+  all.forEach(n => { if (!n.quiet && seen.indexOf(n.key) < 0) CNEW.add(n.key); });
   const isNew = n => CNEW.has(n.key), dates = unitDays(), today = localDate();
   // archiwum (5.12.2026): przeczytane z odpowiedzią albo starsze niż 2 tyg. (lib noteArch) w zwiniętej karcie na dole;
   // uwaga scalona z serii 1–3 (notesMerge) idzie do archiwum w całości

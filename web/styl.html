@@ -31,6 +31,10 @@
   .cmpi b{font-size:14.5px}.cmpi span{grid-column:1;font-size:13px;color:var(--muted)}.cmpi em{grid-column:2;grid-row:1 / span 2;align-self:center;font:600 12px/1 var(--f-body);font-style:normal;padding:6px 9px;border-radius:999px;background:var(--surface-2)}
   .cdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}.cdot.a{background:var(--k3)}.cdot.b{background:var(--k1)}
   .dft{font-size:13px;color:var(--muted);margin:4px 0 8px}
+  .fv-om{margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+  .fv-om #fv-op{width:100%;min-height:48px}
+  .fv-ob{display:flex;align-items:center;gap:10px;margin:8px 0 0}.fv-ob input{flex:1;min-height:44px;accent-color:var(--accent)}.fv-ob span{font:500 14px/1 var(--f-mono);color:var(--ink-2)}
+  .fv-os{margin:6px 0 0;font-size:14px;color:var(--ink-2)}
   .bigf{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:var(--r);padding:10px 12px;margin:10px 0;font-size:15px}
   .bigf.over{border-left-color:var(--bad)}
   .bigf .bt{display:block;font-size:17px;margin-bottom:4px}
@@ -209,6 +213,15 @@
     <p class="lbl">Ponad 1 GB: kreska czerwona, bez „Wyślij”</p>
     <div class="bigf over"><b class="bt">Za duży film: 1,3 GB · 2:05 min</b><p>Limit to 1 GB. Przytnij film do samej serii albo nagraj w 1080p.</p></div>
     <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Duży film”.</p>
+  </section>
+
+  <section>
+    <h2>Omówienie filmu głosem (aplikacja klienta)</h2>
+    <p class="lbl">Przy komentarzu: zwykły mały przycisk „🎙 Omówienie · 1:23” obok „▶ Film”; w oknie filmu pole pod filmem</p>
+    <div class="fv-om"><button class="btn p" id="fv-op"><span>Posłuchaj omówienia</span></button>
+      <div class="fv-ob"><input type="range" min="0" max="83" value="20" aria-label="Chwila omówienia"><span>0:20 / 1:23</span></div>
+      <p class="fv-os">Słuchasz omówienia. Suwak przewija nagranie, film idzie za nim.</p></div>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Omówienie filmu głosem (aplikacja klienta)”.</p>
   </section>
 
   <section>
