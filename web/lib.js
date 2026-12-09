@@ -2460,6 +2460,69 @@
   /** o ile drugi film odjechał od pierwszego (s): dodatnie = drugi jest dalej */
   L.cmpDrift = (ta, tb, sa, sb) => tb - (sb + ta - sa);
 
+  /* ---------- Omówienie filmu głosem (8.12.2026, docs/zmiany/2026-12-08-omowienie-panel.md) ----------
+   * Scenariusz ruchów = Log.omowienie.ev (format: apps-script/Omowienie.gs): t = chwila w nagraniu (s), k = play {at, r} | pause {at} |
+   * seek {at} | rate {r} | draw {i: rysunek jak w Log.rysunki} | undo | clear; at = chwila filmu. Nagrywa panel (trener.js), odgrywa
+   * RYS.omPlay (rys.js) w panelu (podgląd) i u klienta; tu czyste części: format nagrania, dopisywanie ruchu, stan filmu w chwili t. */
+  L.OM = { max: 180, ev: 400, len: 40000, gap: 0.3, rates: [0.25, 0.5, 1] };
+  /** format nagrania, który przeglądarka umie zapisać: najpierw AAC w MP4 (Safari na iPadzie / iPhonie), potem Opus (Chrome, Edge, Android) */
+  L.omMime = ok => ['audio/mp4', 'audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']
+    .find(m => { try { return !!ok(m); } catch (e) { return false; } }) || '';
+  L.omExt = mime => /webm/i.test(mime) ? '.webm' : /ogg/i.test(mime) ? '.ogg' : '.m4a';
+  const omR = v => Math.round(Math.max(0, +v || 0) * 100) / 100;
+  /**
+   * Dopisuje ruch do scenariusza (zmienia listę). Przewijanie suwakiem daje dziesiątki „seek”: kolejne w odstępie < OM.gap
+   * łączą się w jeden (ostatnia pozycja), więc klient widzi przewijanie co ok. 0,3 s, a lista mieści się w limicie.
+   * Zwraca false, gdy limit ruchów (OM.ev) jest pełny.
+   */
+  L.omAdd = (ev, e) => {
+    const x = { t: omR(e.t), k: e.k }, last = ev[ev.length - 1];
+    if (e.at !== undefined) x.at = omR(e.at);
+    if (e.r !== undefined) x.r = L.OM.rates.indexOf(+e.r) >= 0 ? +e.r : 1;
+    if (e.i) x.i = e.i;
+    if (x.k === 'seek' && last && last.k === 'seek' && x.t - last.t < L.OM.gap) { last.at = x.at; return true; }
+    if (x.k === 'rate') { const lr = ev.slice().reverse().find(q => q.r !== undefined); if (lr && lr.r === x.r) return true;   // to samo tempo (przeglądarka zgłasza je też bez zmiany)
+      if (last && last.k === 'rate' && last.t === x.t) { last.r = x.r; return true; } }
+    if (ev.length >= L.OM.ev) return false;
+    ev.push(x); return true;
+  };
+  /**
+   * Stan filmu w chwili t nagrania: {at: chwila filmu, paused, r: tempo, items: rysunki narysowane do tej chwili}.
+   * dur = długość filmu (bez niej chwila nie jest przycinana), loop = film w pętli (po końcu od początku).
+   */
+  L.omState = (ev, t, dur, loop) => {
+    const S = { at: 0, paused: true, r: 1, items: [] }; let base = 0;
+    const pos = tt => { let a = S.paused ? S.at : S.at + (tt - base) * S.r;
+      if (dur > 0) a = loop ? a % dur : Math.min(dur, a); return Math.max(0, a); };
+    (ev || []).forEach(e => {
+      if (!(e.t <= t + 1e-6)) return;
+      if (e.k === 'seek') { S.at = +e.at || 0; base = e.t; }
+      else if (e.k === 'pause') { S.at = +e.at || 0; S.paused = true; base = e.t; }
+      else if (e.k === 'play') { S.at = +e.at || 0; S.paused = false; S.r = +e.r || 1; base = e.t; }
+      else if (e.k === 'rate') { S.at = pos(e.t); base = e.t; S.r = +e.r || 1; }
+      else if (e.k === 'draw' && e.i) S.items.push(e.i);
+      else if (e.k === 'undo') S.items.pop();
+      else if (e.k === 'clear') { const vis = L.rysAt(S.items, pos(e.t)); S.items = S.items.filter(it => vis.indexOf(it) < 0); }
+    });
+    return { at: pos(t), paused: S.paused, r: S.r, items: S.items };
+  };
+  /** krótki opis ruchu do listy w panelu: [nazwa ikony z ikony.js albo '', tekst] */
+  L.omLabel = e => {
+    const tm = s => { s = +s || 0; const m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1).replace('.', ','); };
+    const rt = r => r === 0.25 ? '¼×' : r === 0.5 ? '½×' : '1×', dr = { pen: 'pióro', hl: 'zakreślacz', line: 'linia', arrow: 'strzałka', angle: 'kąt', vert: 'od pionu', circle: 'okrąg', text: 'napis' };
+    if (e.k === 'play') return ['play', 'odtwarzanie od ' + tm(e.at) + (e.r && e.r !== 1 ? ', ' + rt(e.r) : '')];
+    if (e.k === 'pause') return ['pause', 'pauza na ' + tm(e.at)];
+    if (e.k === 'seek') return ['swap', 'przewinięcie do ' + tm(e.at)];
+    if (e.k === 'rate') return ['', 'tempo ' + rt(e.r)];
+    if (e.k === 'draw') return ['edit', 'rysunek: ' + (dr[e.i && e.i.k] || 'rysunek') + (e.i && e.i.k === 'text' && e.i.s ? ' „' + e.i.s + '”' : '')];
+    if (e.k === 'undo') return ['undo', 'cofnięty rysunek'];
+    if (e.k === 'clear') return ['trash', 'usunięte rysunki z tej chwili'];
+    return ['', e.k];
+  };
+  /** omówienie z Log.omowienie (tekst JSON) → obiekt {f, dur, mime, at, ev} albo null */
+  L.omParse = txt => { if (!txt) return null; let o = txt; if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return null; } }
+    return o && o.f && o.dur > 0 ? { f: String(o.f), dur: +o.dur, mime: String(o.mime || 'audio/mp4'), at: String(o.at || ''), ev: Array.isArray(o.ev) ? o.ev : [] } : null; };
+
   root.TL = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);

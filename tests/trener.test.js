@@ -204,6 +204,9 @@ async function page(calls, opt = {}) {
     else if (b.fn === 'trRysunki') { await new Promise(res => setTimeout(res, 60)); const items = (b.args[5] && b.args[5].items) || []; out = { ok: true, result: { rys: items.length ? JSON.stringify({ v: 1, items }) : '', n: items.length, at: TODAY + 'T20:00:00.000Z' } }; }
     else if (b.fn === 'trRaportSzkic') { await new Promise(res => setTimeout(res, 80)); out = { ok: true, result: { text: (b.args[6] && b.args[6].tweak === 'krocej' ? '1. Krótko.\n2. Krótko.\n3. Krótko.' : '1. Schodź wolniej: liczymy 3 s w dół, dziś ok. 1 s.\n2. Piąte płycej o ok. 4 cm.\n3. W czwartek 80 kg, bez dokładania.'), cost: 0.012, n: 1, limit: 30, model: 'claude-opus-5-5' } }; }
     else if (b.fn === 'trWnioskiFilm') { await new Promise(res => setTimeout(res, 60)); out = { ok: true, result: { text: String(b.args[5]).trim(), at: TODAY + 'T20:00:00.000Z' } }; }
+    else if (b.fn === 'trOmowienieWgraj') { st.omw = b.args; out = { ok: true, result: { url: 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=test-om' } }; }
+    else if (b.fn === 'trOmowienie') { await new Promise(res => setTimeout(res, 60)); const om = b.args[5], d = om ? Math.round(om.dur) : 0;
+      out = { ok: true, result: { om: om ? JSON.stringify(om) : '', dur: om ? om.dur : 0, n: om ? om.ev.length : 0, kom: b.args[6] && b.args[6].kom === false ? null : om ? '🎙 Omówienie ' + Math.floor(d / 60) + ':' + String(d % 60).padStart(2, '0') : '', at: TODAY + 'T20:00:00.000Z' } }; }
     else if (b.fn === 'trFilmWgraj') { st.wg = b.args; out = { ok: true, result: { url: 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=test-wg' } }; }
     else if (b.fn === 'trFilmSeria') { await new Promise(res => setTimeout(res, 60)); (st.fs = st.fs || []).push(b.args); out = { ok: true, result: { id: b.args[0] + '|x', added: false } }; }
     else if (b.fn === 'trKalendarz') out = { ok: true, result: kalendarz(b.args[0], b.args[1], opt.skip) };
@@ -2124,6 +2127,75 @@ test('panel: rysowanie po filmie (✎ Rysuj: linia, kąt, cofnij, zapis do Log.r
   await p.waitForFunction(() => { const c = document.querySelector('#pvc'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return false; return true; });
   await p.click('[data-pv="draw"]');
   assert.equal(await p.isVisible('#pvrt'), false); assert.equal(await p.isVisible('#pvf'), false);
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});
+
+// Omówienie filmu głosem, część 2 (8.12, docs/zmiany/2026-12-08-omowienie-panel.md): mikrofon udawany tonem z oscylatora (bez zgody i bez urządzenia)
+test('panel: omówienie filmu głosem (Omów → głos i ruchy filmu → odsłuch → wyślij; usuń zapisane; 8.12)', async () => {
+  const calls = [], errs = [], { ctx, p } = await page(calls, { loggedIn: true, vp: { width: 1180, height: 820 } });
+  p.on('pageerror', e => errs.push(e.message));
+  await ctx.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const ac = new AudioContext(), o = ac.createOscillator(), d = ac.createMediaStreamDestination(); o.connect(d); o.start(); return d.stream; }; });
+  await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('[data-vk="film1|3"]');
+  await p.click('[data-vk="film1|3"]');
+  await p.waitForFunction(() => document.querySelector('#pvv') && document.querySelector('#pvv').duration > 1);
+  assert.equal(await p.isVisible('#om-rc'), false);
+  await p.click('[data-pv="om"]');
+  await p.waitForSelector('#om-t');
+  assert.equal(await p.getAttribute('[data-pv="om"]', 'aria-pressed'), 'true');
+  assert.match(await p.textContent('[data-pv="om"]'), /Nagrywam/);
+  assert.equal(await p.isVisible('#om-rc'), true);
+  // ruchy filmu: przewinięcie suwakiem, odtwarzanie, pauza, tempo ½×
+  await p.$eval('#pvr', r => { r.value = '0.4'; r.dispatchEvent(new Event('input')); });
+  await p.waitForTimeout(350);
+  await p.click('[data-spd="0.5"]');
+  await p.click('[data-pv="play"]'); await p.waitForTimeout(400); await p.click('[data-pv="play"]');
+  // rysunek w czasie nagrania trafia do omówienia, nie do stałych rysunków filmu
+  await p.click('[data-pv="draw"]'); await p.waitForSelector('#pvrt:not([hidden]) [data-rt="line"]');
+  assert.match(await p.textContent('#pvrs'), /Nagrywasz omówienie/);
+  assert.equal(await p.getAttribute('[data-ra="save"]', 'disabled'), '');
+  await p.$eval('[data-rt="line"]', b => b.click()); await p.$eval('#pvc', c => c.scrollIntoView({ block: 'center' }));
+  const cb = await p.$eval('#pvc', c => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+  await p.mouse.move(cb.x + 0.2 * cb.w, cb.y + 0.3 * cb.h); await p.mouse.down(); await p.mouse.move(cb.x + 0.6 * cb.w, cb.y + 0.6 * cb.h, { steps: 5 }); await p.mouse.up();
+  await p.waitForFunction(() => /rysunek: linia/.test(document.querySelector('#om-l').textContent));
+  await shot(p, 'trener-filmy-omowienie-nagrywanie.png');
+  await p.waitForTimeout(300);
+  await p.click('[data-om="stop"]');
+  await p.waitForSelector('[data-om="send"]');
+  assert.equal(await p.getAttribute('[data-pv="om"]', 'aria-pressed'), 'false');
+  assert.equal(await p.isVisible('#om-rc'), false);
+  const list = await p.textContent('#pv-om .oml');
+  for (const w of [/przewinięcie do 0:00,4/, /tempo ½×/, /odtwarzanie od/, /pauza na/, /rysunek: linia/]) assert.match(list, w);
+  assert.match(await p.textContent('#pvrs'), /Wybierz narzędzie|zapisane/);                      // stałe rysunki filmu bez zmian
+  await p.click('[data-pv="draw"]');
+  await shot(p, 'trener-filmy-omowienie-odsluch.png');
+  // odsłuch z ruchami: zegar idzie, film idzie za scenariuszem
+  await p.click('[data-om="play"]');
+  await p.waitForFunction(() => /^0:0[1-9]/.test(document.querySelector('#om-pt').textContent) || /Odsłuchaj/.test(document.querySelector('[data-om="play"]').textContent), null, { timeout: 8000 });
+  if (/Zatrzymaj/.test(await p.textContent('[data-om="play"]'))) await p.click('[data-om="play"]');
+  // wysyłka: plik na Dysk (sesja resumable), potem scenariusz przy serii i linia w komentarzu
+  await p.click('[data-om="send"]');
+  await p.waitForFunction(() => /Wysłane/.test(document.querySelector('#pv-om').textContent));
+  const wg = calls.find(c => c.fn === 'trOmowienieWgraj'), om = calls.filter(c => c.fn === 'trOmowienie').pop();
+  assert.equal(wg.args[0], 'ania'); assert.match(wg.args[1].mimeType, /^audio\//); assert.ok(wg.args[1].size > 0);
+  assert.deepEqual([wg.args[1].week, wg.args[1].day, wg.args[1].order, wg.args[1].set, wg.args[1].name], [12, 'T1', 1, 3, 'Przysiad tylny']);
+  assert.match(wg.args[1].fileName, /^omowienie\.(m4a|webm|ogg)$/);
+  assert.deepEqual(om.args.slice(0, 5), ['ania', 12, 'T1', 1, 3]);
+  const o = om.args[5];
+  assert.equal(o.f, 'wgfilm'); assert.ok(o.dur > 0.8 && o.dur < 30, 'długość ' + o.dur); assert.deepEqual(om.args[6], { kom: true });
+  assert.deepEqual(o.ev.slice(0, 2).map(e => e.k), ['rate', 'pause']);
+  assert.ok(o.ev.some(e => e.k === 'draw' && e.i.k === 'line'), 'rysunek w scenariuszu');
+  assert.ok(o.ev.every((e, i) => !i || e.t >= o.ev[i - 1].t), 'ruchy po kolei');
+  assert.match(await p.inputValue('#kf-txt'), /^🎙 Omówienie 0:0\d/);
+  assert.equal(calls.filter(c => c.fn === 'trRysunki').length, 0);
+  // zapisane omówienie: usunięcie po drugim dotknięciu
+  assert.match(await p.textContent('#pv-om'), /Omówienie 0:0\d/);
+  await p.click('[data-om="del"]'); assert.match(await p.textContent('[data-om="del"]'), /Na pewno/);
+  await p.click('[data-om="del"]');
+  await p.waitForFunction(() => !document.querySelector('#pv-om').textContent.trim());
+  const del = calls.filter(c => c.fn === 'trOmowienie').pop();
+  assert.equal(del.args[5], '');
+  assert.equal(await p.inputValue('#kf-txt'), '');
   assert.deepEqual(errs, []);
   await ctx.close();
 });

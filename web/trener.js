@@ -522,11 +522,12 @@ function cmpBind(L, redraw){
   if (V.every(y => y.duration > 0)) seek(CMP.t); else draw();
 }
 function renderFilmy(who){
-  document.body.classList.remove('pvfs'); PVK.v = null; PVK.sk = null;
+  document.body.classList.remove('pvfs'); PVK.v = null; PVK.rb = null; PVK.sk = null; OM_WHO = who;
   const all = PUL.videos.filter(v => !who || v.id === who), list = VALL ? all : all.filter(v => !v.kom || KEEP[vKey(v)]);
   const hasDr = v => DR['kf|' + vKey(v)] || DR['pn|' + vKey(v)];
   if (!list.some(v => vKey(v) === VSEL)) VSEL = list.length ? vKey(list.find(hasDr) || list[0]) : '';   // po odświeżeniu najpierw film z niezapisanym szkicem
   const ix = list.findIndex(v => vKey(v) === VSEL), cur = list[ix];
+  if (OMX && (!cur || OMX.k !== vKey(cur) || (WIN_MQ.matches && !VWIN))) omStop(true);   // inny film albo zamknięte okno: nagranie kończy się i czeka na wysłanie
   if (!cur || CMP.a !== vKey(cur)) CMP.on = CMP.pick = false;
   const cmpB = CMP.on ? PUL.videos.find(x => vKey(x) === CMP.b) : null; if (!cmpB) CMP.on = false;
   const what = v => (v.kg !== '' ? pl(v.kg) + ' kg × ' : '') + esc(v.reps) + (v.ocena ? ' · ocena ' + esc(v.ocena) : v.rpe !== '' ? ' · RPE ' + pl(v.rpe) : '') + (/FAIL/.test(v.typ) ? ' · nieudana' : '');
@@ -536,7 +537,7 @@ function renderFilmy(who){
   const win = WIN_MQ.matches && !!items;
   const who1 = who ? (PUL.clients.find(c => c.id === who) || {}).name || who : '';
   const sw = cur && list.length > 1 ? '<div class="vsw"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t"><b>Film ' + (ix + 1) + ' z ' + list.length + (cur.kom ? '' : ' · bez komentarza') + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span></div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button></div>' : '';
-  const view = cmpB ? cmpHtml(cur, cmpB) : cur ? '<div class="card">' + playerHtml(cur) + (CMP.pick ? cmpPickHtml(cur) : '') +
+  const view = cmpB ? cmpHtml(cur, cmpB) : cur ? '<div class="card">' + playerHtml(cur) + '<div id="pv-om"></div>' + (CMP.pick ? cmpPickHtml(cur) : '') +
     (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="wgtor" id="pv-tor"><summary>Tor sztangi i prędkość</summary><div id="pv-torb"></div><p class="row2" id="pv-tors" hidden><button class="b p" type="button" id="pv-torsave">Zapisz tor przy serii</button><span class="hint" id="pv-torm" role="status"></span></p></details><div id="pv-rap"></div>' +
       '<details class="wgtor szkd" id="pv-szk"' + (SKL[cur.file] && (SKL[cur.file].res || SKL[cur.file].busy) ? ' open' : '') + '><summary>Szkielet: kąt kolana i tułowia</summary><div id="pv-szkb"></div></details>' : '') +
     '<h2 class="mt14">' + esc(cur.name) + ' · ' + esc(cur.ex) + '</h2><p class="muted">' + esc(dowDm(cur.at)) + ' · tydz. ' + esc(cur.week) + ' · ' + esc(cur.day) + ' · seria ' + esc(cur.set) + ' · ' + what(cur) + (FB[cur.file] && FB[cur.file].size ? ' · plik ' + pl((FB[cur.file].size / 1048576).toFixed(FB[cur.file].size < 10485760 ? 1 : 0)) + ' MB' : '') + '</p>' +
@@ -665,7 +666,7 @@ function picMsg(fmt){
 }
 function playerHtml(v){
   const f = FB[v.file] || { st: 'load', pct: 0 };
-  const stage = f.st === 'ok' ? '<video id="pvv" src="' + esc(filmUrl(v.file)) + '" playsinline preload="auto"' + (VLOOP ? ' loop' : '') + '></video><canvas class="szk" id="pvs" aria-hidden="true"></canvas><canvas class="rys" id="pvc" aria-hidden="true"></canvas><span class="zoom" hidden></span><span class="buf" hidden>Wczytuję…</span><button class="fsb" type="button" data-pv="fs" aria-label="Pełny ekran">' + ik('full') + '</button>'
+  const stage = f.st === 'ok' ? '<video id="pvv" src="' + esc(filmUrl(v.file)) + '" playsinline preload="auto"' + (VLOOP ? ' loop' : '') + '></video><canvas class="szk" id="pvs" aria-hidden="true"></canvas><canvas class="rys" id="pvc" aria-hidden="true"></canvas><span class="zoom" hidden></span><span class="buf" hidden>Wczytuję…</span><span class="omrc" id="om-rc"' + (omRec(v) ? '' : ' hidden') + ' role="status">' + tFmt(omNow()) + '</span><button class="fsb" type="button" data-pv="fs" aria-label="Pełny ekran">' + ik('full') + '</button>'
     : f.st === 'err' ? '<div class="pmsg"><b>' + esc(f.err) + '</b>' + (f.more ? '<div class="more">' + f.more.map(x => '<span>' + esc(x) + '</span>').join('') + '</div>' : '') + '<span>' + (f.codec ? '' : '<button class="b" type="button" id="pv-retry">Spróbuj ponownie</button> ') + '<a class="b" target="_blank" rel="noopener" href="' + esc(v.link) + '">Otwórz na Dysku</a></span></div>'
     : '<div class="pmsg"><b>' + (f.pct ? 'Pobieram film…' : 'Łączę z Dyskiem…') + '</b><span class="ld"><b style="width:' + (f.pct || 0) + '%"></b></span></div>';
   const dis = f.st === 'ok' ? '' : ' disabled';
@@ -673,7 +674,7 @@ function playerHtml(v){
     '<div class="fst" id="pvf" hidden></div><div class="tl"><span id="pvt">0:00,0</span><div class="bar"><input type="range" id="pvr" min="0" max="1" step="0.01" value="0" aria-label="Chwila filmu"' + dis + '><span class="mk" id="pvm"></span></div><span id="pvd">–</span></div>' +
     '<div class="btns"><button class="ib" type="button" data-pv="back" aria-label="Klatka wstecz"' + dis + '>‹ klatka</button><button class="ib big" type="button" data-pv="play" aria-label="Odtwarzaj"' + dis + '>' + ik('play') + '</button><button class="ib" type="button" data-pv="fwd" aria-label="Klatka naprzód"' + dis + '>klatka ›</button><span class="sp"></span>' +
     '<div class="spd" role="group" aria-label="Prędkość">' + [[0.25, '¼×'], [0.5, '½×'], [1, '1×']].map(x => '<button class="ib" type="button" data-spd="' + x[0] + '" aria-pressed="' + (VSPD === x[0]) + '"' + dis + '>' + x[1] + '</button>').join('') + '</div>' +
-    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>' + ik('again') + '</button><button class="ib rysb" type="button" data-pv="draw" aria-pressed="' + (RYSON && f.st === 'ok') + '" title="Rysuj po filmie: linie, kąty, napisy"' + dis + '>' + ik('edit') + ' Rysuj</button><button class="ib szkb" type="button" data-pv="szk" aria-pressed="' + !!(SKL[v.file] && SKL[v.file].res && SKL[v.file].on) + '" title="Szkielet ruchu: kąt kolana i tułowia, liczony na tym urządzeniu"' + dis + '>' + ik('body') + ' Szkielet</button>' + (TL.cmpCands(PUL.videos, v).length ? '<button class="ib cmpb" type="button" data-pv="cmp" aria-pressed="' + (CMP.pick && CMP.a === vKey(v)) + '" title="Porównaj z innym filmem tego ćwiczenia"' + dis + '>' + ik('side') + ' Porównaj</button>' : '') + hq('filmy', 'klawisze i gesty w odtwarzaczu') + '<button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">' + ik('close') + '</button></div>' +
+    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>' + ik('again') + '</button><button class="ib rysb" type="button" data-pv="draw" aria-pressed="' + (RYSON && f.st === 'ok') + '" title="Rysuj po filmie: linie, kąty, napisy"' + dis + '>' + ik('edit') + ' Rysuj</button><button class="ib szkb" type="button" data-pv="szk" aria-pressed="' + !!(SKL[v.file] && SKL[v.file].res && SKL[v.file].on) + '" title="Szkielet ruchu: kąt kolana i tułowia, liczony na tym urządzeniu"' + dis + '>' + ik('body') + ' Szkielet</button>' + (OM_OK ? '<button class="ib omb" type="button" data-pv="om" aria-pressed="' + omRec(v) + '" title="Omówienie głosem: Twój głos i ruchy filmu dla klienta"' + dis + '>' + ik('mic') + (omRec(v) ? ' Nagrywam' : ' Omów') + '</button>' : '') + (TL.cmpCands(PUL.videos, v).length ? '<button class="ib cmpb" type="button" data-pv="cmp" aria-pressed="' + (CMP.pick && CMP.a === vKey(v)) + '" title="Porównaj z innym filmem tego ćwiczenia"' + dis + '>' + ik('side') + ' Porównaj</button>' : '') + hq('filmy', 'klawisze i gesty w odtwarzaczu') + '<button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">' + ik('close') + '</button></div>' +
     '<div class="rtb" id="pvrt" hidden></div>' +
     '<div class="hint tch">Powiększ dwoma palcami, przesuń jednym. Dwa dotknięcia = z powrotem 1×.</div></div></div>';
 }
@@ -736,6 +737,7 @@ function playerBind(v, redraw){
     if (k === 'fs') fs();
     if (k === 'draw' && rb) { rb.toggle(); if (RYSON) szkEdit(v, false); }
     if (k === 'szk') szkGo(v);
+    if (k === 'om') omBtn(v, vid);
     if (k === 'cmp') { CMP.pick = !(CMP.pick && CMP.a === vKey(v)); CMP.a = vKey(v); const c = TL.cmpCands(PUL.videos, v); if (!c.some(x => vKey(x.v) === CMP.b)) CMP.b = c.length ? vKey(c[0].v) : ''; redraw(); } });
   pv.querySelectorAll('[data-spd]').forEach(b => b.onclick = () => { VSPD = Number(b.dataset.spd); vid.playbackRate = VSPD; pv.querySelectorAll('[data-spd]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
   // powiększanie: dwa palce = skala, jeden palec przy powiększeniu = przesunięcie, dwa dotknięcia = 1×; na komputerze kółko myszy
@@ -752,6 +754,7 @@ function playerBind(v, redraw){
   st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
   st.addEventListener('wheel', e => { e.preventDefault(); Z.s *= e.deltaY < 0 ? 1.15 : 1 / 1.15; apply(); }, { passive: false });
   PVK.v = vid; PVK.step = step; PVK.fs = fs; PVK.rb = rb;
+  omBind(v, vid);
   tick();
 }
 /* Rysunki trenera na filmie (30.11.2026, docs/zmiany/2026-11-30-rysowanie-film.md): „✎ Rysuj” w odtwarzaczu Filmów.
@@ -766,11 +769,12 @@ function rysBind(v, pv, vid, st){
   const saved = () => TL.rysText({ items: v.rysD }) === TL.rysText(v.rys);
   const stop = RYS.stopper(vid, () => v.rysD);
   const ed = RYS.editor(cv, { time: () => vid.currentTime, items: v.rysD, gest: st, paused: () => vid.paused, pause: () => vid.pause(),
-    onChange: () => { SV.ok = false; SV.err = ''; tb(); marks(); } });
+    list: () => omRec(v) ? omSt(v).items : v.rysD, onOp: (k, it) => omOp(v, k, it),
+    onChange: () => { if (!omRec(v)) { SV.ok = false; SV.err = ''; } tb(); marks(); } });
   PVK.rys = () => v.rysD; PVK.ed = ed;
   const tb = () => { tbar.hidden = !RYSON; if (!RYSON) return;
-    const n = v.rysD.length, dirty = !saved();
-    const msg = SV.err ? '<span class="err">' + esc(SV.err) + '</span>' : SV.busy ? 'Zapisuję…'
+    const n = v.rysD.length, dirty = !saved() && !omRec(v), om = omRec(v);
+    const msg = om ? 'Nagrywasz omówienie: rysunki trafiają do nagrania (klient zobaczy je w tej chwili Twojego głosu), nie do stałych rysunków filmu.' : SV.err ? '<span class="err">' + esc(SV.err) + '</span>' : SV.busy ? 'Zapisuję…'
       : dirty ? pl(n) + ' ' + (n === 1 ? 'rysunek' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'rysunki' : 'rysunków') + ' · <b>niezapisane</b>'
       : SV.ok ? '✓ Zapisane. Klient zobaczy je na filmie, a film zatrzyma się na każdym.'
       : n ? pl(n) + ' zapisane · klient je widzi' : 'Wybierz narzędzie i rysuj po klatce.';
@@ -816,14 +820,16 @@ function rysBind(v, pv, vid, st){
   };
   vid.addEventListener('loadedmetadata', thumbs);
   const R = {
-    paint: () => ed.draw(),
-    tick(){ if (!ed.on) stop(); ed.draw();
+    paint: () => { if (!omSt(v).play) ed.draw(); },
+    refresh(){ ed.reset(); tb(); },
+    tick(){ if (omSt(v).play) return; if (!ed.on && !omRec(v)) stop(); ed.draw();
       if (!strip.hidden && vid.duration) { const bs = strip.querySelectorAll('[data-ft]'), w = vid.duration / (bs.length || 1);
         bs.forEach((b, i) => b.setAttribute('aria-current', vid.currentTime >= i * w && vid.currentTime < (i + 1) * w)); } },
     toggle(){ RYSON = !RYSON; pv.classList.toggle('draw', RYSON); ed.on = RYSON;
       pv.querySelector('[data-pv="draw"]').setAttribute('aria-pressed', RYSON); if (RYSON) vid.pause(); tb(); thumbs(); },
   };
   ed.on = RYSON; tb(); thumbs();
+  PVK.rb = R;
   return R;
 }
 const PVK = {};                                   // klawiatura w widoku Filmy
@@ -844,6 +850,213 @@ function marks(){
   m.innerHTML += TL.rysTimes(PVK.rys ? PVK.rys() : []).filter(s => s <= vid.duration).map(s => '<button class="rm" type="button" style="left:' + (s / vid.duration * 100) + '%" data-seek="' + s + '" aria-label="Rysunek ' + tFmt(s, true) + '" title="Rysunek ' + tFmt(s, true) + '"></button>').join('');
   m.querySelectorAll('[data-seek]').forEach(b => b.onclick = () => { vid.pause(); vid.currentTime = Number(b.dataset.seek); });
 }
+/* ---------- Omówienie filmu głosem (8.12.2026, część 2: nagrywanie w panelu; docs/zmiany/2026-12-08-omowienie-panel.md) ----------
+ * „Omów” w odtwarzaczu: głos z mikrofonu (MediaRecorder: AAC w MP4 na iPadzie, Opus w Chrome / Edge) i scenariusz ruchów filmu
+ * (TL.omAdd: odtwarzanie, pauza, przewinięcie, tempo, rysunki z „Rysuj” w czasie nagrania). Odsłuch = RYS.omPlay (zegarem głos,
+ * jak u klienta). „Wyślij do klienta”: trOmowienieWgraj (sesja resumable w folderze serii) → plik → trOmowienie (Log.omowienie,
+ * linia „🎙 Omówienie m:ss” w komentarzu). Stan tylko w pamięci strony: przeładowanie gubi niewysłane nagranie. */
+const OM_OK = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+const OMS = {};                                   // vKey → {st: ask | rec | pause | stop | done | send | ok, ev, items, dur, blob, url, kom, err, pct, play, au}
+const OMA = {};                                   // id pliku głosu → adres blob (zapisane omówienie pobrane z Dysku)
+let OMX = null, OM_WHO = '';                      // OMX = trwające nagranie: {k, v, rec, stream, ac, an, acc, t0, timer}
+const omSt = v => OMS[vKey(v)] || {};
+const omRec = v => !!(OMX && OMX.k === vKey(v));                       // nagrywanie (także zatrzymane pauzą)
+const omNow = () => OMX ? OMX.acc + (OMX.t0 ? (performance.now() - OMX.t0) / 1000 : 0) : 0;
+const omMB = b => pl((b / 1048576).toFixed(b < 1048576 ? 2 : 1)) + ' MB';
+/** ruch filmu w czasie nagrania (zdarzenia <video> i rysunki); w pauzie nagrania ruchy filmu nie wchodzą, rysunki tak (pokażą się po wznowieniu) */
+function omAddEv(v, e, any){
+  const s = omSt(v); if (!omRec(v) || (!any && s.st !== 'rec')) return;
+  if (!TL.omAdd(s.ev, Object.assign({ t: omNow() }, e))) s.full = true;
+  omList(v);
+}
+const omOp = (v, k, it) => omAddEv(v, k === 'draw' ? { k, i: it } : { k }, true);
+/** stan filmu na początku (i po wznowieniu): tempo, pozycja, odtwarzanie */
+const omSnap = (v, vid) => { omAddEv(v, { k: 'rate', r: vid.playbackRate }); omAddEv(v, vid.paused ? { k: 'pause', at: vid.currentTime } : { k: 'play', at: vid.currentTime, r: vid.playbackRate }); };
+function omBind(v, vid){
+  const s = omSt(v);
+  if (s.play) omPlayStop(v);                       // nowy odtwarzacz po przerysowaniu: odsłuch od nowa
+  vid.addEventListener('play', () => omAddEv(v, { k: 'play', at: vid.currentTime, r: vid.playbackRate }));
+  vid.addEventListener('pause', () => omAddEv(v, { k: 'pause', at: vid.currentTime }));
+  vid.addEventListener('seeking', () => omAddEv(v, { k: 'seek', at: vid.currentTime }));
+  vid.addEventListener('ratechange', () => omAddEv(v, { k: 'rate', r: vid.playbackRate }));
+  omDraw(v);
+}
+function omBtn(v, vid){
+  if (omRec(v)) return omStop(true);
+  const s = omSt(v);
+  if (s.st === 'done' || s.st === 'send') { const b = $('#pv-om'); if (b) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  omStart(v, vid);
+}
+async function omStart(v, vid){
+  if (OMX) return;
+  if (omSt(v).play) omPlayStop(v);
+  const k = vKey(v), s = OMS[k] = { st: 'ask', ev: [], items: [], kom: true };
+  omDraw(v);
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { s.st = ''; s.err = e && e.name === 'NotAllowedError' ? 'Brak zgody na mikrofon. Zezwól na mikrofon dla tej strony (Safari na iPadzie: „aA” w pasku adresu → Ustawienia witryny → Mikrofon) i spróbuj jeszcze raz.' : 'Mikrofon nie działa' + (e && e.message ? ': ' + e.message : '.'); return omDraw(v); }
+  const mime = TL.omMime(m => MediaRecorder.isTypeSupported(m));
+  let rec;
+  try { rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); }
+  catch (e) { stream.getTracks().forEach(t => t.stop()); s.st = ''; s.err = 'Ta przeglądarka nie nagrywa dźwięku.'; return omDraw(v); }
+  const chunks = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  rec.onstop = () => {
+    if (s.drop) return;
+    const type = (rec.mimeType || mime || chunks[0] && chunks[0].type || 'audio/mp4');
+    s.blob = new Blob(chunks, { type }); s.url = URL.createObjectURL(s.blob); s.st = s.blob.size ? 'done' : '';
+    if (!s.blob.size) s.err = 'Nagranie jest puste. Sprawdź mikrofon i spróbuj jeszcze raz.';
+    omDraw(v);
+  };
+  OMX = { k, v, rec, stream, acc: 0, t0: performance.now() };
+  try { const AC = window.AudioContext || window.webkitAudioContext, ac = new AC(), an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(stream).connect(an); if (ac.resume) ac.resume().catch(() => {}); OMX.ac = ac; OMX.an = an; } catch (e) {}
+  rec.start(1000); s.st = 'rec';
+  omSnap(v, vid);
+  OMX.timer = setInterval(() => { if (omNow() >= TL.OM.max) omStop(true); else omTick(); }, 100);
+  omUi(v);
+}
+/** pauza i wznowienie nagrania (po wznowieniu zapisuje się stan filmu, bo w pauzie mogłeś go przewinąć) */
+function omPause(v){
+  if (!omRec(v)) return; const s = omSt(v), r = OMX.rec;
+  if (s.st === 'rec') { OMX.acc = omNow(); OMX.t0 = 0; try { r.pause(); } catch (e) {} s.st = 'pause'; }
+  else { try { r.resume(); } catch (e) {} OMX.t0 = performance.now(); s.st = 'rec'; const vid = $('#pvv'); if (vid) omSnap(v, vid); }
+  omUi(v);
+}
+/** koniec nagrania: keep = zostaje do odsłuchu i wysłania, inaczej przepada */
+function omStop(keep){
+  const X = OMX; if (!X) return; OMX = null;
+  const s = OMS[X.k] || {}, dur = Math.min(TL.OM.max, Math.round((X.acc + (X.t0 ? (performance.now() - X.t0) / 1000 : 0)) * 10) / 10);
+  clearInterval(X.timer);
+  if (keep) { s.dur = dur; s.ev = (s.ev || []).filter(e => e.t <= dur); s.st = 'stop'; } else { s.drop = true; delete OMS[X.k]; }
+  try { X.rec.stop(); } catch (e) {}
+  X.stream.getTracks().forEach(t => t.stop());
+  if (X.ac) X.ac.close().catch(() => {});
+  omUi(X.v);
+}
+/** po zmianie stanu nagrania: przycisk w odtwarzaczu, wskaźnik na filmie, narzędzia rysowania, pole omówienia */
+function omUi(v){
+  const b = document.querySelector('.pv [data-pv="om"]'), rc = $('#om-rc'), on = omRec(v);
+  if (b && document.querySelector('.pv').dataset.file === v.file) { b.setAttribute('aria-pressed', on); b.innerHTML = ik('mic') + (on ? ' Nagrywam' : ' Omów'); }
+  if (rc) { rc.hidden = !on; rc.classList.toggle('ps', omSt(v).st === 'pause'); }
+  if (PVK.rb) PVK.rb.refresh();
+  omDraw(v); omTick();
+}
+function omTick(){
+  if (!OMX) return;
+  const t = tFmt(omNow()), a = $('#om-t'), rc = $('#om-rc'), lv = $('#om-lv');
+  if (a) a.textContent = t; if (rc) rc.textContent = t;
+  if (lv && OMX.an) { const d = new Uint8Array(OMX.an.fftSize); OMX.an.getByteTimeDomainData(d); let q = 0; for (let i = 0; i < d.length; i++) q += (d[i] - 128) * (d[i] - 128);
+    lv.style.width = (OMS[OMX.k] && OMS[OMX.k].st === 'rec' ? Math.min(100, Math.round(Math.sqrt(q / d.length) * 3)) : 0) + '%'; }
+}
+const omLis = ev => '<ol class="oml">' + ev.map(e => { const l = TL.omLabel(e); return '<li><span class="t">' + tFmt(e.t) + '</span><span class="i">' + (l[0] ? ik(l[0]) : '') + '</span><span>' + esc(l[1]) + '</span></li>'; }).join('') + '</ol>';
+function omList(v){
+  const s = omSt(v), l = $('#om-l'), n = $('#om-n'); if (!l || !s.ev) return;
+  n.textContent = s.ev.length; l.innerHTML = omLis(s.ev.slice(-8).reverse());
+  const f = $('#om-full'); if (f) f.hidden = !s.full;
+}
+function omHtml(v){
+  const s = omSt(v), om = TL.omParse(v.om), err = s.err ? '<p class="err" role="alert">' + esc(s.err) + '</p>' : '';
+  if (s.st === 'ask') return '<section class="om"><p class="hint" role="status">' + ik('mic') + ' Łączę z mikrofonem… Jeśli przeglądarka zapyta, zezwól.</p></section>';
+  if (s.st === 'rec' || s.st === 'pause') return '<section class="om rec" aria-label="Omówienie dla klienta"><h3>Omówienie dla klienta</h3>' +
+    '<div class="omh"><b class="omt" id="om-t">' + tFmt(omNow()) + '</b><span class="muted">z ' + tFmt(TL.OM.max) + '</span><span class="omlv" aria-hidden="true"><i id="om-lv"></i></span></div>' +
+    '<p class="hint">' + (s.st === 'pause' ? 'Nagrywanie zatrzymane. Wznów, kiedy chcesz mówić dalej.' : 'Nagrywa się Twój głos i to, co robisz z filmem: pauzy, przewijanie, tempo i rysunki („Rysuj”). Twarzy nie nagrywamy.') + '</p>' +
+    '<div class="row2">' + (OMX && OMX.rec.pause ? '<button class="b" type="button" data-om="pause">' + (s.st === 'pause' ? ik('mic') + ' Wznów' : ik('pause') + ' Pauza') + '</button>' : '') + '<span class="sp"></span><button class="b p" type="button" data-om="stop">' + ik('stop') + ' Zakończ</button></div>' +
+    '<div class="eb mt8">Zapisane ruchy · <span id="om-n">' + s.ev.length + '</span></div><div id="om-l">' + omLis(s.ev.slice(-8).reverse()) + '</div>' +
+    '<p class="err" id="om-full"' + (s.full ? '' : ' hidden') + '>Limit ' + TL.OM.ev + ' ruchów: dalsze ruchy filmu nie zapiszą się. Zakończ i nagraj resztę osobno.</p>' +
+    '<button class="b q mt8" type="button" data-om="drop">' + ik('close') + (s.dropAsk ? ' Na pewno? Nagranie przepadnie' : ' Przerwij bez zapisu') + '</button></section>';
+  if (s.st === 'stop') return '<section class="om"><p class="hint" role="status">Kończę nagranie…</p></section>';
+  if (s.st === 'done' || s.st === 'send') { const dis = s.st === 'send' ? ' disabled' : '';
+    return '<section class="om" aria-label="Omówienie dla klienta"><h3>Omówienie · ' + tFmt(s.dur) + '</h3>' +
+      '<div class="row2"><button class="b" type="button" data-om="play"' + dis + '>' + (s.play ? ik('pause') + ' Zatrzymaj' : ik('play') + ' Odsłuchaj z ruchami') + '</button><span class="mono" id="om-pt">' + tFmt(s.play ? s.au.currentTime : 0) + ' / ' + tFmt(s.dur) + '</span></div>' +
+      '<p class="hint">Tak zobaczy to klient: film z tymi samymi ruchami i rysunkami, w tej samej chwili Twojego głosu.</p>' +
+      '<div class="eb mt8">Ruchy · ' + s.ev.length + '</div>' + omLis(s.ev) +
+      '<p class="hint">Plik głosu: ' + omMB(s.blob.size) + ' (' + esc(String(s.blob.type || '').split(';')[0] || 'dźwięk') + ')</p>' +
+      '<label class="pnx"><input type="checkbox" id="om-kom"' + (s.kom ? ' checked' : '') + dis + '><span><b>Też jako komentarz do serii ' + esc(v.set) + '</b> (linia „🎙 Omówienie ' + tFmt(s.dur) + '”: klient dostaje znacznik NOWE i mail wieczorem)</span></label>' +
+      (s.st === 'send' ? '<div class="wgpg" role="status"><span class="ld"><b style="width:' + (s.pct || 0) + '%"></b></span>' + esc(s.msg || '') + '</div>' : '') + err +
+      '<div class="row2"><button class="b" type="button" data-om="again"' + dis + '>' + ik('again') + ' Od nowa</button><span class="sp"></span><button class="b p" type="button" data-om="send"' + dis + '>' + (s.st === 'send' ? 'Wysyłam…' : 'Wyślij do klienta') + '</button></div></section>'; }
+  const ok = s.st === 'ok' ? '<p class="saved" role="status">✓ Wysłane. Klient zobaczy omówienie przy tej serii' + (s.kom ? ', a w komentarzu linię „🎙 Omówienie”.' : '.') + '</p>' : '';
+  if (!om) return ok || err ? '<section class="om">' + ok + err + '</section>' : '';
+  return '<section class="om" aria-label="Zapisane omówienie"><div class="omh2"><b>' + ik('mic') + ' Omówienie ' + tFmt(om.dur) + '</b><span class="muted">' + om.ev.length + ' ' + (om.ev.length === 1 ? 'ruch' : om.ev.length % 10 >= 2 && om.ev.length % 10 <= 4 && (om.ev.length % 100 < 10 || om.ev.length % 100 >= 20) ? 'ruchy' : 'ruchów') + (om.at ? ' · ' + esc(dowDm(om.at.slice(0, 10))) : '') + '</span></div>' + ok +
+    '<div class="row2"><button class="b" type="button" data-om="splay"' + (s.busy ? ' disabled' : '') + '>' + (s.play ? ik('pause') + ' Zatrzymaj' : s.busy ? 'Pobieram…' : ik('play') + ' Odsłuchaj z ruchami') + '</button><span class="mono" id="om-pt">' + (s.play ? tFmt(s.au.currentTime) + ' / ' + tFmt(om.dur) : '') + '</span><span class="sp"></span>' +
+    '<button class="b q" type="button" data-om="del"' + (s.busy ? ' disabled' : '') + '>' + ik('trash') + (s.delAsk ? ' Na pewno usunąć?' : ' Usuń') + '</button></div>' + err +
+    '<p class="hint">Nowe nagranie („Omów” przy filmie) zastąpi to, a stary plik głosu trafi do kosza Dysku.</p></section>';
+}
+function omDraw(v){
+  const box = $('#pv-om'), pv = document.querySelector('.pv'); if (!box || !pv || pv.dataset.file !== v.file || VSEL !== vKey(v)) return;
+  box.innerHTML = omHtml(v);
+  const s = omSt(v), k = vKey(v);
+  box.querySelectorAll('[data-om]').forEach(b => b.onclick = async () => { const a = b.dataset.om, vid = $('#pvv');
+    if (a === 'pause') omPause(v);
+    if (a === 'stop') omStop(true);
+    if (a === 'drop') { if (s.dropAsk) omStop(false); else { s.dropAsk = true; omDraw(v); } }
+    if (a === 'again') { if (s.play) omPlayStop(v); if (s.url) URL.revokeObjectURL(s.url); delete OMS[k]; if (vid) omStart(v, vid); }
+    if (a === 'play') omPlayGo(v, s.url, s.ev, s.dur);
+    if (a === 'send') omSend(v);
+    if (a === 'splay') { const om = TL.omParse(v.om); if (!om) return; if (s.play) return omPlayStop(v);
+      const S = OMS[k] = OMS[k] || {};
+      if (!OMA[om.f]) { S.busy = true; S.err = ''; omDraw(v);
+        try { const r = await filmGet(om.f, 'alt=media'); if (!r.ok) throw new Error(r.status === 404 ? 'Nagrania nie ma już na Dysku.' : 'Dysk nie oddał nagrania (' + r.status + ').'); OMA[om.f] = URL.createObjectURL(await r.blob()); }
+        catch (e) { S.err = e.message; }
+        S.busy = false; }
+      if (OMA[om.f]) omPlayGo(v, OMA[om.f], om.ev, om.dur); else omDraw(v); }
+    if (a === 'del') { if (!s.delAsk) { (OMS[k] = OMS[k] || {}).delAsk = true; return omDraw(v); }
+      const S = OMS[k]; S.busy = true; S.delAsk = false; S.err = ''; omDraw(v);
+      try { const r = await guard(api('trOmowienie', v.id, v.week, v.day, v.order, v.set, '')); v.om = r.om; omKomSet(v, r.kom); delete OMS[k]; }
+      catch (e) { S.busy = false; if (!e.auth) S.err = e.message; }
+      omDraw(v); } });
+  const kb = $('#om-kom'); if (kb) kb.onchange = () => { s.kom = kb.checked; };
+}
+/** komentarz trenera po zapisie omówienia (serwer dopisał albo zdjął linię „🎙 Omówienie”) */
+function omKomSet(v, kom){
+  if (kom === null || kom === undefined) return;
+  const k = vKey(v); v.komT = kom; v.kom = [v.komD, v.komT].filter(Boolean).join('\n'); if (kom) KEEP[k] = true;
+  if (KF[k]) delete KF[k].text;
+  if (VSEL === k && $('#kfw')) komFilmDraw(v, OM_WHO);
+}
+/** odsłuch z ruchami: głos gra, film i rysunki idą za scenariuszem (RYS.omPlay, to samo co u klienta) */
+function omPlayGo(v, url, ev, dur){
+  const vid = $('#pvv'), cv = $('#pvc'), s = OMS[vKey(v)] = OMS[vKey(v)] || {}; if (!vid || !url) return;
+  if (s.play) return omPlayStop(v);
+  const au = s.au && s.au._u === url ? s.au : new Audio(url); au._u = url; s.au = au;
+  if (au.ended || au.currentTime >= dur - 0.05) au.currentTime = 0;
+  vid.pause();
+  s.play = RYS.omPlay(vid, au, cv, ev, { loop: VLOOP, onTick: t => { const p = $('#om-pt'); if (p) p.textContent = tFmt(t) + ' / ' + tFmt(dur); } });
+  au.onended = () => omPlayStop(v, true);
+  au.play().catch(e => { s.err = 'Nie mogę odtworzyć nagrania: ' + e.message; omPlayStop(v); });
+  omDraw(v);
+}
+function omPlayStop(v, end){
+  const s = omSt(v); if (!s.play) return;
+  s.play.stop(); s.play = null; if (s.au) { s.au.pause(); if (end) s.au.currentTime = 0; }
+  if (PVK.rb) PVK.rb.paint();
+  omDraw(v);
+}
+async function omSend(v){
+  const k = vKey(v), s = OMS[k]; if (!s || !s.blob) return;
+  if (s.play) omPlayStop(v);
+  const mime = s.blob.type || 'audio/mp4', om = f => ({ v: 1, f: f, dur: s.dur, mime: mime, at: new Date().toISOString(), ev: s.ev });
+  if (JSON.stringify(om('x'.repeat(44))).length > TL.OM.len) { s.err = 'Omówienie ma za dużo rysunków odręcznych (limit ' + pl(TL.OM.len) + ' znaków). Nagraj je krócej albo z mniejszą liczbą kresek piórem.'; return omDraw(v); }
+  Object.assign(s, { st: 'send', pct: 0, err: '', msg: 'Łączę z Dyskiem…' }); omDraw(v);
+  const show = p => { s.pct = Math.round(p * 100); s.msg = 'Wysyłam nagranie na Dysk: ' + s.pct + '% z ' + omMB(s.blob.size); const b = document.querySelector('#pv-om .ld b'), t = document.querySelector('#pv-om .wgpg'); if (b) { b.style.width = s.pct + '%'; t.lastChild.textContent = s.msg; } };
+  try {
+    const up = await guard(api('trOmowienieWgraj', v.id, { fileName: 'omowienie' + TL.omExt(mime), mimeType: mime, size: s.blob.size, origin: location.origin,
+      week: v.week, day: v.day, order: v.order, set: v.set, name: v.ex, date: v.at }));
+    let from = 0, link = '';
+    while (from < s.blob.size && !link) {
+      const end = Math.min(from + WG_CHUNK, s.blob.size), a = from;
+      const r = await vqPut(up.url, s.blob.slice(a, end), 'bytes ' + a + '-' + (end - 1) + '/' + s.blob.size, q => show((a + q * (end - a)) / s.blob.size));
+      if (r.done) link = r.link; from = end;
+    }
+    const f = (/\/d\/([\w-]+)/.exec(link) || [])[1];
+    if (!f) throw new Error('Dysk nie potwierdził zapisu nagrania.');
+    s.msg = 'Zapisuję przy serii…'; omDraw(v);
+    const r = await guard(api('trOmowienie', v.id, v.week, v.day, v.order, v.set, om(f), { kom: s.kom }));
+    OMA[f] = s.url; v.om = r.om; omKomSet(v, r.kom);
+    OMS[k] = { st: 'ok', kom: s.kom };
+  } catch (e) { if (e.auth) { s.st = 'done'; return; } s.st = 'done'; s.err = 'Nie udało się: ' + e.message + ' Nagranie zostaje tutaj, możesz spróbować jeszcze raz.'; }
+  omDraw(v);
+}
+window.addEventListener('hashchange', () => { if (OMX && !location.hash.startsWith('#filmy')) omStop(true); });   // poza Filmami mikrofon się wyłącza, nagranie czeka
 /* Ta sama uwaga do kilku serii (29.11.2026, docs/zmiany/2026-11-29-ta-sama-uwaga-filmy.md): inne serie tego ćwiczenia z filmem
  * w tej jednostce (te same klient, tydzień, jednostka, numer ćwiczenia) jako pigułki; bez komentarza zaznaczone od razu.
  * Zapis: trKomentarzFilm z „also”: ta seria cały tekst, inne bez linii z chwilą (TL.komShared), dopisane pod istniejącym. */

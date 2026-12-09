@@ -149,6 +149,13 @@ Sekcja „Szkielet: kąt kolana i tułowia” pod odtwarzaczem, jak „Tor sztan
 - Bez oceny w punktach i bez koloru tła całej kontroli: kolor tylko w kropce, słowie i wyróżnionej wartości.
 - Przycisk „Szkic AI: 3 rzeczy na następny trening” jak inne szkice AI (`.b.ai` z iskrą `SPARK`); po szkicu karta `.rai` (tło `--surface-2`) z „Wstaw do komentarza” (główny), „Krócej” (zwykły), „Odrzuć” (cichy). „Wstaw tabelę do wniosków” = zwykły z kłódką. Nic nie zapisuje się samo.
 
+## Omówienie filmu głosem (panel)
+
+- W odtwarzaczu Filmów przycisk zwykły „Omów” (ikona `mic`), tylko gdzie przeglądarka ma mikrofon i `MediaRecorder`. W czasie nagrania ten sam przycisk „Nagrywam” na tle `--bad` (kończy nagranie), a na filmie pigułka `.omrc` „● 0:47” (`--bad`, font mono; w pauzie kwadrat zamiast kropki).
+- Pole `.om` (tło `--surface-2`, róg `--rc`) pod odtwarzaczem, w szerokim oknie filmu na górze prawej kolumny. Nagrywanie: nagłówek „Omówienie dla klienta”, duży licznik `.omt` (mono, `--bad`) „z 3:00”, pasek głośności `.omlv` (`--ok`), jedno zdanie, „Pauza” (zwykły) i „Zakończ” (główny), „Zapisane ruchy · n” (ostatnie 8, najnowsze na górze), „Przerwij bez zapisu” (cichy, drugie dotknięcie).
+- Po nagraniu: „Omówienie · 2:14”, „Odsłuchaj z ruchami” (zwykły) z czasem, lista ruchów `.oml` (czas mono, ikona, opis słowami), rozmiar pliku, pole „Też jako komentarz do serii n” (domyślnie zaznaczone), „Od nowa” (zwykły) i „Wyślij do klienta” (główny).
+- Zapisane omówienie: „🎙 Omówienie 2:14 · n ruchów · dzień”, „Odsłuchaj z ruchami”, „Usuń” (cichy, drugie dotknięcie). Rysunki z „Rysuj” w czasie nagrania należą do nagrania, nie do stałych rysunków filmu (komunikat w pasku narzędzi).
+
 ## Duży film
 
 - Okno kamery (`openCam`) przed wysyłką filmu ≥ 300 MB (lib `FILM_BIG`, `filmBig`) pokazuje kartę `.bigf` w `#cam-big`: tło `--surface-2`, kreska z lewej `--warn` (ponad 1 GB `.over` = `--bad`), nagłówek „Duży film: 640 MB · 1:12 min” (lib `filmSize`, `filmTime`; długość z nagłówka pliku), jedno zdanie, rozwijane „Jak przyciąć film” (iPhone, Android, 1080p zamiast 4K; ponad 1 GB otwarte od razu) i przyciski „Wyślij taki” (główny) + „Wybierz inny film” (zwykły, etykieta pola pliku). Na czas karty „Nagraj film” i „Wybierz film z telefonu” są schowane, żeby na ekranie był jeden główny przycisk. Ponad 1 GB bez „Wyślij”, „Wybierz inny film” staje się główny.
