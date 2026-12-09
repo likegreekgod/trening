@@ -1571,6 +1571,48 @@ test('zakres powtórzeń, łatwiejsza wersja i rodzaj obciążenia (30.11.2026)'
     [true, true, false, true, false, false]);
 });
 
+test('omówienie filmu głosem (8.12): omMime, omAdd (łączenie przewinięć, limit), omState (pozycja filmu w chwili głosu), omLabel, omParse', () => {
+  assert.equal(L.omMime(m => m === 'audio/webm;codecs=opus'), 'audio/webm;codecs=opus');
+  assert.equal(L.omMime(m => /mp4/.test(m)), 'audio/mp4');                                   // Safari: AAC w MP4 przed Opus
+  assert.equal(L.omMime(() => { throw new Error('x'); }), '');
+  assert.deepEqual(['audio/mp4', 'audio/webm;codecs=opus', 'audio/ogg'].map(L.omExt), ['.m4a', '.webm', '.ogg']);
+  const ev = [];
+  L.omAdd(ev, { t: 0, k: 'rate', r: 1 }); L.omAdd(ev, { t: 0, k: 'pause', at: 1.234 });
+  [0.5, 0.6, 0.7, 0.75].forEach((t, i) => L.omAdd(ev, { t, k: 'seek', at: 2 + i }));                  // suwak: jeden ruch co 0,3 s
+  L.omAdd(ev, { t: 0.9, k: 'seek', at: 6 });
+  assert.deepEqual(ev.filter(e => e.k === 'seek'), [{ t: 0.5, k: 'seek', at: 5 }, { t: 0.9, k: 'seek', at: 6 }]);
+  assert.equal(ev[1].at, 1.23);
+  L.omAdd(ev, { t: 1, k: 'play', at: 6, r: 0.5 });
+  L.omAdd(ev, { t: 1.1, k: 'rate', r: 0.5 });                                                       // to samo tempo: bez nowego ruchu
+  L.omAdd(ev, { t: 3, k: 'rate', r: 1 });
+  L.omAdd(ev, { t: 4, k: 'draw', i: { k: 'line', c: 0, w: 4, t: 7.5, d: 1.5, p: [[0, 0], [1, 1]] } });
+  L.omAdd(ev, { t: 5, k: 'pause', at: 8 });
+  assert.deepEqual(ev.map(e => e.k), ['rate', 'pause', 'seek', 'seek', 'play', 'rate', 'draw', 'pause']);
+  assert.deepEqual(L.omState(ev, 0.2), { at: 1.23, paused: true, r: 1, items: [] });
+  assert.equal(L.omState(ev, 0.95).at, 6);
+  assert.deepEqual(L.omState(ev, 2), { at: 6.5, paused: false, r: 0.5, items: [] });             // ½×: sekunda głosu = pół sekundy filmu
+  assert.equal(L.omState(ev, 4).at, 8);                                                             // od 3 s tempo 1×: 7 + 1
+  assert.equal(L.omState(ev, 4).items.length, 1);
+  assert.deepEqual(L.omState(ev, 9), { at: 8, paused: true, r: 1, items: ev[6].i ? [ev[6].i] : [] });
+  assert.equal(L.omState(ev, 4, 7.6).at, 7.6);                                                     // koniec filmu
+  assert.ok(Math.abs(L.omState(ev, 4, 7.6, true).at - 0.4) < 1e-9);                                // pętla
+  const und = ev.concat([{ t: 6, k: 'undo' }]), clr = ev.concat([{ t: 6, k: 'seek', at: 9.5 }, { t: 6.1, k: 'clear' }]);
+  assert.equal(L.omState(und, 7).items.length, 0);
+  assert.equal(L.omState(clr, 7).items.length, 1, 'rysunek z 7,5 s (widać 1,5 s) nie jest widoczny w 9,5 s, więc „usuń z tej chwili” go nie zdejmuje');
+  const vis = ev.concat([{ t: 6, k: 'seek', at: 7.6 }, { t: 6.5, k: 'clear' }]);
+  assert.equal(L.omState(vis, 7).items.length, 0);
+  // limit ruchów
+  const full = []; for (let i = 0; i < L.OM.ev; i++) assert.ok(L.omAdd(full, { t: i, k: i % 2 ? 'pause' : 'seek', at: i }));
+  assert.equal(L.omAdd(full, { t: 1e4, k: 'pause', at: 1 }), false); assert.equal(full.length, L.OM.ev);
+  assert.deepEqual(L.omLabel({ k: 'pause', at: 12.34 }), ['pause', 'pauza na 0:12,3']);
+  assert.deepEqual(L.omLabel({ k: 'rate', r: 0.25 }), ['', 'tempo ¼×']);
+  assert.deepEqual(L.omLabel({ k: 'draw', i: { k: 'text', s: 'kolana' } }), ['edit', 'rysunek: napis „kolana”']);
+  assert.deepEqual(L.omLabel({ k: 'play', at: 61, r: 0.5 }), ['play', 'odtwarzanie od 1:01,0, ½×']);
+  assert.equal(L.omParse(''), null); assert.equal(L.omParse('{zle'), null); assert.equal(L.omParse('{"f":"a","dur":0}'), null);
+  assert.deepEqual(L.omParse('{"v":1,"f":"abc","dur":12.5,"mime":"audio/mp4","at":"2026-12-08T20:00:00Z","ev":[{"t":0,"k":"pause","at":1}]}'),
+    { f: 'abc', dur: 12.5, mime: 'audio/mp4', at: '2026-12-08T20:00:00Z', ev: [{ t: 0, k: 'pause', at: 1 }] });
+});
+
 test('rysunki trenera (30.11): rysNorm, rysAt, kąty, prosta / okrąg z odręcznej kreski, linie w komentarzach', () => {
   const n = L.rysNorm(JSON.stringify({ v: 1, items: [{ k: 'vert', t: 2.04, p: [[0.5, 0.8], [0.6, 0.7], [0, 0]] }, { k: 'circle', t: 4, d: 0, p: [[0.5, 0.5], [0.6, 0.5]] }, { k: 'pen', p: [[0.1, 0.1]] }] })).items;
   assert.deepEqual(n.map(x => [x.k, x.t, x.d, x.p.length]), [['vert', 2, 1.5, 2], ['circle', 4, 0, 2]]);

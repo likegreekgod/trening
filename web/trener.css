@@ -734,6 +734,24 @@ svg.path .plumb{stroke:var(--olive);stroke-dasharray:3 4;stroke-width:1}svg.path
 .szwp{margin:10px 0 4px}.szwp > div{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
 .szwp .mono{white-space:nowrap}
 /* Raport z filmu (8.12, docs/zmiany/2026-12-08-raport-z-filmu.md): pod „Tor sztangi i prędkość”, kontrole powtórzenie po powtórzeniu */
+/* omówienie filmu głosem (8.12, docs/zmiany/2026-12-08-omowienie-panel.md): przycisk „Omów”, wskaźnik na filmie, pole nagrania pod odtwarzaczem
+   (na szerokim oknie filmu prawa kolumna na górze) */
+.pv .ib.omb[aria-pressed=true]{background:var(--bad);color:var(--surface);border-color:var(--bad)}
+.pv .omrc{position:absolute;top:10px;right:62px;background:var(--bad);color:var(--surface);font:700 14px/1 var(--f-mono);padding:8px 12px;border-radius:999px;pointer-events:none}
+.pv .omrc::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:currentColor;margin-right:7px;vertical-align:1px}
+.pv .omrc.ps::before{border-radius:1px}
+#pv-om:empty{display:none}
+.om{margin-top:12px;padding:12px 14px;border-radius:var(--rc);background:var(--surface-2);display:grid;gap:8px}
+.om h3{margin:0;font:700 20px/1.1 var(--f-display)}
+.om .row2{margin:0}.om .hint{margin:0}.om .err{margin:0}.om .pnx{margin:2px 0}
+.om .omh{display:flex;align-items:baseline;gap:8px}
+.om .omt{font:700 44px/1 var(--f-mono);color:var(--bad)}
+.om .omlv{flex:1;align-self:center;height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-left:8px}
+.om .omlv i{display:block;height:100%;width:0;background:var(--ok);transition:width .1s}
+.om .omh2{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.om .omh2 b{font-size:16px}
+.oml{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px;max-height:260px;overflow:auto}
+.oml li{display:grid;grid-template-columns:44px 24px minmax(0,1fr);align-items:center;gap:6px}
+.oml .t{font:500 13px var(--f-mono);color:var(--muted)}.oml .i{display:flex;color:var(--ink-2)}
 .rap{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
 .rap>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
 .rapk{grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0}
