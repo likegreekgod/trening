@@ -59,6 +59,9 @@ let PWS = null, PWA = true;   // Postęp → Tydzień: pokazany poniedziałek; p
 let PT = PULPIT_MQ.matches ? 'pulpit' : 'tyd', PEX = '', PWK = null, PBL = null, PMO = null, PMD = null;   // zakładka, ćwiczenie, tydzień (poniedziałek; null = bieżący), blok (null = ostatni), miesiąc 'RRRR-MM' (null = bieżący) i dotknięty dzień kalendarza miesiąca na ekranie Postęp
 let lastMove = null;   // ostatnie przesunięcie jednostki → propozycja „przesuń też kolejne”
 const $ = s => document.querySelector(s);
+/** czas ruchu z tokens.css (--t-1…--t-4) w ms i krzywa (--e-out …), żeby animacje w JS miały te same liczby co CSS (docs/wyglad.md „Ruch”) */
+const tok = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const ms = (v, d) => { const x = parseFloat(tok(v)); return isFinite(x) ? x : d; };
 // czyste funkcje z lib.js (testy: tests/lib.test.js)
 const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, filmBig, filmSize, filmTime, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, localDate,
   addDays, dayDiff, ddmm, weekday, monthShort, units, lightWeeks, blockInfo, unitStats,
@@ -4379,7 +4382,7 @@ function foldMove(c, h0){
   const h1 = c.offsetHeight;
   if (calm() || !c.animate || h0 === h1 || !h0) return;
   c.classList.add('folding');
-  const a = c.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 200, easing: 'ease-out' });
+  const a = c.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: ms('--t-2', 200), easing: tok('--e-out') || 'ease-out' });
   a.onfinish = a.oncancel = () => { c.classList.remove('folding'); stickDraw(); };
 }
 function setFold(o, on, keep = true){
@@ -4449,7 +4452,7 @@ function fxSet(on){
 function fxGo(i, z){ const g = z === undefined ? null : fxGhosts(); FXI = i; FXM = true; fxDraw(); recAll(); window.scrollTo(0, 0); stickDraw(); tipDraw(); if (g) fxArc(g, z); }
 /* ---------- przejście „karty w ręku” (tryb skupienia): karta obraca się wokół punktu daleko pod ekranem (FXA.piv, „dłoń”), więc jedzie po łuku;
    palec prowadzi ją na żywo, spod spodu wychyla się sąsiedni krok; stara karta to kopia (fx-gh) nad stroną, bez id; przy ograniczeniu ruchu bez animacji ---------- */
-const FXA = { ang: 11, piv: 1100, dur: 380, peek: .35 };
+const FXA = { ang: 11, piv: 1100, peek: .35, get dur(){ return ms('--t-4', 400); } };   // czas = --t-4, krzywa łuku własna (strojona do obrotu)
 const fxStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fxVis = () => [...$('#main').children].filter(e => !e.classList.contains('fx-off') && e.id !== 'fx' && e.id !== 'fx-nav');
 /** obrót elementów kroku wokół wspólnego punktu pod pierwszym z nich */
@@ -4628,7 +4631,7 @@ function tlLights(){
     if (pk) { pk.remove(); pk = null; }
     if (go) { els = []; fxGo(i, a); live.forEach(c => { c.style.transform = ''; c.classList.remove('fx-mv'); }); return; }
     reset();
-    if (live.length && !fxStill()) live.forEach(c => { c.classList.add('fx-mv'); c.animate([{ transform: `rotate(${a}deg)` }, { transform: 'rotate(0deg)' }], { duration: 220, easing: 'ease-out' }).onfinish = () => c.classList.remove('fx-mv'); });
+    if (live.length && !fxStill()) live.forEach(c => { c.classList.add('fx-mv'); c.animate([{ transform: `rotate(${a}deg)` }, { transform: 'rotate(0deg)' }], { duration: ms('--t-2', 200), easing: tok('--e-out') || 'ease-out' }).onfinish = () => c.classList.remove('fx-mv'); });
   });
   m.addEventListener('touchcancel', () => { x0 = null; reset(); });
 })();
