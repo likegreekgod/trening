@@ -1517,6 +1517,7 @@ function trPlanPodglad(rows) {
   const m = mergePlan_(tableOf_('Plan'), p.rows, tableOf_('Sesje'), pgTable_('Log', DONE_LOG_COLS));
   try { m.warnings = taperImport_(p.rows, tableOf_('Klienci'), today_()).concat(m.warnings); } catch (e) { Logger.log('taper: ' + e); }
   try { m.warnings = m.warnings.concat(planWarnings_(p.rows, cwRowsCached_())); } catch (e) { Logger.log('pseudo-ćwiczenia: ' + e); }
+  try { m.warnings = m.warnings.concat(planUnknown_(p.rows, cwRowsCached_())); } catch (e) { Logger.log('spoza bazy: ' + e); }   // nazwy i składowe kompleksów spoza bazy (15.12)
   return Object.assign({ ok: !m.errors.length }, trImportReport_(p.rows, m));
 }
 /** Wczytanie planu: plik JSON w „_plany” i import od razu (jak plik z Dysku). */
@@ -1938,8 +1939,7 @@ function trPlanNames_(e, cwRows) {
   const names = [].concat((e && e.ex) || []).filter(x => x && x.name !== undefined && String(x.name).trim()).map(x => String(x.name).trim().replace(/\s+/g, ' '));
   if (!names.length) return {};
   const cw = cwRows(), ix = exIndex_(cw), warn = [], unknown = [];
-  names.forEach(n => { if (exInfo_(ix, n).found) return; const p = cwPropozycje_(cw, n, 3);
-    warn.push(n + ': nie ma w bazie ćwiczeń, więc brak filmu i partii' + (p.length ? '; najbliższe w bazie: ' + cwPropTxt_(p) : '')); unknown.push({ cwiczenie: n, propozycje: p }); });
+  names.forEach(n => exWarn_(ix, n, m => cwPropozycje_(cw, m, 3), warn, unknown));
   return { warn: warn, unknown: unknown };
 }
 /** Claude („polacz”): połącz sąsiednie ćwiczenia w obwód / superserię albo rozłącz. o = {week, day, nrs: [..], off}; każda jednostka (też zrobiona, własna, P). */

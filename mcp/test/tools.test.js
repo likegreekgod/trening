@@ -1,7 +1,7 @@
 // Testy pośrednika MCP (czyste funkcje, dane syntetyczne): node --test mcp/test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TOOLS, run, d10, dzis, klient, jednostka, tutS, kalendarz, kalZakres, kalWidok, planBloku, cwLine, setTxt, light, ZAPIS, klientNowy, karta, e1rm, filmy, filmRef, refParse, tor, przesunTxt, wnioski } from '../src/tools.js';
+import { TOOLS, run, d10, dzis, klient, jednostka, tutS, kalendarz, kalZakres, kalWidok, planBloku, cwLine, setTxt, light, ZAPIS, klientNowy, karta, e1rm, filmy, filmRef, refParse, tor, przesunTxt, wnioski, cwSzukajTxt } from '../src/tools.js';
 import { handle, handleBody, VERSIONS, rec } from '../src/mcp.js';
 import { powrotOk, POWROT_HOSTY } from '../src/powrot.js';
 import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, UI_KAL, UI_PLAN, KLIENT_HTML, FILM_HTML, TOR_HTML, KAL_HTML, PLAN_HTML } from '../src/ui.js';
@@ -473,6 +473,10 @@ test('cwiczenia: szukanie (odczyt), alias i nowe ćwiczenie (zapisy), propozycje
   assert.deepEqual(calls[0], ['trCwSzukaj', 'OHP', { limit: 5 }]);
   assert.deepEqual(r.cwiczenia[0], { nazwa: 'Press', aliasy: ['OHP'], grupa: 'I', grupa_z_nazwy: true, film: 'tak', wynik: 1, trafienie: 'OHP' });
   assert.equal(r.cwiczenia[1].film, 'nie');
+  assert.deepEqual(cwSzukajTxt({ q: 'Clean + X', razem: 0, cwiczenia: [], kompleks: true, rozpoznany: false, partie: ['czworogłowe'],
+    skladowe: [{ czesc: 'Clean', nazwa: 'Clean', wynik: 1, film: true, partie: [], grupa: 'P' }, { czesc: 'X', w_bazie: false, propozycje: [{ nazwa: 'Press' }] }] }),
+  { q: 'Clean + X', razem: 0, cwiczenia: [], kompleks: 'tak', rozpoznany: 'nie', partie: ['czworogłowe'],
+    skladowe: [{ czesc: 'Clean', nazwa: 'Clean', wynik: 1, film: 'tak', grupa: 'P' }, { czesc: 'X', w_bazie: 'nie', propozycje: [{ nazwa: 'Press' }] }] });
   await run('cwiczenia', { strona: 2 }, api);
   assert.deepEqual(calls[1], ['trCwSzukaj', '', { strona: 2 }]);
   assert.deepEqual(await run('cwiczenie_alias', { nazwa: 'Press', alias: 'Wyciskanie stojąc' }, api),

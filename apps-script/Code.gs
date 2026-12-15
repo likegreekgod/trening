@@ -2165,17 +2165,31 @@ function exFind_(ix, name) {
   return ix.k[k] || ix.k[b] || ix.b[b] || ix.t[exTok_(name)] || (/1-1\/4/.test(b) ? exFind_(ix, b.replace(/1-1\/4/g, ' ')) : null);
 }
 
-/** Czysta funkcja: {found, infos: [{n, u}], parts, swaps, group, fx: [nazwy bez filmu]} dla nazwy z planu; kompleks „A + B” składa się z części. */
+/**
+ * Czysta funkcja: nazwa z planu → {whole, complex, parts: [{n, e}], missing: [nazwy spoza bazy]} (15.12.2026).
+ * Cała nazwa w bazie (nazwa, alias, nazwa podstawowa) = ta pozycja, jak dotąd (np. „Front Squat + Back Squat”).
+ * Inaczej nazwa z „ + ” (spacje wokół plusa) to kompleks: każda składowa dopasowana jak pojedyncze ćwiczenie (exFind_).
+ * Wspólne dla aplikacji (exInfo_ → getData), partii (computeParts_), ostrzeżeń przy zapisie (exWarn_) i Claude (cwSzukaj_).
+ */
+function exComplex_(ix, name) {
+  const raw = exStr_(name).trim().replace(/\s+/g, ' '), whole = raw ? exFind_(ix, raw) : null;
+  if (whole || !/\s\+\s/.test(raw)) return { whole: whole, complex: false, parts: raw ? [{ n: raw, e: whole }] : [], missing: whole || !raw ? [] : [raw] };
+  const parts = raw.split(/\s\+\s/).map(p => p.trim()).filter(Boolean).map(p => ({ n: p, e: exFind_(ix, p) }));
+  return { whole: null, complex: true, parts: parts, missing: parts.filter(p => !p.e).map(p => p.n) };
+}
+
+/** Czysta funkcja: {found, infos: [{n, u}], parts, swaps, group, fx: [nazwy bez filmu]} dla nazwy z planu; kompleks „A + B” składa się z części (exComplex_), grupa z pierwszej składowej. */
 function exInfo_(ix, name) {
-  const whole = exFind_(ix, name), infos = [], parts = [];
-  const comps = whole ? [whole] : exStr_(name).split(/\s\+\s/).map(p => exFind_(ix, p)).filter(Boolean);
+  const c = exComplex_(ix, name), whole = c.whole, infos = [], parts = [];
+  const comps = c.parts.map(p => p.e).filter(Boolean);
   comps.forEach(e => {
     if (e.info && !infos.some(i => i.u === e.info)) infos.push({ n: e.name, u: e.info });
     e.parts.forEach(p => { if (parts.indexOf(p) < 0) parts.push(p); });
   });
   // fx: części bez filmu → nazwy z bazy, po których aplikacja szuka zdjęć i opisu z free-exercise-db (web/cw/opisy.json)
   const fx = comps.filter(e => !e.info).map(e => e.name).filter((n, i, a) => a.indexOf(n) === i);
-  return { found: comps.length > 0, infos: infos.slice(0, 4), parts: parts, swaps: whole ? whole.swaps : [], group: whole ? whole.group : '', fx: fx.slice(0, 4), ...(whole && whole.easy ? { easy: whole.easy } : {}) };
+  const group = whole ? whole.group : c.complex && c.parts[0].e ? c.parts[0].e.group : '';
+  return { found: comps.length > 0, infos: infos.slice(0, 4), parts: parts, swaps: whole ? whole.swaps : [], group: group, fx: fx.slice(0, 4), ...(whole && whole.easy ? { easy: whole.easy } : {}) };
 }
 
 /** Czysta funkcja: nazwy ćwiczeń z Planu, których nie da się dopasować do bazy (do dopisania albo aliasu), alfabetycznie. */

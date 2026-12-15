@@ -698,7 +698,7 @@ svg.path .plumb{stroke:var(--olive);stroke-dasharray:3 4;stroke-width:1}svg.path
 .pv canvas.szk{grid-area:1/1;pointer-events:none;transform-origin:50% 50%;touch-action:none}
 .pv.szkfix canvas.szk{pointer-events:auto;cursor:grab}
 .pv.szkfix .stage{box-shadow:inset 0 0 0 2px var(--primary)}
-.ld.sk-pg{display:block;height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:6px 0}.ld.sk-pg b{display:block;height:100%;background:var(--accent);transition:width .15s}
+.ld.sk-pg{display:block;height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:6px 0}.ld.sk-pg b{display:block;height:100%;background:var(--accent);transition:width var(--t-2)}
 .skr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:4px 0 8px}
 .skc{margin:10px 0 0}.skh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
 svg.skg{display:block;width:100%;height:auto;max-height:180px;touch-action:none;cursor:pointer;margin-top:4px}
