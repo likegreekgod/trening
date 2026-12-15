@@ -5162,57 +5162,52 @@ function vbtResult(res){
 /** tryb „Film + ścieżka + VBT”: start powtórzenia suwakiem, środek i krawędź talerza, analiza w telefonie */
 function vbtStage(file, ex, row, s0){
   const stage = $('#cam-stage'), url = URL.createObjectURL(file), abort = { stop: false, busy: false, done: false };
-  let c0 = null, r0 = null, ds = 1, res = null;
+  let pl = null, ds = 1, res = null, trace = null;
   SHEET_ON_CLOSE = () => { abort.stop = true; URL.revokeObjectURL(url); };
-  stage.innerHTML = `<div class="vbox"><canvas id="vc" width="360" height="200" role="img" aria-label="Klatka filmu: dotknij środka talerza, potem jego krawędzi"></canvas></div>
+  stage.innerHTML = `<div class="vbox"><canvas id="vc" width="360" height="200" role="img" aria-label="Klatka filmu: dotknij talerza"></canvas></div>
     <p class="hint" id="vhint" aria-live="polite">Wczytuję film…</p>
-    <label class="fl">Start powtórzenia<input type="range" class="scrub" id="vs" min="0" max="1000" value="0"></label>
+    <label class="fl">Klatka przed startem<input type="range" class="scrub" id="vs" min="0" max="1000" value="0"></label>
     <div class="bar" id="vpg"><i></i></div><div id="vres"></div>
     <div class="uact"><button type="button" class="btn" id="vreset">Od nowa</button><button type="button" class="btn go" id="vgo" disabled>Analizuj</button></div>`;
   const video = document.createElement('video'); video.muted = true; video.playsInline = true; video.preload = 'auto'; video.src = url;
   const cv = $('#vc'), cx = cv.getContext('2d'), hint = $('#vhint'), css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const paint = () => {
     cx.drawImage(video, 0, 0, cv.width, cv.height);
-    if (c0 && !abort.done) {
-      cx.strokeStyle = cx.fillStyle = css('--accent'); cx.lineWidth = 2;
-      cx.beginPath(); cx.arc(c0.x * ds, c0.y * ds, (r0 || 4) * ds, 0, 7); cx.stroke();
-      cx.beginPath(); cx.arc(c0.x * ds, c0.y * ds, 3, 0, 7); cx.fill();
-    }
+    if (pl && !pl.a) { cx.fillStyle = css('--accent'); cx.beginPath(); cx.arc(pl.x * ds, pl.y * ds, 4, 0, 7); cx.fill(); }
+    else if (pl && !abort.busy) plateDraw(cx, pl, ds, css('--accent'));
+    if (trace && !abort.busy) { cx.strokeStyle = css('--accent'); cx.lineWidth = 2.5; cx.beginPath(); trace.forEach((q, i) => i ? cx.lineTo(q[0] * ds, q[1] * ds) : cx.moveTo(q[0] * ds, q[1] * ds)); cx.stroke(); }
   };
   video.addEventListener('loadedmetadata', async () => {
     ds = 360 / video.videoWidth; cv.width = 360; cv.height = Math.round(video.videoHeight * ds);
     await fixDuration(video);
     video.currentTime = Math.min(0.05, (video.duration || 1) / 2);
   });
-  video.addEventListener('seeked', () => { if (!abort.busy) { paint(); if (!c0) hint.textContent = 'Przesuń suwak do startu powtórzenia, potem dotknij środka talerza.'; } });
+  video.addEventListener('seeked', () => { if (!abort.busy) { paint(); if (!pl) hint.textContent = 'Przesuń suwak przed start (nie musi być dokładnie), potem dotknij talerza.'; } });
   video.addEventListener('error', () => { hint.textContent = 'Ta przeglądarka nie odtworzy tego pliku. Nagraj film w formacie MP4 (H.264).'; });
   $('#vs').addEventListener('input', e => { if (isFinite(video.duration) && !abort.busy) video.currentTime = video.duration * e.target.value / 1000; });
-  cv.addEventListener('click', e => {
-    if (abort.busy || !video.videoWidth) return;
-    const b = cv.getBoundingClientRect(), px = (e.clientX - b.left) * cv.width / b.width / ds, py = (e.clientY - b.top) * cv.height / b.height / ds;
-    if (!c0) { c0 = { x: px, y: py }; hint.textContent = 'Teraz dotknij górnej krawędzi talerza (kalibracja: 450 mm).'; }
-    else if (!r0) {
-      r0 = Math.hypot(px - c0.x, py - c0.y);
-      if (r0 < 6) { r0 = null; hint.textContent = 'Za blisko środka. Dotknij samej krawędzi talerza.'; return; }
-      hint.textContent = 'Talerz: ' + Math.round(2 * r0) + ' px = 450 mm. Dotknij „Analizuj”.'; $('#vgo').disabled = false;
-    }
-    paint();
-  });
-  $('#vreset').onclick = () => { if (abort.busy) return; abort.done = false; c0 = null; r0 = null; res = null; $('#vgo').disabled = true; $('#vres').innerHTML = ''; paint(); hint.textContent = 'Dotknij środka talerza.'; };
+  plateBind(cv, { video, ds: () => ds, busy: () => abort.busy, get: () => pl && (pl.a ? pl : { cx: pl.x, cy: pl.y }),
+    set: (e, how) => {
+      trace = null; abort.done = false;
+      pl = how === 'none' ? { x: e.cx, y: e.cy } : e; $('#vgo').disabled = !pl.a;
+      hint.textContent = how === 'none' ? 'Nie widzę brzegu talerza. Dotknij jego krawędzi albo dotknij talerza w innym miejscu.'
+        : plateTxt(pl) + (how === 'find' ? ' Nie pasuje? Przeciągnij „+” albo brzeg.' : '') + ' Dotknij „Analizuj”.';
+      paint();
+    } });
+  $('#vreset').onclick = () => { if (abort.busy) return; abort.done = false; pl = null; res = null; trace = null; $('#vgo').disabled = true; $('#vres').innerHTML = ''; paint(); hint.textContent = 'Dotknij talerza.'; };
   $('#vgo').onclick = async () => {
     abort.busy = true; $('#vgo').disabled = true;
     const pg = $('#vpg'); pg.style.display = 'block'; hint.textContent = 'Śledzę talerz…';
-    const px = [];
+    trace = null;
     try {
-      const pts = await track(videoSource(video), c0, r0, (p, x, y) => {
-        px.push([x, y]); pg.querySelector('i').style.width = Math.round(p * 100) + '%';
+      const raw = await track(videoSource(video), { x: pl.cx, y: pl.cy }, pl.b, (p, x, y) => {
+        pg.querySelector('i').style.width = Math.round(p * 100) + '%';
         paint(); cx.fillStyle = css('--light-amber'); cx.beginPath(); cx.arc(x * ds, y * ds, 4, 0, 7); cx.fill();
-      }, abort);
+      }, abort, TL.plateView(pl));
       if (abort.stop) return;
+      const pts = TL.trackTrim(raw);
       res = analyse(pts, groupOf(ex.group, ex.name));
-      hint.textContent = 'Gotowe: ' + pts.length + ' klatek.';
-      paint(); cx.strokeStyle = css('--accent'); cx.lineWidth = 2.5; cx.beginPath();
-      px.forEach((q, i) => i ? cx.lineTo(q[0] * ds, q[1] * ds) : cx.moveTo(q[0] * ds, q[1] * ds)); cx.stroke();
+      hint.textContent = trackEndTxt(pts);
+      abort.busy = false; trace = pts.raw; paint();
       $('#vres').innerHTML = vbtResult(res) + (res.reps.length ? '<button type="button" class="btn p" id="vsave">Zapisz przy serii</button>' : '');
       const sv = $('#vsave');
       if (sv) sv.onclick = () => {

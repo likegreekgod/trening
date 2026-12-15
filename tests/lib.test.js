@@ -1799,3 +1799,59 @@ test('histBars: słupki do okna „Historia” dla ćwiczeń bez ciężaru i na 
   assert.equal(L.histBars([U('2026-11-28', 'BW', 8, 7), { date: '2026-11-21', day: 'T1', top: null }]), null);   // jeden punkt = bez wykresu
   assert.equal(L.histBars([]), null);
 });
+
+// --- talerz z jednego dotknięcia i koniec toru (15.12.2026) ---
+/** obraz syntetyczny: tło w pasy, ciemny talerz (elipsa) z jasną piastą i napisem, opcjonalnie ciemna podłoga pod talerzem */
+const plateImg = (E, floor) => {
+  const w = 360, h = 480, g = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let v = Math.floor(y / 10) % 2 ? 110 : 140; if (floor && y > E.cy + E.a * 0.6) v = 40 + (x * 3 + y * 5) % 17;
+    if (L.inEllipse(E, x, y)) { v = 30; if (L.inEllipse(Object.assign({}, E, { a: E.a / 4, b: E.b / 4 }), x, y)) v = 200; if (Math.abs(y - E.cy) < 3 && Math.abs(x - E.cx) < E.b * 0.6) v = 180; }
+    g[y * w + x] = v + (x * 7 + y * 13) % 5;
+  }
+  return { g, w, h };
+};
+test('ellipseFit / plateFind / plateView: talerz z jednego dotknięcia, okrąg i elipsa z ukosa, kąt kamery', () => {
+  const E = { cx: 120.3, cy: 95.7, a: 60, b: 38, ang: 1.45 }, f = L.ellipseFit(L.ellipsePts(E, 30));
+  assert.ok(Math.abs(f.cx - E.cx) < 1e-6 && Math.abs(f.a - 60) < 1e-6 && Math.abs(f.b - 38) < 1e-6);
+  assert.ok(Math.abs(Math.cos(2 * (f.ang - E.ang)) - 1) < 1e-9, 'kierunek dłuższej osi');
+  assert.equal(L.ellipseFit([[0, 0], [1, 1], [2, 2], [3, 3], [4, 4]]), null);    // prosta to nie elipsa
+  const cases = [[{ cx: 180, cy: 300, a: 60, b: 60, ang: 0 }, false, [185, 320]],          // dotknięcie obok piasty
+    [{ cx: 180, cy: 300, a: 60, b: 30, ang: Math.PI / 2 }, false, [178, 290]],              // mocno z ukosa
+    [{ cx: 180, cy: 300, a: 60, b: 40, ang: 1.3 }, true, [190, 300]],                       // ciemna podłoga pod talerzem
+    [{ cx: 180, cy: 300, a: 40, b: 35, ang: 0.4 }, true, [170, 295]]];
+  cases.forEach(([E, floor, [x, y]]) => {
+    const { g, w, h } = plateImg(E, floor), r = L.plateFind(g, w, h, x, y, 240);
+    assert.ok(r, 'znaleziony ' + JSON.stringify(E));
+    assert.ok(Math.hypot(r.cx - E.cx, r.cy - E.cy) <= 3, 'środek ' + r.cx.toFixed(1) + ',' + r.cy.toFixed(1));
+    assert.ok(Math.abs(r.a - E.a) <= 3 && Math.abs(r.b - E.b) <= 3, `osie ${r.a.toFixed(1)} / ${r.b.toFixed(1)} vs ${E.a} / ${E.b}`);
+    assert.ok(r.fit >= 0.7, 'kontrast ' + r.fit);
+  });
+  const flat = new Float32Array(100 * 100).fill(90);
+  assert.equal(L.plateFind(flat, 100, 100, 50, 50, 45), null);                  // bez krawędzi = ręcznie
+  const v = L.plateView({ a: 50, b: 50 * Math.cos(Math.PI / 6) });
+  assert.equal(v.deg, 30); assert.ok(Math.abs(v.fix - 1 / Math.cos(Math.PI / 6)) < 1e-9); assert.ok(Math.abs(v.mpp - 0.0045) < 1e-9);
+  assert.equal(L.plateView({ a: 50, b: 48 }).fix, 1);                             // 16°: w granicy błędu dopasowania, bez poprawki
+  assert.ok(L.plateView({ a: 50, b: 20 }).warn);                                 // ponad 60°: ostrzeżenie, bez poprawki
+});
+
+test('trackEnd / trackTrim: upuszczenie odcięte, koniec po bezruchu, start od pierwszego ruchu', () => {
+  const online = pts => { for (let n = 8; n <= pts.length; n++) { const r = L.trackEnd(pts.slice(0, n)); if (r) return Object.assign({ n }, r); } return null; };
+  // rwanie, wstanie, 0,5 s nad głową, upuszczenie z 1,65 m (spadek swobodny)
+  const dropAt = T => T < 3.4 ? SY.snatchAt(Math.min(T, 2.9)) : { x: -0.025, y: Math.max(0, 1.65 - 4.905 * (T - 3.4) * (T - 3.4)) };
+  const d = SY.sample(dropAt, 4.5), r = online(d);
+  assert.equal(r.why, 'drop');
+  assert.ok(d[r.n - 1].t < 3.8, 'wykryte po ' + d[r.n - 1].t.toFixed(2) + ' s');
+  assert.ok(Math.abs(d[r.at].t - 3.4) <= 0.1, 'odcięte od ' + d[r.at].t.toFixed(2) + ' s');
+  assert.equal(L.analyse(d.slice(0, r.at), 'R').reps.length, 1);
+  // wejście pod sztangę w rwaniu, przysiad i wyciskanie to nie upuszczenie
+  assert.equal(online(SY.snatch()), null); assert.equal(online(SY.squat()), null); assert.equal(online(SY.strength()), null);
+  const st = SY.sample(T => SY.snatchAt(Math.min(T, 2.9)), 5), s = online(st);
+  assert.equal(s.why, 'still'); assert.ok(st[s.n - 1].t <= 4.5 && st[s.at].t > 2.9);
+  // 1 s bezruchu przed ciągiem: start toru 0,2 s przed ruchem, wynik jak bez bezruchu
+  const pre = SY.sample(T => SY.snatchAt(Math.max(0, T - 1)), 3), tr = L.trackTrim(Object.assign(pre, { end: 'time', raw: pre.map(p => [p.x, p.y]) }));
+  assert.ok(tr.skip >= 0.8 && tr.skip <= 1, 'start ' + tr.skip); assert.deepEqual(tr[0], { t: 0, x: 0, y: 0 });
+  assert.equal(tr.end, 'time'); assert.equal(tr.raw.length, tr.length);
+  const a = L.analyse(tr, 'R'); assert.equal(a.reps.length, 1); assert.ok(Math.abs(a.h - 96) <= 2);
+  assert.equal(L.trackTrim(SY.snatch()).skip, 0);
+});
