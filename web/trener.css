@@ -694,6 +694,20 @@ svg.path .plumb{stroke:var(--olive);stroke-dasharray:3 4;stroke-width:1}svg.path
   summary,details.ses summary,.pkh summary,.ctx summary,aside .sy button{min-height:var(--h)}
   .sw{width:66px;height:var(--h);border:7px solid transparent;background-clip:padding-box;margin:0 -7px}   /* pole dotyku 66 × 44 px, przełącznik dalej 52 × 30 */
 }
+/* szkielet ruchu przy filmie (PR 4a, prototyp): płótno na obrazie filmu, wykresy kąta kolana i tułowia */
+.pv canvas.szk{grid-area:1/1;pointer-events:none;transform-origin:50% 50%;touch-action:none}
+.pv.szkfix canvas.szk{pointer-events:auto;cursor:grab}
+.pv.szkfix .stage{box-shadow:inset 0 0 0 2px var(--primary)}
+.ld.sk-pg{display:block;height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:6px 0}.ld.sk-pg b{display:block;height:100%;background:var(--accent);transition:width .15s}
+.skr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:4px 0 8px}
+.skc{margin:10px 0 0}.skh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
+svg.skg{display:block;width:100%;height:auto;max-height:180px;touch-action:none;cursor:pointer;margin-top:4px}
+svg.skg text{font:12px var(--f-mono);fill:var(--ink-2)}
+svg.skg .skgl{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
+svg.skg .skln{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+svg.skg .sklo{fill:var(--accent)}svg.skg .skfx{fill:var(--primary)}
+svg.skg .skph{stroke:var(--ink);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.skl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 4px}.skl .eb{margin-right:4px}
 /* autozapis szkiców (3.12): dopisek pod polem i pasek „Przywrócono…” nad polem */
 .dft{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin:4px 0 8px}.dft:empty{display:none}
 .rst{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--surface-2);border-left:4px solid var(--accent);border-radius:var(--r);padding:10px 12px;margin:0 0 8px;font-size:14px}

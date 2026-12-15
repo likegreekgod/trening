@@ -1311,6 +1311,68 @@
   };
   /** n chwil miniatur na pasku pod filmem (środki równych odcinków) */
   L.rysThumbs = (dur, n) => !(dur > 0) || !(n > 0) ? [] : Array.from({ length: n }, (_, i) => Math.round((i + 0.5) * dur / n * 100) / 100);
+  /* ---------- szkielet ruchu z filmu (panel, PR 4a; docs/zmiany/2026-12-03-szkielet-prototyp.md) ----------
+   * Punkty MediaPipe Pose (33, x i y w ułamku obrazu, visibility 0–1). Trzymamy tylko 10 potrzebnych: bark, biodro, kolano, kostka, palce stopy,
+   * lewa i prawa strona. Kąty liczone w pikselach filmu (W × H), bo ułamki szerokości i wysokości mają różną skalę. Liczby z jednej kamery
+   * mają błąd rzędu 10–20° (raport szkielet-badanie): służą do porównania seria vs seria z tego samego kadru, nie do ocen bezwzględnych. */
+  L.POSE_IDX = [11, 12, 23, 24, 25, 26, 27, 28, 31, 32];               // kolejność w klatce: bark L, bark P, biodro L, P, kolano L, P, kostka L, P, palce L, P
+  L.POSE_J = ['s', 'h', 'k', 'a', 'f'];                                  // bark (shoulder), biodro, kolano, kostka (ankle), stopa (foot)
+  L.POSE_NAME = { s: 'bark', h: 'biodro', k: 'kolano', a: 'kostka', f: 'stopa' };
+  L.POSE_VIS = 0.5;                                                      // poniżej: punkt niepewny (zasłonięty), kąta w tej klatce nie liczymy
+  /** wynik MediaPipe (landmarks jednej osoby) → klatka: 10 punktów [x, y, widoczność, z] w ułamku obrazu */
+  L.poseKeep = lm => !lm || lm.length < 33 ? null : L.POSE_IDX.map(i => { const q = lm[i] || {}; return [+(+q.x || 0).toFixed(4), +(+q.y || 0).toFixed(4), +(+(q.visibility === undefined ? 1 : q.visibility) || 0).toFixed(2), +(+q.z || 0).toFixed(3)]; });
+  /** strona bliżej kamery: większa widoczność biodra, kolana i kostki; remis = mniejsze z (bliżej) */
+  L.poseSide = frames => {
+    let l = 0, p = 0, zl = 0, zp = 0, n = 0;
+    (frames || []).forEach(f => { if (!f || !f.p) return; n++; [2, 4, 6].forEach(i => { l += f.p[i][2]; p += f.p[i + 1][2]; zl += f.p[i][3]; zp += f.p[i + 1][3]; }); });
+    if (!n) return 'L';
+    return Math.abs(l - p) > n * 0.15 ? (l > p ? 'L' : 'P') : (zl <= zp ? 'L' : 'P');
+  };
+  /** punkty jednej strony {s, h, k, a, f}: [x, y, widoczność] w ułamku; poprawka trenera (fix {h: [x, y]}) ma widoczność 1 */
+  L.poseJoints = (p, side, fix) => { const o = side === 'P' ? 1 : 0, out = {};
+    L.POSE_J.forEach((j, i) => { const f = fix && fix[j]; out[j] = f ? [f[0], f[1], 1] : p ? [p[2 * i + o][0], p[2 * i + o][1], p[2 * i + o][2]] : null; });
+    return out; };
+  /** kąt kolana (biodro–kolano–kostka, 180° = prosta noga) i tułów od pionu (biodro → bark); null, gdy któryś punkt niepewny */
+  L.poseAngles = (j, W, H) => {
+    const px = q => q && q[2] >= L.POSE_VIS ? [q[0] * W, q[1] * H] : null, s = px(j.s), h = px(j.h), k = px(j.k), a = px(j.a);
+    return { knee: h && k && a ? L.rysAngle(h, k, a) : null, trunk: h && s ? L.rysVert(h, s) : null };
+  };
+  /** cała seria: frames [{t, p}] → [{t, knee, trunk, fix}] (fix = klatka poprawiona rysikiem); fixes {indeks klatki → {h: [x, y]}} */
+  L.poseSeries = (frames, side, W, H, fixes) => (frames || []).map((f, i) => {
+    const fx = fixes && fixes[i], a = f && f.p ? L.poseAngles(L.poseJoints(f.p, side, fx), W, H) : { knee: null, trunk: null };
+    return { t: f ? f.t : 0, knee: a.knee, trunk: a.trunk, fix: !!fx };
+  });
+  /** wygładzenie drgań modelu: mediana z 5 sąsiednich klatek (bez pustych); klatka poprawiona rysikiem zostaje, jak jest */
+  L.poseSmooth = (series, key) => series.map((r, i) => {
+    if (r[key] === null || r.fix) return r[key];
+    const w = series.slice(Math.max(0, i - 2), i + 3).map(x => x[key]).filter(v => v !== null).sort((a, b) => a - b);
+    return w.length ? w[Math.floor(w.length / 2)] : null;
+  });
+  /** najniższe pozycje (minima kąta kolana) z histerezą: zejście i powrót o co najmniej `drop` stopni = jedno powtórzenie */
+  L.poseLows = (vals, times, drop) => {
+    drop = drop || 25; const out = []; let hi = -Infinity, lo = null, down = false;
+    vals.forEach((v, i) => { if (v === null) return;
+      if (!down) { if (v > hi) hi = v; if (hi - v >= drop) { down = true; lo = { i, v }; } }
+      else { if (v < lo.v) lo = { i, v }; if (v - lo.v >= drop) { out.push({ i: lo.i, t: times[lo.i], v: lo.v }); down = false; hi = v; } } });
+    return out;
+  };
+  /** indeks klatki najbliżej chwili t (najwyżej pół odstępu między klatkami + mały zapas), inaczej -1 */
+  L.poseAt = (frames, t) => {
+    if (!frames || !frames.length) return -1;
+    let lo = 0, hi = frames.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (frames[m].t < t) lo = m + 1; else hi = m; }
+    const i = lo > 0 && Math.abs(frames[lo - 1].t - t) <= Math.abs(frames[lo].t - t) ? lo - 1 : lo;
+    const gap = frames.length > 1 ? (frames[frames.length - 1].t - frames[0].t) / (frames.length - 1) : 0.05;
+    return Math.abs(frames[i].t - t) <= gap / 2 + 0.02 ? i : -1;
+  };
+  /** linia do komentarza: „0:03,2 kolano 78°, tułów 41° od pionu (szkielet)”, z porównaniem do innej serii, gdy jest */
+  L.poseLine = (t, knee, trunk, ref) => {
+    const n = v => String(Math.round(v)), parts = [];
+    if (knee !== null && knee !== undefined) parts.push('kolano ' + n(knee) + '°');
+    if (trunk !== null && trunk !== undefined) parts.push('tułów ' + n(trunk) + '° od pionu');
+    if (!parts.length) return '';
+    const cmp = ref && ref.knee !== null && ref.knee !== undefined ? '; seria ' + ref.set + ' najniżej: kolano ' + n(ref.knee) + '°' : '';
+    return L.rysTxt(t) + ' ' + parts.join(', ') + ' (szkielet' + cmp + ')';
+  };
   /** chwila filmu w zapisie komentarza: 12,34 → „0:12,3” */
   L.rysTxt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') + ',' + Math.floor(Math.round(s * 10) % 10);
   L.coachNotes = (logs, sessions) => {
