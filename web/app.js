@@ -3937,7 +3937,7 @@ function openMore(ex){
   const sk = ex.skip, gone = sk && !ex.sets;
   openSheet(`<h2 id="sheet-t">${esc(ex.name)}</h2><p class="sub">Więcej akcji</p>
     <div class="opts act">
-      ${fixRows(ex).length ? `<button type="button" class="opt" data-mfix="${ex.order}"><i aria-hidden="true">${ik('edit')}</i>Popraw zapisane serie<small>kg, powtórzenia, ocena</small></button>` : ''}
+      ${fixRows(ex).length ? `<button type="button" class="opt" data-mfix="${ex.order}"><i aria-hidden="true">${ik('edit')}</i>Popraw albo usuń serie<small>kg, powtórzenia, ocena, zbędna seria</small></button>` : ''}
       ${bwOpt(ex) ? `<button type="button" class="opt" data-mbw="${bwOpt(ex)}"><i aria-hidden="true">${ik('swap')}</i>${bwOpt(ex) === 'on' ? 'Masa ciała (BW)<small>bez ciężaru, np. dipy, podciąganie</small>' : 'Z ciężarem (kg)<small>wpiszesz kg w seriach</small>'}</button>` : ''}
       ${LIVE ? `<button type="button" class="opt" data-mplan="${ex.order}"><i aria-hidden="true">${ik('cal')}</i>Zmień plan…<small>serie, powt., kg, RPE, tempo</small></button>` : ''}
       <button type="button" class="opt" data-mnote="${ex.order}"><i aria-hidden="true">${ik('reply')}</i>Komentarz do ćwiczenia</button>
@@ -3971,11 +3971,37 @@ function fixOn(ex){
   if (c.classList.contains('fold')) setFold(ex.order, false, false);
   document.querySelectorAll('.card.fix').forEach(x => fixOff(x));
   c.classList.add('fix');
-  c.querySelector('.sets').insertAdjacentHTML('beforebegin', `<div class="fixb" role="status"><span>Dotknij liczby, zmiana zapisze się od razu.</span><button type="button" class="btn sm" data-fixok>Gotowe</button></div>`);
+  c.querySelector('.sets').insertAdjacentHTML('beforebegin', `<div class="fixb" role="status"><span>Dotknij liczby, zmiana zapisze się od razu. ${ik('trash')} usuwa serię.</span><button type="button" class="btn sm" data-fixok>Gotowe</button></div>`);
   c.querySelector('[data-fixok]').onclick = () => fixOff(c);
+  fixDel(ex);
   c.querySelector('.fixb').scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
 }
-function fixOff(c){ c.classList.remove('fix'); const b = c.querySelector('.fixb'); if (b) b.remove(); }
+function fixOff(c){ c.classList.remove('fix'); const b = c.querySelector('.fixb'); if (b) b.remove(); c.querySelectorAll('.del.fdel').forEach(x => x.remove()); }
+/**
+ * „Popraw albo usuń serie” (15.12): kosz przy zapisanych seriach roboczych z planu i przy ostatniej serii z planu (też niezapisanej).
+ * Ostatnia seria = usunięcie wpisu i skrócenie ćwiczenia o jedną serię (Log seria 0 SKIP „skrócone do n z m serii”, format pominięcia);
+ * wcześniejsza zapisana = tylko usunięcie wpisu (wiersz wraca pusty). Dodatkowe, rozgrzewki i dropy mają kosz jak dotąd (refreshDel).
+ */
+const fixCut = ex => !isEmom(ex) && ex.sets > 1;
+function fixDel(ex){
+  const c = document.querySelector(`.card.fix[data-card="${ex.order}"]`); if (!c) return;
+  const ps = [...c.querySelectorAll(`.set[data-o="${ex.order}"][data-k="p"]:not(.lk)`)], last = ps[ps.length - 1];
+  ps.forEach(r => { if (r.querySelector('.del') || !(r.dataset.st || (r === last && fixCut(ex)))) return;
+    r.querySelector('.n').insertAdjacentHTML('beforeend', `<button class="del fdel" aria-label="${r === last && fixCut(ex) ? 'usuń serię ' + r.dataset.s + ' z dzisiejszego treningu' : 'usuń zapis serii ' + r.dataset.s}">${ik('trash')}</button>`); });
+}
+/** kosz przy serii z planu w trybie poprawek: ex = ćwiczenie z curExs (sets po skróceniu), row = wiersz serii */
+function fixDrop(ex, row){
+  const set = row.dataset.s, cut = +set === ex.sets && fixCut(ex);
+  if (getLog(ex, set)) {
+    Object.keys(LOGS).forEach(k => { if (k.endsWith(lid(ex, set))) delete LOGS[k]; });
+    send('deleteSet', { week: cur.week, day: cur.day, order: ex.order, set }).catch(() => {});
+  }
+  if (cut) saveSkip(ex, ex.sets - 1, ex.skip ? ex.skip.why : '');
+  renderTrening();
+  const e2 = curExs().find(x => x.order === ex.order);
+  if (e2 && fixRows(e2).length) fixOn(e2);
+  toast(cut ? `Seria ${set} usunięta: dziś ${ex.sets - 1} z ${ex.planSets || ex.sets} serii.` : `Usunięto zapis serii ${set}. Zapisz ją jeszcze raz albo usuń.`);
+}
 /* ---------- łączenie po fakcie we własnym treningu (28.11.2026): „⋯ → Połącz z poprzednim / Rozłącz z poprzednim” ----------
  * Tylko własny trening klienta (row.own), niezakończony (bez Sesji), także w trakcie; zmienia tylko obwód (lib circuitLink) → setObwod. */
 const circPrev = ex => { const a = curExs(), i = a.findIndex(x => x.order === ex.order); return i > 0 ? a[i - 1] : null; };
@@ -4804,6 +4830,7 @@ function bind(exs, s0){
       if (last.classList.contains('lk')) return;                    // seria trenera w treningu z trenerem
       last.querySelector('.n').insertAdjacentHTML('beforeend', '<button class="del" aria-label="usuń serię">' + ik('trash') + '</button>');
     });
+    fixDel(ex);                                                     // tryb „Popraw albo usuń serie”: kosze przy seriach z planu
     recDraw(ex);                                                    // pasek rekordu zostaje pod swoją serią po dodaniu / usunięciu wiersza
     const b = document.querySelector(`[data-extra="${o}"]`);
     if (b) { const left = allowedExtra(ex) - rowsOf(o, 'x').length; b.disabled = left <= 0; b.textContent = '+ seria (' + Math.max(0, left) + ')'; }
@@ -4896,6 +4923,7 @@ function bind(exs, s0){
     const del = e.target.closest('.del'); if (!del) return;
     if (!del.classList.contains('arm')) { del.classList.add('arm'); del.textContent = 'usuń?'; setTimeout(() => { if (del.isConnected) { del.classList.remove('arm'); del.innerHTML = ik('trash'); } }, 3000); return; }
     const row = del.closest('.set'), o = row.dataset.o, ex = exOf(o), set = setKey(row.dataset.s);
+    if (del.classList.contains('fdel')) { fixDrop(curExs().find(x => x.order === +o) || ex, row); return; }
     const saved = !!getLog(ex, set), suffix = lid(ex, set);
     Object.keys(LOGS).forEach(k => { if (k.endsWith(suffix)) delete LOGS[k]; });
     row.remove(); refreshDel(o); refreshStats(); placeStep(o);

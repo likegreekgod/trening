@@ -2203,7 +2203,7 @@ function kwBody(u, d){
   const c = PUL.clients.find(x => x.id === u.id);
   let h = '';
   if (s) {
-    const p = painOf(s), ton = ex.reduce((a, e) => a + (TL.timeUnit(e.reps) ? 0 : e.sets.reduce((t, l) => t + (nf(l.kg) > 0 && nf(l.powt) > 0 ? nf(l.kg) * (TL.tonReps(l, e.reps) || nf(l.powt)) : 0), 0)), 0);   // na czas / dystans: bez tonażu
+    const p = painOf(s), ton = ex.reduce((a, e) => a + (TL.timeUnit(e.reps) ? 0 : e.sets.reduce((t, l) => t + (nf(l.kg) > 0 && nf(l.powt) > 0 && !/FAIL/.test(l.typ || '') ? nf(l.kg) * (TL.tonReps(l, e.reps) || nf(l.powt)) : 0), 0)), 0);   // na czas / dystans: bez tonażu
     h += '<div class="card stats kws">' + [[s.czas_min ? s.czas_min + ' min' : '–', 'czas'], [nf(s.rpe_sesji) >= 0 ? pl(s.rpe_sesji) : '–', 'RPE sesji'], [nf(s.samopoczucie) > 0 ? s.samopoczucie + '/5' : '–', 'samopoczucie'],
       [u.done + '/' + u.sets, 'serii'], [ton ? Math.round(ton).toLocaleString('pl-PL') + ' kg' : '–', 'tonaż']].concat(isFinite(p[1]) && p[1] > 0 ? [[(p[0] ? p[0] + ' ' : '') + pl(p[1]) + '/10', 'ból']] : [])
       .map(x => '<div class="st"><b>' + esc(x[0]) + '</b><span>' + x[1] + '</span></div>').join('') + '</div>';

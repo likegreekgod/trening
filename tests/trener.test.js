@@ -439,7 +439,7 @@ test('panel: karta klienta (przegląd, sesje, bloki, dyspozycja)', async () => {
   assert.equal((await p.textContent('.kgo')).trim(), 'Prowadź trening');
   assert.deepEqual(await p.$$eval('.tabs a', a => a.map(x => x.textContent)), ['Przegląd', 'Plan', 'Sesje', 'Bloki', 'Dyspozycja', 'Ustawienia', 'Filmy · 2']);
   assert.equal(await p.getAttribute('.tabs a[data-kf]', 'href'), '#filmy/ania');
-  assert.deepEqual(await p.$$eval('.stats .st', a => a.map(x => x.textContent)), ['1/2ten tydzień', '5/10ból, kolano', '1140sRPE, za dużo', '1,6 ttonaż −28%', 'Uwagadyspozycja 17.11']);
+  assert.deepEqual(await p.$$eval('.stats .st', a => a.map(x => x.textContent)), ['1/2ten tydzień', '5/10ból, kolano', '1140sRPE, za dużo', '1,6 ttonaż −22%', 'Uwagadyspozycja 17.11']);  // −22%: ✖ poza tonażem (15.12)
   assert.match(await p.getAttribute('.stats .st:nth-child(3)', 'title'), /ACWR 1,3/);
   // frekwencja 8 tygodni (tyg. 5–12): opuszczony tyg. 5 T2, czwartek tyg. 12 jeszcze przed klientem; 4 tygodnie bez braków
   assert.match(await p.textContent('#att .atn'), /^93%14 z 15 treningów z planu · 8 tyg\.ostatnie 4 tyg\.: 100% \(7 z 7\)$/);

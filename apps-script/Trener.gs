@@ -1159,7 +1159,7 @@ function trBlokCtx_(d, blok) {
     weeks.forEach(w => {
       const days = plan.filter(r => Number(r.week) === w).map(r => r.day).filter((x, i, a) => a.indexOf(x) === i);
       const sw = ses.filter(s => Number(s.tydzien) === w), lw = logs.filter(l => Number(l.tydzien) === w && work(l));
-      const ton = lw.reduce((a, l) => { const kg = Number(str(l.kg).replace(',', '.')), sd = sidesOf_(l.strony), r = sd ? sd.l + sd.p : Number(str(l.powt).replace(',', '.')); return a + (kg > 0 && r > 0 && !/s$/.test(str(l.powt)) ? kg * r : 0); }, 0);
+      const ton = lw.reduce((a, l) => { const kg = Number(str(l.kg).replace(',', '.')), sd = sidesOf_(l.strony), r = sd ? sd.l + sd.p : Number(str(l.powt).replace(',', '.')); return a + (kg > 0 && r > 0 && !/s$/.test(str(l.powt)) && !/FAIL/.test(str(l.typ)) ? kg * r : 0); }, 0);
       const rp = sw.map(s => Number(s.rpe_sesji)).filter(x => x >= 0 && str(x) !== ''), fe = sw.map(s => Number(s.samopoczucie)).filter(x => x > 0), pm = sw.map(s => Number(s.bol_max)).filter(x => x >= 0);
       const avg = a => num(Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10);
       out.push('- tydzień ' + w + ': jednostki ' + sw.filter(s => days.indexOf(s.jednostka) >= 0).length + '/' + days.length + (ton ? ', tonaż ' + Math.round(ton) + ' kg' : '') +
@@ -1865,7 +1865,10 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
   const done = {}, dk = unitsDone_(plan, ses, log);                                   // zrobiona: Sesje albo seria A/B (unitsDone_)
   Object.keys(dk).forEach(k => { const p = k.split('|'); if (p[0] === clientId) done[Number(p[1]) + '|' + p.slice(2).join('|')] = 1; });
   // live = zmiana z prowadzonego treningu (aplikacja w trybie trenera): bieżąca jednostka może być zaczęta
-  if (done[week + '|' + day] && !e.live && !soft) return { error: 'Ta jednostka jest już zrobiona (albo klient zaczął ją zapisywać) – zmienić można tylko obwód i uwagi; serie, powt., kg, % i ćwiczenie tylko w niezrobionych.' };
+  // started (15.12.2026, Claude „zmien_plan” z w_trakcie) = jednostka zaczęta, ale jeszcze bez Sesji (przed „Zakończ i zapisz”)
+  if (e.started && (ses || []).some(s => lc(s.klient) === clientId && Number(s.tydzien) === week && String(s.jednostka).trim() === day))
+    return { error: 'Ta jednostka jest już zakończona (zapisana sesja) – w trakcie zmienia się tylko jednostkę przed „Zakończ i zapisz”.' };
+  if (done[week + '|' + day] && !e.live && !e.started && !soft) return { error: 'Ta jednostka jest już zrobiona (albo klient zaczął ją zapisywać) – zmienić można tylko obwód i uwagi; serie, powt., kg, % i ćwiczenie tylko w niezrobionych.' };
   const blok = lc(cur[0].r.blok);
   const later = !e.next ? [] : [...new Set(mine.filter(x => Number(x.r.tydzien) > week && String(x.r.jednostka).trim() === day && lc(x.r.blok) === blok && !own_(x.r) && !skip_(x.r) && !done[Number(x.r.tydzien) + '|' + day])
     .map(x => Number(x.r.tydzien)))].sort((a, b) => a - b);
@@ -1886,6 +1889,11 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
     for (const f of Object.keys(TR_PLAN_F)) {
       if (!(f in ch)) continue;
       const val = trPlanVal_(f, ch[f]); if (val.error) return { error: hit.r.cwiczenie + ': ' + val.error };
+      if (f === 'sets' && (e.live || e.started)) {                                // w trakcie: nie mniej serii niż zapisane serie robocze (15.12.2026)
+        const top = Math.max(0, ...(log || []).filter(l => lc(l.klient) === clientId && Number(l.tydzien) === week && String(l.jednostka).trim() === day &&
+          Number(l.nr_cw) === Number(hit.r.nr) && /^\d+$/.test(String(l.seria).trim()) && (String(l.wykonane).toUpperCase() === 'TAK' || /FAIL/.test(String(l.typ || '')))).map(l => Number(l.seria)));
+        if (typeof val.v === 'number' && val.v < top) return { error: hit.r.cwiczenie + ': zapisana jest seria ' + top + ' – najpierw usuń zbędne serie („zapisz_serie” z usun), potem zmniejsz liczbę serii.' };
+      }
       const col = TR_PLAN_F[f], oldN = n_(hit.r[col]);
       if (f === 'name') {                                                         // inne ćwiczenie: grupa i zamienniki z planu dotyczyły starego
         const ren = x => { if (put(x, 'cwiczenie', val.v, 'name', val.c)) { put(x, 'grupa', '', 'group', ''); put(x, 'zamienniki', '', 'swaps', []); return true; } return false; };

@@ -113,6 +113,8 @@ test('run: zapisy przekładają się na funkcje panelu', async () => {
   ]);
   await assert.rejects(run('decyzja_asystent', { pid: 'x', decyzja: 'nie' }, api), /powód/);
   await assert.rejects(run('zmien_plan', { id: 'ania', tydzien: 3, jednostka: 'B' }, api), /Nie ma czego zmienić/);
+  await run('zmien_plan', { id: 'ania', tydzien: 15, jednostka: 'S1', zmiany: [{ nr: 1, serie: 4, kg: '140' }], w_trakcie: true }, api);   // zaczęta jednostka (15.12)
+  assert.deepEqual(calls.pop(), ['trPlan', 'ania', { week: 15, day: 'S1', ex: [{ order: 1, sets: '4', kg: '140' }], started: true }]);
   await assert.rejects(run('przesun', { id: 'ania', tydzien: 3, jednostka: 'B' }, api), /data/);
   // każde narzędzie zapisujące woła funkcję z listy ZAPIS (serwer wpisuje ją do zakładki API)
   calls.forEach(c => assert.ok(ZAPIS.includes(c[0]), c[0]));
@@ -352,6 +354,8 @@ test('trening prowadzony: start, ćwiczenie (drabinka), serie w planie, zakończ
   await assert.rejects(run('zapisz_serie', { id: 'maciek', tydzien: 3, jednostka: 'S1' }, api), /serie/);
   const zs = await run('zapisz_serie', { id: 'maciek', tydzien: 3, jednostka: 'S1', wszystkie_wg_planu: true, serie: [{ nr: 1, seria: '2', swiatlo: 'ciezko' }] }, api);
   assert.deepEqual(calls[3], ['trSerie', 'maciek', { week: 3, day: 'S1', sets: [{ nr: 1, seria: '2', swiatlo: 'ciezko' }], all: true }]); assert.equal(zs.serii, 4);
+  const zd = await run('zapisz_serie', { id: 'maciek', tydzien: 3, jednostka: 'S1', serie: [{ nr: 1, seria: '5', usun: true, kg: '157.5' }] }, api);   // usun: tylko nr i seria
+  assert.deepEqual(calls.pop(), ['trSerie', 'maciek', { week: 3, day: 'S1', sets: [{ nr: 1, seria: '5', usun: true }], all: false }]); assert.equal(zd.zapisano, true);
   const z = await run('zakoncz_jednostke', { id: 'maciek', tydzien: 3, jednostka: 'P2', samopoczucie: 4, rpe_sesji: 9 }, api);
   assert.deepEqual(calls[4], ['trZakoncz', 'maciek', { week: 3, day: 'P2', samopoczucie: 4, rpe_sesji: 9 }], 'bez zdejmij_z_pakietu: serwer bierze domyślne (tak)');
   assert.equal(z.pakiet, 'było 1 → zostało 0'); assert.match(z.rodzaj, /prowadzony/);

@@ -422,7 +422,7 @@ test('doneSets, e1rm, strengthSeries, records: siła z Logu', () => {
 test('weeklyTonnage, zoneReps, loadCalendar, readySeries: objętość i obciążenie', () => {
   const sets = L.doneSets(LOGS, PP);
   const wt = L.weeklyTonnage(sets, '2026-10-11', 3);
-  assert.deepEqual(wt, [{ week: '2026-09-21', ton: 0 }, { week: '2026-09-28', ton: 80 * 5 * 2 + 70 * 2 + 72.5 * 2 }, { week: '2026-10-05', ton: 85 * 5 + 95 }]);
+  assert.deepEqual(wt, [{ week: '2026-09-21', ton: 0 }, { week: '2026-09-28', ton: 80 * 5 * 2 + 70 * 2 }, { week: '2026-10-05', ton: 85 * 5 + 95 }]);
   // strefy: przysiad to nie grupa I (PS); 80/100 = 80% → żółty, 85% → niebieski; rwanie 70% → zielony, 95% → czerwony; spalone pominięte
   assert.deepEqual(L.zoneReps(sets), { p5: 0, p10: 2, p15: 10, p20: 5, p25: 1 });
   const cal = L.loadCalendar([{ date: '2026-09-28', rpe: 7, min: 60 }], sets, '2026-10-07', 2);
@@ -543,7 +543,7 @@ test('weekSummary: podsumowanie tygodnia w Postępie', () => {
   const w = L.weekSummary('2026-10-20', { units, plan, sets, sessions, logs, ready, notes, dates: { '7|T1': '2026-10-20' } });
   assert.deepEqual([w.end, w.week, w.units.plan, w.units.done, w.units.own], ['2026-10-26', 7, 3, 2, 1]);
   assert.deepEqual(w.sets, { done: 5, plan: 10 });
-  assert.deepEqual([w.ton, w.tonAvg], [2040, 500]);
+  assert.deepEqual([w.ton, w.tonAvg], [525 + 500 + 420, 500]);   // ✖ (FAIL) poza tonażem (15.12)
   assert.deepEqual(w.records.map(r => [r.name, r.delta, r.oly]), [['Przysiad', Math.round((L.e1rm(105, 5, 8) - L.e1rm(100, 5, 8)) * 10) / 10, false]]);
   assert.deepEqual([w.min, w.rpe, w.rpeAvg, w.feel], [135, [7, 8], 7.5, 3.5]);
   assert.deepEqual(w.pain, { place: 'kolano', v: 3, date: '2026-10-20' });
@@ -551,7 +551,7 @@ test('weekSummary: podsumowanie tygodnia w Postępie', () => {
   assert.deepEqual(w.skips, [{ name: 'Face pull', why: 'brak czasu', unit: 'T2' }]);
   assert.deepEqual([w.fails, w.notes, w.empty], [1, 1, false]);                  // spalone rwanie to nie „nieudana seria”
   const e = L.weekSummary('2026-11-02', { units, plan, sets, sessions, logs, ready, notes });
-  assert.deepEqual([e.empty, e.units.plan, e.tonAvg, e.pain, e.feel, e.records], [true, 0, Math.round((2040 + 500 + 500) / 3), null, null, []]);
+  assert.deepEqual([e.empty, e.units.plan, e.tonAvg, e.pain, e.feel, e.records], [true, 0, Math.round((1445 + 500 + 500) / 3), null, null, []]);
 });
 
 test('monthSummary: kalendarz miesiąca (wszystkie rodzaje jednostek, czas, passa, poprzedni miesiąc)', () => {
@@ -1652,6 +1652,8 @@ test('strony L/P („/str”): perSide, sidesOf, sidesTxt, tonReps, tonaż jedno
   assert.equal(L.tonReps({ powt: 8, strony: 'L10 P8' }, '10/str'), 18);   // L + P
   assert.equal(L.tonReps({ powt: 10 }, '10/str'), 20);                    // stary wpis przy „/str”: liczba na stronę
   assert.equal(L.tonReps({ powt: 5 }, '5'), 5);
+  assert.equal(L.tonReps({ powt: 3, typ: 'FAIL' }, '3'), 0);              // ✖ poza tonażem (15.12)
+  assert.equal(L.tonReps({ powt: 3, typ: 'DROP+FAIL' }, '3'), 0);
   const sets = L.doneSets([{ tydzien: 1, jednostka: 'T1', nr_cw: 1, seria: 1, kg: 20, powt: 8, strony: 'L10 P8', wykonane: 'TAK', data: '2026-11-30' }],
     [{ week: 1, day: 'T1', order: 1, name: 'Wykroki', reps: '10/str' }]);
   assert.equal(sets[0].reps, 8); assert.equal(sets[0].tr, 18);           // e1RM ze słabszej strony, tonaż z obu

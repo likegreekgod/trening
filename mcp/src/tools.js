@@ -278,7 +278,7 @@ export const TOOLS = [
     annotations: RW },
   { name: 'zmien_plan', title: 'Zmień plan jednostki',
     description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): ćwiczenie (inna nazwa), serie, powt., kg, % maksa, RPE max, tempo, sufit (podpowiedź ciężaru: „plan” = bez dokładania, liczba = plan + n kg), latwiej (łatwiejsza wersja na „Za trudno?”), uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu), obwod (superseria); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. '
-      + 'W jednostce zrobionej albo w trakcie i we własnym treningu klienta (W…) można zmienić tylko obwod i uwagi. Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
+      + 'W jednostce zrobionej albo w trakcie i we własnym treningu klienta (W…) można zmienić tylko obwod i uwagi. Wyjątek: w_trakcie: true = jednostka zaczęta, ale jeszcze nie zakończona (trener zmienia plan w czasie treningu, np. kg albo mniej serii); serii nie mniej niż zapisanych (zbędne najpierw usuń „zapisz_serie” z usun). Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
       zmiany: { type: 'array', items: { type: 'object', properties: { nr: { type: 'integer' },
         cwiczenie: { type: 'string', description: 'inne ćwiczenie pod tym numerem (nazwa jak w bazie; sprawdź „cwiczenia”); grupa i zamienniki z planu się czyszczą' }, serie: { type: 'integer' }, powt: { type: 'string' }, kg: { type: 'string', description: 'liczba albo BW / guma' },
@@ -288,7 +288,8 @@ export const TOOLS = [
         latwiej: { type: 'string', description: LATWIEJ_D },
         sekcja: { type: 'string', enum: ['Rozgrzewka', 'Główne', 'Korekcyjne', ''], description: 'sekcja w jednostce (nagłówek grupy w aplikacji); pusta = bez sekcji' },
         obwod: { type: 'string', description: 'litera A–Z = superseria / obwód z sąsiednimi ćwiczeniami o tej samej literze (podaj wszystkie w jednym wywołaniu), "" = rozłącz; litera bez sąsiada z tą samą literą sama się czyści. Prościej: narzędzie „polacz”' } }, required: ['nr'], additionalProperties: false } },
-      notatka_do_jednostki: { type: 'string' }, kolejne_tygodnie: { type: 'boolean' } }, required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
+      notatka_do_jednostki: { type: 'string' }, kolejne_tygodnie: { type: 'boolean' },
+      w_trakcie: { type: 'boolean', description: 'true = zmiana w zaczętej, niezakończonej jednostce (w czasie treningu)' } }, required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
     annotations: RW },
   { name: 'polacz', title: 'Połącz ćwiczenia w superserię',
     description: 'Łączy sąsiednie ćwiczenia jednostki w superserię / obwód (na zmianę, przerwa po rundzie) albo je rozłącza. Literę dobiera samo: jeśli któreś już jest w obwodzie, reszta dołącza do niego, inaczej pierwsza wolna litera w jednostce. '
@@ -445,10 +446,12 @@ TOOLS.push(
       required: ['id', 'tydzien', 'jednostka', 'cwiczenia'], additionalProperties: false },
     annotations: RW },
   { name: 'zapisz_serie', title: 'Zapisz serie w jednostce planu',
-    description: 'Zapisuje serie w jednostce planu trenera (S1, T2…), gdy klient robi plan z trenerem obok (jak zapis serii w aplikacji). wszystkie_wg_planu = wszystkie serie robocze z kg i powt z planu, podane serie nadpisują. Zakres („6-8”) w planie wymaga podania powt. Do treningu poza planem użyj „prowadzony_start”. ' + ZAP,
+    description: 'Zapisuje serie w jednostce planu trenera (S1, T2…), gdy klient robi plan z trenerem obok (jak zapis serii w aplikacji). wszystkie_wg_planu = wszystkie serie robocze z kg i powt z planu, podane serie nadpisują (ten sam nr i seria = poprawka kg / powt. / oceny). Zakres („6-8”) w planie wymaga podania powt. '
+      + 'usun: true = usuń zapisaną serię (np. zbędną albo omyłkowo oznaczoną ✖; seria 0 = cofnij pominięcie ćwiczenia); żeby jednostka miała mniej serii w planie, potem „zmien_plan” z w_trakcie i serie. Do treningu poza planem użyj „prowadzony_start”. ' + ZAP,
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY, wszystkie_wg_planu: { type: 'boolean' },
       serie: { type: 'array', maxItems: 200, items: { type: 'object', properties: Object.assign({ nr: { type: 'integer', description: 'nr ćwiczenia (z „jednostka”)' }, uwagi: { type: 'string' } }, SERIA.properties,
-        { seria: { type: 'string', description: '1, 2, … robocza; R1… rozgrzewka; D1… drop' }, powt: { type: 'string', description: 'puste = z planu (gdy plan ma jedną liczbę)' },
+        { seria: { type: 'string', description: '1, 2, … robocza; R1… rozgrzewka; D1… drop; 0 tylko z usun (pominięcie ćwiczenia)' }, powt: { type: 'string', description: 'puste = z planu (gdy plan ma jedną liczbę)' },
+          usun: { type: 'boolean', description: 'true = usuń tę serię z zapisu (pozostałe pola pomijane)' },
           strony: { type: 'string', description: 'ćwiczenie „/str”: lewa i prawa osobno, np. „L10 P8” (powt. albo sekundy); powt = słabsza strona' } }),
         required: ['nr', 'seria'], additionalProperties: false } } },
       required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
@@ -675,6 +678,7 @@ export async function run(name, a, api, o) {
       const e = { week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), ex };
       if (a.notatka_do_jednostki !== undefined) e.unote = String(a.notatka_do_jednostki);
       if (a.kolejne_tygodnie) e.next = true;
+      if (a.w_trakcie === true) e.started = true;
       if (!ex.length && e.unote === undefined) throw new Error('Nie ma czego zmienić: podaj „zmiany” albo „notatka_do_jednostki”.');
       const r = await api('trPlan', cid(a), e);
       return nz({ zapisano: true, zmienionych_komorek: r.n, tygodnie: r.weeks, ostrzezenia: r.warn || [], nie_w_bazie: r.unknown || [] });
@@ -802,10 +806,10 @@ export async function run(name, a, api, o) {
       return Object.assign({ zapisano: true, tydzien: r.week, jednostka: r.day }, cwTxt(r));
     }
     case 'zapisz_serie': {
-      const sets = (a.serie || []).map(x => nz({ nr: x.nr, seria: s(x.seria), kg: x.kg === undefined ? '' : String(x.kg), powt: x.powt === undefined ? '' : String(x.powt), swiatlo: x.swiatlo, rpe: x.rpe, typ: x.typ, uwagi: x.uwagi, strony: x.strony === undefined ? '' : String(x.strony) }));
+      const sets = (a.serie || []).map(x => x.usun === true ? { nr: x.nr, seria: s(x.seria), usun: true } : nz({ nr: x.nr, seria: s(x.seria), kg: x.kg === undefined ? '' : String(x.kg), powt: x.powt === undefined ? '' : String(x.powt), swiatlo: x.swiatlo, rpe: x.rpe, typ: x.typ, uwagi: x.uwagi, strony: x.strony === undefined ? '' : String(x.strony) }));
       if (!sets.length && !a.wszystkie_wg_planu) throw new Error('Podaj „serie” albo „wszystkie_wg_planu”.');
       const r = await api('trSerie', cid(a), { week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), sets, all: !!a.wszystkie_wg_planu });
-      return { zapisano: true, serii: r.n, cwiczenia: r.cwiczenia };
+      return nz({ zapisano: true, serii: r.n, usunietych: r.del || undefined, cwiczenia: r.cwiczenia });
     }
     case 'dopisz_wykonane': {
       const ex = (a.cwiczenia || []).map(c => Object.assign(cwOut(c), nz({ po_nr: c.po_nr, przed_nr: c.przed_nr })));
