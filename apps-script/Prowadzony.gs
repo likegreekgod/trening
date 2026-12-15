@@ -126,11 +126,8 @@ function ledExOne_(e, ix, simple, sug, warn, unknown) {
   const raw = String(e.cwiczenie === undefined || e.cwiczenie === null ? '' : e.cwiczenie).trim().replace(/\s+/g, ' ').slice(0, 80);
   if (!raw) return { error: 'Każde ćwiczenie potrzebuje nazwy.' };
   const hit = ix && ix.k ? ix.k[exKey_(raw)] : null, name = hit ? hit.name : raw;
-  if (!(ix && exInfo_(ix, name).found)) {
-    const p = sug ? sug(name) : [];
-    warn.push(name + ': nie ma w bazie ćwiczeń, więc brak filmu i partii' + (p.length ? '; najbliższe w bazie: ' + cwPropTxt_(p) : ''));
-    unknown.push({ cwiczenie: name, propozycje: p });
-  }
+  if (!ix) { const p = sug ? sug(name) : []; warn.push(name + ': nie ma w bazie ćwiczeń, więc brak filmu i partii' + (p.length ? '; najbliższe w bazie: ' + cwPropTxt_(p) : '')); unknown.push({ cwiczenie: name, propozycje: p }); }
+  else exWarn_(ix, name, sug, warn, unknown);                               // też składowa kompleksu „A + B” spoza bazy (15.12)
   const S = ledSets_(e.serie, simple);
   if (S.error) return { error: name + ': ' + S.error + '.' };
   const work = S.filter(x => /^\d+$/.test(x.set)).sort((a, b) => +a.set - +b.set);

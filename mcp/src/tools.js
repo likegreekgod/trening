@@ -548,7 +548,7 @@ TOOLS.push(
     description: 'Wczytuje plan (blok albo poprawkę) prosto do zakładki Plan, tym samym importem co plik JSON w „Trening – Klienci/_plany/” (plik i tak zostaje w „_plany/wczytane”, wynik w zakładce Import). '
       + 'wiersze = ta sama lista co w pliku planu: klient, tydzien, jednostka, tytul, data (RRRR-MM-DD; pusta = jednostka bez daty: klient robi takie po jednej, po kolei, w dowolnym terminie, bez „zaległa”; podgląd pokazuje bez_daty), nr, cwiczenie, prio (A/B/K), serie, powt (tekst), procent (ułamek), kg, rpe_max, uwagi, dod_serie, drop, grupa, zamienniki, blok, tryb, ciecie, serie_min, obwod, uwagi_jedn, sekcja, tempo, sufit („plan” = bez dokładania ponad kg z planu, liczba = plan + n kg; puste = jak u klienta), latwiej (łatwiejsza wersja ćwiczenia, np. „Pompki na kolanach”; puste = z bazy), okno („T” = okno tygodnia: dowolny dzień tygodnia z data, zwykle poniedziałek; we wszystkich wierszach jednostki); opcjonalnie zastepuje (blok do zamknięcia) i nadpisz. '
       + 'Plik podmienia tylko swoje bloki; zrobione jednostki, własne treningi klienta i prowadzone (P…) zostają. Jednostki zmienione po wczytaniu (panel, Claude, przesunięte do innego tygodnia, kopie, od trenera) też zostają z uwagą; nadpisz: true w wierszu klienta zastępuje je jak dawniej. '
-      + 'Tygodnie numeruj ciągle między blokami; nie używaj jednostek P1, P2… Najpierw zawsze zapisz: false (podgląd: błędy, uwagi, co zniknie), pokaż trenerowi wynik, a zapisz: true dopiero na jego wyraźne „wczytaj”. Po zapisie powiedz, co wczytano i jakie były uwagi.',
+      + 'Kompleks wpisuj jako „A + B” ze składowymi z bazy (sprawdź „cwiczenia”); podgląd ostrzega o nazwach i składowych spoza bazy. Tygodnie numeruj ciągle między blokami; nie używaj jednostek P1, P2… Najpierw zawsze zapisz: false (podgląd: błędy, uwagi, co zniknie), pokaż trenerowi wynik, a zapisz: true dopiero na jego wyraźne „wczytaj”. Po zapisie powiedz, co wczytano i jakie były uwagi.',
     inputSchema: { type: 'object', properties: {
       wiersze: { type: 'array', minItems: 1, maxItems: 3000, items: { type: 'object' }, description: 'wiersze planu (jak w pliku JSON)' },
       zapisz: { type: 'boolean', description: 'false (domyślnie) = podgląd bez zapisu; true = zapis do arkusza' } },
@@ -951,7 +951,8 @@ TOOLS.push(
   { name: 'cwiczenia', title: 'Szukaj w bazie ćwiczeń',
     description: 'Szuka w bazie ćwiczeń trenera (zakładka Ćwiczenia: nazwy, aliasy, partie, filmy „Jak wykonać”). q = fraza po polsku albo angielsku, skrót (OHP, RDL, DB) albo nazwa z literówką: najpierw dopasowanie jak w aplikacji (nazwa, alias, te same słowa), potem przybliżone, od najlepszego. '
       + 'Dla każdego: nazwa w bazie, aliasy, grupa (R rwanie, P podrzut, CR / CP ciągi, PS przysiady, I inne; grupa_z_nazwy = wyliczona z nazwy, nie wpisana), partie mięśni, czy ma film, wynik 0–1 i trafienie (alias, po którym znaleziono). '
-      + 'wynik 1 = ta sama nazwa albo alias; od 0,97 aplikacja rozpozna tę nazwę sama; niżej to tylko propozycje: zapytaj trenera, zanim użyjesz. Bez q: cała baza (nazwa + aliasy) stronami. Użyj przed zapisem ćwiczenia, którego nazwy nie jesteś pewien.',
+      + 'wynik 1 = ta sama nazwa albo alias; od 0,97 aplikacja rozpozna tę nazwę sama; niżej to tylko propozycje: zapytaj trenera, zanim użyjesz. Bez q: cała baza (nazwa + aliasy) stronami. Użyj przed zapisem ćwiczenia, którego nazwy nie jesteś pewien. '
+      + 'Kompleks zapisuj jako „A + B” (spacje wokół plusa), składowe nazwami z bazy, np. „Clean + Front Squat”: gdy całej nazwy nie ma w bazie, aplikacja pokaże filmy składowych, a partie to suma partii składowych. Dla takiego q odpowiedź ma kompleks: tak, rozpoznany (tak = wszystkie składowe w bazie) i skladowe (dopasowanie każdej albo propozycje); lista cwiczenia to wtedy tylko podobne gotowe ćwiczenia, nie zamieniaj na nie kompleksu bez pytania trenera.',
     inputSchema: { type: 'object', properties: { q: { type: 'string', description: 'fraza; puste = cała lista' },
       limit: { type: 'integer', minimum: 1, maximum: 200, description: 'z q: ile trafień (domyślnie 10, najwyżej 50); bez q: ile na stronę (domyślnie 100)' },
       strona: { type: 'integer', minimum: 1, description: 'bez q: numer strony (od 1)' } }, additionalProperties: false },
@@ -986,4 +987,6 @@ TOOLS.push(
 );
 
 /** Wynik trCwSzukaj → bez pustych pól (puste partie i aliasy znikają). */
-export const cwSzukajTxt = r => Object.assign({}, r, { cwiczenia: (r.cwiczenia || []).map(x => nz(Object.assign({}, x, { film: x.film === undefined ? undefined : x.film ? 'tak' : 'nie' }))) });
+const tn = v => v === undefined ? undefined : v ? 'tak' : 'nie';
+export const cwSzukajTxt = r => Object.assign({}, r, { cwiczenia: (r.cwiczenia || []).map(x => nz(Object.assign({}, x, { film: tn(x.film) }))) },
+  r.kompleks ? { kompleks: 'tak', rozpoznany: tn(r.rozpoznany), skladowe: (r.skladowe || []).map(x => nz(Object.assign({}, x, { film: tn(x.film), w_bazie: tn(x.w_bazie) }))) } : {});
