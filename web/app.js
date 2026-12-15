@@ -4459,10 +4459,14 @@ const fxVis = () => [...$('#main').children].filter(e => !e.classList.contains('
 function fxPivot(els, top){ els.forEach(e => e.style.transformOrigin = `50% ${top + FXA.piv - e.getBoundingClientRect().top}px`); }
 /** kopia elementu w miejscu `r` (pozycja na ekranie), bez id i poza dostępnością */
 function fxGhost(el, r, z){
-  const c = el.cloneNode(true); c.classList.remove('fx-off'); c.classList.add('fx-gh'); c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
-  c.setAttribute('aria-hidden', 'true'); c.inert = true;
-  Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', zIndex: z, transform: el.style.transform, transformOrigin: el.style.transformOrigin });
-  document.body.appendChild(c); return c;
+  const c = el.cloneNode(true); c.classList.remove('fx-off', 'fx-mv'); c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+  c.style.transform = ''; c.style.transformOrigin = '';
+  // kopia w ramce .fx-gl: style kartki zeszytu (zeszyt.css, `:is(#main, .fx-gl)`) obejmują ją tak samo jak kartę w #main (15.12)
+  const w = document.createElement('div'); w.className = 'fx-gh fx-gl'; w.appendChild(c);
+  w.setAttribute('aria-hidden', 'true'); w.inert = true;
+  // pod #main (−2 / −1): #main ma view-transition-name, więc jest osobną warstwą i karta w ruchu (z-index w środku) nie wyjdzie nad kopię z 1–2
+  Object.assign(w.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', zIndex: z - 3, transform: el.style.transform, transformOrigin: el.style.transformOrigin });
+  document.body.appendChild(w); return w;
 }
 function fxGhosts(){
   document.querySelectorAll('.fx-gh').forEach(g => g.remove());

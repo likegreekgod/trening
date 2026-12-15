@@ -26,14 +26,19 @@ body.zs{--zs-dot:#d9dccd;--zs-tick:var(--accent);background-color:var(--paper);b
 }
 
 /* ---------- ćwiczenie = strona zeszytu (zasada 2) ---------- */
-body.zs #main .card{background:transparent;border:0;border-radius:0;box-shadow:none;border-top:1px solid var(--line);padding:18px 2px 10px;margin-top:6px}
-body.zs #main .card[data-card]:not(.fold) > .ch{background:var(--paper);margin:-18px -2px 0;padding:18px 2px 0;border-radius:0}
+body.zs :is(#main,.fx-gl) .card{background:transparent;border:0;border-radius:0;box-shadow:none;border-top:1px solid var(--line);padding:18px 2px 10px;margin-top:6px}
+body.zs :is(#main,.fx-gl) .card[data-card]:not(.fold) > .ch{background:var(--paper);margin:-18px -2px 0;padding:18px 2px 0;border-radius:0}
 body.zs .cn{text-transform:none;font-size:var(--fs-6);font-weight:800}
 body.zs .badge{font-family:var(--f-body)}
 body.zs .badge.A{background:transparent;border:1.5px solid var(--ink-2);color:var(--ink-2)}
 body.zs .set-head .lbl,body.zs .exn small{text-transform:none;letter-spacing:0;font-size:var(--fs-2)}
 body.zs .grp{background:transparent;box-shadow:none;border-radius:0}
 body.zs .fx{background:transparent;border:0;box-shadow:none;border-radius:0;padding-left:2px;padding-right:2px}
+/* kartka w ruchu (tryb skupienia, przesunięcie w bok, 15.12): karta i jej kopia to ta sama strona zeszytu co w spoczynku, tylko nieprzezroczysta
+   i lekko uniesiona: tło kartki poszerzone cieniem w bok i w dół, nie w górę na pasek kroków (układ się nie zmienia), żeby sąsiednia strona nie prześwitywała */
+body.zs :is(#main > .fx-mv, .fx-gl > *){background-color:var(--paper);box-shadow:0 var(--s3) 0 var(--s3) var(--paper),0 30px 30px -14px rgba(0,0,0,.45)}
+/* pasek kroków i przyciski pod kartą zostają nad kartkami w ruchu: to samo tło w kropki co strona (przyklejone do ekranu, więc bez szwu) */
+body.zs #main > :is(.fx,.fx-nav){position:relative;z-index:calc(var(--z-tresc) + 1);background-color:var(--paper);background-image:radial-gradient(var(--zs-dot) 1.1px,transparent 1.3px);background-size:19px 19px;background-attachment:fixed}
 @media (prefers-color-scheme:dark){
   body.zs .cn{color:var(--chalk)}   /* nazwa ćwiczenia białą kredą jak tekst (5.12) */
   body.zs .set input,body.zs .set .reps,body.zs header .stats b{color:var(--chalk-num)}
@@ -150,12 +155,12 @@ body.zs #postep :not(.btn):not(.btn *),body.zs #dysp :not(.btn):not(.btn *){text
 
 /* ODSTĘPY (5.12): jedna skala --s1…--s5 = 4 · 8 · 12 · 16 · 24 (docs/wyglad.md „Odstępy”) */
 /* 1. treść 16 px od brzegu ekranu: strony bez bocznego wcięcia */
-body.zs #main .card, body.zs .dz, body.zs .dz-ok, body.zs .dz-nx, body.zs .fx, body.zs main > .card{padding-left:0;padding-right:0}
-body.zs #main .card[data-card]:not(.fold) > .ch{margin-left:0;margin-right:0;padding-left:0;padding-right:0}
+body.zs :is(#main,.fx-gl) .card, body.zs .dz, body.zs .dz-ok, body.zs .dz-nx, body.zs .fx, body.zs main > .card{padding-left:0;padding-right:0}
+body.zs :is(#main,.fx-gl) .card[data-card]:not(.fold) > .ch{margin-left:0;margin-right:0;padding-left:0;padding-right:0}
 /* 2. strona zeszytu: 16 · linia · 16 */
-body.zs main > .card, body.zs #main > .card, body.zs #main > .grp, body.zs .dz, body.zs .dz-ok, body.zs .dz-nx{margin-top:0;padding-top:var(--s4);padding-bottom:var(--s4)}
-body.zs main > .card + .card, body.zs #main > .card + .card{margin-top:0}
-body.zs #main > .grp{padding-left:0;padding-right:0}
+body.zs main > .card, body.zs :is(#main,.fx-gl) > .card, body.zs :is(#main,.fx-gl) > .grp, body.zs .dz, body.zs .dz-ok, body.zs .dz-nx{margin-top:0;padding-top:var(--s4);padding-bottom:var(--s4)}
+body.zs main > .card + .card, body.zs :is(#main,.fx-gl) > .card + .card{margin-top:0}
+body.zs :is(#main,.fx-gl) > .grp{padding-left:0;padding-right:0}
 /* 3. karteczka: 24 nad i pod, w środku 16 */
 body.zs .unote, body.zs .cnote{margin-top:var(--s5);margin-bottom:var(--s5);padding:var(--s4)}
 body.zs .unote + .card, body.zs .cnote + .card{border-top:0}
@@ -208,10 +213,12 @@ html[data-flip] body.zs main{min-height:100dvh}
 body.zs .nav button[aria-current="page"],.nav button[aria-current="page"]{padding-top:18px}
 
 /* ---------- ćwiczenie jak temat lekcji (5.12, wariant A, docs/wyglad.md „Kajet (aplikacja klienta)” zasada 12) ----------
-   otwarte ćwiczenie: czerwony margines zeszytu z lewej przy nazwie, nazwa podkreślona przez całą szerokość akcentem (tablica: kreda --chalk-title);
+   otwarte ćwiczenie: nazwa podkreślona kreską akcentu tylko pod tekstem, jak temat w zeszycie (tablica: kreda --chalk-title; 15.12 zamiast
+   czerwonego marginesu z lewej i linii przez całą szerokość, docs/zmiany/2026-12-15-karta-w-ruchu.md);
    uwaga trenera z planu (.note) = żółta karteczka „Od trenera” nad „Ostatnio” (zasada 4). */
-body.zs #main .card[data-card]:not(.fold) > .ch{border-left:3px solid var(--bad);padding-left:12px;margin-left:-14px;border-bottom:2.5px solid var(--accent);padding-bottom:var(--s2)}
-@media (prefers-color-scheme:dark){body.zs #main .card[data-card]:not(.fold) > .ch{border-left-color:var(--chalk-bad);border-bottom-color:var(--chalk-title)}}
+body.zs :is(#main,.fx-gl) .card[data-card]:not(.fold) > .ch{padding-bottom:var(--s2)}
+body.zs :is(#main,.fx-gl) .card[data-card]:not(.fold) > .ch .cn{text-decoration:underline 3px var(--accent);text-underline-offset:7px;text-decoration-skip-ink:none}
+@media (prefers-color-scheme:dark){body.zs :is(#main,.fx-gl) .card[data-card]:not(.fold) > .ch .cn{text-decoration-color:var(--chalk-title)}}
 body.zs .card .note{background:var(--note);color:var(--note-ink);font-style:normal;font-weight:600;font-size:var(--fs-3);border:0;border-radius:2px;padding:10px 12px;margin:var(--s3) 0 var(--s1);
   transform:rotate(-.6deg);box-shadow:0 10px 18px -12px rgba(0,0,0,.55)}
 body.zs .card .note .note-h{color:#5a5a3e;font-weight:800}

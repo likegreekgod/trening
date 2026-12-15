@@ -3909,7 +3909,7 @@ for (const scheme of ['light', 'dark']) test(`Tryb skupienia ${scheme}: przejśc
   await touch('touchstart', 300); await touch('touchmove', 280); await touch('touchmove', 180);
   const r = await rot(); assert.match(r, /^rotate\(-\d/);                       // w lewo = obrót przeciwnie do zegara wokół „dłoni”
   assert.equal(await p.$$eval('.fx-gh', g => g.length), 1);                      // spod spodu wychyla się ćwiczenie 2
-  assert.equal(await p.$eval('.fx-gh', g => g.dataset.card + '|' + g.getAttribute('aria-hidden') + '|' + g.querySelectorAll('[id]').length), '2|true|0');
+  assert.equal(await p.$eval('.fx-gh', g => g.firstElementChild.dataset.card + '|' + g.getAttribute('aria-hidden') + '|' + g.querySelectorAll('[id]').length), '2|true|0');
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `skupienie-luk-${scheme}.png`) }); }
   await touch('touchmove', 260); await touch('touchend', 260);                     // za krótko: karta wraca, bez zmiany
   assert.deepEqual(await shown(), [1]); assert.equal(await p.$$eval('.fx-gh', g => g.length), 0); assert.equal(await rot(), '');

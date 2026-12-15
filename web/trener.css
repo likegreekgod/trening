@@ -747,7 +747,7 @@ svg.path .plumb{stroke:var(--olive);stroke-dasharray:3 4;stroke-width:1}svg.path
 .om .omh{display:flex;align-items:baseline;gap:8px}
 .om .omt{font:700 44px/1 var(--f-mono);color:var(--bad)}
 .om .omlv{flex:1;align-self:center;height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-left:8px}
-.om .omlv i{display:block;height:100%;width:0;background:var(--ok);transition:width .1s}
+.om .omlv i{display:block;height:100%;width:0;background:var(--ok);transition:width var(--t-1) var(--e-out)}
 .om .omh2{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.om .omh2 b{font-size:16px}
 .oml{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px;max-height:260px;overflow:auto}
 .oml li{display:grid;grid-template-columns:44px 24px minmax(0,1fr);align-items:center;gap:6px}
