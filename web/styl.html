@@ -132,6 +132,12 @@
   .kj-row em{font:800 var(--fs-5) var(--f-display);font-style:normal}.bo .kj-row em{color:var(--chalk-num)}.bo .kj-row em.bad{color:var(--chalk-bad)}
   .pa .kj-f{border-color:var(--flag-ink)}.pa .kj-row{border-color:rgba(23,34,28,.2)}
   .kj-row span{font-size:var(--fs-2)}.bo .kj-row span{color:var(--chalk-cap)}
+/* ruch: cztery czasy (docs/wyglad.md „Ruch”); kropki ruszają po najechaniu albo dotknięciu */
+.mv{display:grid;gap:6px;margin:8px 0}.mv div{display:grid;grid-template-columns:9em 1fr;align-items:center;gap:10px}
+.mv i{position:relative;display:block;height:24px;border-bottom:2px dashed var(--line)}
+.mv b{position:absolute;left:0;top:2px;width:20px;height:20px;border-radius:50%;background:var(--accent);transition:left var(--t) var(--e-out)}
+.mv:hover b,.mv:active b{left:calc(100% - 20px)}
+@media (prefers-reduced-motion:reduce){.mv b{transition:none}}
 </style>
 </head>
 <body>
@@ -251,6 +257,18 @@
     <p class="lbl">Taśma dni · dziś na środku, większe, w ramce akcentu · dzień z treningiem na tle · kreska przed poniedziałkiem</p>
     <div class="wk-s"><span class="wk-d has"><span class="wk-wd">So</span><span class="wk-dd">28</span><span class="wk-u st-done">T2✓</span></span><span class="wk-d free"><span class="wk-wd">Nd</span><span class="wk-dd">29</span></span><span class="wk-d mon free"><span class="wk-wd">Pn</span><span class="wk-dd">30</span></span><span class="wk-d now has"><span class="wk-wd">Dziś</span><span class="wk-dd">01</span><span class="wk-u st-today">S1●</span></span><span class="wk-d has"><span class="wk-wd">Śr</span><span class="wk-dd">02</span><span class="wk-u">T1</span></span><span class="wk-d free"><span class="wk-wd">Cz</span><span class="wk-dd">03</span></span><span class="wk-d has"><span class="wk-wd">Pt</span><span class="wk-dd">04</span><span class="wk-u st-late">S2!</span></span></div>
     <p class="tip">Przewija się palcem (<code>scroll-snap</code>), strzałki = tydzień, „Dziś” wraca. Zasady: <code>docs/wyglad.md</code>, „Pasek dni”.</p>
+  </section>
+
+  <section>
+    <h2>Ruch: cztery czasy</h2>
+    <p class="lbl">Najedź albo dotknij · im większy ruch, tym dłużej · nigdy ponad 500 ms</p>
+    <div class="mv">
+      <div style="--t:var(--t-1)"><code>--t-1</code> 100 ms<i><b></b></i></div>
+      <div style="--t:var(--t-2)"><code>--t-2</code> 200 ms<i><b></b></i></div>
+      <div style="--t:var(--t-3)"><code>--t-3</code> 300 ms<i><b></b></i></div>
+      <div style="--t:var(--t-4)"><code>--t-4</code> 400 ms<i><b></b></i></div>
+    </div>
+    <p class="tip">100: przełącznik, tło przycisku · 200: zwijanie karty, nagłówek, paski postępu, wyjścia · 300: przełożenie kartki · 400: karta w trybie skupienia, fiszki. Wejście <code>--e-out</code>, wyjście <code>--e-in</code> o stopień krótsze. Zasady: <code>docs/wyglad.md</code>, „Ruch”.</p>
   </section>
 
   <section>

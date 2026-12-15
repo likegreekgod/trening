@@ -74,7 +74,20 @@ Jedna skala odstępów w kajecie: `--s1` 4 · `--s2` 8 · `--s3` 12 · `--s4` 16
 
 ### Przełożenie kartki (5.12)
 
-Zmiana zakładki w dolnym menu = przełożenie kartki „podniesienie” (wariant D wybrany przez Damiana): stara strona unosi się, przechyla o kilka stopni i odjeżdża w lewo z cieniem, nowa wychodzi spod niej (lekko powiększa się i rozjaśnia); wstecz w menu (zakładka bardziej w lewo) to samo w odwrotnym kierunku. Fiszki: dół zawsze przy krawędzi ekranu, wybrana rośnie w górę, poprzednia zsuwa się w dół; napisy zostają na tej samej wysokości. Okładka (górny pasek) i tło menu stoją. View Transitions API (`document.startViewTransition`, `html[data-flip]`), bez niej i przy `prefers-reduced-motion` zmiana bez ruchu.
+Zmiana zakładki w dolnym menu = przełożenie kartki „podniesienie” (wariant D wybrany przez Damiana): stara strona unosi się, przechyla o kilka stopni i odjeżdża w lewo z cieniem, nowa wychodzi spod niej (lekko powiększa się i rozjaśnia); wstecz w menu (zakładka bardziej w lewo) to samo w odwrotnym kierunku. Fiszki: dół zawsze przy krawędzi ekranu, wybrana rośnie w górę, poprzednia zsuwa się w dół; napisy zostają na tej samej wysokości. Okładka (górny pasek) i tło menu stoją. View Transitions API (`document.startViewTransition`, `html[data-flip]`), bez niej i przy `prefers-reduced-motion` zmiana bez ruchu. Czas `--t-3` (300 ms, do 8.12 było 500 ms), fiszki `--t-4`.
+
+## Ruch (8.12)
+
+Cztery czasy w `web/tokens.css`, żywy przykład w `web/styl.html`. Im większy ruch, tym dłużej, nigdy ponad 500 ms; wyjście o stopień krótsze od wejścia.
+
+| Token | Czas | Do czego |
+|---|---|---|
+| `--t-1` | 100 ms | przełącznik, tło przycisku |
+| `--t-2` | 200 ms | zwijanie karty, nagłówek, paski postępu, wyjścia, powrót karty po za krótkim przesunięciu |
+| `--t-3` | 300 ms | wejście dużego elementu: przełożenie kartki |
+| `--t-4` | 400 ms | duży ruch: karta w trybie skupienia, fiszki menu |
+
+Krzywe: `--e-out` wejście (szybki start, łagodne hamowanie), `--e-in` wyjście (np. chowanie nagłówka), `--e-io` ruch z miejsca na miejsce. W `app.js` czasy z tych zmiennych czyta `ms('--t-2', 200)` i `tok('--e-out')`; liczby w kodzie nie wpisuj. Własny czas mają tylko sygnały (mignięcie na koniec przerwy, pulsowanie, drgnięcie okna, „pyknięcie” ✓, ponaglenie pola) i animacja otwarcia (`L.INTRO`). Okno `#sheet` pojawia się bez animacji, bo na treningu liczy się szybkość. Przy `prefers-reduced-motion` bez ruchu, jak dotąd. Pilnuje test „czasy ruchu”. Źródło: [NN/g, Animation duration](https://www.nngroup.com/articles/animation-duration/), [Material, Duration & easing](https://m1.material.io/motion/duration-easing.html).
 
 ## Słowa
 

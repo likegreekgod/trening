@@ -52,6 +52,15 @@
       --z-komunikat:30; /* #toast */
       --z-blysk:40;     /* mignięcie na koniec przerwy */
       --z-zaslona:60;   /* animacja otwarcia #intro */
+      /* ruch (8.12, docs/wyglad.md „Ruch”): im większy ruch, tym dłużej, nigdy ponad 500 ms; wyjście o stopień krótsze od wejścia.
+         Tylko przez te zmienne (test „czasy ruchu”); app.js czyta je funkcją ms(). Sygnały (mignięcie, pulsowanie) i animacja otwarcia mają własne czasy. */
+      --t-1:100ms;      /* mały ruch: przełącznik, tło przycisku */
+      --t-2:200ms;      /* średni: zwijanie karty, nagłówek, paski postępu, wyjścia */
+      --t-3:300ms;      /* wejście dużego elementu: przełożenie kartki */
+      --t-4:400ms;      /* duży ruch: karta w trybie skupienia, fiszki menu */
+      --e-out:cubic-bezier(0,0,.2,1);    /* wejście: szybki start, łagodne hamowanie */
+      --e-in:cubic-bezier(.4,0,1,1);     /* wyjście: rusza łagodnie, przyspiesza */
+      --e-io:cubic-bezier(.4,0,.2,1);    /* ruch z miejsca na miejsce */
       color-scheme:light}
 @media (prefers-color-scheme: dark){
   :root{--bg:#0f1612;--surface:#18221c;--surface-2:#223029;--line:#2f3f36;

@@ -5545,6 +5545,32 @@ test('warstwy i pliki stylów: bez <style> w stronach aplikacji, z-index tylko z
   assert.deepEqual(bad, []);
 });
 
+// Czasy ruchu (8.12, docs/wyglad.md „Ruch”): przejścia i animacje tylko przez --t-1…--t-4 i krzywe --e-* z tokens.css,
+// najdłuższy ruch 500 ms. Własny czas mają tylko sygnały (SYGNALY: drgnięcie, mignięcie, pulsowanie) i animacja otwarcia.
+test('czasy ruchu: przejścia tylko przez --t-* z tokens.css, nic ponad 500 ms', () => {
+  const SYGNALY = ['busy', 'due', 'flash', 'intro-safe', 'need', 'nudge', 'pop'];
+  const tok = fs.readFileSync(path.join(WEB, 'tokens.css'), 'utf8');
+  const T = Object.fromEntries([...tok.matchAll(/(--t-\d):(\d+)ms;/g)].map(m => [m[1], +m[2]]));
+  assert.deepEqual(Object.keys(T), ['--t-1', '--t-2', '--t-3', '--t-4']);
+  assert.ok(Object.values(T).every(v => v <= 500), 'ruch najwyżej 500 ms');
+  assert.ok(Object.values(T).every((v, i, a) => !i || v > a[i - 1]), 'czasy rosną od --t-1');
+  for (const e of ['--e-out', '--e-in', '--e-io']) assert.match(tok, new RegExp(e + ':cubic-bezier\\('), e);
+  const bad = [];
+  for (const f of fs.readdirSync(WEB).filter(f => /\.(html|css)$/.test(f) && f !== 'tokens.css')) {
+    const src = fs.readFileSync(path.join(WEB, f), 'utf8');
+    for (const m of src.matchAll(/(transition|animation)(-duration)?:([^;}"]*)/g)) {
+      const v = m[3].trim(), name = (v.match(/^[a-z][a-z-]*/) || [''])[0];
+      if (!/\d(\.\d+)?m?s\b/.test(v) || (m[1] === 'animation' && SYGNALY.includes(name))) continue;
+      bad.push(f + ': ' + m[0]);
+    }
+    for (const m of src.matchAll(/var\((--t-\d)\)/g)) if (!(m[1] in T)) bad.push(f + ': nieznany ' + m[1]);
+  }
+  const js = fs.readFileSync(path.join(WEB, 'app.js'), 'utf8');
+  js.split('\n').forEach((l, i) => { if (/duration:\s*\d/.test(l) && !/delay: tm\./.test(l)) bad.push('app.js:' + (i + 1) + ' liczba zamiast ms(\'--t-…\')'); });
+  for (const f of ['trener.js', 'para.js']) if (/duration:\s*\d/.test(fs.readFileSync(path.join(WEB, f), 'utf8'))) bad.push(f + ': duration liczbą');
+  assert.deepEqual(bad, []);
+});
+
 // Jeden zestaw ikon (W4 przeglądu po #195): ikony tylko z web/ikony.js przez ik('nazwa'). Test pilnuje, żeby w szablonach
 // nie wracały znaki, które zestaw zastąpił, a każda użyta nazwa była w zestawie. rys.js (narzędzia rysowania) poza testem.
 test('ikony: jeden zestaw w web/ikony.js, bez dawnych znaków w szablonach', () => {
