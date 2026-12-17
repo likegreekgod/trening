@@ -1980,6 +1980,20 @@ test('panel: Filmy → Raport z filmu (kontrole powtórzeń z toru, szkic AI do 
   await p.click('[data-rap="pn"]');
   assert.match(await p.inputValue('#kf-pn-txt'), /^Raport z filmu, seria 3:\nZejście \(s\)/);
   assert.equal(calls.filter(c => c.fn === 'trWnioskiFilm').length, 0);
+  // kąty ze szkieletu (17.12): znana chwila startu toru, szkielet niepoliczony = wiersz „Nie policzone” z „Policz szkielet”
+  await p.evaluate(() => { const v = PUL.videos.find(v => v.file === 'film1'); RAPS[vKey(v)].res.t0 = 0; rapDraw(v, ''); });
+  assert.equal(await p.$$eval('#pv-rap .rck li', l => l.length), 5);
+  assert.match(await p.textContent('#pv-rap .rck li:last-child'), /Kolano i tułów \(szkielet\).*Nie policzone/s);
+  assert.ok(await p.$('#pv-rap [data-rap="szk"]'));
+  // po policzeniu (tu wynik podstawiony): kolano i tułów w dole każdego powtórzenia, P3 płycej i bardziej pochylony
+  await p.evaluate(() => { const v = PUL.videos.find(v => v.file === 'film1'), res = RAPS[vKey(v)].res, bots = res.reps.map(r => res.t[r.s]), low = [[62, 38], [63, 39], [71, 47]];
+    const raw = [], knee = [], trunk = []; for (let t = 0; t < 8; t += 1 / 30) { const k = bots.findIndex(b => Math.abs(t - b) < 0.2); raw.push({ t, fix: false }); knee.push(k < 0 ? 170 : low[k][0]); trunk.push(k < 0 ? 10 : low[k][1]); }
+    SKL.film1 = { res: { frames: [] }, ser: { raw, knee, trunk, lows: [] }, fix: {} }; rapRe(v); });
+  assert.equal(await p.$$eval('#pv-rap .rck li', l => l.length), 6);
+  assert.deepEqual(await p.$$eval('#pv-rap .rs', a => a.slice(4).map(x => x.dataset.st + ' ' + x.textContent)), ['warn zwróć uwagę: Płycej: P3', 'warn zwróć uwagę: Pochyla się: P3']);
+  assert.deepEqual(await p.$$eval('#pv-rap .rck li:nth-child(5) .v i', a => a.map(x => x.textContent)), ['P162', 'P263', 'P371']);
+  await p.$eval('#pv-rap .rck li:nth-child(5)', e => e.scrollIntoView({ block: 'center' })); await shot(p, 'trener-raport-szkielet-jasny.png');
+  await p.evaluate(() => { delete SKL.film1; });
   // boje: bez raportu, tylko dopisek
   await p.evaluate(() => { const pts = Array.from({ length: 40 }, (_, k) => ({ t: k / 30, x: 0, y: k < 30 ? 0.9 * (1 - Math.cos(Math.PI * k / 30)) / 2 : 0.9 }));
     rapDraw(PUL.videos.find(v => v.file === 'film1'), '', TL.analyse(pts, 'R')); });
