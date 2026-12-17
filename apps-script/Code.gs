@@ -1616,8 +1616,10 @@ function sidesNorm_(v) {
   const f = x => String(x).replace('.', ',');
   return 'L' + f(o.l) + ' P' + f(o.p);
 }
-/** powtórzenia do tonażu: Log.strony = L + P; plan „/str” bez stron (stare wpisy: liczba na stronę) = 2 × powt; inaczej powt (= lib tonReps) */
+/** powtórzenia do tonażu: Log.strony = L + P; plan „/str” bez stron (stare wpisy: liczba na stronę) = 2 × powt; inaczej powt (= lib tonReps).
+ *  Seria nieudana (typ FAIL) = 0: ✖ nie wchodzi do tonażu (15.12.2026), tak jak nie wchodzi do e1RM. */
 function tonReps_(l, planPowt) {
+  if (/FAIL/.test(String(l && l.typ || ''))) return 0;
   const s = sidesOf_(l && l.strony);
   if (s) return s.l + s.p;
   const r = n_(l && l.powt);

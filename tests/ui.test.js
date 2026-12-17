@@ -5774,3 +5774,44 @@ test('Czytnik ekranu: komunikat w #say, fokus wraca na „⋯” po zamknięciu 
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
+
+test('Popraw albo usuń serie (15.12): kosz przy serii z planu, ostatnia = skrócenie „skrócone do 4 z 5 serii”, wcześniejsza = sam zapis', async () => {
+  const day = dayRel(0);
+  for (const [simple, scheme] of [[false, 'light'], [true, 'dark']]) {
+    const LD = { cfg: { name: 'Ola', pain: true, simple, extra: 1, scale: 'RPE' },
+      plan: [{ week: 15, day: 'S1', title: 'Siła', date: day, order: 1, name: 'Front Squat', prio: 'A', sets: 5, reps: '3', pct: null, kg: 140, rpe: 8, note: '', extra: 0, drop: 0, block: 'B3' },
+        { week: 15, day: 'S1', title: 'Siła', date: day, order: 2, name: 'Wykroki', prio: 'B', sets: 3, reps: '8', pct: null, kg: 20, rpe: '', note: '', extra: 1, drop: 0, block: 'B3' }],
+      logs: [1, 2, 3, 4, 5].map(s => ({ id: 'ola|15|S1|1|' + s, tydzien: 15, jednostka: 'S1', data: day, nr_cw: 1, cwiczenie: 'Front Squat', seria: s,
+        kg: s === 5 ? 157.5 : 140, powt: 3, rpe: s === 5 ? '' : 8, wykonane: 'TAK', typ: s === 5 ? 'FAIL' : '', zapisano: day + 'T07:0' + s + ':00.000Z' })),
+      sessions: [] };
+    const calls = []; const { ctx, p } = await page(calls, false, { data: LD, scheme });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"][data-s="5"]', { state: 'attached' });
+    if (await p.$('#fx')) await p.click('#fx-list');
+    await p.click('[data-more="1"]');
+    assert.match(await p.textContent('#sheet [data-mfix]'), /Popraw albo usuń serie/);
+    await p.click('[data-mfix]'); await p.waitForSelector('.card.fix[data-card="1"] .del.fdel');
+    assert.equal(await p.$$eval('.card.fix .set[data-k="p"] .del.fdel', a => a.length), 5);   // każda zapisana seria z planu
+    const shot = n => { if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); return p.screenshot({ path: path.join(SCREENS, 'usun-serie-' + n + '-' + (simple ? 'prosty' : 'pro') + '-' + scheme + '.png') }); } };
+    await p.$eval('.card.fix .fixb', e => e.scrollIntoView({ block: 'start' })); await p.evaluate(() => scrollBy(0, -70));
+    await shot('1-tryb');
+    await p.click('.set[data-o="1"][data-s="5"] .del'); assert.equal(await p.textContent('.set[data-o="1"][data-s="5"] .del'), 'usuń?');
+    await shot('2-usun');
+    await p.click('.set[data-o="1"][data-s="5"] .del');
+    const del = (await callsOf(calls, 'deleteSet', 1))[0], sk = (await callsOf(calls, 'logSet', 1)).find(x => String(x.set) === '0');
+    assert.deepEqual([del.order, String(del.set)], [1, '5']);
+    assert.deepEqual([sk.typ, sk.note, sk.done], ['SKIP', 'skrócone do 4 z 5 serii', false]);
+    await p.waitForSelector('.card.fix[data-card="1"]');                                     // tryb poprawek zostaje po przerysowaniu
+    assert.equal(await p.$('.set[data-o="1"][data-s="5"]'), null);
+    assert.equal(await p.$$eval('.set[data-o="1"][data-k="p"]', a => a.length), 4);
+    await p.$eval('.card.fix .fixb', e => e.scrollIntoView({ block: 'start' })); await p.evaluate(() => scrollBy(0, -70));
+    await shot('3-po');
+    // wcześniejsza seria: tylko zapis znika, wiersz zostaje pusty
+    await p.click('.set[data-o="1"][data-s="2"] .del'); await p.click('.set[data-o="1"][data-s="2"] .del');
+    const d2 = (await callsOf(calls, 'deleteSet', 2))[1];
+    assert.equal(String(d2.set), '2');
+    assert.equal(await p.$eval('.set[data-o="1"][data-s="2"]', r => r.dataset.st), '');
+    assert.equal(calls.filter(c => c.fn === 'logSet' && String(c.args[0].set) === '0').length, 1);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
