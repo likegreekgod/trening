@@ -1855,3 +1855,32 @@ test('trackEnd / trackTrim: upuszczenie odcięte, koniec po bezruchu, start od p
   const a = L.analyse(tr, 'R'); assert.equal(a.reps.length, 1); assert.ok(Math.abs(a.h - 96) <= 2);
   assert.equal(L.trackTrim(SY.snatch()).skip, 0);
 });
+
+// --- dowolny punkt zamiast talerza (17.12.2026): bez skali, czasy faz z dokładnością ok. 0,1 s ---
+test('pointReps: ściąganie drążka → 6 powtórzeń, czasy faz, spadek prędkości', () => {
+  const r = L.pointReps(SY.pulldown(), { first: L.pointFirst('Ściąganie drążka wyciągu') });
+  assert.equal(r.first, 'con'); assert.ok(Math.abs(r.axis - 90) <= 3, 'oś ' + r.axis);
+  assert.equal(r.reps.length, 6);
+  r.reps.forEach((p, k) => {
+    assert.ok(Math.abs(p.con - SY.PD_CON[k]) <= 0.15, `podnoszenie ${k + 1}: ${p.con} vs ${SY.PD_CON[k]}`);
+    assert.ok(Math.abs(p.ecc - SY.PD_ECC) <= 0.15, `opuszczanie ${k + 1}: ${p.ecc}`);
+    assert.ok(Math.abs(p.hold - SY.PD_HOLD) <= 0.15, `pauza ${k + 1}: ${p.hold}`);
+  });
+  assert.equal(r.reps[5].rest, null);
+  const truth = Math.round((1 - SY.PD_CON[0] / SY.PD_CON[5]) * 100);           // 40%
+  assert.ok(Math.abs(r.loss - truth) <= 8, `spadek ${r.loss} vs ${truth}`);
+  assert.equal(Math.max(...r.reps.map(p => p.v)), 100);
+});
+test('pointReps: wiosłowanie w poziomie i z ukosa, ta sama liczba powtórzeń; za mały ruch = null', () => {
+  for (const ang of [0, 35, 150]) { const r = L.pointReps(SY.pulldown(ang), { first: 'con' }); assert.equal(r.reps.length, 6, 'kąt ' + ang); assert.ok(Math.abs(r.axis - Math.abs(ang > 90 ? 180 - ang : ang)) <= 3, 'oś ' + r.axis); }
+  assert.equal(L.pointReps(SY.pulldown().map(p => ({ t: p.t, x: 640 + (p.x - 640) / 40, y: 300 + (p.y - 300) / 40 }))), null);
+  assert.equal(L.pointReps([]), null);
+});
+test('pointReps: first = ecc zamienia fazy, pointFirst rozpoznaje ciągnięcia', () => {
+  const a = L.pointReps(SY.pulldown(), { first: 'con' }), b = L.pointReps(SY.pulldown(), { first: 'ecc' });
+  assert.deepEqual(b.reps.map(p => p.con), a.reps.map(p => p.ecc));
+  assert.equal(L.pointFirst('Wiosłowanie na wyciągu'), 'con'); assert.equal(L.pointFirst('Uginanie przedramion z hantlami'), 'con');
+  assert.equal(L.pointFirst('Prostowanie ramion na wyciągu (triceps)'), 'con');
+  assert.equal(L.pointFirst('Przysiad ze sztangą'), 'ecc'); assert.equal(L.pointFirst('Wyciskanie hantli na ławce'), 'ecc');
+  assert.deepEqual(L.tempoParts('31X1'), { ecc: 3, p1: 1, con: 1, p2: 1 }); assert.equal(L.tempoParts(''), null);
+});

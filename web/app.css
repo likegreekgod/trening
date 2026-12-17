@@ -731,6 +731,8 @@ table.reps{width:100%;border-collapse:collapse;font:500 14px var(--f-mono)}
 table.reps th{font:600 12px/1.2 var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:right;padding:6px 4px;border-bottom:1px solid var(--ink-2)}
 table.reps td{text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}
 table.reps th:first-child,table.reps td:first-child{text-align:left}
+table.reps tr.pfast td{font-weight:700}table.reps tr.pfast td:first-child{box-shadow:inset 3px 0 var(--warn);padding-left:8px}
+#vfirst{display:grid;gap:6px}#vfirst>span{font:600 12px/1.2 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .saved{border-left:4px solid var(--ink-2);padding-left:10px}
 .saved p{margin:0 0 4px}
 

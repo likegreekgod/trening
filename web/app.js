@@ -5162,18 +5162,21 @@ function vbtResult(res){
 /** tryb „Film + ścieżka + VBT”: start powtórzenia suwakiem, środek i krawędź talerza, analiza w telefonie */
 function vbtStage(file, ex, row, s0){
   const stage = $('#cam-stage'), url = URL.createObjectURL(file), abort = { stop: false, busy: false, done: false };
-  let pl = null, ds = 1, res = null, trace = null;
+  let pl = null, ds = 1, res = null, trace = null, pt = null, tk = /sztang|barbell|gryf/i.test(ex.name) || isOly(ex) ? 'plate' : 'pt', first = TL.pointFirst(ex.name);
   SHEET_ON_CLOSE = () => { abort.stop = true; URL.revokeObjectURL(url); };
-  stage.innerHTML = `<div class="vbox"><canvas id="vc" width="360" height="200" role="img" aria-label="Klatka filmu: dotknij talerza"></canvas></div>
+  stage.innerHTML = `<div class="seg" role="group" aria-label="Co śledzić na filmie"><button type="button" data-tk="plate">Talerz</button><button type="button" data-tk="pt">Inny punkt</button></div>
+    <div class="vbox"><canvas id="vc" width="360" height="200" role="img" aria-label="Klatka filmu: dotknij talerza"></canvas></div>
     <p class="hint" id="vhint" aria-live="polite">Wczytuję film…</p>
     <label class="fl">Klatka przed startem<input type="range" class="scrub" id="vs" min="0" max="1000" value="0"></label>
+    <div class="fl" id="vfirst" hidden><span>Na filmie najpierw</span><div class="seg" role="group" aria-label="Pierwszy ruch na filmie"><button type="button" data-pf="con">Podnoszę / ciągnę</button><button type="button" data-pf="ecc">Opuszczam</button></div></div>
     <div class="bar" id="vpg"><i></i></div><div id="vres"></div>
     <div class="uact"><button type="button" class="btn" id="vreset">Od nowa</button><button type="button" class="btn go" id="vgo" disabled>Analizuj</button></div>`;
   const video = document.createElement('video'); video.muted = true; video.playsInline = true; video.preload = 'auto'; video.src = url;
   const cv = $('#vc'), cx = cv.getContext('2d'), hint = $('#vhint'), css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const paint = () => {
     cx.drawImage(video, 0, 0, cv.width, cv.height);
-    if (pl && !pl.a) { cx.fillStyle = css('--accent'); cx.beginPath(); cx.arc(pl.x * ds, pl.y * ds, 4, 0, 7); cx.fill(); }
+    if (tk === 'pt') { if (pt && !abort.busy) pointDraw(cx, pt, ds, css('--accent')); }
+    else if (pl && !pl.a) { cx.fillStyle = css('--accent'); cx.beginPath(); cx.arc(pl.x * ds, pl.y * ds, 4, 0, 7); cx.fill(); }
     else if (pl && !abort.busy) plateDraw(cx, pl, ds, css('--accent'));
     if (trace && !abort.busy) { cx.strokeStyle = css('--accent'); cx.lineWidth = 2.5; cx.beginPath(); trace.forEach((q, i) => i ? cx.lineTo(q[0] * ds, q[1] * ds) : cx.moveTo(q[0] * ds, q[1] * ds)); cx.stroke(); }
   };
@@ -5182,10 +5185,20 @@ function vbtStage(file, ex, row, s0){
     await fixDuration(video);
     video.currentTime = Math.min(0.05, (video.duration || 1) / 2);
   });
-  video.addEventListener('seeked', () => { if (!abort.busy) { paint(); if (!pl) hint.textContent = 'Przesuń suwak przed start (nie musi być dokładnie), potem dotknij talerza.'; } });
+  const tip = () => { hint.textContent = tk === 'pt' ? (pt ? 'Śledzę ten kwadrat. Przeciągnij, jeśli nie trafił w uchwyt. Dotknij „Analizuj”.' : 'Przesuń suwak przed start, potem dotknij tego, co się rusza razem z ciężarem: uchwytu, hantli albo dłoni.')
+    : pl ? hint.textContent : 'Przesuń suwak przed start (nie musi być dokładnie), potem dotknij talerza.'; };
+  const setTk = m => { tk = m; res = null; trace = null; abort.done = false; $('#vres').innerHTML = '';
+    document.querySelectorAll('#cam-stage [data-tk]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tk === m));
+    $('#vfirst').hidden = m !== 'pt'; $('#vgo').disabled = m === 'pt' ? !pt : !(pl && pl.a); if (video.videoWidth) paint(); tip(); };
+  const setFirst = f => { first = f; document.querySelectorAll('#cam-stage [data-pf]').forEach(b => b.setAttribute('aria-pressed', b.dataset.pf === f)); };
+  document.querySelectorAll('#cam-stage [data-tk]').forEach(b => b.onclick = () => { if (!abort.busy) setTk(b.dataset.tk); });
+  document.querySelectorAll('#cam-stage [data-pf]').forEach(b => b.onclick = () => setFirst(b.dataset.pf));
+  setFirst(first);
+  video.addEventListener('seeked', () => { if (!abort.busy) { paint(); if (tk === 'pt' ? !pt : !pl) tip(); } });
   video.addEventListener('error', () => { hint.textContent = 'Ta przeglądarka nie odtworzy tego pliku. Nagraj film w formacie MP4 (H.264).'; });
   $('#vs').addEventListener('input', e => { if (isFinite(video.duration) && !abort.busy) video.currentTime = video.duration * e.target.value / 1000; });
-  plateBind(cv, { video, ds: () => ds, busy: () => abort.busy, get: () => pl && (pl.a ? pl : { cx: pl.x, cy: pl.y }),
+  pointBind(cv, { video, ds: () => ds, busy: () => abort.busy, on: () => tk === 'pt', set: p => { pt = p; trace = null; abort.done = false; $('#vgo').disabled = false; paint(); tip(); } });
+  plateBind(cv, { video, ds: () => ds, busy: () => abort.busy || tk === 'pt', get: () => pl && (pl.a ? pl : { cx: pl.x, cy: pl.y }),
     set: (e, how) => {
       trace = null; abort.done = false;
       pl = how === 'none' ? { x: e.cx, y: e.cy } : e; $('#vgo').disabled = !pl.a;
@@ -5193,8 +5206,11 @@ function vbtStage(file, ex, row, s0){
         : plateTxt(pl) + (how === 'find' ? ' Nie pasuje? Przeciągnij „+” albo brzeg.' : '') + ' Dotknij „Analizuj”.';
       paint();
     } });
-  $('#vreset').onclick = () => { if (abort.busy) return; abort.done = false; pl = null; res = null; trace = null; $('#vgo').disabled = true; $('#vres').innerHTML = ''; paint(); hint.textContent = 'Dotknij talerza.'; };
+  $('#vreset').onclick = () => { if (abort.busy) return; abort.done = false; pl = null; pt = null; res = null; trace = null; $('#vgo').disabled = true; $('#vres').innerHTML = ''; paint(); tip(); };
+  setTk(tk);
   $('#vgo').onclick = async () => {
+    $('#vgo').classList.add('go');
+    if (tk === 'pt') return pointGo();
     abort.busy = true; $('#vgo').disabled = true;
     const pg = $('#vpg'); pg.style.display = 'block'; hint.textContent = 'Śledzę talerz…';
     trace = null;
@@ -5219,6 +5235,40 @@ function vbtStage(file, ex, row, s0){
     } catch (err) { hint.textContent = 'Analiza przerwana: ' + err.message; }
     pg.style.display = 'none'; abort.busy = false; abort.done = true; $('#vgo').disabled = false;
   };
+  /** dowolny punkt (17.12.2026, szkic): bez skali, cała seria do 60 s; wynik = powtórzenia, czasy faz wobec tempa z planu, spadek prędkości */
+  const pointGo = async () => {
+    abort.busy = true; $('#vgo').disabled = true; trace = null;
+    const pg = $('#vpg'); pg.style.display = 'block'; hint.textContent = 'Śledzę punkt…';
+    try {
+      const raw = await track(videoSource(video, 60), { x: pt.x, y: pt.y }, pt.r, (p, x, y) => {
+        pg.querySelector('i').style.width = Math.round(p * 100) + '%';
+        paint(); cx.fillStyle = css('--light-amber'); cx.beginPath(); cx.arc(x * ds, y * ds, 4, 0, 7); cx.fill();
+      }, abort, { rel: true });
+      if (abort.stop) return;
+      res = TL.pointReps(raw, { first });
+      abort.busy = false; trace = raw.raw; paint();
+      hint.textContent = raw.end === 'lost' ? 'Punkt zgubiony po ' + fmtKg(Math.round(raw[raw.length - 1].t * 10) / 10) + ' s: wynik do tej chwili. Wybierz coś wyraźniejszego (np. ciemny uchwyt na jasnym tle).' : 'Gotowe.';
+      $('#vres').innerHTML = pointResult(res, exTempo(ex)) + (res && res.reps.length ? '<button type="button" class="btn p" id="vsave">Zapisz film przy serii</button>' : '');
+      const sv = $('#vsave');
+      if (sv) sv.onclick = () => { queueVideo(ex, s0, file, row); camMark(row, ex); };
+      $('#vgo').classList.toggle('go', !sv);                                     // jeden główny przycisk na ekranie
+    } catch (err) { hint.textContent = 'Analiza przerwana: ' + err.message; }
+    pg.style.display = 'none'; abort.busy = false; abort.done = true; $('#vgo').disabled = false;
+  };
+}
+/** wynik dowolnego punktu: powtórzenia, spadek prędkości, czasy faz w kolejności tempa (opuszczanie · pauza · podnoszenie · pauza) */
+function pointResult(res, tempo){
+  if (!res || !res.reps.length) return '<p class="hint">Nie wykryłem powtórzeń. Punkt musi przejść cały ruch tam i z powrotem, a telefon stać nieruchomo.</p>';
+  const tp = TL.tempoParts(tempo), slack = TL.RAP.slack, n1 = v => v == null ? '–' : fmtKg(v);
+  const pz = r => res.first === 'con' ? [r.rest, r.hold] : [r.hold, r.rest];      // [pauza po opuszczeniu, pauza po podnoszeniu]
+  const avg = k => Math.round(res.reps.reduce((a, r) => a + r[k], 0) / res.reps.length * 10) / 10;
+  const M = (l, v, u) => `<div class="metric"><span>${l}</span><b>${v}</b>${u ? `<small>${u}</small>` : ''}</div>`;
+  const fast = r => tp && tp.ecc >= 2 && r.ecc < tp.ecc - slack;
+  return `<div class="metrics">${M('Powt.', res.reps.length)}${M('Spadek', res.loss, '% prędkości')}${M('Opuszczanie', n1(avg('ecc')), 's śr.')}</div>
+    ${tp ? `<p class="hint">Plan ${esc(tempoTxt(tempo))}: opuszczanie ${tp.ecc} s, podnoszenie ${tempo[2] === 'X' ? 'wybuchowo' : tp.con + ' s'}. Czasy z filmu ±0,2 s.</p>` : '<p class="hint">Plan bez tempa. Czasy z filmu ±0,2 s.</p>'}
+    <table class="reps"><thead><tr><th>Powt.</th><th>Opusz&shy;czanie s</th><th>Pauza</th><th>Podno&shy;szenie s</th><th>Pauza</th><th>Prędkość</th></tr></thead><tbody>` +
+    res.reps.map(r => { const [p1, p2] = pz(r); return `<tr${fast(r) ? ' class="pfast"' : ''}><td>${r.n}</td><td>${n1(r.ecc)}${fast(r) ? ' ↓' : ''}</td><td>${n1(p1)}</td><td>${n1(r.con)}</td><td>${n1(p2)}</td><td>${r.v}%</td></tr>`; }).join('') +
+    '</tbody></table><p class="hint">Bez skali: prędkość w % najszybszego powtórzenia, bez m/s i cm.</p>';
 }
 /**
  * duży film (3.12.2026, lib filmBig, próg 300 MB): zanim film pójdzie do kolejki, karta z rozmiarem, długością i „Jak przyciąć film”;

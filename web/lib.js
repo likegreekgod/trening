@@ -894,6 +894,68 @@
     let m = 0; for (let k = r.s; k <= r.e; k++) m = Math.max(m, Math.abs(res.x[k]));
     return Math.round(m * 100);
   });
+  /* ---------- dowolny punkt zamiast talerza (17.12.2026, szkic): powtórzenia, czasy faz i spadek prędkości bez skali w cm ----------
+   * Śledzony punkt (uchwyt, hantla, dłoń) nie ma znanego rozmiaru, więc wszystko liczy się względem zakresu ruchu w tym filmie:
+   * oś ruchu = kierunek największego rozrzutu punktów (PCA), progi = ułamki zakresu, prędkość = zakres ÷ czas w procentach najlepszego
+   * powtórzenia. Spadek prędkości to stosunek, więc skala nie jest potrzebna (Sánchez-Medina, González-Badillo 2011, MSSE). */
+  L.PT = { lo: 0.1, hi: 0.9, arm: 0.3, still: 0.05, minRange: 8, minRep: 0.5 };
+  /** czy pierwszy ruch z pozycji startowej to podnoszenie (koncentryka): ciągnięcia, uginania, wznosy, maszyny od zgięcia */
+  L.pointFirst = name => /wiosł|\brows?\b|ściąg|sciag|podciąg|podciag|pull|przyciąg|przyciag|uginan|curl|wznos|raise|face|triceps|prostowan|wyprost|extension|rozpięt|rozpiet|fly|odwodz|przywodz|abdukc|addukc|pec/i.test(String(name || '')) ? 'con' : 'ecc';
+  /**
+   * pts = [{t, x, y}] w dowolnych jednostkach (px filmu), o = {first: 'con' | 'ecc'} → null (za mały ruch) albo
+   * {axis: kąt osi w stopniach (0 = poziomo, 90 = pionowo), range, reps: [{n, out, back, hold, rest, con, ecc, v}], loss, first}
+   * out = czas ruchu od startu (10–90% zakresu), back = powrót, hold = pauza na końcu ruchu, rest = pauza przed następnym;
+   * con / ecc = out / back przestawione wg first; v = prędkość podnoszenia w % najlepszego powtórzenia.
+   */
+  L.pointReps = (pts, o) => {
+    o = o || {};
+    if (!pts || pts.length < 10) return null;
+    const t = pts.map(p => p.t), xs = L.smooth(pts.map(p => p.x), 5), ys = L.smooth(pts.map(p => p.y), 5), n = t.length;
+    const mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n;
+    let sxx = 0, syy = 0, sxy = 0;
+    for (let i = 0; i < n; i++) { const dx = xs[i] - mx, dy = ys[i] - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+    const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = Math.cos(ang), uy = Math.sin(ang);
+    let s = xs.map((x, i) => (x - xs[0]) * ux + (ys[i] - ys[0]) * uy);
+    const lo0 = Math.min(...s), hi0 = Math.max(...s);
+    if (Math.abs(lo0) > Math.abs(hi0)) s = s.map(v => -v);                       // od startu w stronę dodatnią
+    const min = Math.min(...s), range = Math.max(...s) - min;
+    if (range < L.PT.minRange) return null;
+    const z = s.map(v => (v - min) / range), P = L.PT, reps = [];
+    const vz = L.smooth(z.map((_, k) => { const a = Math.max(0, k - 1), c = Math.min(n - 1, k + 1); return c > a ? (z[c] - z[a]) / (t[c] - t[a]) : 0; }), 5);
+    let i = 0;
+    while (i < n) {
+      let a = i; while (a < n && z[a] < P.arm) a++;                              // wyjście z pozycji startowej
+      if (a >= n) break;
+      let f = a; while (f < n && z[f] < P.hi) f++;                               // dojście na koniec ruchu
+      if (f >= n) break;
+      let s0 = a; while (s0 > i && z[s0 - 1] > P.lo) s0--;                       // początek ruchu (10%)
+      let h = f; while (h < n - 1 && z[h + 1] >= P.hi) h++;                       // koniec pauzy na końcu ruchu
+      let b = h; while (b < n && z[b] > P.lo) b++;                               // powrót (do 10%)
+      if (b >= n) break;
+      let r = b; while (r < n - 1 && z[r + 1] <= P.lo && vz[r + 1] <= P.still) r++;   // pauza w pozycji startowej (do kolejnego ruchu)
+      let f0 = f; while (f0 > s0 && z[f0 - 1] >= P.hi) f0--;
+      // granice faz od progów 10/90% do miejsca, gdzie punkt naprawdę stanął (prędkość < P.still zakresu na sekundę)
+      while (s0 > i && vz[s0 - 1] > P.still) s0--;
+      while (f0 < h && vz[f0] > P.still) f0++;
+      while (h > f0 && vz[h] < -P.still) h--;
+      while (b < n - 1 && vz[b] < -P.still) b++;
+      if (r < b) r = b; else while (r < n - 1 && z[r + 1] <= P.lo && vz[r + 1] <= P.still) r++;
+      const out = t[f0] - t[s0], back = t[b] - t[h], hold = t[h] - t[f0];
+      if (out + back >= P.minRep) reps.push({ out, back, hold, rest: t[r] - t[b] });
+      i = r + 1;
+    }
+    if (!reps.length) return { axis: Math.round(Math.abs(ang) * 180 / Math.PI), range, reps: [], first: o.first || 'ecc' };
+    reps[reps.length - 1].rest = null;
+    const first = o.first === 'con' ? 'con' : 'ecc', r1 = v => v == null ? null : Math.round(v * 10) / 10;
+    const con = r => first === 'con' ? r.out : r.back, ecc = r => first === 'con' ? r.back : r.out;
+    const sp = reps.map(r => 0.8 / Math.max(con(r), 1e-3)), best = Math.max(...sp);
+    const out = reps.map((r, k) => ({ n: k + 1, out: r1(r.out), back: r1(r.back), hold: r1(r.hold), rest: r1(r.rest),
+      con: r1(con(r)), ecc: r1(ecc(r)), v: Math.round(sp[k] / best * 100) }));
+    return { axis: Math.round(Math.abs(ang) * 180 / Math.PI), range, reps: out, first,
+      loss: Math.round((best - sp[sp.length - 1]) / best * 100) };
+  };
+  /** czasy z planu: „3010” → {ecc: 3, p1: 0, con: 1, p2: 0} (X = 1 s); puste / błędne = null */
+  L.tempoParts = t => /^[0-9X]{4}$/.test(String(t || '')) ? (a => ({ ecc: a[0], p1: a[1], con: a[2], p2: a[3] }))(String(t).split('').map(c => c === 'X' ? 1 : +c)) : null;
   /** raport: res z L.analyse (tylko siłowe, nie boje), o = {tempo: „3010”, ex: nazwa ćwiczenia} → null albo {n, kpi, checks: [{k, name, vals, hi, st, word, why}]};
    *  st: ok | warn | bad | info; hi = indeksy powtórzeń do wyróżnienia */
   L.filmReport = (res, o) => {
