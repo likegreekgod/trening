@@ -999,6 +999,16 @@ svg.cmj-ex .m{stroke:var(--accent);fill:var(--accent);stroke-width:2}
 .fv-sp span{font-size:14px;color:var(--ink-2);margin-right:auto}
 .fv-sp .btn{min-height:44px;min-width:52px}
 .fv-sp .btn.on{background:var(--ink-2);border-color:var(--ink-2);color:var(--bg)}
+.fv-om{margin:10px 0 0;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.fv-om #fv-op{width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px}
+.fv-om #fv-op svg{flex:0 0 auto}
+.fv-ob{display:flex;align-items:center;gap:10px;margin:8px 0 0}
+.fv-ob input{flex:1 1 auto;min-height:44px;accent-color:var(--accent)}
+.fv-ob span{font:500 var(--fs-2)/1 var(--f-mono);color:var(--ink-2);white-space:nowrap}
+.fv-os{margin:6px 0 0;font-size:var(--fs-2);line-height:1.4;color:var(--ink-2)}
+.fv-sp .btn:disabled{opacity:.45}
+.cn-ob{white-space:nowrap}
+.cn-fs{flex-wrap:wrap;justify-content:flex-end}
 .fv-l{margin:10px 0 12px}
 .fv-m{display:flex;gap:10px;align-items:baseline;width:100%;min-height:44px;padding:10px 12px;margin:0 0 6px;text-align:left;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);font:500 16px/1.35 var(--f-body);cursor:pointer}
 .fv-m .cn-t{color:var(--accent);flex:0 0 auto}
