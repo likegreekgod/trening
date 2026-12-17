@@ -866,7 +866,7 @@
    * powtórzeń w tym samym filmie. Progi uzgodnione z Damianem 8.12 (szkic raport-filmu), poprawione po badaniu 8.12: zakres 5 cm
    * (błąd zakresu z jednej kamery ok. ±5 cm, Trowell i in. 2024, doi 10.7717/peerj.17789), zapas zejścia 1 s, wyciskanie leżąc bez
    * reguły pionu (tor „J” 8,6–13 cm, Król i Gołaś 2017, doi 10.1519/JSC.0000000000001816). */
-  L.RAP = { loss: 20, depth: 5, path: 5, slack: 1, downMin: 0.1 };
+  L.RAP = { loss: 20, depth: 5, path: 5, slack: 1, downMin: 0.1, pose: 8, poseWin: 0.3 };
   /** wyciskanie leżąc i pokrewne: tor po łuku „J” od klatki nad barki jest normą, więc bez progu „od pionu” */
   L.rapArc = ex => /wyciskani[ea].*(le[żz]|ław|law|skos|podłog|podlog)|bench|floor press|larsen|spoto/i.test(String(ex || ''));
   /** czas zejścia każdego powtórzenia [s] albo null: odcinki w dół ≥ 10 cm; ruch zaczęty od zejścia (przysiad) = zejście przed
@@ -895,6 +895,37 @@
     let m = 0; for (let k = r.s; k <= r.e; k++) m = Math.max(m, Math.abs(res.x[k]));
     return Math.round(m * 100);
   });
+  /** kolano i tułów ze szkieletu w dole każdego powtórzenia (17.12, docs/zmiany/2026-12-17-raport-katy-szkielet.md): dół = początek ruchu w górę
+   *  z toru talerza (res.t liczone od t0 = chwila filmu, od której śledzono talerz); w oknie ±RAP.poseWin s najmniejszy wygładzony kąt kolana,
+   *  tułów w tej samej klatce. ser = {raw: [{t, fix}], knee, trunk} z poseSeries + poseSmooth. → {knee: [], trunk: [], fix: n poprawionych klatek w dołach} */
+  L.repPose = (res, ser, t0) => {
+    const out = { knee: [], trunk: [], fix: 0 };
+    if (!res || !res.reps || !ser || !ser.raw) return out;
+    res.reps.forEach(r => {
+      const tb = (+t0 || 0) + res.t[r.s]; let b = -1;
+      ser.raw.forEach((x, i) => { if (Math.abs(x.t - tb) > L.RAP.poseWin || ser.knee[i] === null) return; if (b < 0 || ser.knee[i] < ser.knee[b]) b = i; });
+      const tr = b >= 0 ? ser.trunk[b] : null;
+      out.knee.push(b >= 0 ? Math.round(ser.knee[b]) : null); out.trunk.push(tr === null || tr === undefined ? null : Math.round(tr));
+      if (b >= 0 && ser.raw[b].fix) out.fix++;
+    });
+    return out;
+  };
+  /** dwa wiersze raportu z kątów (repPose): więcej stopni niż P1 o RAP.pose = płycej (kolano) / bardziej pochylony (tułów); same porównania w tym filmie */
+  L.rapPose = pose => {
+    const R = L.RAP, P = i => 'P' + (i + 1), out = [];
+    const row = (k, name, vals, bad, ok, why) => {
+      const i0 = vals.findIndex(v => v !== null), n = vals.filter(v => v !== null).length;
+      const hi = i0 < 0 ? [] : vals.map((v, i) => i > i0 && v !== null && v - vals[i0] >= R.pose ? i : -1).filter(i => i >= 0);
+      const most = hi.length ? Math.max(...hi.map(i => vals[i] - vals[i0])) : 0;
+      out.push({ k, name, vals, hi, st: n < 2 ? 'info' : hi.length ? 'warn' : 'ok',
+        word: !n ? 'Brak pewnych punktów' : n < 2 ? 'Jedno powtórzenie' : hi.length ? bad + ': ' + hi.map(P).join(', ') : ok,
+        why: (hi.length ? 'o ' + most + '° więcej niż ' + P(i0) + ' (zwróć uwagę od ' + R.pose + '°); ' : n < 2 ? '' : 'porównanie z ' + P(i0) + ', zwróć uwagę od ' + R.pose + '°; ') + why });
+    };
+    row('knee', 'Kolano najniżej (°, szkielet)', pose.knee, 'Płycej', 'Równo', '180° = prosta noga. Jedna kamera myli się o 10–20°, więc tylko porównanie powtórzeń w tym filmie');
+    row('trunk', 'Tułów od pionu najniżej (°, szkielet)', pose.trunk, 'Pochyla się', 'Równo',
+      (pose.fix ? pose.fix + (pose.fix === 1 ? ' klatka poprawiona' : ' klatki poprawione') + ' rysikiem. ' : '') + 'Talerz zasłania bark? Przesuń bark na filmie');
+    return out;
+  };
   /** raport: res z L.analyse (tylko siłowe, nie boje), o = {tempo: „3010”, ex: nazwa ćwiczenia} → null albo {n, kpi, checks: [{k, name, vals, hi, st, word, why}]};
    *  st: ok | warn | bad | info; hi = indeksy powtórzeń do wyróżnienia */
   L.filmReport = (res, o) => {
@@ -919,10 +950,12 @@
     checks.push({ k: 'path', name: 'Tor od pionu startu (cm)', vals: dr, hi: hiP, st: arc ? 'info' : hiP.length ? 'warn' : 'ok',
       word: arc ? 'Łuk „J”' : hiP.length ? 'Ucieka od pionu' : 'W porządku',
       why: arc ? 'najwięcej ' + mx + ' cm; w wyciskaniu leżąc sztanga idzie po łuku od klatki nad barki, porównaj powtórzenia między sobą' : 'najwięcej ' + mx + ' cm; w porządku do ' + R.path + ' cm' });
+    if (o.pose) checks.push(...L.rapPose(o.pose));
+    else if (o.pose === null) checks.push({ k: 'szk', name: 'Kolano i tułów (szkielet)', vals: [], hi: [], st: 'info', word: 'Nie policzone', why: 'kąt kolana i tułowia w dole każdego powtórzenia, liczony w tej przeglądarce' });
     return { n, checks, kpi: { mcv: Math.max(...mcv), best: bi, loss: n > 1 ? loss : null, down: dv.length ? [Math.min(...dv), Math.max(...dv)] : null, tempoDown: eDown || null, path: mx } };
   };
   /** raport jako tekst (szkic AI, wnioski trenera): „Zejście (s): 1,9 · 1,7 → Za szybko (plan 3 s…)” */
-  L.filmReportTxt = rep => !rep ? '' : rep.checks.map(c => c.name + ': ' + c.vals.map(v => v === null ? '–' : String(v).replace('.', ',')).join(' · ') + ' → ' + c.word + ' (' + c.why + ')').join('\n');
+  L.filmReportTxt = rep => !rep ? '' : rep.checks.filter(c => c.k !== 'szk').map(c => c.name + ': ' + c.vals.map(v => v === null ? '–' : String(v).replace('.', ',')).join(' · ') + ' → ' + c.word + ' (' + c.why + ')').join('\n');
   /** rysunek ścieżki z punktów w cm (poziom ×2, żeby było widać odchylenie od pionu startu) */
   L.pathSVG = pts => {
     if (!pts || pts.length < 2) return '';

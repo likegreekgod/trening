@@ -161,6 +161,7 @@ Sekcja „Szkielet: kąt kolana i tułowia” pod odtwarzaczem, jak „Tor sztan
 - Kontrola = nazwa (pogrubiona), z prawej status `.rs[data-st]` słowem z kropką w kolorze `--ok` / `--warn` / `--bad` / `--muted` (dla czytnika ekranu przed słowem ukryte „w porządku: / zwróć uwagę: / popraw: / informacja:”), pod spodem wartości powtórzeń w kafelkach `P1…Pn` (font mono, tło `--surface-2`, wyróżnione `.hl` = `--bad`), na końcu „skąd to wiem” małym szarym.
 - Bez oceny w punktach i bez koloru tła całej kontroli: kolor tylko w kropce, słowie i wyróżnionej wartości.
 - Przycisk „Szkic AI: 3 rzeczy na następny trening” jak inne szkice AI (`.b.ai` z iskrą `SPARK`); po szkicu karta `.rai` (tło `--surface-2`) z „Wstaw do komentarza” (główny), „Krócej” (zwykły), „Odrzuć” (cichy). „Wstaw tabelę do wniosków” = zwykły z kłódką. Nic nie zapisuje się samo.
+- Kąty ze szkieletu (17.12): dwa wiersze na końcu listy w tym samym wzorze, „Kolano najniżej (°, szkielet)” i „Tułów od pionu najniżej (°, szkielet)”. Szkielet niepoliczony = jeden wiersz „Kolano i tułów (szkielet)” ze statusem „Nie policzone” (informacja) i zwykłym przyciskiem „Policz szkielet” z ikoną `body` pod „skąd to wiem”.
 
 ## Omówienie filmu głosem (panel)
 

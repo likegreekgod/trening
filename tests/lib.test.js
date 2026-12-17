@@ -339,6 +339,33 @@ test('raport z filmu: zejście, spadek prędkości, zakres i tor powtórzenie po
   assert.equal(txt.split('\n').length, 4);
 });
 
+test('raport z filmu: kolano i tułów ze szkieletu w dole powtórzeń (repPose, rapPose)', () => {
+  const r = L.analyse(SY.squat(), 'PS'), t0 = 5, bots = r.reps.map(x => t0 + r.t[x.s]);
+  // szkielet co 1/30 s: wysoko 170° / 10°, w dole każdego powtórzenia dołek (najniżej 0,1 s po dole toru); trzecie płycej i bardziej pochylone
+  const raw = [], knee = [], trunk = [], low = [[62, 38], [63, 39], [71, 47]];
+  for (let t = t0 - 0.5; t < bots[2] + 1; t += 1 / 30) { const k = bots.findIndex(b => Math.abs(t - b - 0.1) < 0.25);
+    raw.push({ t, fix: false }); knee.push(k < 0 ? 170 : low[k][0] + Math.abs(t - bots[k] - 0.1) * 40); trunk.push(k < 0 ? 10 : low[k][1]); }
+  const ser = { raw, knee, trunk }, pose = L.repPose(r, ser, t0);
+  assert.deepEqual(pose.knee, [62, 63, 71]); assert.deepEqual(pose.trunk, [38, 39, 47]); assert.equal(pose.fix, 0);
+  assert.deepEqual(L.repPose(r, ser, 60).knee, [null, null, null], 'tor śledzony od innej chwili = poza policzonym fragmentem');
+  const [kn, tr] = L.rapPose(pose);
+  assert.equal(kn.st, 'warn'); assert.deepEqual(kn.hi, [2]); assert.equal(kn.word, 'Płycej: P3'); assert.match(kn.why, /^o 9° więcej niż P1 \(zwróć uwagę od 8°\)/);
+  assert.equal(tr.word, 'Pochyla się: P3'); assert.doesNotMatch(tr.why, /poprawion/);
+  // poprawka rysikiem w dole liczy się i jest w opisie; 7° różnicy = w porządku; jedno pewne powtórzenie = informacja
+  const i3 = knee.indexOf(Math.min(...knee.filter((v, i) => Math.abs(raw[i].t - bots[2]) < 0.3))); raw[i3].fix = true; trunk[i3] = 46;
+  const p2 = L.repPose(r, ser, t0); assert.equal(p2.fix, 1); assert.match(L.rapPose(p2)[1].why, /^o 8° więcej niż P1.*1 klatka poprawiona rysikiem/);
+  assert.equal(L.rapPose({ knee: [60, 64, 67], trunk: [40, 40, 40], fix: 0 })[0].st, 'ok');
+  assert.deepEqual(L.rapPose({ knee: [null, 70, null], trunk: [null, null, null], fix: 0 }).map(c => [c.st, c.word]), [['info', 'Jedno powtórzenie'], ['info', 'Brak pewnych punktów']]);
+  assert.equal(L.rapPose({ knee: [null, 60, 69], trunk: [null, 30, 30], fix: 0 })[0].word, 'Płycej: P3', 'porównanie z pierwszym pewnym powtórzeniem');
+  // w raporcie: pose = wiersze na końcu, null = „Nie policzone” (bez tekstu dla AI), brak = jak dawniej
+  const ks = o => L.filmReport(r, o).checks.map(c => c.k);
+  assert.deepEqual(ks({ pose }), ['down', 'speed', 'depth', 'path', 'knee', 'trunk']);
+  assert.deepEqual(ks({ pose: null }), ['down', 'speed', 'depth', 'path', 'szk']);
+  assert.deepEqual(ks({}), ['down', 'speed', 'depth', 'path']);
+  assert.equal(L.filmReportTxt(L.filmReport(r, { pose: null })).split('\n').length, 4);
+  assert.match(L.filmReportTxt(L.filmReport(r, { pose })), /\nKolano najniżej \(°, szkielet\): 62 · 63 · 71 → Płycej: P3 \(o 9°/);
+});
+
 test('analyse / vbtOut / pathSVG: brak ruchu i rysunek', () => {
   const still = Array.from({ length: 60 }, (_, k) => ({ t: k / 30, x: 0, y: 0.01 * Math.sin(k) }));
   assert.equal(L.analyse(still, 'PS').reps.length, 0);

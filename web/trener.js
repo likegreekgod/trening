@@ -572,7 +572,7 @@ function renderFilmy(who){
         (hevc ? '<li>Film jest w HEVC (H.265). W Edge pomaga rozszerzenie „HEVC Video Extensions” ze Sklepu Microsoft.</li>' : '') + '<li>' + esc(VSRTIP) + '</li><li>' + esc(HWTIP) + '</li><li>„Otwórz na Dysku” zawsze pokaże film.</li></ul>'; };
     draw(null); draw(await filmFmt(cur.file, (FB[cur.file] || {}).size || 0)); };
   const pt = $('#pv-tor'); if (pt) pt.ontoggle = () => { if (!pt.open || pt.dataset.on) return; pt.dataset.on = '1'; let res = null;
-    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '' }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; rapDraw(cur, who, r); });
+    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '' }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; if (r) r.t0 = t0; rapDraw(cur, who, r); });
     $('#pv-torsave').onclick = async () => { const o = res && TL.vbtOut(res); if (!o) return; const b = $('#pv-torsave'); b.disabled = true; $('#pv-torm').textContent = 'Zapisuję…';
       try { await guard(api('trFilmSeria', cur.id, { week: cur.week, day: cur.day, order: cur.order, set: cur.set, name: cur.ex, vbt: o.vbt, vbtPeak: o.vbtPeak, height: o.height, path: JSON.stringify(o.path) }));
         delete CK[cur.id]; $('#pv-torm').textContent = 'Zapisano: ' + torHead(res) + '. '; }
@@ -587,6 +587,13 @@ function renderFilmy(who){
  * Stan tylko w pamięci strony (RAPS), nic nie zapisuje się samo. */
 const RAPS = {};
 const RAP_ST = { ok: 'w porządku', warn: 'zwróć uwagę', bad: 'popraw', info: 'informacja' };
+/** kąty ze szkieletu do raportu (17.12): undefined = bez wierszy (brak SZK albo chwili startu toru), null = „Nie policzone”, inaczej TL.repPose */
+function rapPose(v, res){
+  if (!window.SZK || !res || res.t0 === undefined) return undefined;
+  const S = SKL[v.file]; return S && S.ser && S.res ? TL.repPose(res, S.ser, res.t0) : null;
+}
+/** raport od nowa po zmianie szkieletu (policzony, poprawiony punkt, inna strona) */
+function rapRe(v){ const st = RAPS[vKey(v)]; if (st && st.res && VSEL === vKey(v)) rapDraw(v, st.who); }
 function rapHtml(v, rep, st){
   const n = x => x === null ? '–' : pl(x), s1 = x => x === null ? '–' : pl(x.toFixed(1)), k = rep.kpi, dis = st.busy ? ' disabled' : '';
   const kp = (b, l, sm) => '<div class="kp"><b>' + b + '</b><span>' + l + '</span>' + (sm ? '<small>' + sm + '</small>' : '') + '</div>';
@@ -596,7 +603,7 @@ function rapHtml(v, rep, st){
       kp(k.down ? (k.down[0] === k.down[1] ? s1(k.down[0]) : s1(k.down[0]) + '–' + s1(k.down[1])) + ' s' : '–', 'zejście', k.tempoDown ? 'plan ' + k.tempoDown + ' s' : 'bez tempa w planie') + kp(k.path + ' cm', 'tor od pionu', 'najwięcej') + '</div>' +
     '<ul class="rck">' + rep.checks.map(c => '<li><div class="h"><b>' + esc(c.name) + '</b><span class="rs" data-st="' + c.st + '"><span class="vh">' + RAP_ST[c.st] + ': </span>' + esc(c.word) + '</span></div>' +
       '<div class="v">' + c.vals.map((x, i) => '<i' + (c.hi.indexOf(i) >= 0 && (c.st === 'warn' || c.st === 'bad') ? ' class="hl"' : '') + '><small>P' + (i + 1) + '</small>' + (c.k === 'down' ? s1(x) : n(x)) + '</i>').join('') + '</div>' +
-      '<span class="why">' + esc(c.why) + '</span></li>').join('') + '</ul>' +
+      '<span class="why">' + esc(c.why) + '</span>' + (c.k === 'szk' ? '<div class="row2"><button class="b" type="button" data-rap="szk">' + ik('body') + ' Policz szkielet</button></div>' : '') + '</li>').join('') + '</ul>' +
     (st.text ? '<div class="rai"><div class="eb">' + SPARK + 'Szkic AI · do poprawienia</div><p class="rat">' + esc(st.text) + '</p>' +
       '<div class="row2"><button class="b p" type="button" data-rap="ins"' + dis + '>Wstaw do komentarza</button><button class="b" type="button" data-rap="short"' + dis + '>' + (st.busy ? 'Piszę…' : 'Krócej') + '</button><button class="b q" type="button" data-rap="drop"' + dis + '>Odrzuć</button></div>' +
       '<p class="hint">Liczby z tabeli i plan serii, bez imienia' + (st.cost ? ' · koszt ' + pl(st.cost) + ' USD' : '') + '. Klient zobaczy tekst dopiero po „Zapisz” w komentarzu.</p></div>'
@@ -606,8 +613,9 @@ function rapHtml(v, rep, st){
 }
 function rapDraw(v, who, res){
   const box = $('#pv-rap'), k = vKey(v); if (!box) return;
-  if (res !== undefined) { const st = RAPS[k] = RAPS[k] || {}; st.rep = res && TL.filmReport(res, { tempo: v.tempo, ex: v.ex }); st.oly = !!(res && res.kind === 'oly' && res.reps.length); }
-  const st = RAPS[k] || {};
+  if (res !== undefined) { const st = RAPS[k] = RAPS[k] || {}; st.res = res; st.oly = !!(res && res.kind === 'oly' && res.reps.length); }
+  const st = RAPS[k] || {}; st.who = who;
+  st.rep = st.res && TL.filmReport(st.res, { tempo: v.tempo, ex: v.ex, pose: rapPose(v, st.res) });   // co rysowanie: kąty ze szkieletu mogły się zmienić
   if (!st.rep) { box.innerHTML = st.oly ? '<p class="hint mt8">Raport z filmu jest na razie tylko dla ćwiczeń siłowych. W bojach zostają v max i uniesienie powyżej.</p>' : ''; return; }
   box.innerHTML = rapHtml(v, st.rep, st);
   const txt = () => TL.filmReportTxt(st.rep), again = () => { if (VSEL === k) rapDraw(v, who); };
@@ -617,6 +625,7 @@ function rapDraw(v, who, res){
     st.busy = false; again(); };
   box.querySelectorAll('[data-rap]').forEach(b => b.onclick = () => { const a = b.dataset.rap;
     if (a === 'ai') ask(); if (a === 'short') ask('krocej');
+    if (a === 'szk') { const vid = $('#pvv'); if (vid && st.res && st.res.t0 !== undefined) vid.currentTime = st.res.t0; szkGo(v); }   // szkielet od chwili startu toru
     if (a === 'drop') { st.text = ''; st.msg = ''; again(); }
     if (a === 'ins') { const kf = KF[k] = KF[k] || {}, cur = String(kf.text !== undefined ? kf.text : v.komT || '').replace(/\s+$/, '');
       kf.text = cur ? cur + '\n' + st.text : st.text; kf.ok = false; komFilmDraw(v, who); st.msg = 'Wstawione do komentarza: popraw i kliknij „Zapisz”.'; again();
@@ -3551,9 +3560,9 @@ function szkBind(v){
       if (a === 'run') S.run(); if (a === 'stop' && S.ab) S.ab.stop = true;
       if (a === 'on') { S.on = !S.on; if (!S.on) szkEdit(v, false); draw(); paint(); }
       if (a === 'edit') { const on = !S.edit; if (on) { vid.pause(); S.on = true; if (RYSON && PVK.rb) PVK.rb.toggle(); } S.msg = ''; szkEdit(v, on); }
-      if (a === 'unfix') { S.fix = {}; szkCalc(S); S.msg = 'Poprawki usunięte.'; draw(); paint(); }
+      if (a === 'unfix') { S.fix = {}; szkCalc(S); S.msg = 'Poprawki usunięte.'; draw(); paint(); rapRe(v); }
       if (a === 'ins') ins(); });
-    box.querySelectorAll('[data-sks]').forEach(b => b.onclick = () => { if (S.side === b.dataset.sks) return; S.side = b.dataset.sks; S.fix = {}; szkCalc(S); S.msg = ''; draw(); paint(); });
+    box.querySelectorAll('[data-sks]').forEach(b => b.onclick = () => { if (S.side === b.dataset.sks) return; S.side = b.dataset.sks; S.fix = {}; szkCalc(S); S.msg = ''; draw(); paint(); rapRe(v); });
     box.querySelectorAll('[data-skt]').forEach(b => b.onclick = () => { vid.pause(); vid.currentTime = +b.dataset.skt; });
     box.querySelectorAll('svg.skg').forEach(sv => { let down = false;
       const seek = e => { const rc = sv.getBoundingClientRect(), C = SZC, x = (e.clientX - rc.left) / rc.width * C.w, f = (x - C.l) / (C.w - C.l - C.r);
@@ -3601,7 +3610,7 @@ function szkBind(v){
   cv.onpointerup = cv.onpointercancel = e => { if (!drag || e.pointerId !== drag.id) return; const d0 = drag; drag = null; szkCalc(S);
     const kn = S.ser.knee[d0.i], tr = S.ser.trunk[d0.i];
     S.msg = 'Poprawione: ' + TL.POSE_NAME[d0.k] + ' w ' + tFmt(S.res.frames[d0.i].t, true) + (kn !== null ? ', kolano ' + Math.round(kn) + '°' : '') + (tr !== null ? ', tułów ' + Math.round(tr) + '°' : '') + '.';
-    draw(); };
+    draw(); rapRe(v); };
   S.run = async () => {
     if (S.busy) return;
     const ab = S.ab = { stop: false }; S.busy = true; S.err = ''; S.msg = ''; S.pg = 0; S.stage = 'Wczytuję model…'; szkEdit(v, false); (S.draw || draw)();
@@ -3614,7 +3623,7 @@ function szkBind(v){
       if (res.found < Math.max(3, res.frames.length * 0.1)) { S.res = null; throw new Error('Nie znalazłem sylwetki w tym fragmencie. Szkielet potrzebuje całej osoby w kadrze, najlepiej z boku.'); }
       if (vid.currentTime < res.t0 || vid.currentTime > res.t1) vid.currentTime = res.t0;
     } catch (e) { S.err = /Failed to fetch|import|404|fetch/i.test(e.message || '') ? 'Nie udało się wczytać modelu szkieletu (' + e.message + '). Sprawdź internet i spróbuj ponownie.' : e.message || String(e); }
-    S.busy = false; (S.draw || draw)(); if (PVK.sk) PVK.sk();
+    S.busy = false; (S.draw || draw)(); if (PVK.sk) PVK.sk(); rapRe(v);
   };
   if (box.dataset.on) { draw(); return; }
   box.dataset.on = '1'; draw();
