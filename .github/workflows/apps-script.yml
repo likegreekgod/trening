@@ -1,6 +1,6 @@
 name: Wdrożenie Apps Script
 # Po scaleniu zmian w apps-script/ do main: testy → clasp push → nowa wersja istniejącego wdrożenia (adres /exec bez zmian).
-# Sekrety repozytorium (Settings → Secrets and variables → Actions):
+# Sekrety środowiska „produkcja” (Settings → Environments → produkcja; tylko gałąź main, więc bieg z PR-u ich nie dostanie):
 #   CLASPRC_JSON   zawartość ~/.clasprc.json po `clasp login` (konto właściciela arkusza)
 #   SCRIPT_ID      Apps Script → Ustawienia projektu → Identyfikator skryptu
 #   DEPLOYMENT_ID  Wdróż → Zarządzaj wdrożeniami → Identyfikator wdrożenia (AKfy…)
@@ -17,6 +17,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment: produkcja
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
