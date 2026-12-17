@@ -17,8 +17,8 @@ button{cursor:pointer}
 /* nagłówek: tydzień · jednostka · data, tytuł, statystyki (czas, serie, tonaż) */
 header{position:sticky;top:0;z-index:var(--z-pasek);background:var(--bar);color:var(--bar-ink);border-bottom:3px solid var(--accent);padding:10px 16px 12px}
 /* przewijanie w dół chowa nagłówek, w górę przywraca (skrypt: klasa .hid) */
-header{transition:transform .2s ease-out}
-header.hid{transform:translateY(-100%)}
+header{transition:transform var(--t-2) var(--e-out)}
+header.hid{transform:translateY(-100%);transition-timing-function:var(--e-in)}   /* chowanie = wyjście */
 @media (prefers-reduced-motion:reduce){header{transition:none}}
 header .eyebrow,header #sync,header .stats span{color:var(--bar-muted)}
 header h1,header .stats b{color:var(--bar-ink)}
@@ -267,7 +267,7 @@ main{padding:6px 16px calc(104px + env(safe-area-inset-bottom,0px));max-width:64
      background:var(--bar);border-top:0;padding-bottom:env(safe-area-inset-bottom,0px)}
 .nav button{flex:1 1 auto;position:relative;border:0;background:transparent;min-height:58px;display:grid;place-items:center;gap:2px;padding:6px 2px;
             font:600 12px/1 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--bar-muted)}
-.nav svg{width:22px;height:22px;box-sizing:content-box;padding:3px 16px;border-radius:999px;transition:background-color .15s}
+.nav svg{width:22px;height:22px;box-sizing:content-box;padding:3px 16px;border-radius:999px;transition:background-color var(--t-1) var(--e-out)}
 .nav button[aria-current="page"]{color:var(--bar-ink);font-weight:700}
 .nav button[aria-current="page"] svg{background:var(--accent);color:var(--on-accent)}        /* wybrana zakładka: kapsuła za ikoną */
 
@@ -545,7 +545,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .btn.x{border-color:var(--bad);color:var(--bad)}   /* niszczący w rzędzie (Usuń) */
 .btn.all{width:100%;margin-top:8px}
 .bar{height:3px;background:var(--surface-2);flex:1 1 120px;overflow:hidden;display:none}
-.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width var(--t-2) var(--e-out)}
 /* kamera przy serii: obrys = brak, wypełniona akcentem = jest film albo prędkość */
 .cam{height:44px;border:1px solid var(--line);border-radius:var(--r);background:transparent;color:var(--muted);display:grid;place-items:center;padding:0}
 .cam svg{width:22px;height:22px}
@@ -587,7 +587,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .btn.wide{width:100%}
 .fold-b{flex:1;min-width:0;min-height:44px;border:0;background:transparent;padding:0;text-align:left;display:flex;align-items:flex-start;gap:10px;color:inherit}
 .ft{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
-.chev{flex:none;width:10px;height:10px;margin:5px 0 0;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-135deg);transition:transform .2s}
+.chev{flex:none;width:10px;height:10px;margin:5px 0 0;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-135deg);transition:transform var(--t-2) var(--e-out)}
 .fsum{font:500 13px/1.2 var(--f-mono);color:var(--muted);display:none}
 .card.fold .cbody{display:none}
 .card.fold .fsum{display:block}
@@ -994,7 +994,7 @@ svg.cmj-ex .m{stroke:var(--accent);fill:var(--accent);stroke-width:2}
 .fv-box video{display:block;width:100%;max-height:52vh;background:var(--surface-2)}
 .fv-ld{padding:24px 16px;text-align:center;color:var(--ink);font-size:15px;width:100%}
 .fv-ld i{display:block;height:6px;border-radius:3px;background:var(--line);margin:12px auto 0;max-width:260px;overflow:hidden}
-.fv-ld b{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.fv-ld b{display:block;height:100%;width:0;background:var(--accent);transition:width var(--t-2) var(--e-out)}
 .fv-sp{display:flex;align-items:center;gap:6px;margin:10px 0 0}
 .fv-sp span{font-size:14px;color:var(--ink-2);margin-right:auto}
 .fv-sp .btn{min-height:44px;min-width:52px}

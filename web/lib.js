@@ -62,7 +62,8 @@
   /** widok „L10 / P8” albo '' */
   L.sidesShow = v => { const s = L.sidesOf(v); return s ? 'L' + String(s.l).replace('.', ',') + ' / P' + String(s.p).replace('.', ',') : ''; };
   /** powtórzenia do tonażu: strony z Logu = L + P; plan „/str” bez stron (stare wpisy) = 2 × powt; inaczej powt (= tonReps_ w Code.gs) */
-  L.tonReps = (l, planReps) => { const s = L.sidesOf(l && l.strony); if (s) return s.l + s.p;
+  // seria nieudana (FAIL) = 0: ✖ poza tonażem (15.12.2026, = tonReps_ w Code.gs)
+  L.tonReps = (l, planReps) => { if (/FAIL/.test(String(l && l.typ || ''))) return 0; const s = L.sidesOf(l && l.strony); if (s) return s.l + s.p;
     const r = sideNum(l && l.powt); return isNaN(r) ? NaN : L.perSide(planReps) ? 2 * r : r; };
   /* ---------- stoper serii na czas (29.11): cel z planu, przygotowanie, odliczanie, dalej na plusie, strony L/P ---------- */
   L.STW_PREP = 5;                                                       // s na przygotowanie przed startem (pomijalne)
@@ -1172,7 +1173,7 @@
   };
   /** tonaż tygodniowy (pon–niedz), ostatnie n tygodni do tygodnia z dziś włącznie, tygodnie bez treningu = 0 */
   L.weeklyTonnage = (sets, today, n = 12) => {
-    const t = {}; sets.forEach(s => { if (s.kg > 0 && s.reps > 0 && !s.timed) { const w = mondayOf(s.date); t[w] = (t[w] || 0) + s.kg * (s.tr || s.reps); } });
+    const t = {}; sets.forEach(s => { if (s.kg > 0 && s.reps > 0 && !s.timed && !s.fail) { const w = mondayOf(s.date); t[w] = (t[w] || 0) + s.kg * (s.tr || s.reps); } });
     const end = mondayOf(today), out = [];
     for (let i = n - 1; i >= 0; i--) { const w = L.addDays(end, -7 * i); out.push({ week: w, ton: Math.round(t[w] || 0) }); }
     return out;
@@ -1190,7 +1191,7 @@
    */
   L.loadCalendar = (sessions, sets, today, weeks = 12) => {
     const load = {}, ton = {};
-    sets.forEach(s => { if (s.kg > 0 && s.reps > 0 && !s.timed) ton[s.date] = (ton[s.date] || 0) + s.kg * (s.tr || s.reps); });
+    sets.forEach(s => { if (s.kg > 0 && s.reps > 0 && !s.timed && !s.fail) ton[s.date] = (ton[s.date] || 0) + s.kg * (s.tr || s.reps); });
     sessions.forEach(s => { const r = nf(s.rpe), m = nf(s.min); if (s.date && r >= 0 && m > 0) load[s.date] = (load[s.date] || 0) + r * m; });
     Object.keys(ton).forEach(d => { if (!(load[d] > 0)) load[d] = ton[d] / 100; });
     const start = L.addDays(mondayOf(today), -7 * (weeks - 1)), days = [];
@@ -1311,6 +1312,68 @@
   };
   /** n chwil miniatur na pasku pod filmem (środki równych odcinków) */
   L.rysThumbs = (dur, n) => !(dur > 0) || !(n > 0) ? [] : Array.from({ length: n }, (_, i) => Math.round((i + 0.5) * dur / n * 100) / 100);
+  /* ---------- szkielet ruchu z filmu (panel, PR 4a; docs/zmiany/2026-12-03-szkielet-prototyp.md) ----------
+   * Punkty MediaPipe Pose (33, x i y w ułamku obrazu, visibility 0–1). Trzymamy tylko 10 potrzebnych: bark, biodro, kolano, kostka, palce stopy,
+   * lewa i prawa strona. Kąty liczone w pikselach filmu (W × H), bo ułamki szerokości i wysokości mają różną skalę. Liczby z jednej kamery
+   * mają błąd rzędu 10–20° (raport szkielet-badanie): służą do porównania seria vs seria z tego samego kadru, nie do ocen bezwzględnych. */
+  L.POSE_IDX = [11, 12, 23, 24, 25, 26, 27, 28, 31, 32];               // kolejność w klatce: bark L, bark P, biodro L, P, kolano L, P, kostka L, P, palce L, P
+  L.POSE_J = ['s', 'h', 'k', 'a', 'f'];                                  // bark (shoulder), biodro, kolano, kostka (ankle), stopa (foot)
+  L.POSE_NAME = { s: 'bark', h: 'biodro', k: 'kolano', a: 'kostka', f: 'stopa' };
+  L.POSE_VIS = 0.5;                                                      // poniżej: punkt niepewny (zasłonięty), kąta w tej klatce nie liczymy
+  /** wynik MediaPipe (landmarks jednej osoby) → klatka: 10 punktów [x, y, widoczność, z] w ułamku obrazu */
+  L.poseKeep = lm => !lm || lm.length < 33 ? null : L.POSE_IDX.map(i => { const q = lm[i] || {}; return [+(+q.x || 0).toFixed(4), +(+q.y || 0).toFixed(4), +(+(q.visibility === undefined ? 1 : q.visibility) || 0).toFixed(2), +(+q.z || 0).toFixed(3)]; });
+  /** strona bliżej kamery: większa widoczność biodra, kolana i kostki; remis = mniejsze z (bliżej) */
+  L.poseSide = frames => {
+    let l = 0, p = 0, zl = 0, zp = 0, n = 0;
+    (frames || []).forEach(f => { if (!f || !f.p) return; n++; [2, 4, 6].forEach(i => { l += f.p[i][2]; p += f.p[i + 1][2]; zl += f.p[i][3]; zp += f.p[i + 1][3]; }); });
+    if (!n) return 'L';
+    return Math.abs(l - p) > n * 0.15 ? (l > p ? 'L' : 'P') : (zl <= zp ? 'L' : 'P');
+  };
+  /** punkty jednej strony {s, h, k, a, f}: [x, y, widoczność] w ułamku; poprawka trenera (fix {h: [x, y]}) ma widoczność 1 */
+  L.poseJoints = (p, side, fix) => { const o = side === 'P' ? 1 : 0, out = {};
+    L.POSE_J.forEach((j, i) => { const f = fix && fix[j]; out[j] = f ? [f[0], f[1], 1] : p ? [p[2 * i + o][0], p[2 * i + o][1], p[2 * i + o][2]] : null; });
+    return out; };
+  /** kąt kolana (biodro–kolano–kostka, 180° = prosta noga) i tułów od pionu (biodro → bark); null, gdy któryś punkt niepewny */
+  L.poseAngles = (j, W, H) => {
+    const px = q => q && q[2] >= L.POSE_VIS ? [q[0] * W, q[1] * H] : null, s = px(j.s), h = px(j.h), k = px(j.k), a = px(j.a);
+    return { knee: h && k && a ? L.rysAngle(h, k, a) : null, trunk: h && s ? L.rysVert(h, s) : null };
+  };
+  /** cała seria: frames [{t, p}] → [{t, knee, trunk, fix}] (fix = klatka poprawiona rysikiem); fixes {indeks klatki → {h: [x, y]}} */
+  L.poseSeries = (frames, side, W, H, fixes) => (frames || []).map((f, i) => {
+    const fx = fixes && fixes[i], a = f && f.p ? L.poseAngles(L.poseJoints(f.p, side, fx), W, H) : { knee: null, trunk: null };
+    return { t: f ? f.t : 0, knee: a.knee, trunk: a.trunk, fix: !!fx };
+  });
+  /** wygładzenie drgań modelu: mediana z 5 sąsiednich klatek (bez pustych); klatka poprawiona rysikiem zostaje, jak jest */
+  L.poseSmooth = (series, key) => series.map((r, i) => {
+    if (r[key] === null || r.fix) return r[key];
+    const w = series.slice(Math.max(0, i - 2), i + 3).map(x => x[key]).filter(v => v !== null).sort((a, b) => a - b);
+    return w.length ? w[Math.floor(w.length / 2)] : null;
+  });
+  /** najniższe pozycje (minima kąta kolana) z histerezą: zejście i powrót o co najmniej `drop` stopni = jedno powtórzenie */
+  L.poseLows = (vals, times, drop) => {
+    drop = drop || 25; const out = []; let hi = -Infinity, lo = null, down = false;
+    vals.forEach((v, i) => { if (v === null) return;
+      if (!down) { if (v > hi) hi = v; if (hi - v >= drop) { down = true; lo = { i, v }; } }
+      else { if (v < lo.v) lo = { i, v }; if (v - lo.v >= drop) { out.push({ i: lo.i, t: times[lo.i], v: lo.v }); down = false; hi = v; } } });
+    return out;
+  };
+  /** indeks klatki najbliżej chwili t (najwyżej pół odstępu między klatkami + mały zapas), inaczej -1 */
+  L.poseAt = (frames, t) => {
+    if (!frames || !frames.length) return -1;
+    let lo = 0, hi = frames.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (frames[m].t < t) lo = m + 1; else hi = m; }
+    const i = lo > 0 && Math.abs(frames[lo - 1].t - t) <= Math.abs(frames[lo].t - t) ? lo - 1 : lo;
+    const gap = frames.length > 1 ? (frames[frames.length - 1].t - frames[0].t) / (frames.length - 1) : 0.05;
+    return Math.abs(frames[i].t - t) <= gap / 2 + 0.02 ? i : -1;
+  };
+  /** linia do komentarza: „0:03,2 kolano 78°, tułów 41° od pionu (szkielet)”, z porównaniem do innej serii, gdy jest */
+  L.poseLine = (t, knee, trunk, ref) => {
+    const n = v => String(Math.round(v)), parts = [];
+    if (knee !== null && knee !== undefined) parts.push('kolano ' + n(knee) + '°');
+    if (trunk !== null && trunk !== undefined) parts.push('tułów ' + n(trunk) + '° od pionu');
+    if (!parts.length) return '';
+    const cmp = ref && ref.knee !== null && ref.knee !== undefined ? '; seria ' + ref.set + ' najniżej: kolano ' + n(ref.knee) + '°' : '';
+    return L.rysTxt(t) + ' ' + parts.join(', ') + ' (szkielet' + cmp + ')';
+  };
   /** chwila filmu w zapisie komentarza: 12,34 → „0:12,3” */
   L.rysTxt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') + ',' + Math.floor(Math.round(s * 10) % 10);
   L.coachNotes = (logs, sessions) => {
@@ -1374,7 +1437,7 @@
     const us = (d.units || []).filter(u => inW(u.date || (u.win && !u.done ? u.win : ''))), plan = us.filter(u => !u.own && !u.led && !(u.skip && !u.done));   // pominięta przez trenera: poza wykonaniem
     const pk = {}; plan.forEach(u => { pk[u.week + '|' + u.day] = 1; });
     const planSets = (d.plan || []).reduce((n, r) => n + (pk[r.week + '|' + r.day] ? Number(r.sets) || 0 : 0), 0);
-    const sets = (d.sets || []).filter(x => inW(x.date)), tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed ? x.kg * (x.tr || x.reps) : 0), 0));
+    const sets = (d.sets || []).filter(x => inW(x.date)), tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed && !x.fail ? x.kg * (x.tr || x.reps) : 0), 0));
     const prev = [1, 2, 3, 4].map(i => { const m = L.addDays(mon, -7 * i), e = L.addDays(m, 6); return tonOf((d.sets || []).filter(x => x.date >= m && x.date <= e)); }).filter(t => t > 0);
     // rekordy: najlepszy wynik w tym tygodniu lepszy od wszystkiego wcześniej (pierwszy wynik w historii to jeszcze nie rekord)
     const names = [...new Set((d.sets || []).filter(x => x.prio === 'A').map(x => x.name))], recs = [];
@@ -1486,7 +1549,7 @@
     const shift = k => { const t = new Date(Date.UTC(y, m - 1 + k, 1)); return t.toISOString().slice(0, 7); };
     const kind = L.trainKind, done = L.trainings(d);
     const inM = (x, mm) => !!x && x.slice(0, 7) === mm;
-    const tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed ? x.kg * (x.tr || x.reps) : 0), 0));
+    const tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed && !x.fail ? x.kg * (x.tr || x.reps) : 0), 0));
     const sum = mm => {
       const us = done.filter(u => inM(u.date, mm)), withMin = us.filter(u => u.min);
       const sets = (d.sets || []).filter(x => inM(x.date, mm));

@@ -216,3 +216,16 @@ test('arkusz: editPlan „zamień na stałe” zmienia niezrobione kolejne tygod
   // Bartek bez flagi „edycja” nie zmieni planu
   assert.throws(() => S.editPlan(KB, { op: 'swap', week: 1, day: 'A', order: 1, to: 'RDL', forever: true }), /wyłączone/);
 });
+
+test('arkusz: Claude „zapisz_serie” z usun (trSerie, 15.12) usuwa zbędną serię, zostawia resztę i zapisuje poprawkę', () => {
+  const { S, F, LH } = setup();
+  const w = { week: 2, day: 'A', order: 1, name: 'Przysiad', reps: '5', done: true, date: dayRel(0) };
+  [1, 2, 3].forEach(s => S.logSet(KA, Object.assign({ set: s, kg: 102.5 }, w)));
+  S.logSet(KA, Object.assign({ set: 4, kg: 120, typ: 'FAIL' }, w));            // zbędna seria oznaczona ✖
+  const r = plain(S.trSerie('anna', { week: 2, day: 'A', sets: [{ nr: 1, seria: '4', usun: true }, { nr: 1, seria: '3', kg: 105, powt: '5', swiatlo: 'ciezko' }] }));
+  assert.deepEqual([r.n, r.del], [1, 1]);
+  assert.equal(logRow(F, LH, 'anna|2|A|1|4'), undefined);
+  assert.strictEqual(logRow(F, LH, 'anna|2|A|1|3').kg, 105);
+  assert.ok(logRow(F, LH, 'anna|2|A|1|1') && logRow(F, LH, 'anna|2|A|1|2') && logRow(F, LH, 'anna|1|A|1|1'), 'inne serie zostają');
+  assert.deepEqual(plain(S.trSerie('anna', { week: 2, day: 'A', sets: [{ nr: 1, seria: '4', usun: true }] })).del, 0);   // drugi raz: nic do usunięcia
+});

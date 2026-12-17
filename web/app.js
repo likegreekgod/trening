@@ -59,6 +59,9 @@ let PWS = null, PWA = true;   // Postęp → Tydzień: pokazany poniedziałek; p
 let PT = PULPIT_MQ.matches ? 'pulpit' : 'tyd', PEX = '', PWK = null, PBL = null, PMO = null, PMD = null;   // zakładka, ćwiczenie, tydzień (poniedziałek; null = bieżący), blok (null = ostatni), miesiąc 'RRRR-MM' (null = bieżący) i dotknięty dzień kalendarza miesiąca na ekranie Postęp
 let lastMove = null;   // ostatnie przesunięcie jednostki → propozycja „przesuń też kolejne”
 const $ = s => document.querySelector(s);
+/** czas ruchu z tokens.css (--t-1…--t-4) w ms i krzywa (--e-out …), żeby animacje w JS miały te same liczby co CSS (docs/wyglad.md „Ruch”) */
+const tok = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const ms = (v, d) => { const x = parseFloat(tok(v)); return isFinite(x) ? x : d; };
 // czyste funkcje z lib.js (testy: tests/lib.test.js)
 const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, filmBig, filmSize, filmTime, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, localDate,
   addDays, dayDiff, ddmm, weekday, monthShort, units, lightWeeks, blockInfo, unitStats,
@@ -3984,7 +3987,7 @@ function openMore(ex){
   const sk = ex.skip, gone = sk && !ex.sets;
   openSheet(`<h2 id="sheet-t">${esc(ex.name)}</h2><p class="sub">Więcej akcji</p>
     <div class="opts act">
-      ${fixRows(ex).length ? `<button type="button" class="opt" data-mfix="${ex.order}"><i aria-hidden="true">${ik('edit')}</i>Popraw zapisane serie<small>kg, powtórzenia, ocena</small></button>` : ''}
+      ${fixRows(ex).length ? `<button type="button" class="opt" data-mfix="${ex.order}"><i aria-hidden="true">${ik('edit')}</i>Popraw albo usuń serie<small>kg, powtórzenia, ocena, zbędna seria</small></button>` : ''}
       ${bwOpt(ex) ? `<button type="button" class="opt" data-mbw="${bwOpt(ex)}"><i aria-hidden="true">${ik('swap')}</i>${bwOpt(ex) === 'on' ? 'Masa ciała (BW)<small>bez ciężaru, np. dipy, podciąganie</small>' : 'Z ciężarem (kg)<small>wpiszesz kg w seriach</small>'}</button>` : ''}
       ${LIVE ? `<button type="button" class="opt" data-mplan="${ex.order}"><i aria-hidden="true">${ik('cal')}</i>Zmień plan…<small>serie, powt., kg, RPE, tempo</small></button>` : ''}
       <button type="button" class="opt" data-mnote="${ex.order}"><i aria-hidden="true">${ik('reply')}</i>Komentarz do ćwiczenia</button>
@@ -4018,11 +4021,37 @@ function fixOn(ex){
   if (c.classList.contains('fold')) setFold(ex.order, false, false);
   document.querySelectorAll('.card.fix').forEach(x => fixOff(x));
   c.classList.add('fix');
-  c.querySelector('.sets').insertAdjacentHTML('beforebegin', `<div class="fixb" role="status"><span>Dotknij liczby, zmiana zapisze się od razu.</span><button type="button" class="btn sm" data-fixok>Gotowe</button></div>`);
+  c.querySelector('.sets').insertAdjacentHTML('beforebegin', `<div class="fixb" role="status"><span>Dotknij liczby, zmiana zapisze się od razu. ${ik('trash')} usuwa serię.</span><button type="button" class="btn sm" data-fixok>Gotowe</button></div>`);
   c.querySelector('[data-fixok]').onclick = () => fixOff(c);
+  fixDel(ex);
   c.querySelector('.fixb').scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
 }
-function fixOff(c){ c.classList.remove('fix'); const b = c.querySelector('.fixb'); if (b) b.remove(); }
+function fixOff(c){ c.classList.remove('fix'); const b = c.querySelector('.fixb'); if (b) b.remove(); c.querySelectorAll('.del.fdel').forEach(x => x.remove()); }
+/**
+ * „Popraw albo usuń serie” (15.12): kosz przy zapisanych seriach roboczych z planu i przy ostatniej serii z planu (też niezapisanej).
+ * Ostatnia seria = usunięcie wpisu i skrócenie ćwiczenia o jedną serię (Log seria 0 SKIP „skrócone do n z m serii”, format pominięcia);
+ * wcześniejsza zapisana = tylko usunięcie wpisu (wiersz wraca pusty). Dodatkowe, rozgrzewki i dropy mają kosz jak dotąd (refreshDel).
+ */
+const fixCut = ex => !isEmom(ex) && ex.sets > 1;
+function fixDel(ex){
+  const c = document.querySelector(`.card.fix[data-card="${ex.order}"]`); if (!c) return;
+  const ps = [...c.querySelectorAll(`.set[data-o="${ex.order}"][data-k="p"]:not(.lk)`)], last = ps[ps.length - 1];
+  ps.forEach(r => { if (r.querySelector('.del') || !(r.dataset.st || (r === last && fixCut(ex)))) return;
+    r.querySelector('.n').insertAdjacentHTML('beforeend', `<button class="del fdel" aria-label="${r === last && fixCut(ex) ? 'usuń serię ' + r.dataset.s + ' z dzisiejszego treningu' : 'usuń zapis serii ' + r.dataset.s}">${ik('trash')}</button>`); });
+}
+/** kosz przy serii z planu w trybie poprawek: ex = ćwiczenie z curExs (sets po skróceniu), row = wiersz serii */
+function fixDrop(ex, row){
+  const set = row.dataset.s, cut = +set === ex.sets && fixCut(ex);
+  if (getLog(ex, set)) {
+    Object.keys(LOGS).forEach(k => { if (k.endsWith(lid(ex, set))) delete LOGS[k]; });
+    send('deleteSet', { week: cur.week, day: cur.day, order: ex.order, set }).catch(() => {});
+  }
+  if (cut) saveSkip(ex, ex.sets - 1, ex.skip ? ex.skip.why : '');
+  renderTrening();
+  const e2 = curExs().find(x => x.order === ex.order);
+  if (e2 && fixRows(e2).length) fixOn(e2);
+  toast(cut ? `Seria ${set} usunięta: dziś ${ex.sets - 1} z ${ex.planSets || ex.sets} serii.` : `Usunięto zapis serii ${set}. Zapisz ją jeszcze raz albo usuń.`);
+}
 /* ---------- łączenie po fakcie we własnym treningu (28.11.2026): „⋯ → Połącz z poprzednim / Rozłącz z poprzednim” ----------
  * Tylko własny trening klienta (row.own), niezakończony (bez Sesji), także w trakcie; zmienia tylko obwód (lib circuitLink) → setObwod. */
 const circPrev = ex => { const a = curExs(), i = a.findIndex(x => x.order === ex.order); return i > 0 ? a[i - 1] : null; };
@@ -4429,7 +4458,7 @@ function foldMove(c, h0){
   const h1 = c.offsetHeight;
   if (calm() || !c.animate || h0 === h1 || !h0) return;
   c.classList.add('folding');
-  const a = c.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 200, easing: 'ease-out' });
+  const a = c.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: ms('--t-2', 200), easing: tok('--e-out') || 'ease-out' });
   a.onfinish = a.oncancel = () => { c.classList.remove('folding'); stickDraw(); };
 }
 function setFold(o, on, keep = true){
@@ -4499,17 +4528,21 @@ function fxSet(on){
 function fxGo(i, z){ const g = z === undefined ? null : fxGhosts(); FXI = i; FXM = true; fxDraw(); recAll(); window.scrollTo(0, 0); stickDraw(); tipDraw(); if (g) fxArc(g, z); }
 /* ---------- przejście „karty w ręku” (tryb skupienia): karta obraca się wokół punktu daleko pod ekranem (FXA.piv, „dłoń”), więc jedzie po łuku;
    palec prowadzi ją na żywo, spod spodu wychyla się sąsiedni krok; stara karta to kopia (fx-gh) nad stroną, bez id; przy ograniczeniu ruchu bez animacji ---------- */
-const FXA = { ang: 11, piv: 1100, dur: 380, peek: .35 };
+const FXA = { ang: 11, piv: 1100, peek: .35, get dur(){ return ms('--t-4', 400); } };   // czas = --t-4, krzywa łuku własna (strojona do obrotu)
 const fxStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fxVis = () => [...$('#main').children].filter(e => !e.classList.contains('fx-off') && e.id !== 'fx' && e.id !== 'fx-nav');
 /** obrót elementów kroku wokół wspólnego punktu pod pierwszym z nich */
 function fxPivot(els, top){ els.forEach(e => e.style.transformOrigin = `50% ${top + FXA.piv - e.getBoundingClientRect().top}px`); }
 /** kopia elementu w miejscu `r` (pozycja na ekranie), bez id i poza dostępnością */
 function fxGhost(el, r, z){
-  const c = el.cloneNode(true); c.classList.remove('fx-off'); c.classList.add('fx-gh'); c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
-  c.setAttribute('aria-hidden', 'true'); c.inert = true;
-  Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', zIndex: z, transform: el.style.transform, transformOrigin: el.style.transformOrigin });
-  document.body.appendChild(c); return c;
+  const c = el.cloneNode(true); c.classList.remove('fx-off', 'fx-mv'); c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+  c.style.transform = ''; c.style.transformOrigin = '';
+  // kopia w ramce .fx-gl: style kartki zeszytu (zeszyt.css, `:is(#main, .fx-gl)`) obejmują ją tak samo jak kartę w #main (15.12)
+  const w = document.createElement('div'); w.className = 'fx-gh fx-gl'; w.appendChild(c);
+  w.setAttribute('aria-hidden', 'true'); w.inert = true;
+  // pod #main (−2 / −1): #main ma view-transition-name, więc jest osobną warstwą i karta w ruchu (z-index w środku) nie wyjdzie nad kopię z 1–2
+  Object.assign(w.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', zIndex: z - 3, transform: el.style.transform, transformOrigin: el.style.transformOrigin });
+  document.body.appendChild(w); return w;
 }
 function fxGhosts(){
   document.querySelectorAll('.fx-gh').forEach(g => g.remove());
@@ -4678,7 +4711,7 @@ function tlLights(){
     if (pk) { pk.remove(); pk = null; }
     if (go) { els = []; fxGo(i, a); live.forEach(c => { c.style.transform = ''; c.classList.remove('fx-mv'); }); return; }
     reset();
-    if (live.length && !fxStill()) live.forEach(c => { c.classList.add('fx-mv'); c.animate([{ transform: `rotate(${a}deg)` }, { transform: 'rotate(0deg)' }], { duration: 220, easing: 'ease-out' }).onfinish = () => c.classList.remove('fx-mv'); });
+    if (live.length && !fxStill()) live.forEach(c => { c.classList.add('fx-mv'); c.animate([{ transform: `rotate(${a}deg)` }, { transform: 'rotate(0deg)' }], { duration: ms('--t-2', 200), easing: tok('--e-out') || 'ease-out' }).onfinish = () => c.classList.remove('fx-mv'); });
   });
   m.addEventListener('touchcancel', () => { x0 = null; reset(); });
 })();
@@ -4847,6 +4880,7 @@ function bind(exs, s0){
       if (last.classList.contains('lk')) return;                    // seria trenera w treningu z trenerem
       last.querySelector('.n').insertAdjacentHTML('beforeend', '<button class="del" aria-label="usuń serię">' + ik('trash') + '</button>');
     });
+    fixDel(ex);                                                     // tryb „Popraw albo usuń serie”: kosze przy seriach z planu
     recDraw(ex);                                                    // pasek rekordu zostaje pod swoją serią po dodaniu / usunięciu wiersza
     const b = document.querySelector(`[data-extra="${o}"]`);
     if (b) { const left = allowedExtra(ex) - rowsOf(o, 'x').length; b.disabled = left <= 0; b.textContent = '+ seria (' + Math.max(0, left) + ')'; }
@@ -4939,6 +4973,7 @@ function bind(exs, s0){
     const del = e.target.closest('.del'); if (!del) return;
     if (!del.classList.contains('arm')) { del.classList.add('arm'); del.textContent = 'usuń?'; setTimeout(() => { if (del.isConnected) { del.classList.remove('arm'); del.innerHTML = ik('trash'); } }, 3000); return; }
     const row = del.closest('.set'), o = row.dataset.o, ex = exOf(o), set = setKey(row.dataset.s);
+    if (del.classList.contains('fdel')) { fixDrop(curExs().find(x => x.order === +o) || ex, row); return; }
     const saved = !!getLog(ex, set), suffix = lid(ex, set);
     Object.keys(LOGS).forEach(k => { if (k.endsWith(suffix)) delete LOGS[k]; });
     row.remove(); refreshDel(o); refreshStats(); placeStep(o);

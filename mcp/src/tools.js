@@ -278,7 +278,7 @@ export const TOOLS = [
     annotations: RW },
   { name: 'zmien_plan', title: 'Zmień plan jednostki',
     description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): ćwiczenie (inna nazwa), serie, powt., kg, % maksa, RPE max, tempo, sufit (podpowiedź ciężaru: „plan” = bez dokładania, liczba = plan + n kg), latwiej (łatwiejsza wersja na „Za trudno?”), uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu), obwod (superseria); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. '
-      + 'W jednostce zrobionej albo w trakcie i we własnym treningu klienta (W…) można zmienić tylko obwod i uwagi. Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
+      + 'W jednostce zrobionej albo w trakcie i we własnym treningu klienta (W…) można zmienić tylko obwod i uwagi. Wyjątek: w_trakcie: true = jednostka zaczęta, ale jeszcze nie zakończona (trener zmienia plan w czasie treningu, np. kg albo mniej serii); serii nie mniej niż zapisanych (zbędne najpierw usuń „zapisz_serie” z usun). Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
       zmiany: { type: 'array', items: { type: 'object', properties: { nr: { type: 'integer' },
         cwiczenie: { type: 'string', description: 'inne ćwiczenie pod tym numerem (nazwa jak w bazie; sprawdź „cwiczenia”); grupa i zamienniki z planu się czyszczą' }, serie: { type: 'integer' }, powt: { type: 'string' }, kg: { type: 'string', description: 'liczba albo BW / guma' },
@@ -288,7 +288,8 @@ export const TOOLS = [
         latwiej: { type: 'string', description: LATWIEJ_D },
         sekcja: { type: 'string', enum: ['Rozgrzewka', 'Główne', 'Korekcyjne', ''], description: 'sekcja w jednostce (nagłówek grupy w aplikacji); pusta = bez sekcji' },
         obwod: { type: 'string', description: 'litera A–Z = superseria / obwód z sąsiednimi ćwiczeniami o tej samej literze (podaj wszystkie w jednym wywołaniu), "" = rozłącz; litera bez sąsiada z tą samą literą sama się czyści. Prościej: narzędzie „polacz”' } }, required: ['nr'], additionalProperties: false } },
-      notatka_do_jednostki: { type: 'string' }, kolejne_tygodnie: { type: 'boolean' } }, required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
+      notatka_do_jednostki: { type: 'string' }, kolejne_tygodnie: { type: 'boolean' },
+      w_trakcie: { type: 'boolean', description: 'true = zmiana w zaczętej, niezakończonej jednostce (w czasie treningu)' } }, required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
     annotations: RW },
   { name: 'polacz', title: 'Połącz ćwiczenia w superserię',
     description: 'Łączy sąsiednie ćwiczenia jednostki w superserię / obwód (na zmianę, przerwa po rundzie) albo je rozłącza. Literę dobiera samo: jeśli któreś już jest w obwodzie, reszta dołącza do niego, inaczej pierwsza wolna litera w jednostce. '
@@ -445,10 +446,12 @@ TOOLS.push(
       required: ['id', 'tydzien', 'jednostka', 'cwiczenia'], additionalProperties: false },
     annotations: RW },
   { name: 'zapisz_serie', title: 'Zapisz serie w jednostce planu',
-    description: 'Zapisuje serie w jednostce planu trenera (S1, T2…), gdy klient robi plan z trenerem obok (jak zapis serii w aplikacji). wszystkie_wg_planu = wszystkie serie robocze z kg i powt z planu, podane serie nadpisują. Zakres („6-8”) w planie wymaga podania powt. Do treningu poza planem użyj „prowadzony_start”. ' + ZAP,
+    description: 'Zapisuje serie w jednostce planu trenera (S1, T2…), gdy klient robi plan z trenerem obok (jak zapis serii w aplikacji). wszystkie_wg_planu = wszystkie serie robocze z kg i powt z planu, podane serie nadpisują (ten sam nr i seria = poprawka kg / powt. / oceny). Zakres („6-8”) w planie wymaga podania powt. '
+      + 'usun: true = usuń zapisaną serię (np. zbędną albo omyłkowo oznaczoną ✖; seria 0 = cofnij pominięcie ćwiczenia); żeby jednostka miała mniej serii w planie, potem „zmien_plan” z w_trakcie i serie. Do treningu poza planem użyj „prowadzony_start”. ' + ZAP,
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY, wszystkie_wg_planu: { type: 'boolean' },
       serie: { type: 'array', maxItems: 200, items: { type: 'object', properties: Object.assign({ nr: { type: 'integer', description: 'nr ćwiczenia (z „jednostka”)' }, uwagi: { type: 'string' } }, SERIA.properties,
-        { seria: { type: 'string', description: '1, 2, … robocza; R1… rozgrzewka; D1… drop' }, powt: { type: 'string', description: 'puste = z planu (gdy plan ma jedną liczbę)' },
+        { seria: { type: 'string', description: '1, 2, … robocza; R1… rozgrzewka; D1… drop; 0 tylko z usun (pominięcie ćwiczenia)' }, powt: { type: 'string', description: 'puste = z planu (gdy plan ma jedną liczbę)' },
+          usun: { type: 'boolean', description: 'true = usuń tę serię z zapisu (pozostałe pola pomijane)' },
           strony: { type: 'string', description: 'ćwiczenie „/str”: lewa i prawa osobno, np. „L10 P8” (powt. albo sekundy); powt = słabsza strona' } }),
         required: ['nr', 'seria'], additionalProperties: false } } },
       required: ['id', 'tydzien', 'jednostka'], additionalProperties: false },
@@ -548,7 +551,7 @@ TOOLS.push(
     description: 'Wczytuje plan (blok albo poprawkę) prosto do zakładki Plan, tym samym importem co plik JSON w „Trening – Klienci/_plany/” (plik i tak zostaje w „_plany/wczytane”, wynik w zakładce Import). '
       + 'wiersze = ta sama lista co w pliku planu: klient, tydzien, jednostka, tytul, data (RRRR-MM-DD; pusta = jednostka bez daty: klient robi takie po jednej, po kolei, w dowolnym terminie, bez „zaległa”; podgląd pokazuje bez_daty), nr, cwiczenie, prio (A/B/K), serie, powt (tekst), procent (ułamek), kg, rpe_max, uwagi, dod_serie, drop, grupa, zamienniki, blok, tryb, ciecie, serie_min, obwod, uwagi_jedn, sekcja, tempo, sufit („plan” = bez dokładania ponad kg z planu, liczba = plan + n kg; puste = jak u klienta), latwiej (łatwiejsza wersja ćwiczenia, np. „Pompki na kolanach”; puste = z bazy), okno („T” = okno tygodnia: dowolny dzień tygodnia z data, zwykle poniedziałek; we wszystkich wierszach jednostki); opcjonalnie zastepuje (blok do zamknięcia) i nadpisz. '
       + 'Plik podmienia tylko swoje bloki; zrobione jednostki, własne treningi klienta i prowadzone (P…) zostają. Jednostki zmienione po wczytaniu (panel, Claude, przesunięte do innego tygodnia, kopie, od trenera) też zostają z uwagą; nadpisz: true w wierszu klienta zastępuje je jak dawniej. '
-      + 'Tygodnie numeruj ciągle między blokami; nie używaj jednostek P1, P2… Najpierw zawsze zapisz: false (podgląd: błędy, uwagi, co zniknie), pokaż trenerowi wynik, a zapisz: true dopiero na jego wyraźne „wczytaj”. Po zapisie powiedz, co wczytano i jakie były uwagi.',
+      + 'Kompleks wpisuj jako „A + B” ze składowymi z bazy (sprawdź „cwiczenia”); podgląd ostrzega o nazwach i składowych spoza bazy. Tygodnie numeruj ciągle między blokami; nie używaj jednostek P1, P2… Najpierw zawsze zapisz: false (podgląd: błędy, uwagi, co zniknie), pokaż trenerowi wynik, a zapisz: true dopiero na jego wyraźne „wczytaj”. Po zapisie powiedz, co wczytano i jakie były uwagi.',
     inputSchema: { type: 'object', properties: {
       wiersze: { type: 'array', minItems: 1, maxItems: 3000, items: { type: 'object' }, description: 'wiersze planu (jak w pliku JSON)' },
       zapisz: { type: 'boolean', description: 'false (domyślnie) = podgląd bez zapisu; true = zapis do arkusza' } },
@@ -675,6 +678,7 @@ export async function run(name, a, api, o) {
       const e = { week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), ex };
       if (a.notatka_do_jednostki !== undefined) e.unote = String(a.notatka_do_jednostki);
       if (a.kolejne_tygodnie) e.next = true;
+      if (a.w_trakcie === true) e.started = true;
       if (!ex.length && e.unote === undefined) throw new Error('Nie ma czego zmienić: podaj „zmiany” albo „notatka_do_jednostki”.');
       const r = await api('trPlan', cid(a), e);
       return nz({ zapisano: true, zmienionych_komorek: r.n, tygodnie: r.weeks, ostrzezenia: r.warn || [], nie_w_bazie: r.unknown || [] });
@@ -802,10 +806,10 @@ export async function run(name, a, api, o) {
       return Object.assign({ zapisano: true, tydzien: r.week, jednostka: r.day }, cwTxt(r));
     }
     case 'zapisz_serie': {
-      const sets = (a.serie || []).map(x => nz({ nr: x.nr, seria: s(x.seria), kg: x.kg === undefined ? '' : String(x.kg), powt: x.powt === undefined ? '' : String(x.powt), swiatlo: x.swiatlo, rpe: x.rpe, typ: x.typ, uwagi: x.uwagi, strony: x.strony === undefined ? '' : String(x.strony) }));
+      const sets = (a.serie || []).map(x => x.usun === true ? { nr: x.nr, seria: s(x.seria), usun: true } : nz({ nr: x.nr, seria: s(x.seria), kg: x.kg === undefined ? '' : String(x.kg), powt: x.powt === undefined ? '' : String(x.powt), swiatlo: x.swiatlo, rpe: x.rpe, typ: x.typ, uwagi: x.uwagi, strony: x.strony === undefined ? '' : String(x.strony) }));
       if (!sets.length && !a.wszystkie_wg_planu) throw new Error('Podaj „serie” albo „wszystkie_wg_planu”.');
       const r = await api('trSerie', cid(a), { week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), sets, all: !!a.wszystkie_wg_planu });
-      return { zapisano: true, serii: r.n, cwiczenia: r.cwiczenia };
+      return nz({ zapisano: true, serii: r.n, usunietych: r.del || undefined, cwiczenia: r.cwiczenia });
     }
     case 'dopisz_wykonane': {
       const ex = (a.cwiczenia || []).map(c => Object.assign(cwOut(c), nz({ po_nr: c.po_nr, przed_nr: c.przed_nr })));
@@ -951,7 +955,8 @@ TOOLS.push(
   { name: 'cwiczenia', title: 'Szukaj w bazie ćwiczeń',
     description: 'Szuka w bazie ćwiczeń trenera (zakładka Ćwiczenia: nazwy, aliasy, partie, filmy „Jak wykonać”). q = fraza po polsku albo angielsku, skrót (OHP, RDL, DB) albo nazwa z literówką: najpierw dopasowanie jak w aplikacji (nazwa, alias, te same słowa), potem przybliżone, od najlepszego. '
       + 'Dla każdego: nazwa w bazie, aliasy, grupa (R rwanie, P podrzut, CR / CP ciągi, PS przysiady, I inne; grupa_z_nazwy = wyliczona z nazwy, nie wpisana), partie mięśni, czy ma film, wynik 0–1 i trafienie (alias, po którym znaleziono). '
-      + 'wynik 1 = ta sama nazwa albo alias; od 0,97 aplikacja rozpozna tę nazwę sama; niżej to tylko propozycje: zapytaj trenera, zanim użyjesz. Bez q: cała baza (nazwa + aliasy) stronami. Użyj przed zapisem ćwiczenia, którego nazwy nie jesteś pewien.',
+      + 'wynik 1 = ta sama nazwa albo alias; od 0,97 aplikacja rozpozna tę nazwę sama; niżej to tylko propozycje: zapytaj trenera, zanim użyjesz. Bez q: cała baza (nazwa + aliasy) stronami. Użyj przed zapisem ćwiczenia, którego nazwy nie jesteś pewien. '
+      + 'Kompleks zapisuj jako „A + B” (spacje wokół plusa), składowe nazwami z bazy, np. „Clean + Front Squat”: gdy całej nazwy nie ma w bazie, aplikacja pokaże filmy składowych, a partie to suma partii składowych. Dla takiego q odpowiedź ma kompleks: tak, rozpoznany (tak = wszystkie składowe w bazie) i skladowe (dopasowanie każdej albo propozycje); lista cwiczenia to wtedy tylko podobne gotowe ćwiczenia, nie zamieniaj na nie kompleksu bez pytania trenera.',
     inputSchema: { type: 'object', properties: { q: { type: 'string', description: 'fraza; puste = cała lista' },
       limit: { type: 'integer', minimum: 1, maximum: 200, description: 'z q: ile trafień (domyślnie 10, najwyżej 50); bez q: ile na stronę (domyślnie 100)' },
       strona: { type: 'integer', minimum: 1, description: 'bez q: numer strony (od 1)' } }, additionalProperties: false },
@@ -986,4 +991,6 @@ TOOLS.push(
 );
 
 /** Wynik trCwSzukaj → bez pustych pól (puste partie i aliasy znikają). */
-export const cwSzukajTxt = r => Object.assign({}, r, { cwiczenia: (r.cwiczenia || []).map(x => nz(Object.assign({}, x, { film: x.film === undefined ? undefined : x.film ? 'tak' : 'nie' }))) });
+const tn = v => v === undefined ? undefined : v ? 'tak' : 'nie';
+export const cwSzukajTxt = r => Object.assign({}, r, { cwiczenia: (r.cwiczenia || []).map(x => nz(Object.assign({}, x, { film: tn(x.film) }))) },
+  r.kompleks ? { kompleks: 'tak', rozpoznany: tn(r.rozpoznany), skladowe: (r.skladowe || []).map(x => nz(Object.assign({}, x, { film: tn(x.film), w_bazie: tn(x.w_bazie) }))) } : {});
