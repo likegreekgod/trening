@@ -28,6 +28,8 @@ jobs:
       - run: npm ci
       - name: Przeglądarka do testów UI
         run: npx playwright install --with-deps chromium
+      - name: MediaPipe Pose do web/mp/ (test szkieletu w panelu)
+        run: node tools/mp-pobierz.js
       - run: npm test
       - name: Zrzuty ekranów przy błędzie
         if: failure()

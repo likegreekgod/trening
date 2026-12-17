@@ -58,6 +58,8 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trNastepna,
   trObwod,
   trOdhacz,
+  trOmowienie,
+  trOmowienieWgraj,
   trPakiet,
   trPakiety,
   trPlan,
@@ -71,6 +73,7 @@ const TR_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-y
   trPrzelicz,
   trPrzesun,
   trPulpit,
+  trRaportSzkic,
   trRysunki,
   trSerie,
   trSzablon,
@@ -193,9 +196,9 @@ function ustawPanel() {
 function trPulpit() {
   const tz = Session.getScriptTimeZone(), localDay = t => Utilities.formatDate(new Date(t), tz, 'yyyy-MM-dd');
   const log = pgTable_('Log', ['klient', 'zapisano', 'tydzien', 'jednostka', 'nr_cw', 'cwiczenie', 'seria', 'kg', 'powt', 'rpe', 'film_link',
-    'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana', 'notatka_trenera', 'rysunki', 'strony']);
+    'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana', 'notatka_trenera', 'rysunki', 'strony', 'tempo', 'omowienie']);
   const ses = pgTable_('Sesje', ['klient', 'tydzien', 'jednostka', 'start', 'czas_min', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at']);
-  const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'cwiczenie', 'serie', 'zrodlo', 'pominieta', 'okno']);
+  const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', 'cwiczenie', 'serie', 'zrodlo', 'pominieta', 'okno', 'tempo']);
   const pk = pkgAll_(tableOf_('Pakiety')), kl = tableOf_('Klienci');
   const out = trPulpit_({ prz: tableOf_('Przegląd'), sum: tableOf_('Podsumowanie'), bloki: tableOf_('Bloki'), klienci: kl, log: log, ses: ses, plan: plan },
     { today: today_(), localDay: localDay, at: PropertiesService.getScriptProperties().getProperty('PODSUM_AT') || '' });
@@ -294,7 +297,9 @@ function trPulpit_(t, o) {
     .filter(b => b.to && Math.round((day_(b.to) - day_(o.today)) / 864e5) <= 7 && !b.wnioski)
     .sort((a, b) => a.to.localeCompare(b.to));
 
-  // filmy z ostatnich 14 dni (po dniu zapisu), najnowsze pierwsze
+  // filmy z ostatnich 14 dni (po dniu zapisu), najnowsze pierwsze; tempo serii (raport z filmu, 8.12): inne tempo zapisane w Logu albo tempo z planu
+  const tmp = {}; (t.plan || []).forEach(r => { const tp = tempoNorm_(r.tempo).t; if (tp) tmp[[lc(r.klient), Number(r.tydzien), String(r.jednostka || '').trim(), Number(r.nr)].join('|')] = tp; });
+  const tempoOfLog = l => /^[0-9X]{4}$/.test(String(l.tempo || '')) ? String(l.tempo) : String(l.tempo || '') === '-' ? '' : tmp[[lc(l.klient), Number(l.tydzien), String(l.jednostka || '').trim(), Number(l.nr_cw)].join('|')] || '';
   const videos = (t.log || []).filter(l => !blank_(l.film_link) && fileIdOf_(l.film_link)).map(l => ({
     id: lc(l.klient), name: names[lc(l.klient)] || String(l.klient), at: d10(l.zapisano), week: l.tydzien, day: String(l.jednostka || ''),
     order: l.nr_cw, ex: String(l.cwiczenie || ''), set: String(l.seria), kg: l.kg === '' ? '' : l.kg, reps: sidesOf_(l.strony) ? String(l.strony).replace(' ', '/') : String(l.powt === undefined ? '' : l.powt),
@@ -302,8 +307,8 @@ function trPulpit_(t, o) {
     file: fileIdOf_(l.film_link), link: String(l.film_link), kom: [l.komentarz_dysk, l.komentarz_trenera].filter(x => !blank_(x)).map(String).join('\n'),
     komT: blank_(l.komentarz_trenera) ? '' : String(l.komentarz_trenera), komD: blank_(l.komentarz_dysk) ? '' : String(l.komentarz_dysk),
     rep: blank_(l.odpowiedz_klienta) ? '' : String(l.odpowiedz_klienta).trim(), repAt: d10(l.odpowiedz_at),
-    pn: blank_(l.notatka_trenera) ? '' : String(l.notatka_trenera), rys: blank_(l.rysunki) ? '' : String(l.rysunki),
-    vbt: blank_(l.vbt_ms) ? '' : l.vbt_ms }))   // prędkość z serii: tabela porównania filmów (3.12)
+    pn: blank_(l.notatka_trenera) ? '' : String(l.notatka_trenera), rys: blank_(l.rysunki) ? '' : String(l.rysunki), om: blank_(l.omowienie) ? '' : String(l.omowienie),
+    vbt: blank_(l.vbt_ms) ? '' : l.vbt_ms, tempo: tempoOfLog(l) }))   // prędkość z serii: tabela porównania filmów (3.12)
     .filter(v => v.at && Math.round((day_(o.today) - day_(v.at)) / 864e5) < TR_FILM_DNI && Math.round((day_(o.today) - day_(v.at)) / 864e5) >= 0)
     .sort((a, b) => b.at.localeCompare(a.at) || a.name.localeCompare(b.name) || Number(a.order) - Number(b.order) || a.set.localeCompare(b.set));
 
@@ -904,6 +909,59 @@ function trSzkic(id, week, day, opt) {
   return aiCall_(aiReq_(ctx, opt), ['szkic komentarza' + (opt && AI_POPRAW[opt.tweak] ? ' · ' + opt.tweak : ''), id, Number(week), String(day)]);
 }
 
+/* ---------- raport z filmu (8.12.2026, docs/zmiany/2026-12-08-raport-z-filmu.md): „✦ Szkic AI: 3 rzeczy na następny trening”
+ * z liczb raportu (web/lib.js L.filmReport, liczone w przeglądarce trenera) + plan i seria z arkusza. Bez imienia; tekst idzie do pola
+ * komentarza w panelu, klient widzi go dopiero po „Zapisz”. ---------- */
+const TR_RAP_MAX = 2000;
+const AI_SYSTEM_RAPORT = [
+  'Jesteś asystentem trenera personalnego (trening siłowy). Dostajesz pomiary z filmu jednej serii klienta: tor sztangi z jednej kamery, powtórzenie po powtórzeniu, z wnioskami policzonymi przez program, oraz plan tej serii.',
+  'Piszesz szkic: trzy rzeczy na następny trening. Trener przeczyta go, poprawi i dopiero wtedy wyśle klientowi.',
+  'Zasady:',
+  '- Po polsku, w drugiej osobie, jak trener do podopiecznego. Dokładnie 3 punkty, numerowane „1.”, „2.”, „3.”, każdy najwyżej 2 krótkie zdania. Bez wstępu, nagłówków, emoji i podpisu.',
+  '- Wskazówki z uwagą na zewnątrz (na sztangę, podłogę, tor), np. „odpychaj podłogę”, „prowadź sztangę nad barki”, a nie polecenia dla pojedynczych stawów.',
+  '- Opisuj to, co widać w liczbach („ostatnie powtórzenie wolniejsze”), nie przyczyny w ciele. Nie używaj słów straszących urazem (kontuzja, przeciążenie, dysfunkcja, „zapadające się kolana”).',
+  '- Wniosek „Łuk „J”” w wyciskaniu leżąc to norma, nie błąd.',
+  '- Kolejność: najpierw rzecz oznaczona „Za szybko” albo „Ucieka od pionu” albo „Płycej”, potem spadek prędkości, na końcu decyzja o ciężarze na następny raz.',
+  '- Każdy punkt zawiera jedną liczbę z danych (sekundy, cm, procent, kg). Używaj tylko liczb z danych, niczego nie dopisuj.',
+  '- Pomiar z jednej kamery jest przybliżony: nie podawaj dokładności, której nie ma (zaokrąglaj, „ok.”), i nie oceniaj techniki w punktach.',
+  '- Gdy kontrola ma wniosek „W porządku”, „Równo” albo „Zgodnie z tempem”, możesz ją pochwalić jednym zdaniem zamiast uwagi.',
+  '- Nie stawiaj diagnoz i nie mów o kontuzjach. Przy komentarzu klienta o bólu napisz tylko, że trener chce o tym porozmawiać.',
+  '- Zwróć wyłącznie trzy punkty.'
+].join('\n');
+
+/** Treść zapytania „3 rzeczy” (czysta). d = clientData_; raport = tekst L.filmReportTxt z panelu → string albo null (brak serii). */
+function trRaportCtx_(d, week, day, order, set, raport) {
+  const W = Number(week), D = String(day || '').trim(), O = Number(order), S = String(set), str = v => v === undefined || v === null ? '' : String(v).trim();
+  const num = v => str(v).replace('.', ',');
+  const rap = str(raport).replace(/\r\n?/g, '\n');
+  if (!rap) throw new Error('Brak pomiarów z filmu: najpierw „Tor sztangi i prędkość” → Analizuj.');
+  if (rap.length > TR_RAP_MAX) throw new Error('Raport jest za długi (najwyżej ' + TR_RAP_MAX + ' znaków).');
+  const l = (d.logs || []).find(x => Number(x.tydzien) === W && str(x.jednostka) === D && Number(x.nr_cw) === O && str(x.seria) === S);
+  if (!l) return null;
+  const r = (d.plan || []).find(x => Number(x.week) === W && str(x.day) === D && Number(x.order) === O) || {};
+  const plan = r.name ? 'plan ' + r.sets + '×' + str(r.reps) + (str(r.kg) ? ' ' + num(r.kg) + (typeof r.kg === 'number' ? ' kg' : '') : '') +
+    (str(r.rpe) ? ', RPE do ' + num(r.rpe) : '') + (str(r.tempo) ? ', tempo ' + str(r.tempo).split('').join('-') : '') : 'poza planem';
+  const name = str(l.zamiana) ? str(l.zamiana).split('|')[0].split('→').pop().trim() : str(l.cwiczenie) || str(r.name);
+  const out = ['Ćwiczenie: ' + name + ' · ' + plan + '.',
+    'Seria ' + S + ': ' + (str(l.kg) ? num(l.kg) + (isFinite(Number(str(l.kg).replace(',', '.'))) ? ' kg' : '') + ' × ' : '') + str(l.powt) +
+      (str(l.rpe) ? ' @RPE ' + num(l.rpe) : '') + (/FAIL/.test(str(l.typ)) ? ' (nieudana)' : '') + '.'];
+  if (str(l.uwagi)) out.push('Komentarz klienta: „' + str(l.uwagi) + '”.');
+  out.push('', 'Pomiary z filmu (każde powtórzenie po kolei, → wniosek programu):', rap);
+  return out.join('\n');
+}
+
+/** Panel → Filmy → Raport z filmu → „✦ Szkic AI”: trzy rzeczy na następny trening. opt: {tweak: 'krocej', draft}. */
+function trRaportSzkic(id, week, day, order, set, raport, opt) {
+  id = String(id || '').trim().toLowerCase();
+  aiPre_();
+  const ctx = trRaportCtx_(clientData_(clientOf_(trRow_(id)), Date.now()), week, day, order, set, raport);
+  if (!ctx) throw new Error('Nie ma tej serii w zakładce Log.');
+  opt = opt || {};
+  const tw = opt.tweak === 'krocej' && String(opt.draft || '').trim() ? '\n\nPoprzedni szkic:\n' + String(opt.draft).trim().slice(0, TR_KOM_MAX) + '\n\nSkróć każdy punkt do jednego zdania.' : '\n\nNapisz trzy rzeczy na następny trening.';
+  return aiCall_({ model: AI_MODEL, max_tokens: 2000, system: AI_SYSTEM_RAPORT, messages: [{ role: 'user', content: 'Dane serii:\n\n' + ctx + tw }],
+    output_config: { effort: 'low' }, fallbacks: 'default' }, ['raport z filmu' + (opt.tweak === 'krocej' ? ' · krocej' : ''), id, Number(week), String(day)]);
+}
+
 /** Klucz i dzienny limit przed zapytaniem do AI (wspólne dla szkiców). → {key, limit, today} */
 function aiPre_() {
   const props = PropertiesService.getScriptProperties(), key = String(props.getProperty('CLAUDE_API_KEY') || '').trim();
@@ -1101,7 +1159,7 @@ function trBlokCtx_(d, blok) {
     weeks.forEach(w => {
       const days = plan.filter(r => Number(r.week) === w).map(r => r.day).filter((x, i, a) => a.indexOf(x) === i);
       const sw = ses.filter(s => Number(s.tydzien) === w), lw = logs.filter(l => Number(l.tydzien) === w && work(l));
-      const ton = lw.reduce((a, l) => { const kg = Number(str(l.kg).replace(',', '.')), sd = sidesOf_(l.strony), r = sd ? sd.l + sd.p : Number(str(l.powt).replace(',', '.')); return a + (kg > 0 && r > 0 && !/s$/.test(str(l.powt)) ? kg * r : 0); }, 0);
+      const ton = lw.reduce((a, l) => { const kg = Number(str(l.kg).replace(',', '.')), sd = sidesOf_(l.strony), r = sd ? sd.l + sd.p : Number(str(l.powt).replace(',', '.')); return a + (kg > 0 && r > 0 && !/s$/.test(str(l.powt)) && !/FAIL/.test(str(l.typ)) ? kg * r : 0); }, 0);
       const rp = sw.map(s => Number(s.rpe_sesji)).filter(x => x >= 0 && str(x) !== ''), fe = sw.map(s => Number(s.samopoczucie)).filter(x => x > 0), pm = sw.map(s => Number(s.bol_max)).filter(x => x >= 0);
       const avg = a => num(Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10);
       out.push('- tydzień ' + w + ': jednostki ' + sw.filter(s => days.indexOf(s.jednostka) >= 0).length + '/' + days.length + (ton ? ', tonaż ' + Math.round(ton) + ' kg' : '') +
@@ -1459,6 +1517,7 @@ function trPlanPodglad(rows) {
   const m = mergePlan_(tableOf_('Plan'), p.rows, tableOf_('Sesje'), pgTable_('Log', DONE_LOG_COLS));
   try { m.warnings = taperImport_(p.rows, tableOf_('Klienci'), today_()).concat(m.warnings); } catch (e) { Logger.log('taper: ' + e); }
   try { m.warnings = m.warnings.concat(planWarnings_(p.rows, cwRowsCached_())); } catch (e) { Logger.log('pseudo-ćwiczenia: ' + e); }
+  try { m.warnings = m.warnings.concat(planUnknown_(p.rows, cwRowsCached_())); } catch (e) { Logger.log('spoza bazy: ' + e); }   // nazwy i składowe kompleksów spoza bazy (15.12)
   return Object.assign({ ok: !m.errors.length }, trImportReport_(p.rows, m));
 }
 /** Wczytanie planu: plik JSON w „_plany” i import od razu (jak plik z Dysku). */
@@ -1806,7 +1865,10 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
   const done = {}, dk = unitsDone_(plan, ses, log);                                   // zrobiona: Sesje albo seria A/B (unitsDone_)
   Object.keys(dk).forEach(k => { const p = k.split('|'); if (p[0] === clientId) done[Number(p[1]) + '|' + p.slice(2).join('|')] = 1; });
   // live = zmiana z prowadzonego treningu (aplikacja w trybie trenera): bieżąca jednostka może być zaczęta
-  if (done[week + '|' + day] && !e.live && !soft) return { error: 'Ta jednostka jest już zrobiona (albo klient zaczął ją zapisywać) – zmienić można tylko obwód i uwagi; serie, powt., kg, % i ćwiczenie tylko w niezrobionych.' };
+  // started (15.12.2026, Claude „zmien_plan” z w_trakcie) = jednostka zaczęta, ale jeszcze bez Sesji (przed „Zakończ i zapisz”)
+  if (e.started && (ses || []).some(s => lc(s.klient) === clientId && Number(s.tydzien) === week && String(s.jednostka).trim() === day))
+    return { error: 'Ta jednostka jest już zakończona (zapisana sesja) – w trakcie zmienia się tylko jednostkę przed „Zakończ i zapisz”.' };
+  if (done[week + '|' + day] && !e.live && !e.started && !soft) return { error: 'Ta jednostka jest już zrobiona (albo klient zaczął ją zapisywać) – zmienić można tylko obwód i uwagi; serie, powt., kg, % i ćwiczenie tylko w niezrobionych.' };
   const blok = lc(cur[0].r.blok);
   const later = !e.next ? [] : [...new Set(mine.filter(x => Number(x.r.tydzien) > week && String(x.r.jednostka).trim() === day && lc(x.r.blok) === blok && !own_(x.r) && !skip_(x.r) && !done[Number(x.r.tydzien) + '|' + day])
     .map(x => Number(x.r.tydzien)))].sort((a, b) => a - b);
@@ -1827,6 +1889,11 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
     for (const f of Object.keys(TR_PLAN_F)) {
       if (!(f in ch)) continue;
       const val = trPlanVal_(f, ch[f]); if (val.error) return { error: hit.r.cwiczenie + ': ' + val.error };
+      if (f === 'sets' && (e.live || e.started)) {                                // w trakcie: nie mniej serii niż zapisane serie robocze (15.12.2026)
+        const top = Math.max(0, ...(log || []).filter(l => lc(l.klient) === clientId && Number(l.tydzien) === week && String(l.jednostka).trim() === day &&
+          Number(l.nr_cw) === Number(hit.r.nr) && /^\d+$/.test(String(l.seria).trim()) && (String(l.wykonane).toUpperCase() === 'TAK' || /FAIL/.test(String(l.typ || '')))).map(l => Number(l.seria)));
+        if (typeof val.v === 'number' && val.v < top) return { error: hit.r.cwiczenie + ': zapisana jest seria ' + top + ' – najpierw usuń zbędne serie („zapisz_serie” z usun), potem zmniejsz liczbę serii.' };
+      }
       const col = TR_PLAN_F[f], oldN = n_(hit.r[col]);
       if (f === 'name') {                                                         // inne ćwiczenie: grupa i zamienniki z planu dotyczyły starego
         const ren = x => { if (put(x, 'cwiczenie', val.v, 'name', val.c)) { put(x, 'grupa', '', 'group', ''); put(x, 'zamienniki', '', 'swaps', []); return true; } return false; };
@@ -1880,8 +1947,7 @@ function trPlanNames_(e, cwRows) {
   const names = [].concat((e && e.ex) || []).filter(x => x && x.name !== undefined && String(x.name).trim()).map(x => String(x.name).trim().replace(/\s+/g, ' '));
   if (!names.length) return {};
   const cw = cwRows(), ix = exIndex_(cw), warn = [], unknown = [];
-  names.forEach(n => { if (exInfo_(ix, n).found) return; const p = cwPropozycje_(cw, n, 3);
-    warn.push(n + ': nie ma w bazie ćwiczeń, więc brak filmu i partii' + (p.length ? '; najbliższe w bazie: ' + cwPropTxt_(p) : '')); unknown.push({ cwiczenie: n, propozycje: p }); });
+  names.forEach(n => exWarn_(ix, n, m => cwPropozycje_(cw, m, 3), warn, unknown));
   return { warn: warn, unknown: unknown };
 }
 /** Claude („polacz”): połącz sąsiednie ćwiczenia w obwód / superserię albo rozłącz. o = {week, day, nrs: [..], off}; każda jednostka (też zrobiona, własna, P). */

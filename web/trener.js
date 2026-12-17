@@ -292,7 +292,7 @@ function renderDzis(){
     '<div class="cols">' + todo + (reps ? '<section class="pgn rp"><h2>Odpisali</h2><div class="posts">' + reps + '</div></section>' : '') + '</div>' + asyCard();
   document.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => chkSet(b.dataset.ck, !chk(b.dataset.ck)));
   document.querySelectorAll('[data-rvk]').forEach(a => a.onclick = () => { VALL = true; VSEL = a.dataset.rvk; VWIN = true; });   // skomentowany film: lista „Wszystkie”, od razu ten film
-  document.querySelectorAll('[data-asygo]').forEach(b => b.onclick = () => { const c = document.getElementById('asy'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  document.querySelectorAll('[data-asygo]').forEach(b => b.onclick = () => { const c = document.getElementById('asy'); if (c) c.scrollIntoView({ behavior: calmT() ? 'auto' : 'smooth', block: 'start' }); });
   asyBind();
 }
 /* „Od asystenta AI” (Agent.gs trPropozycja): propozycje botów klientów do zatwierdzenia jednym kliknięciem, zgłoszenia do przeczytania.
@@ -464,7 +464,7 @@ function cmpHtml(a, b){
     '<button class="ib" type="button" data-cm="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>' + ik('again') + '</button><span class="sp"></span>' +
     '<button class="ib" type="button" data-cm="sync" title="Ustaw oba filmy małymi paskami na początku powtórzenia"' + dis + '>' + ik('prev2') + ' Wyrównaj start</button><button class="ib" type="button" data-cm="swap">' + ik('swap') + ' Zamień</button><button class="ib" type="button" data-cm="x">' + ik('close') + ' Zakończ</button></div>' +
     '<p class="hint" id="cmm" role="status">Ustaw oba filmy małymi paskami (albo klatkami) na początku powtórzenia i naciśnij „Wyrównaj start”. Wspólny pasek przesuwa wtedy oba filmy.</p></div></div>' +
-    '<div class="cmpt"><table><thead><tr><th></th>' + L.map((v, i) => '<th scope="col"><i class="' + (i ? 'cb' : 'ca') + '"></i>' + esc(dowDm(v.at)) + '</th>').join('') + '</tr></thead><tbody>' +
+    '<div class="cmpt"><table><thead><tr><td></td>' + L.map((v, i) => '<th scope="col"><i class="' + (i ? 'cb' : 'ca') + '"></i>' + esc(dowDm(v.at)) + '</th>').join('') + '</tr></thead><tbody>' +
     row('Seria', v => esc(v.set) + ' · tydz. ' + esc(v.week) + ' ' + esc(v.day)) + row('Ciężar', cmpWhat) + row('Wysiłek', cmpLight) +
     (vbt ? row('Prędkość', v => v.vbt !== undefined && v.vbt !== '' ? pl(v.vbt) + ' m/s' : '–') : '') +
     row('Twoja uwaga', v => v.komT ? esc(TL.komShared(v.komT).split('\n')[0].slice(0, 80)) : '–') + '</tbody></table></div></div>';
@@ -522,11 +522,12 @@ function cmpBind(L, redraw){
   if (V.every(y => y.duration > 0)) seek(CMP.t); else draw();
 }
 function renderFilmy(who){
-  document.body.classList.remove('pvfs'); PVK.v = null;
+  document.body.classList.remove('pvfs'); PVK.v = null; PVK.rb = null; PVK.sk = null; OM_WHO = who;
   const all = PUL.videos.filter(v => !who || v.id === who), list = VALL ? all : all.filter(v => !v.kom || KEEP[vKey(v)]);
   const hasDr = v => DR['kf|' + vKey(v)] || DR['pn|' + vKey(v)];
   if (!list.some(v => vKey(v) === VSEL)) VSEL = list.length ? vKey(list.find(hasDr) || list[0]) : '';   // po odświeżeniu najpierw film z niezapisanym szkicem
   const ix = list.findIndex(v => vKey(v) === VSEL), cur = list[ix];
+  if (OMX && (!cur || OMX.k !== vKey(cur) || (WIN_MQ.matches && !VWIN))) omStop(true);   // inny film albo zamknięte okno: nagranie kończy się i czeka na wysłanie
   if (!cur || CMP.a !== vKey(cur)) CMP.on = CMP.pick = false;
   const cmpB = CMP.on ? PUL.videos.find(x => vKey(x) === CMP.b) : null; if (!cmpB) CMP.on = false;
   const what = v => (v.kg !== '' ? pl(v.kg) + ' kg × ' : '') + esc(v.reps) + (v.ocena ? ' · ocena ' + esc(v.ocena) : v.rpe !== '' ? ' · RPE ' + pl(v.rpe) : '') + (/FAIL/.test(v.typ) ? ' · nieudana' : '');
@@ -536,8 +537,9 @@ function renderFilmy(who){
   const win = WIN_MQ.matches && !!items;
   const who1 = who ? (PUL.clients.find(c => c.id === who) || {}).name || who : '';
   const sw = cur && list.length > 1 ? '<div class="vsw"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t"><b>Film ' + (ix + 1) + ' z ' + list.length + (cur.kom ? '' : ' · bez komentarza') + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span></div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button></div>' : '';
-  const view = cmpB ? cmpHtml(cur, cmpB) : cur ? '<div class="card">' + playerHtml(cur) + (CMP.pick ? cmpPickHtml(cur) : '') +
-    (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="wgtor" id="pv-tor"><summary>Tor sztangi i prędkość</summary><div id="pv-torb"></div><p class="row2" id="pv-tors" hidden><button class="b p" type="button" id="pv-torsave">Zapisz tor przy serii</button><span class="hint" id="pv-torm" role="status"></span></p></details>' : '') +
+  const view = cmpB ? cmpHtml(cur, cmpB) : cur ? '<div class="card">' + playerHtml(cur) + '<div id="pv-om"></div>' + (CMP.pick ? cmpPickHtml(cur) : '') +
+    (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="wgtor" id="pv-tor"><summary>Tor sztangi i prędkość</summary><div id="pv-torb"></div><p class="row2" id="pv-tors" hidden><button class="b p" type="button" id="pv-torsave">Zapisz tor przy serii</button><span class="hint" id="pv-torm" role="status"></span></p></details><div id="pv-rap"></div>' +
+      '<details class="wgtor szkd" id="pv-szk"' + (SKL[cur.file] && (SKL[cur.file].res || SKL[cur.file].busy) ? ' open' : '') + '><summary>Szkielet: kąt kolana i tułowia</summary><div id="pv-szkb"></div></details>' : '') +
     '<h2 class="mt14">' + esc(cur.name) + ' · ' + esc(cur.ex) + '</h2><p class="muted">' + esc(dowDm(cur.at)) + ' · tydz. ' + esc(cur.week) + ' · ' + esc(cur.day) + ' · seria ' + esc(cur.set) + ' · ' + what(cur) + (FB[cur.file] && FB[cur.file].size ? ' · plik ' + pl((FB[cur.file].size / 1048576).toFixed(FB[cur.file].size < 10485760 ? 1 : 0)) + ' MB' : '') + '</p>' +
     (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="pvh" id="pvh"><summary>Czarny obraz, a słychać dźwięk?</summary><div id="pvh-b" class="hint">Sprawdzam plik…</div></details>' : '') +
     (cur.swap && TL.parseSwap(cur.swap) ? '<p class="note">' + swapTxt(TL.parseSwap(cur.swap)) + '</p>' : '') +
@@ -570,12 +572,58 @@ function renderFilmy(who){
         (hevc ? '<li>Film jest w HEVC (H.265). W Edge pomaga rozszerzenie „HEVC Video Extensions” ze Sklepu Microsoft.</li>' : '') + '<li>' + esc(VSRTIP) + '</li><li>' + esc(HWTIP) + '</li><li>„Otwórz na Dysku” zawsze pokaże film.</li></ul>'; };
     draw(null); draw(await filmFmt(cur.file, (FB[cur.file] || {}).size || 0)); };
   const pt = $('#pv-tor'); if (pt) pt.ontoggle = () => { if (!pt.open || pt.dataset.on) return; pt.dataset.on = '1'; let res = null;
-    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '' }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; });
+    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '' }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; rapDraw(cur, who, r); });
     $('#pv-torsave').onclick = async () => { const o = res && TL.vbtOut(res); if (!o) return; const b = $('#pv-torsave'); b.disabled = true; $('#pv-torm').textContent = 'Zapisuję…';
       try { await guard(api('trFilmSeria', cur.id, { week: cur.week, day: cur.day, order: cur.order, set: cur.set, name: cur.ex, vbt: o.vbt, vbtPeak: o.vbtPeak, height: o.height, path: JSON.stringify(o.path) }));
         delete CK[cur.id]; $('#pv-torm').textContent = 'Zapisano: ' + torHead(res) + '. '; }
       catch (e) { if (!e.auth) $('#pv-torm').textContent = 'Nie udało się: ' + e.message; } b.disabled = false; }; };
+  const sd = $('#pv-szk'); if (sd) { sd.ontoggle = () => { if (sd.open) szkBind(cur); }; if (sd.open) szkBind(cur); }
   komFilmDraw(cur, who);
+  rapDraw(cur, who);                                  // raport z filmu policzony w tej wizycie zostaje po przerysowaniu
+}
+/* ---------- Raport z filmu (8.12.2026, docs/zmiany/2026-12-08-raport-z-filmu.md): po „Analizuj” w „Tor sztangi i prędkość” kontrole
+ * powtórzenie po powtórzeniu (TL.filmReport: zejście wobec tempa z planu, spadek prędkości, zakres, tor), bez oceny w punktach.
+ * „Szkic AI” (trRaportSzkic) pisze 3 rzeczy na następny trening do pola komentarza; „Wstaw do wniosków” dopisuje tabelę do Twoich wniosków.
+ * Stan tylko w pamięci strony (RAPS), nic nie zapisuje się samo. */
+const RAPS = {};
+const RAP_ST = { ok: 'w porządku', warn: 'zwróć uwagę', bad: 'popraw', info: 'informacja' };
+function rapHtml(v, rep, st){
+  const n = x => x === null ? '–' : pl(x), s1 = x => x === null ? '–' : pl(x.toFixed(1)), k = rep.kpi, dis = st.busy ? ' disabled' : '';
+  const kp = (b, l, sm) => '<div class="kp"><b>' + b + '</b><span>' + l + '</span>' + (sm ? '<small>' + sm + '</small>' : '') + '</div>';
+  return '<details class="rap" open><summary>Raport z filmu · ' + rep.n + ' ' + (rep.n === 1 ? 'powtórzenie' : rep.n < 5 ? 'powtórzenia' : 'powtórzeń') + '</summary>' +
+    '<p class="hint">Z toru sztangi (talerz 450 mm = skala)' + (v.tempo ? ' i tempa z planu ' + esc(v.tempo) : ', w planie bez tempa') + '. Bez oceny w punktach. Klient nie widzi raportu, dopóki nie wstawisz go do komentarza i nie zapiszesz.</p>' +
+    '<div class="kpis rapk">' + kp(n(k.mcv), 'MCV najlepsze', 'm/s, P' + (k.best + 1)) + kp(k.loss === null ? '–' : k.loss + '%', 'spadek prędkości', 'do ' + rep.n + '. powt.') +
+      kp(k.down ? (k.down[0] === k.down[1] ? s1(k.down[0]) : s1(k.down[0]) + '–' + s1(k.down[1])) + ' s' : '–', 'zejście', k.tempoDown ? 'plan ' + k.tempoDown + ' s' : 'bez tempa w planie') + kp(k.path + ' cm', 'tor od pionu', 'najwięcej') + '</div>' +
+    '<ul class="rck">' + rep.checks.map(c => '<li><div class="h"><b>' + esc(c.name) + '</b><span class="rs" data-st="' + c.st + '"><span class="vh">' + RAP_ST[c.st] + ': </span>' + esc(c.word) + '</span></div>' +
+      '<div class="v">' + c.vals.map((x, i) => '<i' + (c.hi.indexOf(i) >= 0 && (c.st === 'warn' || c.st === 'bad') ? ' class="hl"' : '') + '><small>P' + (i + 1) + '</small>' + (c.k === 'down' ? s1(x) : n(x)) + '</i>').join('') + '</div>' +
+      '<span class="why">' + esc(c.why) + '</span></li>').join('') + '</ul>' +
+    (st.text ? '<div class="rai"><div class="eb">' + SPARK + 'Szkic AI · do poprawienia</div><p class="rat">' + esc(st.text) + '</p>' +
+      '<div class="row2"><button class="b p" type="button" data-rap="ins"' + dis + '>Wstaw do komentarza</button><button class="b" type="button" data-rap="short"' + dis + '>' + (st.busy ? 'Piszę…' : 'Krócej') + '</button><button class="b q" type="button" data-rap="drop"' + dis + '>Odrzuć</button></div>' +
+      '<p class="hint">Liczby z tabeli i plan serii, bez imienia' + (st.cost ? ' · koszt ' + pl(st.cost) + ' USD' : '') + '. Klient zobaczy tekst dopiero po „Zapisz” w komentarzu.</p></div>'
+      : '<div class="row2"><button class="b ai" type="button" data-rap="ai"' + dis + '>' + SPARK + (st.busy ? 'Piszę szkic…' : 'Szkic AI: 3 rzeczy na następny trening') + '</button></div>') +
+    '<div class="row2"><button class="b" type="button" data-rap="pn">' + ik('lock') + ' Wstaw tabelę do wniosków</button>' + (st.msg ? '<span class="hint" role="status">' + esc(st.msg) + '</span>' : '') + '</div>' +
+    (st.err ? '<p class="err" role="alert">' + esc(st.err) + '</p>' : '') + '</details>';
+}
+function rapDraw(v, who, res){
+  const box = $('#pv-rap'), k = vKey(v); if (!box) return;
+  if (res !== undefined) { const st = RAPS[k] = RAPS[k] || {}; st.rep = res && TL.filmReport(res, { tempo: v.tempo, ex: v.ex }); st.oly = !!(res && res.kind === 'oly' && res.reps.length); }
+  const st = RAPS[k] || {};
+  if (!st.rep) { box.innerHTML = st.oly ? '<p class="hint mt8">Raport z filmu jest na razie tylko dla ćwiczeń siłowych. W bojach zostają v max i uniesienie powyżej.</p>' : ''; return; }
+  box.innerHTML = rapHtml(v, st.rep, st);
+  const txt = () => TL.filmReportTxt(st.rep), again = () => { if (VSEL === k) rapDraw(v, who); };
+  const ask = async tweak => { st.busy = true; st.err = st.msg = ''; again();
+    try { const r = await guard(api('trRaportSzkic', v.id, v.week, v.day, v.order, v.set, txt(), ...(tweak ? [{ tweak, draft: st.text }] : []))); st.text = r.text; st.cost = r.cost; }
+    catch (e) { if (!e.auth) st.err = e.message; }
+    st.busy = false; again(); };
+  box.querySelectorAll('[data-rap]').forEach(b => b.onclick = () => { const a = b.dataset.rap;
+    if (a === 'ai') ask(); if (a === 'short') ask('krocej');
+    if (a === 'drop') { st.text = ''; st.msg = ''; again(); }
+    if (a === 'ins') { const kf = KF[k] = KF[k] || {}, cur = String(kf.text !== undefined ? kf.text : v.komT || '').replace(/\s+$/, '');
+      kf.text = cur ? cur + '\n' + st.text : st.text; kf.ok = false; komFilmDraw(v, who); st.msg = 'Wstawione do komentarza: popraw i kliknij „Zapisz”.'; again();
+      const ta = $('#kf-txt'); if (ta) { ta.scrollIntoView({ block: 'center' }); ta.focus(); } }
+    if (a === 'pn') { const p = PN[k] = PN[k] || {}, cur = String(p.text !== undefined ? p.text : v.pn || '').replace(/\s+$/, ''), add = 'Raport z filmu, seria ' + v.set + ':\n' + txt();
+      p.text = cur ? cur + '\n\n' + add : add; p.ok = false; const pb = $('#kf-pn'); if (pb) { pb.outerHTML = pnBox(v); pnBind(v); }
+      st.msg = 'Dopisane do Twoich wniosków: kliknij „Zapisz wnioski”.'; again(); } });
 }
 /** format obrazu z początku (256 KB) i końca (3 MB) pliku na Dysku: kodek, wymiary, 10 bitów, HDR (TL.videoCodec); pamięć na czas wizyty */
 const FMT = {};
@@ -618,7 +666,7 @@ function picMsg(fmt){
 }
 function playerHtml(v){
   const f = FB[v.file] || { st: 'load', pct: 0 };
-  const stage = f.st === 'ok' ? '<video id="pvv" src="' + esc(filmUrl(v.file)) + '" playsinline preload="auto"' + (VLOOP ? ' loop' : '') + '></video><canvas class="rys" id="pvc" aria-hidden="true"></canvas><span class="zoom" hidden></span><span class="buf" hidden>Wczytuję…</span><button class="fsb" type="button" data-pv="fs" aria-label="Pełny ekran">' + ik('full') + '</button>'
+  const stage = f.st === 'ok' ? '<video id="pvv" src="' + esc(filmUrl(v.file)) + '" playsinline preload="auto"' + (VLOOP ? ' loop' : '') + '></video><canvas class="szk" id="pvs" aria-hidden="true"></canvas><canvas class="rys" id="pvc" aria-hidden="true"></canvas><span class="zoom" hidden></span><span class="buf" hidden>Wczytuję…</span><span class="omrc" id="om-rc"' + (omRec(v) ? '' : ' hidden') + ' role="status">' + tFmt(omNow()) + '</span><button class="fsb" type="button" data-pv="fs" aria-label="Pełny ekran">' + ik('full') + '</button>'
     : f.st === 'err' ? '<div class="pmsg"><b>' + esc(f.err) + '</b>' + (f.more ? '<div class="more">' + f.more.map(x => '<span>' + esc(x) + '</span>').join('') + '</div>' : '') + '<span>' + (f.codec ? '' : '<button class="b" type="button" id="pv-retry">Spróbuj ponownie</button> ') + '<a class="b" target="_blank" rel="noopener" href="' + esc(v.link) + '">Otwórz na Dysku</a></span></div>'
     : '<div class="pmsg"><b>' + (f.pct ? 'Pobieram film…' : 'Łączę z Dyskiem…') + '</b><span class="ld"><b style="width:' + (f.pct || 0) + '%"></b></span></div>';
   const dis = f.st === 'ok' ? '' : ' disabled';
@@ -626,28 +674,29 @@ function playerHtml(v){
     '<div class="fst" id="pvf" hidden></div><div class="tl"><span id="pvt">0:00,0</span><div class="bar"><input type="range" id="pvr" min="0" max="1" step="0.01" value="0" aria-label="Chwila filmu"' + dis + '><span class="mk" id="pvm"></span></div><span id="pvd">–</span></div>' +
     '<div class="btns"><button class="ib" type="button" data-pv="back" aria-label="Klatka wstecz"' + dis + '>‹ klatka</button><button class="ib big" type="button" data-pv="play" aria-label="Odtwarzaj"' + dis + '>' + ik('play') + '</button><button class="ib" type="button" data-pv="fwd" aria-label="Klatka naprzód"' + dis + '>klatka ›</button><span class="sp"></span>' +
     '<div class="spd" role="group" aria-label="Prędkość">' + [[0.25, '¼×'], [0.5, '½×'], [1, '1×']].map(x => '<button class="ib" type="button" data-spd="' + x[0] + '" aria-pressed="' + (VSPD === x[0]) + '"' + dis + '>' + x[1] + '</button>').join('') + '</div>' +
-    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>' + ik('again') + '</button><button class="ib rysb" type="button" data-pv="draw" aria-pressed="' + (RYSON && f.st === 'ok') + '" title="Rysuj po filmie: linie, kąty, napisy"' + dis + '>' + ik('edit') + ' Rysuj</button>' + (TL.cmpCands(PUL.videos, v).length ? '<button class="ib cmpb" type="button" data-pv="cmp" aria-pressed="' + (CMP.pick && CMP.a === vKey(v)) + '" title="Porównaj z innym filmem tego ćwiczenia"' + dis + '>' + ik('side') + ' Porównaj</button>' : '') + hq('filmy', 'klawisze i gesty w odtwarzaczu') + '<button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">' + ik('close') + '</button></div>' +
+    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>' + ik('again') + '</button><button class="ib rysb" type="button" data-pv="draw" aria-pressed="' + (RYSON && f.st === 'ok') + '" title="Rysuj po filmie: linie, kąty, napisy"' + dis + '>' + ik('edit') + ' Rysuj</button><button class="ib szkb" type="button" data-pv="szk" aria-pressed="' + !!(SKL[v.file] && SKL[v.file].res && SKL[v.file].on) + '" title="Szkielet ruchu: kąt kolana i tułowia, liczony na tym urządzeniu"' + dis + '>' + ik('body') + ' Szkielet</button>' + (OM_OK ? '<button class="ib omb" type="button" data-pv="om" aria-pressed="' + omRec(v) + '" title="Omówienie głosem: Twój głos i ruchy filmu dla klienta"' + dis + '>' + ik('mic') + (omRec(v) ? ' Nagrywam' : ' Omów') + '</button>' : '') + (TL.cmpCands(PUL.videos, v).length ? '<button class="ib cmpb" type="button" data-pv="cmp" aria-pressed="' + (CMP.pick && CMP.a === vKey(v)) + '" title="Porównaj z innym filmem tego ćwiczenia"' + dis + '>' + ik('side') + ' Porównaj</button>' : '') + hq('filmy', 'klawisze i gesty w odtwarzaczu') + '<button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">' + ik('close') + '</button></div>' +
     '<div class="rtb" id="pvrt" hidden></div>' +
     '<div class="hint tch">Powiększ dwoma palcami, przesuń jednym. Dwa dotknięcia = z powrotem 1×.</div></div></div>';
 }
 function playerBind(v, redraw){
-  const pv = document.querySelector('.pv'), vid = $('#pvv'), rng = $('#pvr'), st = pv.querySelector('.stage'), zl = pv.querySelector('.zoom'), cv = $('#pvc');
+  const pv = document.querySelector('.pv'), vid = $('#pvv'), rng = $('#pvr'), st = pv.querySelector('.stage'), zl = pv.querySelector('.zoom'), cv = $('#pvc'), sk = $('#pvs');
   let rb = null;
   vid.playbackRate = VSPD;
   const Z = { s: 1, x: 0, y: 0 };
   const apply = () => { Z.s = Math.min(6, Math.max(1, Z.s)); if (Z.s === 1) { Z.x = 0; Z.y = 0; }
     const mx = (Z.s - 1) * st.clientWidth / 2, my = (Z.s - 1) * st.clientHeight / 2; Z.x = Math.min(mx, Math.max(-mx, Z.x)); Z.y = Math.min(my, Math.max(-my, Z.y));
-    vid.style.transform = Z.s === 1 ? '' : 'translate(' + Z.x + 'px,' + Z.y + 'px) scale(' + Z.s + ')'; if (cv) cv.style.transform = vid.style.transform;
+    vid.style.transform = Z.s === 1 ? '' : 'translate(' + Z.x + 'px,' + Z.y + 'px) scale(' + Z.s + ')'; if (cv) cv.style.transform = vid.style.transform; if (sk) sk.style.transform = vid.style.transform;
     zl.hidden = Z.s === 1; zl.textContent = pl(Z.s.toFixed(1)) + '× · dotknij dwa razy, żeby wrócić'; };
   const tick = () => { if (!vid.isConnected || !$('#pvt')) return; const d = vid.duration || 0; $('#pvt').textContent = tFmt(vid.currentTime, true); if (d) { rng.max = d; rng.value = vid.currentTime; rng.style.setProperty('--p', (vid.currentTime / d * 100) + '%'); }
     pv.querySelector('[data-pv="play"]').innerHTML = ik(vid.paused ? 'play' : 'pause'); pv.querySelector('[data-pv="play"]').setAttribute('aria-label', vid.paused ? 'Odtwarzaj' : 'Pauza');
-    const w = $('#kf-ins'); if (w) w.innerHTML = ik('timer') + ' Wstaw chwilę ' + tFmt(vid.currentTime, true); if (rb) rb.tick(); };
+    const w = $('#kf-ins'); if (w) w.innerHTML = ik('timer') + ' Wstaw chwilę ' + tFmt(vid.currentTime, true); if (rb) rb.tick(); if (PVK.sk) PVK.sk(); };
   let raf = 0; const loop = () => { tick(); raf = vid.paused ? 0 : requestAnimationFrame(loop); };
   // rozmiar filmu liczony z jego wymiarów i wpisany w piksele: Edge potrafi zignorować object-fit i rozciągnąć obraz na całą scenę
   const fit = () => { const vw = vid.videoWidth, vh = vid.videoHeight, sw = st.clientWidth, sh = st.clientHeight;
     if (!vw || !vh || !sw || !sh) { vid.style.width = vid.style.height = ''; return; }
     let w = sw, h = sw * vh / vw; if (h > sh) { h = sh; w = sh * vw / vh; }
-    vid.style.width = Math.round(w) + 'px'; vid.style.height = Math.round(h) + 'px'; if (cv && window.RYS) { RYS.size(cv, w, h); if (rb) rb.paint(); } };
+    vid.style.width = Math.round(w) + 'px'; vid.style.height = Math.round(h) + 'px'; if (cv && window.RYS) { RYS.size(cv, w, h); if (rb) rb.paint(); }
+    if (sk && window.SZK) { SZK.size(sk, w, h); if (PVK.sk) PVK.sk(); } };
   if (window.ResizeObserver) new ResizeObserver(fit).observe(st);
   vid.addEventListener('resize', fit);
   vid.addEventListener('loadedmetadata', () => { if (!vid.isConnected || !$('#pvd')) return; $('#pvd').textContent = tFmt(vid.duration, true); fit(); marks(); tick(); noPic(); });
@@ -686,7 +735,9 @@ function playerBind(v, redraw){
     if (k === 'back') step(-1); if (k === 'fwd') step(1);
     if (k === 'loop') { VLOOP = !VLOOP; vid.loop = VLOOP; b.setAttribute('aria-pressed', VLOOP); }
     if (k === 'fs') fs();
-    if (k === 'draw' && rb) rb.toggle();
+    if (k === 'draw' && rb) { rb.toggle(); if (RYSON) szkEdit(v, false); }
+    if (k === 'szk') szkGo(v);
+    if (k === 'om') omBtn(v, vid);
     if (k === 'cmp') { CMP.pick = !(CMP.pick && CMP.a === vKey(v)); CMP.a = vKey(v); const c = TL.cmpCands(PUL.videos, v); if (!c.some(x => vKey(x.v) === CMP.b)) CMP.b = c.length ? vKey(c[0].v) : ''; redraw(); } });
   pv.querySelectorAll('[data-spd]').forEach(b => b.onclick = () => { VSPD = Number(b.dataset.spd); vid.playbackRate = VSPD; pv.querySelectorAll('[data-spd]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
   // powiększanie: dwa palce = skala, jeden palec przy powiększeniu = przesunięcie, dwa dotknięcia = 1×; na komputerze kółko myszy
@@ -702,7 +753,8 @@ function playerBind(v, redraw){
     g = P.size === 1 ? (() => { const a = [...P.values()][0]; return { x: a.x, y: a.y, zx: Z.x, zy: Z.y, moved: true }; })() : null; };
   st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
   st.addEventListener('wheel', e => { e.preventDefault(); Z.s *= e.deltaY < 0 ? 1.15 : 1 / 1.15; apply(); }, { passive: false });
-  PVK.v = vid; PVK.step = step; PVK.fs = fs;
+  PVK.v = vid; PVK.step = step; PVK.fs = fs; PVK.rb = rb;
+  omBind(v, vid);
   tick();
 }
 /* Rysunki trenera na filmie (30.11.2026, docs/zmiany/2026-11-30-rysowanie-film.md): „✎ Rysuj” w odtwarzaczu Filmów.
@@ -717,11 +769,12 @@ function rysBind(v, pv, vid, st){
   const saved = () => TL.rysText({ items: v.rysD }) === TL.rysText(v.rys);
   const stop = RYS.stopper(vid, () => v.rysD);
   const ed = RYS.editor(cv, { time: () => vid.currentTime, items: v.rysD, gest: st, paused: () => vid.paused, pause: () => vid.pause(),
-    onChange: () => { SV.ok = false; SV.err = ''; tb(); marks(); } });
+    list: () => omRec(v) ? omSt(v).items : v.rysD, onOp: (k, it) => omOp(v, k, it),
+    onChange: () => { if (!omRec(v)) { SV.ok = false; SV.err = ''; } tb(); marks(); } });
   PVK.rys = () => v.rysD; PVK.ed = ed;
   const tb = () => { tbar.hidden = !RYSON; if (!RYSON) return;
-    const n = v.rysD.length, dirty = !saved();
-    const msg = SV.err ? '<span class="err">' + esc(SV.err) + '</span>' : SV.busy ? 'Zapisuję…'
+    const n = v.rysD.length, dirty = !saved() && !omRec(v), om = omRec(v);
+    const msg = om ? 'Nagrywasz omówienie: rysunki trafiają do nagrania (klient zobaczy je w tej chwili Twojego głosu), nie do stałych rysunków filmu.' : SV.err ? '<span class="err">' + esc(SV.err) + '</span>' : SV.busy ? 'Zapisuję…'
       : dirty ? pl(n) + ' ' + (n === 1 ? 'rysunek' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'rysunki' : 'rysunków') + ' · <b>niezapisane</b>'
       : SV.ok ? '✓ Zapisane. Klient zobaczy je na filmie, a film zatrzyma się na każdym.'
       : n ? pl(n) + ' zapisane · klient je widzi' : 'Wybierz narzędzie i rysuj po klatce.';
@@ -767,14 +820,16 @@ function rysBind(v, pv, vid, st){
   };
   vid.addEventListener('loadedmetadata', thumbs);
   const R = {
-    paint: () => ed.draw(),
-    tick(){ if (!ed.on) stop(); ed.draw();
+    paint: () => { if (!omSt(v).play) ed.draw(); },
+    refresh(){ ed.reset(); tb(); },
+    tick(){ if (omSt(v).play) return; if (!ed.on && !omRec(v)) stop(); ed.draw();
       if (!strip.hidden && vid.duration) { const bs = strip.querySelectorAll('[data-ft]'), w = vid.duration / (bs.length || 1);
         bs.forEach((b, i) => b.setAttribute('aria-current', vid.currentTime >= i * w && vid.currentTime < (i + 1) * w)); } },
     toggle(){ RYSON = !RYSON; pv.classList.toggle('draw', RYSON); ed.on = RYSON;
       pv.querySelector('[data-pv="draw"]').setAttribute('aria-pressed', RYSON); if (RYSON) vid.pause(); tb(); thumbs(); },
   };
   ed.on = RYSON; tb(); thumbs();
+  PVK.rb = R;
   return R;
 }
 const PVK = {};                                   // klawiatura w widoku Filmy
@@ -795,6 +850,213 @@ function marks(){
   m.innerHTML += TL.rysTimes(PVK.rys ? PVK.rys() : []).filter(s => s <= vid.duration).map(s => '<button class="rm" type="button" style="left:' + (s / vid.duration * 100) + '%" data-seek="' + s + '" aria-label="Rysunek ' + tFmt(s, true) + '" title="Rysunek ' + tFmt(s, true) + '"></button>').join('');
   m.querySelectorAll('[data-seek]').forEach(b => b.onclick = () => { vid.pause(); vid.currentTime = Number(b.dataset.seek); });
 }
+/* ---------- Omówienie filmu głosem (8.12.2026, część 2: nagrywanie w panelu; docs/zmiany/2026-12-08-omowienie-panel.md) ----------
+ * „Omów” w odtwarzaczu: głos z mikrofonu (MediaRecorder: AAC w MP4 na iPadzie, Opus w Chrome / Edge) i scenariusz ruchów filmu
+ * (TL.omAdd: odtwarzanie, pauza, przewinięcie, tempo, rysunki z „Rysuj” w czasie nagrania). Odsłuch = RYS.omPlay (zegarem głos,
+ * jak u klienta). „Wyślij do klienta”: trOmowienieWgraj (sesja resumable w folderze serii) → plik → trOmowienie (Log.omowienie,
+ * linia „🎙 Omówienie m:ss” w komentarzu). Stan tylko w pamięci strony: przeładowanie gubi niewysłane nagranie. */
+const OM_OK = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+const OMS = {};                                   // vKey → {st: ask | rec | pause | stop | done | send | ok, ev, items, dur, blob, url, kom, err, pct, play, au}
+const OMA = {};                                   // id pliku głosu → adres blob (zapisane omówienie pobrane z Dysku)
+let OMX = null, OM_WHO = '';                      // OMX = trwające nagranie: {k, v, rec, stream, ac, an, acc, t0, timer}
+const omSt = v => OMS[vKey(v)] || {};
+const omRec = v => !!(OMX && OMX.k === vKey(v));                       // nagrywanie (także zatrzymane pauzą)
+const omNow = () => OMX ? OMX.acc + (OMX.t0 ? (performance.now() - OMX.t0) / 1000 : 0) : 0;
+const omMB = b => pl((b / 1048576).toFixed(b < 1048576 ? 2 : 1)) + ' MB';
+/** ruch filmu w czasie nagrania (zdarzenia <video> i rysunki); w pauzie nagrania ruchy filmu nie wchodzą, rysunki tak (pokażą się po wznowieniu) */
+function omAddEv(v, e, any){
+  const s = omSt(v); if (!omRec(v) || (!any && s.st !== 'rec')) return;
+  if (!TL.omAdd(s.ev, Object.assign({ t: omNow() }, e))) s.full = true;
+  omList(v);
+}
+const omOp = (v, k, it) => omAddEv(v, k === 'draw' ? { k, i: it } : { k }, true);
+/** stan filmu na początku (i po wznowieniu): tempo, pozycja, odtwarzanie */
+const omSnap = (v, vid) => { omAddEv(v, { k: 'rate', r: vid.playbackRate }); omAddEv(v, vid.paused ? { k: 'pause', at: vid.currentTime } : { k: 'play', at: vid.currentTime, r: vid.playbackRate }); };
+function omBind(v, vid){
+  const s = omSt(v);
+  if (s.play) omPlayStop(v);                       // nowy odtwarzacz po przerysowaniu: odsłuch od nowa
+  vid.addEventListener('play', () => omAddEv(v, { k: 'play', at: vid.currentTime, r: vid.playbackRate }));
+  vid.addEventListener('pause', () => omAddEv(v, { k: 'pause', at: vid.currentTime }));
+  vid.addEventListener('seeking', () => omAddEv(v, { k: 'seek', at: vid.currentTime }));
+  vid.addEventListener('ratechange', () => omAddEv(v, { k: 'rate', r: vid.playbackRate }));
+  omDraw(v);
+}
+function omBtn(v, vid){
+  if (omRec(v)) return omStop(true);
+  const s = omSt(v);
+  if (s.st === 'done' || s.st === 'send') { const b = $('#pv-om'); if (b) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  omStart(v, vid);
+}
+async function omStart(v, vid){
+  if (OMX) return;
+  if (omSt(v).play) omPlayStop(v);
+  const k = vKey(v), s = OMS[k] = { st: 'ask', ev: [], items: [], kom: true };
+  omDraw(v);
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { s.st = ''; s.err = e && e.name === 'NotAllowedError' ? 'Brak zgody na mikrofon. Zezwól na mikrofon dla tej strony (Safari na iPadzie: „aA” w pasku adresu → Ustawienia witryny → Mikrofon) i spróbuj jeszcze raz.' : 'Mikrofon nie działa' + (e && e.message ? ': ' + e.message : '.'); return omDraw(v); }
+  const mime = TL.omMime(m => MediaRecorder.isTypeSupported(m));
+  let rec;
+  try { rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); }
+  catch (e) { stream.getTracks().forEach(t => t.stop()); s.st = ''; s.err = 'Ta przeglądarka nie nagrywa dźwięku.'; return omDraw(v); }
+  const chunks = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  rec.onstop = () => {
+    if (s.drop) return;
+    const type = (rec.mimeType || mime || chunks[0] && chunks[0].type || 'audio/mp4');
+    s.blob = new Blob(chunks, { type }); s.url = URL.createObjectURL(s.blob); s.st = s.blob.size ? 'done' : '';
+    if (!s.blob.size) s.err = 'Nagranie jest puste. Sprawdź mikrofon i spróbuj jeszcze raz.';
+    omDraw(v);
+  };
+  OMX = { k, v, rec, stream, acc: 0, t0: performance.now() };
+  try { const AC = window.AudioContext || window.webkitAudioContext, ac = new AC(), an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(stream).connect(an); if (ac.resume) ac.resume().catch(() => {}); OMX.ac = ac; OMX.an = an; } catch (e) {}
+  rec.start(1000); s.st = 'rec';
+  omSnap(v, vid);
+  OMX.timer = setInterval(() => { if (omNow() >= TL.OM.max) omStop(true); else omTick(); }, 100);
+  omUi(v);
+}
+/** pauza i wznowienie nagrania (po wznowieniu zapisuje się stan filmu, bo w pauzie mogłeś go przewinąć) */
+function omPause(v){
+  if (!omRec(v)) return; const s = omSt(v), r = OMX.rec;
+  if (s.st === 'rec') { OMX.acc = omNow(); OMX.t0 = 0; try { r.pause(); } catch (e) {} s.st = 'pause'; }
+  else { try { r.resume(); } catch (e) {} OMX.t0 = performance.now(); s.st = 'rec'; const vid = $('#pvv'); if (vid) omSnap(v, vid); }
+  omUi(v);
+}
+/** koniec nagrania: keep = zostaje do odsłuchu i wysłania, inaczej przepada */
+function omStop(keep){
+  const X = OMX; if (!X) return; OMX = null;
+  const s = OMS[X.k] || {}, dur = Math.min(TL.OM.max, Math.round((X.acc + (X.t0 ? (performance.now() - X.t0) / 1000 : 0)) * 10) / 10);
+  clearInterval(X.timer);
+  if (keep) { s.dur = dur; s.ev = (s.ev || []).filter(e => e.t <= dur); s.st = 'stop'; } else { s.drop = true; delete OMS[X.k]; }
+  try { X.rec.stop(); } catch (e) {}
+  X.stream.getTracks().forEach(t => t.stop());
+  if (X.ac) X.ac.close().catch(() => {});
+  omUi(X.v);
+}
+/** po zmianie stanu nagrania: przycisk w odtwarzaczu, wskaźnik na filmie, narzędzia rysowania, pole omówienia */
+function omUi(v){
+  const b = document.querySelector('.pv [data-pv="om"]'), rc = $('#om-rc'), on = omRec(v);
+  if (b && document.querySelector('.pv').dataset.file === v.file) { b.setAttribute('aria-pressed', on); b.innerHTML = ik('mic') + (on ? ' Nagrywam' : ' Omów'); }
+  if (rc) { rc.hidden = !on; rc.classList.toggle('ps', omSt(v).st === 'pause'); }
+  if (PVK.rb) PVK.rb.refresh();
+  omDraw(v); omTick();
+}
+function omTick(){
+  if (!OMX) return;
+  const t = tFmt(omNow()), a = $('#om-t'), rc = $('#om-rc'), lv = $('#om-lv');
+  if (a) a.textContent = t; if (rc) rc.textContent = t;
+  if (lv && OMX.an) { const d = new Uint8Array(OMX.an.fftSize); OMX.an.getByteTimeDomainData(d); let q = 0; for (let i = 0; i < d.length; i++) q += (d[i] - 128) * (d[i] - 128);
+    lv.style.width = (OMS[OMX.k] && OMS[OMX.k].st === 'rec' ? Math.min(100, Math.round(Math.sqrt(q / d.length) * 3)) : 0) + '%'; }
+}
+const omLis = ev => '<ol class="oml">' + ev.map(e => { const l = TL.omLabel(e); return '<li><span class="t">' + tFmt(e.t) + '</span><span class="i">' + (l[0] ? ik(l[0]) : '') + '</span><span>' + esc(l[1]) + '</span></li>'; }).join('') + '</ol>';
+function omList(v){
+  const s = omSt(v), l = $('#om-l'), n = $('#om-n'); if (!l || !s.ev) return;
+  n.textContent = s.ev.length; l.innerHTML = omLis(s.ev.slice(-8).reverse());
+  const f = $('#om-full'); if (f) f.hidden = !s.full;
+}
+function omHtml(v){
+  const s = omSt(v), om = TL.omParse(v.om), err = s.err ? '<p class="err" role="alert">' + esc(s.err) + '</p>' : '';
+  if (s.st === 'ask') return '<section class="om"><p class="hint" role="status">' + ik('mic') + ' Łączę z mikrofonem… Jeśli przeglądarka zapyta, zezwól.</p></section>';
+  if (s.st === 'rec' || s.st === 'pause') return '<section class="om rec" aria-label="Omówienie dla klienta"><h3>Omówienie dla klienta</h3>' +
+    '<div class="omh"><b class="omt" id="om-t">' + tFmt(omNow()) + '</b><span class="muted">z ' + tFmt(TL.OM.max) + '</span><span class="omlv" aria-hidden="true"><i id="om-lv"></i></span></div>' +
+    '<p class="hint">' + (s.st === 'pause' ? 'Nagrywanie zatrzymane. Wznów, kiedy chcesz mówić dalej.' : 'Nagrywa się Twój głos i to, co robisz z filmem: pauzy, przewijanie, tempo i rysunki („Rysuj”). Twarzy nie nagrywamy.') + '</p>' +
+    '<div class="row2">' + (OMX && OMX.rec.pause ? '<button class="b" type="button" data-om="pause">' + (s.st === 'pause' ? ik('mic') + ' Wznów' : ik('pause') + ' Pauza') + '</button>' : '') + '<span class="sp"></span><button class="b p" type="button" data-om="stop">' + ik('stop') + ' Zakończ</button></div>' +
+    '<div class="eb mt8">Zapisane ruchy · <span id="om-n">' + s.ev.length + '</span></div><div id="om-l">' + omLis(s.ev.slice(-8).reverse()) + '</div>' +
+    '<p class="err" id="om-full"' + (s.full ? '' : ' hidden') + '>Limit ' + TL.OM.ev + ' ruchów: dalsze ruchy filmu nie zapiszą się. Zakończ i nagraj resztę osobno.</p>' +
+    '<button class="b q mt8" type="button" data-om="drop">' + ik('close') + (s.dropAsk ? ' Na pewno? Nagranie przepadnie' : ' Przerwij bez zapisu') + '</button></section>';
+  if (s.st === 'stop') return '<section class="om"><p class="hint" role="status">Kończę nagranie…</p></section>';
+  if (s.st === 'done' || s.st === 'send') { const dis = s.st === 'send' ? ' disabled' : '';
+    return '<section class="om" aria-label="Omówienie dla klienta"><h3>Omówienie · ' + tFmt(s.dur) + '</h3>' +
+      '<div class="row2"><button class="b" type="button" data-om="play"' + dis + '>' + (s.play ? ik('pause') + ' Zatrzymaj' : ik('play') + ' Odsłuchaj z ruchami') + '</button><span class="mono" id="om-pt">' + tFmt(s.play ? s.au.currentTime : 0) + ' / ' + tFmt(s.dur) + '</span></div>' +
+      '<p class="hint">Tak zobaczy to klient: film z tymi samymi ruchami i rysunkami, w tej samej chwili Twojego głosu.</p>' +
+      '<div class="eb mt8">Ruchy · ' + s.ev.length + '</div>' + omLis(s.ev) +
+      '<p class="hint">Plik głosu: ' + omMB(s.blob.size) + ' (' + esc(String(s.blob.type || '').split(';')[0] || 'dźwięk') + ')</p>' +
+      '<label class="pnx"><input type="checkbox" id="om-kom"' + (s.kom ? ' checked' : '') + dis + '><span><b>Też jako komentarz do serii ' + esc(v.set) + '</b> (linia „🎙 Omówienie ' + tFmt(s.dur) + '”: klient dostaje znacznik NOWE i mail wieczorem)</span></label>' +
+      (s.st === 'send' ? '<div class="wgpg" role="status"><span class="ld"><b style="width:' + (s.pct || 0) + '%"></b></span>' + esc(s.msg || '') + '</div>' : '') + err +
+      '<div class="row2"><button class="b" type="button" data-om="again"' + dis + '>' + ik('again') + ' Od nowa</button><span class="sp"></span><button class="b p" type="button" data-om="send"' + dis + '>' + (s.st === 'send' ? 'Wysyłam…' : 'Wyślij do klienta') + '</button></div></section>'; }
+  const ok = s.st === 'ok' ? '<p class="saved" role="status">✓ Wysłane. Klient zobaczy omówienie przy tej serii' + (s.kom ? ', a w komentarzu linię „🎙 Omówienie”.' : '.') + '</p>' : '';
+  if (!om) return ok || err ? '<section class="om">' + ok + err + '</section>' : '';
+  return '<section class="om" aria-label="Zapisane omówienie"><div class="omh2"><b>' + ik('mic') + ' Omówienie ' + tFmt(om.dur) + '</b><span class="muted">' + om.ev.length + ' ' + (om.ev.length === 1 ? 'ruch' : om.ev.length % 10 >= 2 && om.ev.length % 10 <= 4 && (om.ev.length % 100 < 10 || om.ev.length % 100 >= 20) ? 'ruchy' : 'ruchów') + (om.at ? ' · ' + esc(dowDm(om.at.slice(0, 10))) : '') + '</span></div>' + ok +
+    '<div class="row2"><button class="b" type="button" data-om="splay"' + (s.busy ? ' disabled' : '') + '>' + (s.play ? ik('pause') + ' Zatrzymaj' : s.busy ? 'Pobieram…' : ik('play') + ' Odsłuchaj z ruchami') + '</button><span class="mono" id="om-pt">' + (s.play ? tFmt(s.au.currentTime) + ' / ' + tFmt(om.dur) : '') + '</span><span class="sp"></span>' +
+    '<button class="b q" type="button" data-om="del"' + (s.busy ? ' disabled' : '') + '>' + ik('trash') + (s.delAsk ? ' Na pewno usunąć?' : ' Usuń') + '</button></div>' + err +
+    '<p class="hint">Nowe nagranie („Omów” przy filmie) zastąpi to, a stary plik głosu trafi do kosza Dysku.</p></section>';
+}
+function omDraw(v){
+  const box = $('#pv-om'), pv = document.querySelector('.pv'); if (!box || !pv || pv.dataset.file !== v.file || VSEL !== vKey(v)) return;
+  box.innerHTML = omHtml(v);
+  const s = omSt(v), k = vKey(v);
+  box.querySelectorAll('[data-om]').forEach(b => b.onclick = async () => { const a = b.dataset.om, vid = $('#pvv');
+    if (a === 'pause') omPause(v);
+    if (a === 'stop') omStop(true);
+    if (a === 'drop') { if (s.dropAsk) omStop(false); else { s.dropAsk = true; omDraw(v); } }
+    if (a === 'again') { if (s.play) omPlayStop(v); if (s.url) URL.revokeObjectURL(s.url); delete OMS[k]; if (vid) omStart(v, vid); }
+    if (a === 'play') omPlayGo(v, s.url, s.ev, s.dur);
+    if (a === 'send') omSend(v);
+    if (a === 'splay') { const om = TL.omParse(v.om); if (!om) return; if (s.play) return omPlayStop(v);
+      const S = OMS[k] = OMS[k] || {};
+      if (!OMA[om.f]) { S.busy = true; S.err = ''; omDraw(v);
+        try { const r = await filmGet(om.f, 'alt=media'); if (!r.ok) throw new Error(r.status === 404 ? 'Nagrania nie ma już na Dysku.' : 'Dysk nie oddał nagrania (' + r.status + ').'); OMA[om.f] = URL.createObjectURL(await r.blob()); }
+        catch (e) { S.err = e.message; }
+        S.busy = false; }
+      if (OMA[om.f]) omPlayGo(v, OMA[om.f], om.ev, om.dur); else omDraw(v); }
+    if (a === 'del') { if (!s.delAsk) { (OMS[k] = OMS[k] || {}).delAsk = true; return omDraw(v); }
+      const S = OMS[k]; S.busy = true; S.delAsk = false; S.err = ''; omDraw(v);
+      try { const r = await guard(api('trOmowienie', v.id, v.week, v.day, v.order, v.set, '')); v.om = r.om; omKomSet(v, r.kom); delete OMS[k]; }
+      catch (e) { S.busy = false; if (!e.auth) S.err = e.message; }
+      omDraw(v); } });
+  const kb = $('#om-kom'); if (kb) kb.onchange = () => { s.kom = kb.checked; };
+}
+/** komentarz trenera po zapisie omówienia (serwer dopisał albo zdjął linię „🎙 Omówienie”) */
+function omKomSet(v, kom){
+  if (kom === null || kom === undefined) return;
+  const k = vKey(v); v.komT = kom; v.kom = [v.komD, v.komT].filter(Boolean).join('\n'); if (kom) KEEP[k] = true;
+  if (KF[k]) delete KF[k].text;
+  if (VSEL === k && $('#kfw')) komFilmDraw(v, OM_WHO);
+}
+/** odsłuch z ruchami: głos gra, film i rysunki idą za scenariuszem (RYS.omPlay, to samo co u klienta) */
+function omPlayGo(v, url, ev, dur){
+  const vid = $('#pvv'), cv = $('#pvc'), s = OMS[vKey(v)] = OMS[vKey(v)] || {}; if (!vid || !url) return;
+  if (s.play) return omPlayStop(v);
+  const au = s.au && s.au._u === url ? s.au : new Audio(url); au._u = url; s.au = au;
+  if (au.ended || au.currentTime >= dur - 0.05) au.currentTime = 0;
+  vid.pause();
+  s.play = RYS.omPlay(vid, au, cv, ev, { loop: VLOOP, onTick: t => { const p = $('#om-pt'); if (p) p.textContent = tFmt(t) + ' / ' + tFmt(dur); } });
+  au.onended = () => omPlayStop(v, true);
+  au.play().catch(e => { s.err = 'Nie mogę odtworzyć nagrania: ' + e.message; omPlayStop(v); });
+  omDraw(v);
+}
+function omPlayStop(v, end){
+  const s = omSt(v); if (!s.play) return;
+  s.play.stop(); s.play = null; if (s.au) { s.au.pause(); if (end) s.au.currentTime = 0; }
+  if (PVK.rb) PVK.rb.paint();
+  omDraw(v);
+}
+async function omSend(v){
+  const k = vKey(v), s = OMS[k]; if (!s || !s.blob) return;
+  if (s.play) omPlayStop(v);
+  const mime = s.blob.type || 'audio/mp4', om = f => ({ v: 1, f: f, dur: s.dur, mime: mime, at: new Date().toISOString(), ev: s.ev });
+  if (JSON.stringify(om('x'.repeat(44))).length > TL.OM.len) { s.err = 'Omówienie ma za dużo rysunków odręcznych (limit ' + pl(TL.OM.len) + ' znaków). Nagraj je krócej albo z mniejszą liczbą kresek piórem.'; return omDraw(v); }
+  Object.assign(s, { st: 'send', pct: 0, err: '', msg: 'Łączę z Dyskiem…' }); omDraw(v);
+  const show = p => { s.pct = Math.round(p * 100); s.msg = 'Wysyłam nagranie na Dysk: ' + s.pct + '% z ' + omMB(s.blob.size); const b = document.querySelector('#pv-om .ld b'), t = document.querySelector('#pv-om .wgpg'); if (b) { b.style.width = s.pct + '%'; t.lastChild.textContent = s.msg; } };
+  try {
+    const up = await guard(api('trOmowienieWgraj', v.id, { fileName: 'omowienie' + TL.omExt(mime), mimeType: mime, size: s.blob.size, origin: location.origin,
+      week: v.week, day: v.day, order: v.order, set: v.set, name: v.ex, date: v.at }));
+    let from = 0, link = '';
+    while (from < s.blob.size && !link) {
+      const end = Math.min(from + WG_CHUNK, s.blob.size), a = from;
+      const r = await vqPut(up.url, s.blob.slice(a, end), 'bytes ' + a + '-' + (end - 1) + '/' + s.blob.size, q => show((a + q * (end - a)) / s.blob.size));
+      if (r.done) link = r.link; from = end;
+    }
+    const f = (/\/d\/([\w-]+)/.exec(link) || [])[1];
+    if (!f) throw new Error('Dysk nie potwierdził zapisu nagrania.');
+    s.msg = 'Zapisuję przy serii…'; omDraw(v);
+    const r = await guard(api('trOmowienie', v.id, v.week, v.day, v.order, v.set, om(f), { kom: s.kom }));
+    OMA[f] = s.url; v.om = r.om; omKomSet(v, r.kom);
+    OMS[k] = { st: 'ok', kom: s.kom };
+  } catch (e) { if (e.auth) { s.st = 'done'; return; } s.st = 'done'; s.err = 'Nie udało się: ' + e.message + ' Nagranie zostaje tutaj, możesz spróbować jeszcze raz.'; }
+  omDraw(v);
+}
+window.addEventListener('hashchange', () => { if (OMX && !location.hash.startsWith('#filmy')) omStop(true); });   // poza Filmami mikrofon się wyłącza, nagranie czeka
 /* Ta sama uwaga do kilku serii (29.11.2026, docs/zmiany/2026-11-29-ta-sama-uwaga-filmy.md): inne serie tego ćwiczenia z filmem
  * w tej jednostce (te same klient, tydzień, jednostka, numer ćwiczenia) jako pigułki; bez komentarza zaznaczone od razu.
  * Zapis: trKomentarzFilm z „also”: ta seria cały tekst, inne bez linii z chwilą (TL.komShared), dopisane pod istniejącym. */
@@ -922,7 +1184,7 @@ async function renderPomoc(open){
 function renderBloki(){
   const rows = PUL.blocks.map(b => '<tr class="row" data-k="' + esc(b.id) + '"><td><a class="who" href="#k/' + encodeURIComponent(b.id) + '/bloki">' + esc(b.name) + '</a></td><td class="mono">' + esc(b.block) + '</td><td class="nw">' + esc(dm(b.from)) + '–' + esc(dm(b.to)) + '</td><td>' + (b.to < PUL.today ? 'skończony' : 'kończy się ' + esc(dm(b.to))) + '</td><td>' + (b.dlaKlienta ? 'jest' : '<span class="muted">brak</span>') + '</td><td class="nw"><a class="b" href="#k/' + encodeURIComponent(b.id) + '/bloki">Zamknij blok ›</a></td></tr>').join('');
   $('#main').innerHTML = head('Koniec w ciągu 7 dni albo już po, bez wniosków', 'Bloki do zamknięcia') + '<div class="pg"><div class="card">' +
-    (rows ? '<div class="tw"><table><thead><tr><th>Klient</th><th>Blok</th><th>Daty</th><th>Stan</th><th>Dla klienta</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="legend">„Zamknij blok” otwiera kartę klienta: wnioski i notatkę „dla klienta” wpiszesz sam albo zaczniesz od szkicu AI.</p>'
+    (rows ? '<div class="tw"><table><thead><tr><th>Klient</th><th>Blok</th><th>Daty</th><th>Stan</th><th>Dla klienta</th><th><span class="vh">Akcja</span></th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="legend">„Zamknij blok” otwiera kartę klienta: wnioski i notatkę „dla klienta” wpiszesz sam albo zaczniesz od szkicu AI.</p>'
       : '<div class="es"><b>Wszystkie bloki zamknięte</b>Wnioski są wpisane.</div>') + '</div></div>';
 }
 
@@ -1527,7 +1789,7 @@ async function renderKlienci(sub){
       '<td class="nw"><span class="lk">' + (k.on ? cpBtn(k) : '') + '<a class="cp" href="' + kHref(k.id, 'ustawienia') + '">Ustawienia ›</a></span></td></tr>';
   }).join('');
   $('#main').innerHTML = head(on + ' ' + (on === 1 ? 'aktywny' : 'aktywnych') + (off ? ' · ' + off + ' ' + (off === 1 ? 'nieaktywny' : 'nieaktywnych') : ''), 'Klienci', '<a class="b p" href="#klienci/nowy">+ Nowy klient</a>') +
-    '<div class="pg">' + (gone ? '<div class="card"><p class="saved m0" role="status" id="kl-gone">' + esc(gone) + '</p></div>' : '') + '<div class="card">' + (rows ? '<div class="tw"><table class="kl"><thead><tr><th>Klient</th><th>Ustawienia</th><th class="hide-m">Ostatni trening</th><th class="hide-m">Ten tydzień</th><th class="hide-m">Koniec planu</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<div class="pg">' + (gone ? '<div class="card"><p class="saved m0" role="status" id="kl-gone">' + esc(gone) + '</p></div>' : '') + '<div class="card">' + (rows ? '<div class="tw"><table class="kl"><thead><tr><th>Klient</th><th>Ustawienia</th><th class="hide-m">Ostatni trening</th><th class="hide-m">Ten tydzień</th><th class="hide-m">Koniec planu</th><th><span class="vh">Akcje</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<p class="legend">Imię otwiera kartę klienta (plan, sesje, bloki). „Kopiuj link” kopiuje link do aplikacji tej osoby, gotowy do wklejenia w SMS albo WhatsApp. Nieaktywny klient nie wejdzie do aplikacji, ale jego dane zostają.</p>'
       : '<div class="es"><b>Nie ma jeszcze klientów</b>Dodaj pierwszego przyciskiem „+ Nowy klient”.</div>') + '</div>' + (PUL.clients.length ? heatCard() : '') + '</div>';
   klBind();
@@ -1871,8 +2133,8 @@ async function renderKalendarz(a, b){
   const days = []; for (let d = from; d <= to; d = TL.addDays(d, 1)) days.push(d);
   const by = {}; units.forEach(u => { (by[u.date] = by[u.date] || []).push(u); });
   const inM = month ? units.filter(u => u.date.slice(0, 7) === mm) : units, led = inM.filter(u => u.led).length;
-  const seg = '<div class="seg" role="group" aria-label="Widok"><a href="' + kHash('w', month ? (today.slice(0, 7) === mm ? '' : mm + '-01') : a) + '" aria-pressed="' + !month + '">Tydzień</a>' +
-    '<a href="' + kHash('m', (month ? mm : anchor.slice(0, 7))) + '" aria-pressed="' + month + '">Miesiąc</a></div>';
+  const seg = '<div class="seg" role="group" aria-label="Widok"><a href="' + kHash('w', month ? (today.slice(0, 7) === mm ? '' : mm + '-01') : a) + '"' + (month ? '' : ' aria-current="page"') + '>Tydzień</a>' +
+    '<a href="' + kHash('m', (month ? mm : anchor.slice(0, 7))) + '"' + (month ? ' aria-current="page"' : '') + '>Miesiąc</a></div>';
   const prev = month ? kHash('m', TL.addDays(mm + '-01', -1).slice(0, 7)) : kHash('w', TL.addDays(from, -7)), next = month ? kHash('m', TL.addDays(mm + '-01', 32).slice(0, 7)) : kHash('w', TL.addDays(from, 7));
   const isNow = month ? mm === today.slice(0, 7) : from === TL.mondayOf(today);
   const label = month ? MIES[+mm.slice(5) - 1] + ' ' + mm.slice(0, 4) : kRange(from, to);
@@ -1941,7 +2203,7 @@ function kwBody(u, d){
   const c = PUL.clients.find(x => x.id === u.id);
   let h = '';
   if (s) {
-    const p = painOf(s), ton = ex.reduce((a, e) => a + (TL.timeUnit(e.reps) ? 0 : e.sets.reduce((t, l) => t + (nf(l.kg) > 0 && nf(l.powt) > 0 ? nf(l.kg) * (TL.tonReps(l, e.reps) || nf(l.powt)) : 0), 0)), 0);   // na czas / dystans: bez tonażu
+    const p = painOf(s), ton = ex.reduce((a, e) => a + (TL.timeUnit(e.reps) ? 0 : e.sets.reduce((t, l) => t + (nf(l.kg) > 0 && nf(l.powt) > 0 && !/FAIL/.test(l.typ || '') ? nf(l.kg) * (TL.tonReps(l, e.reps) || nf(l.powt)) : 0), 0)), 0);   // na czas / dystans: bez tonażu
     h += '<div class="card stats kws">' + [[s.czas_min ? s.czas_min + ' min' : '–', 'czas'], [nf(s.rpe_sesji) >= 0 ? pl(s.rpe_sesji) : '–', 'RPE sesji'], [nf(s.samopoczucie) > 0 ? s.samopoczucie + '/5' : '–', 'samopoczucie'],
       [u.done + '/' + u.sets, 'serii'], [ton ? Math.round(ton).toLocaleString('pl-PL') + ' kg' : '–', 'tonaż']].concat(isFinite(p[1]) && p[1] > 0 ? [[(p[0] ? p[0] + ' ' : '') + pl(p[1]) + '/10', 'ból']] : [])
       .map(x => '<div class="st"><b>' + esc(x[0]) + '</b><span>' + x[1] + '</span></div>').join('') + '</div>';
@@ -2386,7 +2648,7 @@ function pkgCard(d){
 function pkgBind(id){
   const re = () => renderKlient(id, 'przeglad');
   document.querySelectorAll('[data-pkf]').forEach(b => b.onclick = () => { PKF = { id, mode: b.dataset.pkf, n: 10, k: '-1' }; re(); });
-  document.querySelectorAll('[data-pkgo]').forEach(a => a.onclick = e => { e.preventDefault(); const c = $('#pakiet'); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); else location.hash = kHref(id); });
+  document.querySelectorAll('[data-pkgo]').forEach(a => a.onclick = e => { e.preventDefault(); const c = $('#pakiet'); if (c) c.scrollIntoView({ block: 'start', behavior: calmT() ? 'auto' : 'smooth' }); else location.hash = kHref(id); });
   const sh = $('#pk-show');   // licznik u klienta (zakładka Trener): kolumna „widoczny” w wierszu zakupu
   if (sh) sh.onclick = async () => { const on = sh.getAttribute('aria-checked') !== 'true'; sh.disabled = true;
     try { CK[id].pkg = await guard(api('trPakiet', id, { mode: 'widok', show: on })); PKA = null; re(); }
@@ -2486,20 +2748,22 @@ function sesList(d, dates){
   if (!ss.length) return '<div class="card es"><b>Brak sesji</b>Klient nie zakończył jeszcze żadnej jednostki.</div>';
   return '<div class="card"><h2>Sesje (' + ss.length + ')</h2>' + ss.map((x, i) => {
     const p = painOf(x.s), ex = setsOf(d, x.u);
-    return '<details class="ses"' + (i === 0 || TN[x.u] || DR['kd|' + CID + '|' + x.u] ? ' open' : '') + '><summary>' + sesHead(x) +
+    return '<div class="sesw"><details class="ses"' + (i === 0 || TN[x.u] || DR['kd|' + CID + '|' + x.u] ? ' open' : '') + '><summary>' + sesHead(x) +
       '<span class="muted">' + [x.s.czas_min ? x.s.czas_min + ' min' : '', nf(x.s.rpe_sesji) >= 0 ? 'RPE ' + pl(x.s.rpe_sesji) : '', nf(x.s.samopoczucie) > 0 ? 'samopoczucie ' + x.s.samopoczucie + '/5' : '', isFinite(p[1]) && p[1] > 0 ? 'ból ' + pl(p[1]) + (p[0] ? ' ' + p[0] : '') : '', sv(x.s.odpowiedz_klienta) ? { ik: 'reply', t: 'odpowiedź klienta' } : ''].filter(Boolean).map(escI).join(' · ') + '</span></summary>' +
       snBox(x) +
       '<div class="tw"><table><tbody>' + ex.map(e => '<tr><td><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + '</td><td class="sets">' + e.sets.map(setTxt).join(', ') + '</td><td>' + esc(e.note) + '</td></tr>').join('') + '</tbody></table></div>' + ndNote(ex) +
       (x.s.uwagi ? '<p class="note"><span class="eb">Uwagi klienta</span><br>' + esc(x.s.uwagi) + '</p>' : '') +
-      komBox(x.s, ex.length) + '</details>';
+      komBox(x.s, ex.length) + '</details>' + sesRen(x) + '</div>';
   }).join('') + '</div>';
 }
 /* ---------- nazwa sesji (trTytul → Plan.tytul całej jednostki; klient widzi ją w aplikacji); szkic tylko w pamięci strony ---------- */
+const calmT = () => matchMedia('(prefers-reduced-motion: reduce)').matches;   // płynne przewijanie tylko bez „ogranicz ruch”
 const TN = {};                  // tydzień|jednostka → {text, busy, err} (otwarte pole nazwy)
 const TITLE_MAX = 40;
 const ownTitle = t => String(t || '').replace(/^Własny( · )?/, '');
-const sesHead = x => '<span class="sh"><b>' + esc(dowDm(x.day)) + ' · tydz. ' + esc(x.s.tydzien) + ' · ' + esc(x.s.jednostka) + (x.title ? ' · ' + esc(x.title) : '') + '</b>' +
-  '<button type="button" class="sren" data-sren="' + esc(x.u) + '" aria-label="Zmień nazwę sesji" title="Zmień nazwę sesji">' + ik('edit') + '</button></span>';
+const sesHead = x => '<span class="sh"><b>' + esc(dowDm(x.day)) + ' · tydz. ' + esc(x.s.tydzien) + ' · ' + esc(x.s.jednostka) + (x.title ? ' · ' + esc(x.title) : '') + '</b></span>';
+// ✎ obok <details>, nie w <summary>: przycisk w przycisku czytnik ekranu czyta jako jeden przycisk (axe nested-interactive)
+const sesRen = x => '<button type="button" class="sren" data-sren="' + esc(x.u) + '" aria-label="Zmień nazwę sesji" title="Zmień nazwę sesji">' + ik('edit') + '</button>';
 function snBox(x){
   const st = TN[x.u]; if (!st) return '';
   const r0 = (CUR.plan || []).find(r => uKey(r.week, r.day) === x.u) || {};
@@ -2511,7 +2775,7 @@ function snBox(x){
 }
 function snRedraw(u, focus){
   const d = CUR; if (!d) return;
-  const el = [...document.querySelectorAll('details.ses')].find(x => x.querySelector('[data-sren="' + CSS.escape(u) + '"]')); if (!el) return;
+  const b = document.querySelector('[data-sren="' + CSS.escape(u) + '"]'), el = b && b.closest('.sesw').querySelector('details.ses'); if (!el) return;
   const x = sessRows(d, sesDates(d)).find(y => y.u === u); if (!x) return;
   el.querySelector('summary > .sh').outerHTML = sesHead(x);
   const old = el.querySelector('.snm'), html = snBox(x);
@@ -2535,7 +2799,7 @@ document.addEventListener('click', e => {
     e.preventDefault(); e.stopPropagation();
     const u = b.dataset.sren, r0 = (CUR.plan || []).find(r => uKey(r.week, r.day) === u) || {};
     if (!TN[u]) TN[u] = { text: r0.own ? ownTitle(r0.title) : String(r0.title || '') };
-    b.closest('details').open = true; snRedraw(u, true); return;
+    b.closest('.sesw').querySelector('details').open = true; snRedraw(u, true); return;
   }
   const s = e.target.closest('.snm [data-sn]'); if (!s) return;
   const u = s.closest('.snm').dataset.u;
@@ -2889,7 +3153,7 @@ function planView(d, dates, today){
     const mon = ds.length ? TL.mondayOf(ds[0]) : prevMon ? TL.addDays(prevMon, 7) : ''; prevMon = mon || prevMon;
     const dn = us.filter(u => u.st === 'done').length;
     const cell = (k, date) => { const here = us.filter(u => (date ? u.date === date : !u.date));
-      return '<div class="pgc' + (date === today ? ' t' : '') + (here.length ? '' : ' empty') + '"' + (date ? ' data-kday="' + date + '" data-kweek="' + w + '"' : '') + (date ? ' aria-label="' + esc(DOWL[(k + 1) % 7] + ' ' + dm(date)) + '"' : '') + '>' +
+      return '<div class="pgc' + (date === today ? ' t' : '') + (here.length ? '' : ' empty') + '"' + (date ? ' data-kday="' + date + '" data-kweek="' + w + '"' : '') + (date ? ' role="group" aria-label="' + esc(DOWL[(k + 1) % 7] + ' ' + dm(date)) + '"' : '') + '>' +
         here.map(u => pgCard(u, KLIST.indexOf(u))).join('') + '</div>'; };
     return '<div class="pgw"><div class="pgl"><b>Tydz. ' + w + '</b><span>' + (mon ? 'od ' + dm(mon) : 'bez dat') + '</span><span>' + dn + ' z ' + us.length + '</span></div>' +
       DN.map((x, k) => cell(k, mon ? TL.addDays(mon, k) : '')).join('') + (hasUnd ? cell(7, '') : '') + '</div>';
@@ -3207,6 +3471,154 @@ function vqPut(url, blob, range, prog){
 }
 /* ---------- tor sztangi w przeglądarce: kadr filmu, środek i krawędź talerza, analiza (wspólne: wgrywanie i film z listy) ---------- */
 const torHead = res => res.kind === 'oly' ? 'v max ' + pl(Math.round(res.vmax * 100) / 100) + ' m/s · ' + res.h + ' cm' : 'MCV ' + pl(Math.round(res.mcv * 100) / 100) + ' m/s · ' + res.reps.length + ' powt.';
+/* ---------- szkielet ruchu przy filmie (PR 4a, prototyp; docs/zmiany/2026-12-03-szkielet-prototyp.md) ----------
+ * „Szkielet” w odtwarzaczu Filmów: MediaPipe Pose (web/szkielet.js, SZK) liczy punkty na tym urządzeniu, raz na film, od bieżącej chwili
+ * najwyżej 10 s (krótszy film: cały). Wynik tylko w pamięci strony (SKL), nic nie idzie na serwer: punkty ciała to dane o zdrowiu (RODO).
+ * Na filmie: bark–biodro–kolano–kostka strony bliżej kamery, pod filmem dwa wykresy (kąt kolana, tułów od pionu), dotknięcie = ta chwila.
+ * „Przesuń punkt”: rysikiem / palcem / myszą punkt zatrzymanej klatki (np. biodro schowane za talerzem) → kąt w tej klatce od nowa.
+ * „Wstaw do komentarza”: linia z chwilą do pola komentarza (TL.poseLine), zapis zwykłym „Zapisz”. Bez oceny „dobrze / źle”. */
+const SKL = {};                                    // plik → {res, side, fix, on, edit, busy, pg, stage, err, msg, ser, at, meta, draw}
+function szkCalc(S){
+  const r = S.res, raw = TL.poseSeries(r.frames, S.side, r.W, r.H, S.fix), ts = raw.map(x => x.t);
+  const knee = TL.poseSmooth(raw, 'knee'), trunk = TL.poseSmooth(raw, 'trunk');
+  S.ser = { raw, knee, trunk, lows: TL.poseLows(knee, ts) };
+}
+/** inna seria tego klienta i ćwiczenia policzona w tej wizycie: najniższy kąt kolana do porównania */
+function szkRef(v){
+  let best = null;
+  Object.keys(SKL).forEach(f => { const o = SKL[f]; if (f === v.file || !o.ser || !o.meta || o.meta.id !== v.id || o.meta.ex !== v.ex) return; if (!best || o.at > best.at) best = o; });
+  if (!best) return null;
+  const ks = (best.ser.lows.length ? best.ser.lows.map(l => l.v) : best.ser.knee).filter(x => x !== null);
+  return ks.length ? { set: best.meta.set, knee: Math.min(...ks) } : null;
+}
+const SZC = { w: 600, h: 132, l: 40, r: 10, t: 10, b: 24 };
+function szkChart(S, key, title){
+  const r = S.res, vals = S.ser[key], ts = S.ser.raw.map(x => x.t), t0 = r.t0, t1 = Math.max(r.t1, t0 + 0.1), ok = vals.filter(v => v !== null);
+  if (!ok.length) return '<div class="skc"><div class="skh"><b>' + title + '</b></div><p class="muted">Brak pewnych punktów w tym fragmencie.</p></div>';
+  let lo = Math.floor(Math.min(...ok) / 10) * 10, hi = Math.ceil(Math.max(...ok) / 10) * 10; if (hi - lo < 40) { const m = (hi + lo) / 2; lo = Math.max(0, Math.floor((m - 20) / 10) * 10); hi = lo + 40; }
+  const C = SZC, X = t => C.l + (t - t0) / (t1 - t0) * (C.w - C.l - C.r), Y = v => C.t + (hi - v) / (hi - lo) * (C.h - C.t - C.b);
+  let d = '', pen = false; vals.forEach((v, i) => { if (v === null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(ts[i]).toFixed(1) + ',' + Y(v).toFixed(1); pen = true; });
+  const grid = [lo, (lo + hi) / 2, hi].map(g => '<line class="skgl" x1="' + C.l + '" x2="' + (C.w - C.r) + '" y1="' + Y(g).toFixed(1) + '" y2="' + Y(g).toFixed(1) + '"/><text x="' + (C.l - 6) + '" y="' + (Y(g) + 4).toFixed(1) + '" text-anchor="end">' + Math.round(g) + '°</text>').join('');
+  const lows = key === 'knee' ? S.ser.lows.map(l => '<circle class="sklo" cx="' + X(l.t).toFixed(1) + '" cy="' + Y(l.v).toFixed(1) + '" r="4.5"/>').join('') : '';
+  const fixed = S.ser.raw.map((x, i) => x.fix && vals[i] !== null ? '<circle class="skfx" cx="' + X(x.t).toFixed(1) + '" cy="' + Y(vals[i]).toFixed(1) + '" r="4"/>' : '').join('');
+  return '<div class="skc"><div class="skh"><b>' + title + '</b><span class="muted" data-skn="' + key + '">–</span></div>' +
+    '<svg class="skg" data-szk="' + key + '" viewBox="0 0 ' + C.w + ' ' + C.h + '" role="img" aria-label="' + title + ' w czasie filmu, od ' + tFmt(t0, true) + ' do ' + tFmt(t1, true) + '">' + grid +
+    '<path class="skln" d="' + d + '"/>' + lows + fixed + '<line class="skph" x1="0" x2="0" y1="' + C.t + '" y2="' + (C.h - C.b) + '"/>' +
+    '<text x="' + C.l + '" y="' + (C.h - 6) + '">' + tFmt(t0, true) + '</text><text x="' + (C.w - C.r) + '" y="' + (C.h - 6) + '" text-anchor="end">' + tFmt(t1, true) + '</text></svg></div>';
+}
+function szkEdit(v, on){ const S = SKL[v.file]; if (!S) return; S.edit = on; const pv = document.querySelector('.pv'); if (pv) pv.classList.toggle('szkfix', !!on); if (S.draw) S.draw(); if (PVK.sk) PVK.sk(); }
+/** przycisk „Szkielet” w odtwarzaczu: pierwszy raz otwiera sekcję i liczy, potem pokazuje / chowa szkielet na filmie */
+function szkGo(v){
+  const S = SKL[v.file], d = $('#pv-szk'); if (!d) return;
+  if (S && S.res) { S.on = !S.on; if (!S.on) szkEdit(v, false); if (S.draw) S.draw(); if (PVK.sk) PVK.sk(); return; }
+  d.open = true; szkBind(v); if (!SKL[v.file].busy) SKL[v.file].run();
+  d.scrollIntoView({ block: 'nearest' });
+}
+function szkBind(v){
+  const box = $('#pv-szkb'), vid = $('#pvv'), cv = $('#pvs'); if (!box || !vid || !cv || !window.SZK) return;
+  const S = SKL[v.file] = SKL[v.file] || { fix: {}, on: true };
+  S.meta = { id: v.id, ex: v.ex, set: v.set };
+  const msg = t => { S.msg = t; const m = box.querySelector('.skm'); if (m) m.textContent = t; };
+  const at = () => S.res ? TL.poseAt(S.res.frames, ($('#pvv') || vid).currentTime) : -1;   // odtwarzacz mógł zostać narysowany od nowa (np. autozapis szkicu)
+  const btnP = () => { const b = document.querySelector('[data-pv="szk"]'); if (b) b.setAttribute('aria-pressed', !!(S.res && S.on)); };
+  const draw = S.draw = () => {
+    if (!box.isConnected) return;
+    btnP();
+    const r = S.res, ref = r ? szkRef(v) : null;
+    SZC.w = Math.max(300, Math.round(box.clientWidth || 600));                 // wykres w pikselach sekcji: napisy osi zawsze 12 px
+    const intro = '<p class="hint">Liczy ta przeglądarka, film nigdzie nie wychodzi, a punkty zostają tylko na tym ekranie. Pierwszy raz pobiera model (ok. 24 MB). ' +
+      'Najlepiej: kamera z boku, cała sylwetka w kadrze, 30–60 kl./s. Krótki film liczy się cały, dłuższy od bieżącej chwili, najwyżej ' + SZK.MAX_S + ' s.</p>';
+    if (S.busy) { box.innerHTML = intro + '<p class="hint" aria-live="polite">' + esc(S.stage || '') + '</p><span class="ld sk-pg"><b style="width:' + Math.round((S.pg || 0) * 100) + '%"></b></span><p class="row2"><button class="b" type="button" data-sk="stop">Przerwij</button></p>'; }
+    else if (!r) { box.innerHTML = intro + (S.err ? '<p class="err" role="alert">' + esc(S.err) + '</p>' : '') + '<p class="row2"><button class="b" type="button" data-sk="run">' + ik('body') + ' Policz szkielet</button></p>'; }
+    else {
+      const n = r.frames.length, share = n ? r.found / n : 0, lows = S.ser.lows;
+      const auto = TL.poseSide(r.frames);
+      box.innerHTML = (share < 0.5 ? '<p class="note">Sylwetkę znaleziono tylko w ' + r.found + ' z ' + n + ' klatek. Sprawdź, czy cała osoba jest w kadrze i czy kamera stoi z boku.</p>' : '') +
+        '<div class="skr"><div class="chips" role="group" aria-label="Strona ciała">' + [['L', 'Lewa'], ['P', 'Prawa']].map(x => '<button class="chip" type="button" data-sks="' + x[0] + '" aria-pressed="' + (S.side === x[0]) + '">' + x[1] + (auto === x[0] ? ' · bliżej kamery' : '') + '</button>').join('') + '</div>' +
+        '<button class="chip" type="button" data-sk="on" aria-pressed="' + !!S.on + '">Na filmie</button></div>' +
+        szkChart(S, 'knee', 'Kąt kolana') + szkChart(S, 'trunk', 'Tułów od pionu') +
+        (lows.length ? '<div class="skl" role="group" aria-label="Najniższe pozycje"><span class="eb">Najniżej</span>' + lows.map((l, k) => '<button class="chip" type="button" data-skt="' + l.t + '">Powt. ' + (k + 1) + ': ' + Math.round(l.v) + '° · ' + tFmt(l.t, true) + '</button>').join('') + '</div>' : '') +
+        (ref ? '<p class="hint">Seria ' + esc(ref.set) + ' (policzona wcześniej w tej wizycie): najniżej kolano ' + Math.round(ref.knee) + '°.</p>' : '') +
+        '<div class="row2"><button class="b" type="button" data-sk="edit" aria-pressed="' + !!S.edit + '">' + ik('edit') + ' Przesuń punkt</button>' +
+        (Object.keys(S.fix).length ? '<button class="b q" type="button" data-sk="unfix">' + ik('undo') + ' Usuń poprawki (' + Object.keys(S.fix).length + ')</button>' : '') +
+        '<span class="sp"></span><button class="b" type="button" data-sk="ins">' + ik('add') + ' Wstaw do komentarza</button></div>' +
+        '<p class="hint skm" role="status">' + esc(S.msg || (S.edit ? 'Zatrzymaj film i przeciągnij punkt rysikiem (albo palcem, myszą). Kąt w tej klatce policzy się od nowa.' : '')) + '</p>' +
+        '<p class="hint">Jedna kamera myli się o ok. 10–20°: porównuj serie nagrane z tego samego miejsca, nie liczby z różnych kadrów. ' +
+        'Tułów: gdy talerz zasłania bark (przysiad, martwy ciąg z boku), model stawia bark za nisko i zaniża kąt. Sprawdź na filmie i w razie potrzeby przesuń bark. ' +
+        'Liczenie: ' + n + ' klatek, ' + pl(r.ms) + ' ms na klatkę' + (SZK.loadMs ? ', model wczytany w ' + pl((SZK.loadMs / 1000).toFixed(1)) + ' s' : '') + '. <button class="txl" type="button" data-sk="run">Policz od nowa od tej chwili</button></p>';
+    }
+    box.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => { const a = b.dataset.sk;
+      if (a === 'run') S.run(); if (a === 'stop' && S.ab) S.ab.stop = true;
+      if (a === 'on') { S.on = !S.on; if (!S.on) szkEdit(v, false); draw(); paint(); }
+      if (a === 'edit') { const on = !S.edit; if (on) { vid.pause(); S.on = true; if (RYSON && PVK.rb) PVK.rb.toggle(); } S.msg = ''; szkEdit(v, on); }
+      if (a === 'unfix') { S.fix = {}; szkCalc(S); S.msg = 'Poprawki usunięte.'; draw(); paint(); }
+      if (a === 'ins') ins(); });
+    box.querySelectorAll('[data-sks]').forEach(b => b.onclick = () => { if (S.side === b.dataset.sks) return; S.side = b.dataset.sks; S.fix = {}; szkCalc(S); S.msg = ''; draw(); paint(); });
+    box.querySelectorAll('[data-skt]').forEach(b => b.onclick = () => { vid.pause(); vid.currentTime = +b.dataset.skt; });
+    box.querySelectorAll('svg.skg').forEach(sv => { let down = false;
+      const seek = e => { const rc = sv.getBoundingClientRect(), C = SZC, x = (e.clientX - rc.left) / rc.width * C.w, f = (x - C.l) / (C.w - C.l - C.r);
+        vid.pause(); vid.currentTime = Math.max(0, Math.min(vid.duration || 0, S.res.t0 + Math.max(0, Math.min(1, f)) * (Math.max(S.res.t1, S.res.t0 + 0.1) - S.res.t0))); };
+      sv.onpointerdown = e => { down = true; sv.setPointerCapture(e.pointerId); seek(e); };
+      sv.onpointermove = e => { if (down) seek(e); };
+      sv.onpointerup = sv.onpointercancel = () => { down = false; }; });
+    paint();
+  };
+  const paint = () => {
+    if (!cv.isConnected) return;
+    const r = S.res, i = at();
+    if (!r || !S.on || i < 0 || (!r.frames[i].p && !S.fix[i])) SZK.paint(cv, null);
+    else SZK.paint(cv, TL.poseJoints(r.frames[i].p, S.side, S.fix[i]), { knee: S.ser.knee[i], trunk: S.ser.trunk[i] }, S.fix[i], S.edit);
+    if (!r || !box.isConnected) return;
+    const t = vid.currentTime, f = (t - r.t0) / (Math.max(r.t1, r.t0 + 0.1) - r.t0), x = SZC.l + f * (SZC.w - SZC.l - SZC.r);
+    box.querySelectorAll('svg.skg .skph').forEach(l => { l.setAttribute('x1', x.toFixed(1)); l.setAttribute('x2', x.toFixed(1)); l.style.display = f < 0 || f > 1 ? 'none' : ''; });
+    box.querySelectorAll('[data-skn]').forEach(s => { const val = i >= 0 ? S.ser[s.dataset.skn][i] : null; s.textContent = val === null || val === undefined ? (i < 0 ? 'poza policzonym fragmentem' : 'punkt niepewny') : 'teraz ' + Math.round(val) + '°'; });
+  };
+  PVK.sk = paint;
+  const ins = () => {
+    const i = at(), ta = $('#kf-txt');
+    if (i < 0) return msg('Ta chwila jest poza policzonym fragmentem. Przewiń film na wykresie.');
+    const line = TL.poseLine(S.res.frames[i].t, S.ser.knee[i], S.ser.trunk[i], szkRef(v));
+    if (!line) return msg('W tej klatce punkty są niepewne. Przesuń punkt albo wybierz inną chwilę.');
+    if (!ta) return;
+    const cur = ta.value.replace(/\s+$/, ''); ta.value = cur ? cur + '\n' + line : line; ta.oninput();
+    msg('Wstawione: „' + line + '”. Zapisz komentarz niżej, możesz go jeszcze zmienić.');
+    ta.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  // przesuwanie punktu: tylko w trybie „Przesuń punkt”, tylko punkt pod rysikiem / palcem; obok punktu gesty odtwarzacza działają jak zwykle
+  let drag = null;
+  cv.onpointerdown = e => {
+    if (!S.edit || !S.res) return;
+    const i = at(); if (i < 0) return msg('Zatrzymaj film na chwili z policzonym szkieletem (dotknij wykresu).');
+    const rc = cv.getBoundingClientRect(), j = TL.poseJoints(S.res.frames[i].p, S.side, S.fix[i]);
+    const k = SZK.hit(j, e.clientX - rc.left, e.clientY - rc.top, rc.width, rc.height, e.pointerType === 'touch' ? 44 : 30);
+    if (!k) return;
+    e.stopPropagation(); e.preventDefault(); vid.pause(); try { cv.setPointerCapture(e.pointerId); } catch (er) {} drag = { i, k, id: e.pointerId };
+  };
+  cv.onpointermove = e => { if (!drag || e.pointerId !== drag.id) return; e.stopPropagation();
+    const rc = cv.getBoundingClientRect(), f = S.fix[drag.i] = S.fix[drag.i] || {};
+    f[drag.k] = [+Math.max(0, Math.min(1, (e.clientX - rc.left) / rc.width)).toFixed(4), +Math.max(0, Math.min(1, (e.clientY - rc.top) / rc.height)).toFixed(4)];
+    szkCalc(S); paint(); };
+  cv.onpointerup = cv.onpointercancel = e => { if (!drag || e.pointerId !== drag.id) return; const d0 = drag; drag = null; szkCalc(S);
+    const kn = S.ser.knee[d0.i], tr = S.ser.trunk[d0.i];
+    S.msg = 'Poprawione: ' + TL.POSE_NAME[d0.k] + ' w ' + tFmt(S.res.frames[d0.i].t, true) + (kn !== null ? ', kolano ' + Math.round(kn) + '°' : '') + (tr !== null ? ', tułów ' + Math.round(tr) + '°' : '') + '.';
+    draw(); };
+  S.run = async () => {
+    if (S.busy) return;
+    const ab = S.ab = { stop: false }; S.busy = true; S.err = ''; S.msg = ''; S.pg = 0; S.stage = 'Wczytuję model…'; szkEdit(v, false); (S.draw || draw)();
+    try {
+      vid.pause();
+      const dur = vid.duration || 0, t0 = !(dur > SZK.MAX_S + 2) || vid.currentTime >= dur - 0.5 ? 0 : vid.currentTime;
+      const res = await SZK.run(vid.currentSrc || vid.src, t0, (p, i, n) => { S.pg = p; S.stage = 'Liczę klatki: ' + i + ' z ' + n + '.'; const b = document.querySelector('#pv-szkb .ld b'); if (b) b.style.width = Math.round(p * 100) + '%'; const h = document.querySelector('#pv-szkb [aria-live]'); if (h) h.textContent = S.stage; }, ab);
+      if (!res.frames.length) throw new Error('Nie policzono żadnej klatki.');
+      S.res = res; S.side = TL.poseSide(res.frames); S.fix = {}; S.on = true; S.at = Date.now(); szkCalc(S);
+      if (res.found < Math.max(3, res.frames.length * 0.1)) { S.res = null; throw new Error('Nie znalazłem sylwetki w tym fragmencie. Szkielet potrzebuje całej osoby w kadrze, najlepiej z boku.'); }
+      if (vid.currentTime < res.t0 || vid.currentTime > res.t1) vid.currentTime = res.t0;
+    } catch (e) { S.err = /Failed to fetch|import|404|fetch/i.test(e.message || '') ? 'Nie udało się wczytać modelu szkieletu (' + e.message + '). Sprawdź internet i spróbuj ponownie.' : e.message || String(e); }
+    S.busy = false; (S.draw || draw)(); if (PVK.sk) PVK.sk();
+  };
+  if (box.dataset.on) { draw(); return; }
+  box.dataset.on = '1'; draw();
+}
 function torResHtml(res){
   if (!res.reps.length) return '<p class="hint">Nie wykryłem powtórzenia (ruch w górę ≥ 15 cm). Sprawdź, czy talerz był widoczny przez cały fragment i czy kliknięty był jego środek.</p>';
   const M = (l, v, u) => '<div class="kp"><b>' + v + '</b><span>' + l + (u ? ' (' + u + ')' : '') + '</span></div>', f2 = v => pl(Math.round(v * 100) / 100);
@@ -3273,7 +3685,7 @@ function wgProgress(d, e, x){
   const paths = list.filter(r => sv(r.l.sciezka)).slice(-4).map(r => { let p = []; try { p = JSON.parse(r.l.sciezka); } catch (err) {} return { date: r.date, kg: r.kg, p }; }).filter(q => q.p.length > 1);
   return '<div class="card wgp"><div class="hrow"><h2>Postęp: ' + esc(e.name) + '</h2><span class="muted">' + what + ', najlepsza seria dnia' + (sel !== null ? ' · ' + pl(sel) + ' kg' : '') + '</span></div>' + chips +
     '<div class="wgpc"><div>' + speedChart(pts, what) + '</div><div>' + pathsSVG(paths) + '</div></div>' +
-    '<div class="tw"><table><thead><tr><th>Dzień</th><th>Seria</th><th>Ciężar</th><th>' + what + ' m/s</th><th>v peak</th><th>' + (oly ? 'Uniesienie' : 'Zakres') + '</th><th></th></tr></thead><tbody>' +
+    '<div class="tw"><table><thead><tr><th>Dzień</th><th>Seria</th><th>Ciężar</th><th>' + what + ' m/s</th><th>v peak</th><th>' + (oly ? 'Uniesienie' : 'Zakres') + '</th><th><span class="vh">Akcja</span></th></tr></thead><tbody>' +
     list.slice().reverse().slice(0, 12).map(r => '<tr><td>' + esc(dowDm(r.date)) + '</td><td>' + esc(r.l.seria) + '</td><td>' + (r.kg !== null ? pl(r.kg) + ' kg' : esc(sv(r.l.kg))) + (sv(r.l.powt) ? ' × ' + esc(r.l.powt) : '') + '</td><td><b>' + pl(r.l.vbt_ms) + '</b></td><td>' + (nf(r.l.vbt_peak) > 0 ? pl(r.l.vbt_peak) : '–') + '</td><td>' + (nf(r.l.wysokosc_cm) > 0 ? pl(r.l.wysokosc_cm) + ' cm' : '–') + '</td><td>' +
       (r.l.film_link ? '<a href="' + esc(r.l.film_link) + '" target="_blank" rel="noopener">film</a>' : '') + (sv(r.l.notatka_trenera) ? ' <span class="muted" title="' + esc(sv(r.l.notatka_trenera)) + '">' + ik('edit') + '</span>' : '') + '</td></tr>').join('') + '</tbody></table></div></div>';
 }

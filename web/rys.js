@@ -93,15 +93,17 @@
 
   /**
    * Rysowanie na płótnie leżącym dokładnie na obrazie filmu. o: {time() → chwila filmu, items (tablica, zmieniana w miejscu),
-   * onChange(), paused() → bool, pause()}. Zwraca sterowanie: {tool, color, dur, undo(), redo(), clearHere(), draw()}.
+   * onChange(), paused() → bool, pause()}; opcjonalnie list() = inna tablica na teraz (omówienie: rysunki nagrania zamiast
+   * zapisanych) i onOp(k, it) = każdy ruch: 'draw' z rysunkiem, 'undo', 'clear' (scenariusz omówienia, TL.omAdd). Zwraca sterowanie: {tool, color, dur, undo(), redo(), clearHere(), draw()}.
    */
   R.editor = (cv, o) => {
     const S = { tool: 'pen', color: 0, dur: TL.RYS_D, redo: [], draft: null, on: false };
     const rect = () => cv.getBoundingClientRect();
     const norm = e => { const r = rect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
     const pxOf = q => { const r = rect(); return [q[0] * r.width, q[1] * r.height]; };
-    const draw = () => R.render(cv, o.items, o.time(), { draft: S.draft });
-    const commit = it => { if (!it) return; o.items.push(TL.rysNorm({ items: [it] }).items[0] || it); S.redo = []; S.draft = null; draw(); o.onChange(); };
+    const I = () => o.list ? o.list() : o.items, op = (k, it) => { if (o.onOp) o.onOp(k, it); };
+    const draw = () => R.render(cv, I(), o.time(), { draft: S.draft });
+    const commit = it => { if (!it) return; const n = TL.rysNorm({ items: [it] }).items[0] || it; I().push(n); S.redo = []; S.draft = null; draw(); op('draw', n); o.onChange(); };
     const fresh = (k, p) => ({ k, c: S.color, w: k === 'hl' ? 5 : 4, t: Math.round(o.time() * 10) / 10, d: S.dur, p });
     const drawing = e => S.on && (e.pointerType === 'pen' || e.pointerType === 'mouse' || (e.pointerType === 'touch' && !R.penSeen));
     let cur = null, hold = 0, snapped = false, last = null;
@@ -167,10 +169,12 @@
       get tool(){ return S.tool; }, set tool(v){ S.tool = v; S.draft = null; draw(); },
       get color(){ return S.color; }, set color(v){ S.color = v; },
       get dur(){ return S.dur; }, set dur(v){ S.dur = v; },
-      undo(){ if (S.draft) { S.draft = null; draw(); return; } const it = o.items.pop(); if (it) { S.redo.push(it); draw(); o.onChange(); } },
-      redo(){ const it = S.redo.pop(); if (it) { o.items.push(it); draw(); o.onChange(); } },
+      undo(){ if (S.draft) { S.draft = null; draw(); return; } const it = I().pop(); if (it) { S.redo.push(it); draw(); op('undo'); o.onChange(); } },
+      redo(){ const it = S.redo.pop(); if (it) { I().push(it); draw(); op('draw', it); o.onChange(); } },
       /** usuwa rysunki widoczne w tej chwili */
-      clearHere(){ const vis = TL.rysAt(o.items, o.time()); if (!vis.length) return 0; vis.forEach(it => o.items.splice(o.items.indexOf(it), 1)); S.redo = []; draw(); o.onChange(); return vis.length; },
+      clearHere(){ const L = I(), vis = TL.rysAt(L, o.time()); if (!vis.length) return 0; vis.forEach(it => L.splice(L.indexOf(it), 1)); S.redo = []; draw(); op('clear'); o.onChange(); return vis.length; },
+      /** po zmianie listy (początek / koniec nagrania omówienia): bez szkicu i bez „ponów” z poprzedniej listy */
+      reset(){ S.redo = []; S.draft = null; draw(); },
       draw,
     };
     return ctl;
@@ -187,6 +191,29 @@
       if (now < prev - 0.2) skip = -1;
       prev = now; return null;
     };
+  };
+  /**
+   * Odgrywanie omówienia (8.12.2026, docs/zmiany/2026-12-08-omowienie-panel.md): zegarem jest głos (audio), film i rysunki
+   * idą za scenariuszem (TL.omState). Film wyciszony na czas odgrywania (słychać trenera), potem jak było.
+   * opt: {loop, extra() → rysunki pokazywane zawsze (np. zapisane przy filmie), onTick(t)}. Zwraca {stop()}.
+   */
+  R.omPlay = (vid, au, cv, ev, opt) => {
+    opt = opt || {};
+    const muted = vid.muted; let raf = 0, on = true;
+    const apply = () => {
+      if (!on) return;
+      const t = au.currentTime, s = TL.omState(ev, t, vid.duration || 0, !!opt.loop);
+      if (vid.playbackRate !== s.r) vid.playbackRate = s.r;
+      if (!vid.seeking) {
+        if (s.paused || au.paused) { if (!vid.paused) vid.pause(); if (Math.abs(vid.currentTime - s.at) > 0.04) vid.currentTime = s.at; }
+        else { if (Math.abs(vid.currentTime - s.at) > 0.25) vid.currentTime = s.at; if (vid.paused) vid.play().catch(() => {}); }
+      }
+      if (cv) R.render(cv, (opt.extra ? opt.extra() : []).concat(s.items), vid.currentTime);
+      if (opt.onTick) opt.onTick(t);
+      raf = requestAnimationFrame(apply);
+    };
+    vid.muted = true; raf = requestAnimationFrame(apply);
+    return { stop(){ on = false; cancelAnimationFrame(raf); vid.pause(); vid.muted = muted; } };
   };
   root.RYS = R;
 })(typeof window !== 'undefined' ? window : globalThis);

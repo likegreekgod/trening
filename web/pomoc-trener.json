@@ -21,10 +21,11 @@
               "**Edytuj** w liście zmienia serie, powt., kg, %, RPE i uwagi w miejscu; zmienione pole pokazuje „było …”. Import pliku z tym samym blokiem nie nadpisuje jednostek zmienionych w panelu."] }
     ] },
     { "h": "Filmy", "tematy": [
-      { "id": "filmy", "h": "Odtwarzacz i klawisze", "k": "film odtwarzacz klawisze spacja klatka tempo pełny ekran powiększ pętla",
+      { "id": "filmy", "h": "Odtwarzacz i klawisze", "k": "film odtwarzacz klawisze spacja klatka tempo pełny ekran powiększ pętla omówienie głos mikrofon nagranie omów",
         "t": ["`Spacja` start / pauza, `←` `→` klatka w tył i w przód, `1` `2` `3` tempo ¼×, ½×, 1×, `F` pełny ekran, `Esc` wyjście.",
               "Powiększenie palcami albo kółkiem myszy; dwa dotknięcia wracają do 1×. **Pętla** odtwarza film w kółko.",
-              "Czarny obraz, a słychać dźwięk? Pod filmem jest podpowiedź z formatem pliku i przycisk **Otwórz na Dysku**."] },
+              "Czarny obraz, a słychać dźwięk? Pod filmem jest podpowiedź z formatem pliku i przycisk **Otwórz na Dysku**.",
+              "**Omów** nagrywa Twój głos (do 3 minut) i to, co robisz z filmem: pauzy, przewijanie, tempo i rysunki. Przed wysłaniem odsłuchasz całość, a klient zobaczy film z tymi samymi ruchami. Za pierwszym razem przeglądarka zapyta o zgodę na mikrofon."] },
       { "id": "komentarz", "h": "Komentarz z chwilą w filmie", "k": "komentarz chwila czas wstaw kreski ta sama uwaga inne serie",
         "t": ["**Wstaw chwilę** dopisuje na początku linii czas, np. „0:23,5”. Taka linia jest kreską na pasku filmu, a klient może ją dotknąć i film przewinie się w to miejsce.",
               "**Zapisz też do innych serii** dopisuje tę samą uwagę do zaznaczonych serii ćwiczenia (bez linii z chwilą). **Ten sam błąd** wstawia uwagę z poprzedniej serii."] },

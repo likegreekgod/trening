@@ -29,7 +29,21 @@ const sample = (at, dur, fps = 30) => Array.from({ length: Math.round(dur * fps)
 /** prawdziwa szczytowa prędkość pionowa (gęste próbkowanie) */
 const trueVmax = (at, dur) => { let m = 0; for (let T = 0; T < dur; T += 0.001) m = Math.max(m, (at(T + 0.001).y - at(T).y) / 0.001); return m; };
 
-module.exports = {
+/** przysiad od góry: zejście 1,8 / 1,4 / 1,0 s, pauza 0,3 s, w górę 0,7 s, 55 cm; tor odjeżdża 2 / 4 / 7 cm w powtórzeniu */
+const SQ_DOWN = [1.8, 1.4, 1.0], SQ_DRIFT = [0.02, 0.04, 0.07], SQ_ROM = [0.55, 0.55, 0.5];
+function squatAt(T) {
+  let t = T - 0.3, top = 0;
+  if (t < 0) return { x: 0, y: 0 };
+  for (let i = 0; i < 3; i++) {
+    const d = SQ_DOWN[i], r = SQ_ROM[i], w = SQ_DRIFT[i];
+    if (t < d) return { x: w * ss(t / d), y: top - r * ss(t / d) }; t -= d;
+    if (t < 0.3) return { x: w, y: top - r }; t -= 0.3;
+    if (t < 0.7) return { x: w * (1 - ss(t / 0.7)), y: top - r + r * ss(t / 0.7) }; t -= 0.7;
+    if (t < 0.6) return { x: 0, y: top }; t -= 0.6;
+  }
+  return { x: 0, y: 0 };
+}
+module.exports = { squat: () => sample(squatAt, 9.5), SQ_DOWN, SQ_DRIFT, SQ_ROM,
   snatchAt, strengthAt, sample, trueVmax, UP, ROM,
   snatch: () => sample(snatchAt, 3.1), strength: () => sample(strengthAt, 0.3 + UP.reduce((s, u) => s + u + HOLD + DOWN + HOLD, 0))
 };

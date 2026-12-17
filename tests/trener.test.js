@@ -5,7 +5,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 
 const WEB = path.join(__dirname, '..', 'web');
-const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const SCREENS = path.join(__dirname, 'screens');
 const FILM = fs.readFileSync(path.join(__dirname, 'fixtures', 'film.webm'));   // syntetyczny film 2 s (ffmpeg testsrc2)
 const TODAY = '2026-11-17';
@@ -26,7 +26,7 @@ const PULPIT = {
   ],
   blocks: [{ id: 'bartek', name: 'Bartek', block: 'B1', from: addDays(TODAY, -40), to: addDays(TODAY, -2), wnioski: '', dlaKlienta: '' }],
   videos: [
-    { id: 'ania', name: 'Ania', at: TODAY, week: 12, day: 'T1', order: 1, ex: 'Przysiad tylny', set: 3, kg: 80, reps: 5, rpe: 8.5, ocena: '', typ: '', note: 'Ostatnie powtórzenie wolne', file: 'film1', link: 'https://drive.google.com/file/d/film1/view', kom: '' },
+    { id: 'ania', name: 'Ania', at: TODAY, week: 12, day: 'T1', order: 1, ex: 'Przysiad tylny', set: 3, kg: 80, reps: 5, rpe: 8.5, ocena: '', typ: '', note: 'Ostatnie powtórzenie wolne', tempo: '3010', file: 'film1', link: 'https://drive.google.com/file/d/film1/view', kom: '' },
     { id: 'ania', name: 'Ania', at: TODAY, week: 12, day: 'T1', order: 1, ex: 'Przysiad tylny', set: 1, kg: 80, reps: 5, rpe: 7.5, ocena: '', typ: '', note: '', file: 'film2', link: 'https://drive.google.com/file/d/film2/view', kom: '' },
     { id: 'ania', name: 'Ania', at: addDays(TODAY, -5), week: 11, day: 'T2', order: 2, ex: 'Wyciskanie na ławce', set: 2, kg: 45, reps: 6, rpe: 9, ocena: '', typ: 'FAIL', note: '', file: 'film3', link: 'https://drive.google.com/file/d/film3/view', kom: '0:04 łokcie za szeroko', komD: '0:04 łokcie za szeroko', komT: '' },
     { id: 'bartek', name: 'Bartek', at: addDays(TODAY, -6), week: 4, day: 'T1', order: 1, ex: 'Rwanie', set: 2, kg: 60, reps: 1, rpe: '', ocena: 'S', typ: '', note: '', file: 'film4', link: 'https://drive.google.com/file/d/film4/view', kom: 'Dobra pozycja startowa', komD: '', komT: 'Dobra pozycja startowa',
@@ -202,7 +202,11 @@ async function page(calls, opt = {}) {
     else if (b.fn === 'trKomentarzFilm') { await new Promise(res => setTimeout(res, 100)); out = { ok: true, result: { text: String(b.args[5]).trim(), at: TODAY + 'T20:00:00.000Z',
       also: (b.args[6] || []).map(a => Object.assign({}, a, { text: String(b.args[5]).split('\n').filter(l => !/^\s*\d{1,3}:[0-5]\d/.test(l)).join('\n').trim() })) } }; }
     else if (b.fn === 'trRysunki') { await new Promise(res => setTimeout(res, 60)); const items = (b.args[5] && b.args[5].items) || []; out = { ok: true, result: { rys: items.length ? JSON.stringify({ v: 1, items }) : '', n: items.length, at: TODAY + 'T20:00:00.000Z' } }; }
+    else if (b.fn === 'trRaportSzkic') { await new Promise(res => setTimeout(res, 80)); out = { ok: true, result: { text: (b.args[6] && b.args[6].tweak === 'krocej' ? '1. Krótko.\n2. Krótko.\n3. Krótko.' : '1. Schodź wolniej: liczymy 3 s w dół, dziś ok. 1 s.\n2. Piąte płycej o ok. 4 cm.\n3. W czwartek 80 kg, bez dokładania.'), cost: 0.012, n: 1, limit: 30, model: 'claude-opus-5-5' } }; }
     else if (b.fn === 'trWnioskiFilm') { await new Promise(res => setTimeout(res, 60)); out = { ok: true, result: { text: String(b.args[5]).trim(), at: TODAY + 'T20:00:00.000Z' } }; }
+    else if (b.fn === 'trOmowienieWgraj') { st.omw = b.args; out = { ok: true, result: { url: 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=test-om' } }; }
+    else if (b.fn === 'trOmowienie') { await new Promise(res => setTimeout(res, 60)); const om = b.args[5], d = om ? Math.round(om.dur) : 0;
+      out = { ok: true, result: { om: om ? JSON.stringify(om) : '', dur: om ? om.dur : 0, n: om ? om.ev.length : 0, kom: b.args[6] && b.args[6].kom === false ? null : om ? '🎙 Omówienie ' + Math.floor(d / 60) + ':' + String(d % 60).padStart(2, '0') : '', at: TODAY + 'T20:00:00.000Z' } }; }
     else if (b.fn === 'trFilmWgraj') { st.wg = b.args; out = { ok: true, result: { url: 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=test-wg' } }; }
     else if (b.fn === 'trFilmSeria') { await new Promise(res => setTimeout(res, 60)); (st.fs = st.fs || []).push(b.args); out = { ok: true, result: { id: b.args[0] + '|x', added: false } }; }
     else if (b.fn === 'trKalendarz') out = { ok: true, result: kalendarz(b.args[0], b.args[1], opt.skip) };
@@ -315,11 +319,11 @@ async function page(calls, opt = {}) {
     if (tok !== 'tok-film' || (opt.mediaExpired && u.searchParams.get('alt') === 'media' && !st.fresh)) return r.fulfill({ status: 401, headers: cors, body: '' });
     if (opt.film404) return r.fulfill({ status: 404, headers: cors, body: '' });
     if (opt.sniff && /^bytes=0-\d+$/.test(h.range || '')) return r.fulfill({ status: 206, headers: { ...cors, 'Content-Type': 'video/mp4' }, body: opt.sniff });   // początek pliku do odczytu formatu
-    if (u.searchParams.get('alt') !== 'media') return r.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify({ size: String(opt.filmSize || FILM.length), mimeType: 'video/webm' }) });
-    const m = /bytes=(\d+)-(\d*)/.exec(h.range || '');
-    if (!m) return r.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Length': String(FILM.length) }, body: FILM });
-    const a = Number(m[1]), b = m[2] ? Math.min(Number(m[2]), FILM.length - 1) : FILM.length - 1;
-    return r.fulfill({ status: 206, headers: { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes ' + a + '-' + b + '/' + FILM.length, 'Content-Length': String(b - a + 1) }, body: FILM.subarray(a, b + 1) });
+    if (u.searchParams.get('alt') !== 'media') return r.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify({ size: String(opt.filmSize || (opt.film || FILM).length), mimeType: 'video/webm' }) });
+    const m = /bytes=(\d+)-(\d*)/.exec(h.range || ''), F = opt.film || FILM;
+    if (!m) return r.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Length': String(F.length) }, body: F });
+    const a = Number(m[1]), b = m[2] ? Math.min(Number(m[2]), F.length - 1) : F.length - 1;
+    return r.fulfill({ status: 206, headers: { ...cors, 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes ' + a + '-' + b + '/' + F.length, 'Content-Length': String(b - a + 1) }, body: F.subarray(a, b + 1) });
   });
   await ctx.route('https://www.googleapis.com/upload/drive/v3/files**', async r => {   // wysyłka filmu z panelu prosto na Dysk (sesja resumable)
     const h = r.request().headers(), m = /bytes (\d+)-(\d+)\/(\d+)/.exec(h['content-range'] || ''), cors = { 'Access-Control-Allow-Origin': '*' };
@@ -339,6 +343,14 @@ async function page(calls, opt = {}) {
   p.st = st;
   return { ctx, p };
 }
+/** czeka na n wywołań funkcji serwera (nie stały czas: pod obciążeniem CI zapytanie dochodzi później) → wywołania {fn, args} */
+const callsOf = async (calls, fn, n = 1, ms = 5000) => {
+  for (const t0 = Date.now(); ;) {
+    const c = calls.filter(x => x.fn === fn); if (c.length >= n) return c;
+    if (Date.now() - t0 > ms) assert.fail(fn + ': ' + c.length + ' z ' + n + ' wywołań po ' + ms + ' ms');
+    await new Promise(z => setTimeout(z, 20));
+  }
+};
 const shot = async (p, name) => { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, name), fullPage: true }); };
 
 test('panel: logowanie przyciskiem Google → ekran Dziś (liczby, kto dziś trenuje, co wymaga uwagi, klienci)', async () => {
@@ -427,7 +439,7 @@ test('panel: karta klienta (przegląd, sesje, bloki, dyspozycja)', async () => {
   assert.equal((await p.textContent('.kgo')).trim(), 'Prowadź trening');
   assert.deepEqual(await p.$$eval('.tabs a', a => a.map(x => x.textContent)), ['Przegląd', 'Plan', 'Sesje', 'Bloki', 'Dyspozycja', 'Ustawienia', 'Filmy · 2']);
   assert.equal(await p.getAttribute('.tabs a[data-kf]', 'href'), '#filmy/ania');
-  assert.deepEqual(await p.$$eval('.stats .st', a => a.map(x => x.textContent)), ['1/2ten tydzień', '5/10ból, kolano', '1140sRPE, za dużo', '1,6 ttonaż −28%', 'Uwagadyspozycja 17.11']);
+  assert.deepEqual(await p.$$eval('.stats .st', a => a.map(x => x.textContent)), ['1/2ten tydzień', '5/10ból, kolano', '1140sRPE, za dużo', '1,6 ttonaż −22%', 'Uwagadyspozycja 17.11']);  // −22%: ✖ poza tonażem (15.12)
   assert.match(await p.getAttribute('.stats .st:nth-child(3)', 'title'), /ACWR 1,3/);
   // frekwencja 8 tygodni (tyg. 5–12): opuszczony tyg. 5 T2, czwartek tyg. 12 jeszcze przed klientem; 4 tygodnie bez braków
   assert.match(await p.textContent('#att .atn'), /^93%14 z 15 treningów z planu · 8 tyg\.ostatnie 4 tyg\.: 100% \(7 z 7\)$/);
@@ -674,9 +686,9 @@ test('panel: nazwa sesji (✎ przy nagłówku → trTytul, Enter zapisuje, Esc a
     const calls = [];
     const { ctx, p } = await page(calls, Object.assign({ loggedIn: true, scheme }, vp ? { vp } : {}));
     await p.goto(base + 'trener.html#k/ania/sesje'); await p.waitForSelector('details.ses[open] .kedit textarea');
-    const ses = 'details.ses:has-text("tydz. 11 · T2")';
+    const ses = 'details.ses:has-text("tydz. 11 · T2")', ren = '.sesw:has(' + ses + ') > .sren';   // ✎ obok <details>, nie w <summary>
     assert.equal(await p.$eval(ses, d => d.open), false);
-    await p.click(ses + ' .sren');                                                // ✎ otwiera sesję i pole z obecną nazwą, bez zwijania
+    await p.click(ren);                                                // ✎ otwiera sesję i pole z obecną nazwą, bez zwijania
     await p.waitForSelector(ses + '[open] .snm input:focus');
     assert.equal(await p.inputValue(ses + ' .snm input'), 'Góra');
     if (vp) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390));
@@ -689,10 +701,10 @@ test('panel: nazwa sesji (✎ przy nagłówku → trTytul, Enter zapisuje, Esc a
     assert.match(await p.textContent(ses + ' summary b'), /tydz\. 11 · T2 · Trening personalny 2$/);
     assert.equal(await p.$eval(ses, d => d.open), true);
     // Esc zamyka pole bez zapisu; za długa nazwa = komunikat serwera w polu
-    await p.click(ses + ' .sren'); await p.waitForSelector(ses + ' .snm input:focus');
+    await p.click(ren); await p.waitForSelector(ses + ' .snm input:focus');
     assert.equal(await p.inputValue(ses + ' .snm input'), 'Trening personalny 2');
     await p.keyboard.press('Escape'); await p.waitForSelector(ses + ' .snm', { state: 'detached' });
-    await p.click(ses + ' .sren'); await p.waitForSelector(ses + ' .snm input:focus');
+    await p.click(ren); await p.waitForSelector(ses + ' .snm input:focus');
     await p.$eval(ses + ' .snm input', i => { i.removeAttribute('maxlength'); });
     await p.fill(ses + ' .snm input', 'x'.repeat(41)); await p.keyboard.press('Enter');
     await p.waitForSelector(ses + ' .snm .err');
@@ -1937,6 +1949,45 @@ test('panel: asystent AI klienta (zasady w Ustawieniach, klucz i uprawnienia kli
   await ctx.close();
 });
 
+test('panel: Filmy → Raport z filmu (kontrole powtórzeń z toru, szkic AI do komentarza, tabela do wniosków)', async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls, { loggedIn: true, vp: { width: 1180, height: 820 } });
+  await p.goto(base + 'trener.html#filmy'); await p.click('.vi'); await p.waitForSelector('.pv video'); await p.waitForSelector('#pv-tor');
+  await p.click('#pv-tor summary'); await p.waitForSelector('.torc');
+  // film testowy nie ma talerza: wynik analizy z ruchu wzorcowego (przysiad od góry, zejście ok. 1 s, 3 powtórzenia, ostatnie płytsze i z odjazdem toru)
+  await p.evaluate(() => { const pts = [], ss = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u); let T = 0;
+    const seg = (dur, f) => { for (let k = 0; k < Math.round(dur * 30); k++, T += 1 / 30) pts.push(Object.assign({ t: T }, f(k / Math.round(dur * 30)))); };
+    seg(0.3, () => ({ x: 0, y: 0 }));
+    [[0.55, 0.02], [0.55, 0.03], [0.48, 0.08]].forEach(([r, w]) => { seg(1.1, u => ({ x: w * ss(u), y: -r * ss(u) })); seg(0.3, () => ({ x: w, y: -r })); seg(0.7, u => ({ x: w * (1 - ss(u)), y: -r + r * ss(u) })); seg(0.5, () => ({ x: 0, y: 0 })); });
+    rapDraw(PUL.videos.find(v => v.file === 'film1'), '', TL.analyse(pts, '')); });
+  await p.waitForSelector('#pv-rap .rap');
+  assert.match(await p.textContent('#pv-rap summary'), /Raport z filmu · 3 powtórzenia/);
+  assert.match(await p.textContent('#pv-rap .hint'), /tempa z planu 3010/);
+  assert.equal(await p.$$eval('#pv-rap .rck li', l => l.length), 4);
+  assert.deepEqual(await p.$$eval('#pv-rap .rs', a => a.map(x => x.dataset.st)), ['bad', 'ok', 'warn', 'warn']);   // zejście, prędkość, zakres, tor
+  assert.match(await p.textContent('#pv-rap .rck'), /Za szybko.*Płycej: P3.*Ucieka od pionu/s);
+  await shot(p, 'trener-raport-filmu-jasny.png');
+  // szkic AI: liczby z raportu do serwera, tekst do pola komentarza (bez zapisu)
+  await p.click('[data-rap="ai"]'); await p.waitForSelector('#pv-rap .rat');
+  const ai = (await callsOf(calls, 'trRaportSzkic', 1))[0].args;
+  assert.deepEqual(ai.slice(0, 5), ['ania', 12, 'T1', 1, '3']);
+  assert.match(ai[5], /^Zejście \(s\): .* → Za szybko/);
+  await p.click('[data-rap="short"]'); await p.waitForFunction(() => /Krótko/.test(document.querySelector('#pv-rap .rat').textContent));
+  assert.deepEqual((await callsOf(calls, 'trRaportSzkic', 2))[1].args[6].tweak, 'krocej');
+  await p.click('[data-rap="ins"]');
+  assert.match(await p.inputValue('#kf-txt'), /^1\. Krótko\./);
+  assert.equal(calls.filter(c => c.fn === 'trKomentarzFilm').length, 0);                // klient zobaczy dopiero po „Zapisz”
+  await p.click('[data-rap="pn"]');
+  assert.match(await p.inputValue('#kf-pn-txt'), /^Raport z filmu, seria 3:\nZejście \(s\)/);
+  assert.equal(calls.filter(c => c.fn === 'trWnioskiFilm').length, 0);
+  // boje: bez raportu, tylko dopisek
+  await p.evaluate(() => { const pts = Array.from({ length: 40 }, (_, k) => ({ t: k / 30, x: 0, y: k < 30 ? 0.9 * (1 - Math.cos(Math.PI * k / 30)) / 2 : 0.9 }));
+    rapDraw(PUL.videos.find(v => v.file === 'film1'), '', TL.analyse(pts, 'R')); });
+  assert.match(await p.textContent('#pv-rap'), /tylko dla ćwiczeń siłowych/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 test('panel: Filmy → Wgraj z komputera (osoba, trening, seria, tor sztangi, wnioski, wysyłka na Dysk, postęp)', async () => {
   const calls = [];
   const { ctx, p } = await page(calls, { loggedIn: true, vbt: true });
@@ -2076,6 +2127,75 @@ test('panel: rysowanie po filmie (✎ Rysuj: linia, kąt, cofnij, zapis do Log.r
   await p.waitForFunction(() => { const c = document.querySelector('#pvc'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return false; return true; });
   await p.click('[data-pv="draw"]');
   assert.equal(await p.isVisible('#pvrt'), false); assert.equal(await p.isVisible('#pvf'), false);
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});
+
+// Omówienie filmu głosem, część 2 (8.12, docs/zmiany/2026-12-08-omowienie-panel.md): mikrofon udawany tonem z oscylatora (bez zgody i bez urządzenia)
+test('panel: omówienie filmu głosem (Omów → głos i ruchy filmu → odsłuch → wyślij; usuń zapisane; 8.12)', async () => {
+  const calls = [], errs = [], { ctx, p } = await page(calls, { loggedIn: true, vp: { width: 1180, height: 820 } });
+  p.on('pageerror', e => errs.push(e.message));
+  await ctx.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const ac = new AudioContext(), o = ac.createOscillator(), d = ac.createMediaStreamDestination(); o.connect(d); o.start(); return d.stream; }; });
+  await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('[data-vk="film1|3"]');
+  await p.click('[data-vk="film1|3"]');
+  await p.waitForFunction(() => document.querySelector('#pvv') && document.querySelector('#pvv').duration > 1);
+  assert.equal(await p.isVisible('#om-rc'), false);
+  await p.click('[data-pv="om"]');
+  await p.waitForSelector('#om-t');
+  assert.equal(await p.getAttribute('[data-pv="om"]', 'aria-pressed'), 'true');
+  assert.match(await p.textContent('[data-pv="om"]'), /Nagrywam/);
+  assert.equal(await p.isVisible('#om-rc'), true);
+  // ruchy filmu: przewinięcie suwakiem, odtwarzanie, pauza, tempo ½×
+  await p.$eval('#pvr', r => { r.value = '0.4'; r.dispatchEvent(new Event('input')); });
+  await p.waitForTimeout(350);
+  await p.click('[data-spd="0.5"]');
+  await p.click('[data-pv="play"]'); await p.waitForTimeout(400); await p.click('[data-pv="play"]');
+  // rysunek w czasie nagrania trafia do omówienia, nie do stałych rysunków filmu
+  await p.click('[data-pv="draw"]'); await p.waitForSelector('#pvrt:not([hidden]) [data-rt="line"]');
+  assert.match(await p.textContent('#pvrs'), /Nagrywasz omówienie/);
+  assert.equal(await p.getAttribute('[data-ra="save"]', 'disabled'), '');
+  await p.$eval('[data-rt="line"]', b => b.click()); await p.$eval('#pvc', c => c.scrollIntoView({ block: 'center' }));
+  const cb = await p.$eval('#pvc', c => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+  await p.mouse.move(cb.x + 0.2 * cb.w, cb.y + 0.3 * cb.h); await p.mouse.down(); await p.mouse.move(cb.x + 0.6 * cb.w, cb.y + 0.6 * cb.h, { steps: 5 }); await p.mouse.up();
+  await p.waitForFunction(() => /rysunek: linia/.test(document.querySelector('#om-l').textContent));
+  await shot(p, 'trener-filmy-omowienie-nagrywanie.png');
+  await p.waitForTimeout(300);
+  await p.click('[data-om="stop"]');
+  await p.waitForSelector('[data-om="send"]');
+  assert.equal(await p.getAttribute('[data-pv="om"]', 'aria-pressed'), 'false');
+  assert.equal(await p.isVisible('#om-rc'), false);
+  const list = await p.textContent('#pv-om .oml');
+  for (const w of [/przewinięcie do 0:00,4/, /tempo ½×/, /odtwarzanie od/, /pauza na/, /rysunek: linia/]) assert.match(list, w);
+  assert.match(await p.textContent('#pvrs'), /Wybierz narzędzie|zapisane/);                      // stałe rysunki filmu bez zmian
+  await p.click('[data-pv="draw"]');
+  await shot(p, 'trener-filmy-omowienie-odsluch.png');
+  // odsłuch z ruchami: zegar idzie, film idzie za scenariuszem
+  await p.click('[data-om="play"]');
+  await p.waitForFunction(() => /^0:0[1-9]/.test(document.querySelector('#om-pt').textContent) || /Odsłuchaj/.test(document.querySelector('[data-om="play"]').textContent), null, { timeout: 8000 });
+  if (/Zatrzymaj/.test(await p.textContent('[data-om="play"]'))) await p.click('[data-om="play"]');
+  // wysyłka: plik na Dysk (sesja resumable), potem scenariusz przy serii i linia w komentarzu
+  await p.click('[data-om="send"]');
+  await p.waitForFunction(() => /Wysłane/.test(document.querySelector('#pv-om').textContent));
+  const wg = calls.find(c => c.fn === 'trOmowienieWgraj'), om = calls.filter(c => c.fn === 'trOmowienie').pop();
+  assert.equal(wg.args[0], 'ania'); assert.match(wg.args[1].mimeType, /^audio\//); assert.ok(wg.args[1].size > 0);
+  assert.deepEqual([wg.args[1].week, wg.args[1].day, wg.args[1].order, wg.args[1].set, wg.args[1].name], [12, 'T1', 1, 3, 'Przysiad tylny']);
+  assert.match(wg.args[1].fileName, /^omowienie\.(m4a|webm|ogg)$/);
+  assert.deepEqual(om.args.slice(0, 5), ['ania', 12, 'T1', 1, 3]);
+  const o = om.args[5];
+  assert.equal(o.f, 'wgfilm'); assert.ok(o.dur > 0.8 && o.dur < 30, 'długość ' + o.dur); assert.deepEqual(om.args[6], { kom: true });
+  assert.deepEqual(o.ev.slice(0, 2).map(e => e.k), ['rate', 'pause']);
+  assert.ok(o.ev.some(e => e.k === 'draw' && e.i.k === 'line'), 'rysunek w scenariuszu');
+  assert.ok(o.ev.every((e, i) => !i || e.t >= o.ev[i - 1].t), 'ruchy po kolei');
+  assert.match(await p.inputValue('#kf-txt'), /^🎙 Omówienie 0:0\d/);
+  assert.equal(calls.filter(c => c.fn === 'trRysunki').length, 0);
+  // zapisane omówienie: usunięcie po drugim dotknięciu
+  assert.match(await p.textContent('#pv-om'), /Omówienie 0:0\d/);
+  await p.click('[data-om="del"]'); assert.match(await p.textContent('[data-om="del"]'), /Na pewno/);
+  await p.click('[data-om="del"]');
+  await p.waitForFunction(() => !document.querySelector('#pv-om').textContent.trim());
+  const del = calls.filter(c => c.fn === 'trOmowienie').pop();
+  assert.equal(del.args[5], '');
+  assert.equal(await p.inputValue('#kf-txt'), '');
   assert.deepEqual(errs, []);
   await ctx.close();
 });
@@ -2283,6 +2403,74 @@ test('panel: czytelność Dziś, Kalendarz, Klienci, karta klienta, link klienta
   assert.deepEqual([...new Set(bad)], []);
 });
 
+// Szkielet ruchu (PR 4a, prototyp): prawdziwy MediaPipe Pose z web/mp/ (pobiera tools/mp-pobierz.js) pod blokadą CSP panelu
+// ('wasm-unsafe-eval'), na syntetycznym filmie przysiadu z boku (tests/fixtures/przysiad.webm: rysowana postać, 2 powtórzenia, 4,4 s, 30 kl./s;
+// prawdziwy kąt kolana na dole 54°, tułów 43° od pionu; rysuje go tests/fixtures/przysiad-film.js).
+const PRZYSIAD = fs.readFileSync(path.join(__dirname, 'fixtures', 'przysiad.webm'));
+test('panel: szkielet ruchu przy filmie (iPad): wykresy, najniżej, przesunięcie punktu, wstawienie do komentarza', { timeout: 240000 }, async () => {
+  require('child_process').execFileSync(process.execPath, [path.join(__dirname, '..', 'tools', 'mp-pobierz.js')], { stdio: 'inherit' });
+  for (const scheme of ['light', 'dark']) {
+    const calls = [], { ctx, p } = await page(calls, { loggedIn: true, film: PRZYSIAD, scheme, touch: true, vp: scheme === 'light' ? { width: 1194, height: 834 } : { width: 834, height: 1194 } });   // iPad poziomo / pionowo
+    await p.goto(base + 'trener.html#filmy'); await p.click('[data-vk="film1|3"]'); await p.waitForSelector('.pv video');
+    await p.waitForFunction(() => document.querySelector('#pvv').duration > 4);
+    assert.equal(await p.getAttribute('[data-pv="szk"]', 'aria-pressed'), 'false');
+    await p.click('[data-pv="szk"]');                                                 // „Szkielet”: sekcja się otwiera i liczy od razu
+    await p.waitForSelector('#pv-szkb svg.skg', { timeout: 180000 });
+    assert.equal(await p.getAttribute('[data-pv="szk"]', 'aria-pressed'), 'true');
+    assert.equal(await p.$$eval('#pv-szkb svg.skg', a => a.length), 2);              // kąt kolana i tułów
+    const lows = await p.$$eval('[data-skt]', a => a.map(b => [Number(b.dataset.skt), Number(/(\d+)°/.exec(b.textContent)[1])]));
+    assert.equal(lows.length, 2, 'dwa powtórzenia: ' + JSON.stringify(lows));
+    lows.forEach(([t, k], i) => { assert.ok(Math.abs(t - (1.4 + 2 * i)) < 0.4, 'dół powtórzenia ' + (i + 1) + ' w ' + t + ' s'); assert.ok(k > 35 && k < 95, 'kolano na dole ' + k + '°'); });
+    assert.match(await p.textContent('#pv-szkb'), /ms na klatkę/);
+    // dół drugiego powtórzenia: szkielet na filmie i liczby „teraz”
+    await p.click('[data-skt]:nth-of-type(2)'); await p.waitForFunction(() => /^0:03/.test(document.querySelector('#pvt').textContent) && /teraz \d+°/.test(document.querySelector('[data-skn="knee"]').textContent));
+    assert.ok(await p.$eval('#pvs', c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n > 500; }), 'szkielet narysowany');
+    if (scheme === 'light') {
+      // „Przesuń punkt”: palcem przeciągnięte biodro w zatrzymanej klatce → poprawka, inny kąt w tej klatce
+      await p.click('[data-sk="edit"]'); assert.ok(await p.$('.pv.szkfix'));
+      const hip = await p.evaluate(() => { const S = SKL.film1, i = TL.poseAt(S.res.frames, document.querySelector('#pvv').currentTime), j = TL.poseJoints(S.res.frames[i].p, S.side), r = document.querySelector('#pvs').getBoundingClientRect();
+        return [r.left + j.h[0] * r.width, r.top + j.h[1] * r.height, S.ser.knee[i]]; });
+      const ev = (type, x, y) => p.dispatchEvent('#pvs', type, { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true });
+      await ev('pointerdown', hip[0], hip[1]); await ev('pointermove', hip[0] - 20, hip[1] - 30); await ev('pointerup', hip[0] - 20, hip[1] - 30);
+      assert.match(await p.textContent('#pv-szkb .skm'), /Poprawione: biodro w 0:0\d,\d, kolano \d+°/);
+      assert.match(await p.textContent('[data-sk="unfix"]'), /Usuń poprawki \(1\)/);
+      assert.notEqual(await p.evaluate(() => { const S = SKL.film1; return S.ser.knee[TL.poseAt(S.res.frames, document.querySelector('#pvv').currentTime)]; }), hip[2]);
+      await p.click('[data-sk="edit"]'); assert.equal(await p.$('.pv.szkfix'), null);
+    }
+    // „Wstaw do komentarza”: linia z chwilą w polu komentarza, zapis zwykłym „Zapisz”
+    await p.click('[data-sk="ins"]');
+    assert.match(await p.inputValue('#kf-txt'), /^0:0[3-5],\d kolano \d+°, tułów \d+° od pionu \(szkielet\)$/);
+    if (scheme === 'light') await shot(p, 'trener-szkielet-ipad-poziomo-jasny.png');
+    // zrzut pełnej strony zmienia na chwilę rozmiar okna, a panel rysuje wtedy odtwarzacz od nowa (film wraca na 0:00): zrzut po wstawieniu
+    if (scheme === 'dark') { await p.$eval('.pv', e => e.scrollIntoView({ block: 'start' })); await shot(p, 'trener-szkielet-ipad-pionowo-ciemny.png'); }
+    if (scheme === 'light') {
+      await p.click('#kf-save'); await p.waitForSelector('#kfw .saved');
+      assert.match(calls.find(c => c.fn === 'trKomentarzFilm').args[5], /kolano \d+°/);
+      assert.equal(calls.filter(c => /szkielet|pose/i.test(JSON.stringify(c))).length, 1, 'punkty szkieletu nie idą na serwer, tylko linia komentarza');
+      // druga seria tego ćwiczenia: porównanie z policzoną wcześniej
+      await p.click('.vxb'); await p.click('[data-vk="film2|1"]'); await p.waitForFunction(() => document.querySelector('#pvv') && document.querySelector('#pvv').duration > 4);
+      await p.click('[data-pv="szk"]'); await p.waitForSelector('#pv-szkb svg.skg', { timeout: 180000 });
+      assert.match(await p.textContent('#pv-szkb'), /Seria 3 \(policzona wcześniej w tej wizycie\): najniżej kolano \d+°/);
+      // „Na filmie” chowa szkielet (przycisk w odtwarzaczu też)
+      await p.click('[data-pv="szk"]'); assert.equal(await p.getAttribute('[data-sk="on"]', 'aria-pressed'), 'false');
+    }
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
+// film bez człowieka (syntetyczny testsrc): komunikat zamiast wykresów
+test('panel: szkielet bez sylwetki w kadrze = komunikat', { timeout: 120000 }, async () => {
+  require('child_process').execFileSync(process.execPath, [path.join(__dirname, '..', 'tools', 'mp-pobierz.js')], { stdio: 'inherit' });
+  const calls = [], { ctx, p } = await page(calls, { loggedIn: true });
+  await p.goto(base + 'trener.html#filmy'); await p.click('.vi'); await p.waitForSelector('.pv video');
+  await p.waitForFunction(() => document.querySelector('#pvv').duration > 1);
+  await p.click('[data-pv="szk"]'); await p.waitForSelector('#pv-szkb .err', { timeout: 100000 });
+  assert.match(await p.textContent('#pv-szkb .err'), /Nie znalazłem sylwetki/);
+  assert.ok(await p.$('#pv-szkb [data-sk="run"]'));
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 test('panel: autozapis szkiców w karcie przeglądarki (komentarz sesji, edytor jednostki)', async () => {
   const calls = [], { ctx, p } = await page(calls, { loggedIn: true });
   const T = 'details.ses[open] .kedit textarea';
@@ -2351,5 +2539,23 @@ test('panel: samo odświeżanie karty klienta co 60 s (bez „Przelicz”), nie 
   const k1 = n('trKlient'); await p.focus('textarea');
   await p.clock.fastForward(70000); await p.clock.runFor(6000);
   assert.equal(n('trKlient'), k1);
+  await ctx.close();
+});
+
+// czytnik ekranu (6.12, przegląd dostępności W5–W7, W17): bez przycisku w <summary>, link widoku z aria-current, bez pustych nagłówków tabel
+test('panel: czytnik ekranu (✎ poza <summary> w Sesjach, Tydzień / Miesiąc z aria-current, nagłówki tabel z nazwą)', async () => {
+  const { ctx, p } = await page([], { loggedIn: true, pkg: true, agent: true });
+  await p.goto(base + 'trener.html#k/ania/sesje'); await p.waitForSelector('details.ses');
+  assert.equal(await p.$('summary button, summary a, summary input'), null);
+  assert.ok(await p.$$eval('.sesw > .sren', b => b.length) > 1);
+  await p.goto(base + 'trener.html#kalendarz'); await p.waitForSelector('.seg a');
+  assert.equal(await p.$('.seg a[aria-pressed]'), null);
+  assert.equal(await p.textContent('.seg a[aria-current="page"]'), 'Tydzień');
+  for (const r of ['klienci', 'bloki']) {
+    await p.goto(base + 'trener.html#' + r); await p.waitForSelector('#main h1, #main h2'); await p.waitForTimeout(200);
+    assert.deepEqual(await p.$$eval('th', t => t.filter(x => !x.textContent.trim()).length), 0, r);
+  }
+  assert.ok((await p.textContent('#recalc-m')).includes('Przelicz dane teraz'));
+  assert.deepEqual(p.errors, []);
   await ctx.close();
 });

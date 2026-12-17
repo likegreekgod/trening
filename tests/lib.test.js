@@ -307,6 +307,38 @@ test('analyse: siła → MCV każdego powtórzenia, najlepsze MCV, spadek prędk
   assert.ok(o.vbtPeak >= o.vbt);
 });
 
+test('raport z filmu: zejście, spadek prędkości, zakres i tor powtórzenie po powtórzeniu (filmReport)', () => {
+  const r = L.analyse(SY.squat(), 'PS');
+  assert.equal(r.reps.length, 3);
+  // przysiad zaczyna się od zejścia: zejście przed powtórzeniem; pomiar kończy się na pauzie, więc zaniża (do 0,3 s na gładkim ruchu)
+  L.repDowns(r).forEach((d, i) => assert.ok(d <= SY.SQ_DOWN[i] && d >= SY.SQ_DOWN[i] - 0.3, `zejście ${i + 1}: ${d} vs ${SY.SQ_DOWN[i]}`));
+  assert.deepEqual(L.repDrift(r), SY.SQ_DRIFT.map(v => Math.round(v * 100)));
+  // wyciskanie z synth zaczyna od ruchu w górę: opuszczanie po powtórzeniu (0,8 s)
+  L.repDowns(L.analyse(SY.strength(), 'PS')).forEach(d => assert.ok(Math.abs(d - 0.8) <= 0.15, 'opuszczanie ' + d));
+  const rep = L.filmReport(r, { tempo: '3-0-1-0' }), c = k => rep.checks.find(x => x.k === k);
+  assert.equal(rep.n, 3);
+  assert.equal(c('down').st, 'bad'); assert.deepEqual(c('down').hi, [0, 1, 2]); assert.match(c('down').why, /plan 3 s w dół \(tempo 3010\).*poniżej 2 s/);
+  assert.equal(c('speed').st, 'ok'); assert.match(c('speed').word, /^Spadek \d+%$/);
+  assert.equal(c('depth').st, 'warn'); assert.deepEqual(c('depth').hi, [2]); assert.equal(c('depth').word, 'Płycej: P3');
+  assert.equal(c('path').st, 'warn'); assert.deepEqual(c('path').hi, [2]); assert.equal(rep.kpi.path, 7);
+  // wyciskanie leżąc: łuk „J” to norma, tor tylko jako informacja (bez „Ucieka od pionu”)
+  const arc = L.filmReport(r, { ex: 'Wyciskanie leżąc' }).checks.find(x => x.k === 'path');
+  assert.equal(arc.st, 'info'); assert.deepEqual(arc.hi, []); assert.equal(arc.word, 'Łuk „J”');
+  assert.ok(L.rapArc('Bench press') && L.rapArc('Wyciskanie na ławce skośnej') && !L.rapArc('Wyciskanie żołnierskie') && !L.rapArc('Przysiad'));
+  // tempo 1010: zejście ~1 s mieści się w planie; bez tempa = tylko informacja
+  assert.equal(L.filmReport(r, { tempo: '1010' }).checks[0].st, 'ok');
+  assert.equal(L.filmReport(r, {}).checks[0].st, 'info'); assert.equal(L.filmReport(r, {}).kpi.tempoDown, null);
+  // spadek ≥ 20% = zwróć uwagę na ostatnim powtórzeniu (synth wyciskania: ok. 25%)
+  const b = L.filmReport(L.analyse(SY.strength(), 'PS'), {}).checks.find(x => x.k === 'speed');
+  assert.equal(b.st, 'warn'); assert.deepEqual(b.hi, [2]);
+  // boje i brak powtórzeń: bez raportu
+  assert.equal(L.filmReport(L.analyse(SY.snatch(), 'R'), {}), null);
+  assert.equal(L.filmReport(null, {}), null);
+  const txt = L.filmReportTxt(rep);
+  assert.match(txt, /^Zejście \(s\): \d,\d · \d,\d · \d,\d → Za szybko/);
+  assert.equal(txt.split('\n').length, 4);
+});
+
 test('analyse / vbtOut / pathSVG: brak ruchu i rysunek', () => {
   const still = Array.from({ length: 60 }, (_, k) => ({ t: k / 30, x: 0, y: 0.01 * Math.sin(k) }));
   assert.equal(L.analyse(still, 'PS').reps.length, 0);
@@ -390,7 +422,7 @@ test('doneSets, e1rm, strengthSeries, records: siła z Logu', () => {
 test('weeklyTonnage, zoneReps, loadCalendar, readySeries: objętość i obciążenie', () => {
   const sets = L.doneSets(LOGS, PP);
   const wt = L.weeklyTonnage(sets, '2026-10-11', 3);
-  assert.deepEqual(wt, [{ week: '2026-09-21', ton: 0 }, { week: '2026-09-28', ton: 80 * 5 * 2 + 70 * 2 + 72.5 * 2 }, { week: '2026-10-05', ton: 85 * 5 + 95 }]);
+  assert.deepEqual(wt, [{ week: '2026-09-21', ton: 0 }, { week: '2026-09-28', ton: 80 * 5 * 2 + 70 * 2 }, { week: '2026-10-05', ton: 85 * 5 + 95 }]);
   // strefy: przysiad to nie grupa I (PS); 80/100 = 80% → żółty, 85% → niebieski; rwanie 70% → zielony, 95% → czerwony; spalone pominięte
   assert.deepEqual(L.zoneReps(sets), { p5: 0, p10: 2, p15: 10, p20: 5, p25: 1 });
   const cal = L.loadCalendar([{ date: '2026-09-28', rpe: 7, min: 60 }], sets, '2026-10-07', 2);
@@ -511,7 +543,7 @@ test('weekSummary: podsumowanie tygodnia w Postępie', () => {
   const w = L.weekSummary('2026-10-20', { units, plan, sets, sessions, logs, ready, notes, dates: { '7|T1': '2026-10-20' } });
   assert.deepEqual([w.end, w.week, w.units.plan, w.units.done, w.units.own], ['2026-10-26', 7, 3, 2, 1]);
   assert.deepEqual(w.sets, { done: 5, plan: 10 });
-  assert.deepEqual([w.ton, w.tonAvg], [2040, 500]);
+  assert.deepEqual([w.ton, w.tonAvg], [525 + 500 + 420, 500]);   // ✖ (FAIL) poza tonażem (15.12)
   assert.deepEqual(w.records.map(r => [r.name, r.delta, r.oly]), [['Przysiad', Math.round((L.e1rm(105, 5, 8) - L.e1rm(100, 5, 8)) * 10) / 10, false]]);
   assert.deepEqual([w.min, w.rpe, w.rpeAvg, w.feel], [135, [7, 8], 7.5, 3.5]);
   assert.deepEqual(w.pain, { place: 'kolano', v: 3, date: '2026-10-20' });
@@ -519,7 +551,7 @@ test('weekSummary: podsumowanie tygodnia w Postępie', () => {
   assert.deepEqual(w.skips, [{ name: 'Face pull', why: 'brak czasu', unit: 'T2' }]);
   assert.deepEqual([w.fails, w.notes, w.empty], [1, 1, false]);                  // spalone rwanie to nie „nieudana seria”
   const e = L.weekSummary('2026-11-02', { units, plan, sets, sessions, logs, ready, notes });
-  assert.deepEqual([e.empty, e.units.plan, e.tonAvg, e.pain, e.feel, e.records], [true, 0, Math.round((2040 + 500 + 500) / 3), null, null, []]);
+  assert.deepEqual([e.empty, e.units.plan, e.tonAvg, e.pain, e.feel, e.records], [true, 0, Math.round((1445 + 500 + 500) / 3), null, null, []]);
 });
 
 test('monthSummary: kalendarz miesiąca (wszystkie rodzaje jednostek, czas, passa, poprzedni miesiąc)', () => {
@@ -1539,6 +1571,48 @@ test('zakres powtórzeń, łatwiejsza wersja i rodzaj obciążenia (30.11.2026)'
     [true, true, false, true, false, false]);
 });
 
+test('omówienie filmu głosem (8.12): omMime, omAdd (łączenie przewinięć, limit), omState (pozycja filmu w chwili głosu), omLabel, omParse', () => {
+  assert.equal(L.omMime(m => m === 'audio/webm;codecs=opus'), 'audio/webm;codecs=opus');
+  assert.equal(L.omMime(m => /mp4/.test(m)), 'audio/mp4');                                   // Safari: AAC w MP4 przed Opus
+  assert.equal(L.omMime(() => { throw new Error('x'); }), '');
+  assert.deepEqual(['audio/mp4', 'audio/webm;codecs=opus', 'audio/ogg'].map(L.omExt), ['.m4a', '.webm', '.ogg']);
+  const ev = [];
+  L.omAdd(ev, { t: 0, k: 'rate', r: 1 }); L.omAdd(ev, { t: 0, k: 'pause', at: 1.234 });
+  [0.5, 0.6, 0.7, 0.75].forEach((t, i) => L.omAdd(ev, { t, k: 'seek', at: 2 + i }));                  // suwak: jeden ruch co 0,3 s
+  L.omAdd(ev, { t: 0.9, k: 'seek', at: 6 });
+  assert.deepEqual(ev.filter(e => e.k === 'seek'), [{ t: 0.5, k: 'seek', at: 5 }, { t: 0.9, k: 'seek', at: 6 }]);
+  assert.equal(ev[1].at, 1.23);
+  L.omAdd(ev, { t: 1, k: 'play', at: 6, r: 0.5 });
+  L.omAdd(ev, { t: 1.1, k: 'rate', r: 0.5 });                                                       // to samo tempo: bez nowego ruchu
+  L.omAdd(ev, { t: 3, k: 'rate', r: 1 });
+  L.omAdd(ev, { t: 4, k: 'draw', i: { k: 'line', c: 0, w: 4, t: 7.5, d: 1.5, p: [[0, 0], [1, 1]] } });
+  L.omAdd(ev, { t: 5, k: 'pause', at: 8 });
+  assert.deepEqual(ev.map(e => e.k), ['rate', 'pause', 'seek', 'seek', 'play', 'rate', 'draw', 'pause']);
+  assert.deepEqual(L.omState(ev, 0.2), { at: 1.23, paused: true, r: 1, items: [] });
+  assert.equal(L.omState(ev, 0.95).at, 6);
+  assert.deepEqual(L.omState(ev, 2), { at: 6.5, paused: false, r: 0.5, items: [] });             // ½×: sekunda głosu = pół sekundy filmu
+  assert.equal(L.omState(ev, 4).at, 8);                                                             // od 3 s tempo 1×: 7 + 1
+  assert.equal(L.omState(ev, 4).items.length, 1);
+  assert.deepEqual(L.omState(ev, 9), { at: 8, paused: true, r: 1, items: ev[6].i ? [ev[6].i] : [] });
+  assert.equal(L.omState(ev, 4, 7.6).at, 7.6);                                                     // koniec filmu
+  assert.ok(Math.abs(L.omState(ev, 4, 7.6, true).at - 0.4) < 1e-9);                                // pętla
+  const und = ev.concat([{ t: 6, k: 'undo' }]), clr = ev.concat([{ t: 6, k: 'seek', at: 9.5 }, { t: 6.1, k: 'clear' }]);
+  assert.equal(L.omState(und, 7).items.length, 0);
+  assert.equal(L.omState(clr, 7).items.length, 1, 'rysunek z 7,5 s (widać 1,5 s) nie jest widoczny w 9,5 s, więc „usuń z tej chwili” go nie zdejmuje');
+  const vis = ev.concat([{ t: 6, k: 'seek', at: 7.6 }, { t: 6.5, k: 'clear' }]);
+  assert.equal(L.omState(vis, 7).items.length, 0);
+  // limit ruchów
+  const full = []; for (let i = 0; i < L.OM.ev; i++) assert.ok(L.omAdd(full, { t: i, k: i % 2 ? 'pause' : 'seek', at: i }));
+  assert.equal(L.omAdd(full, { t: 1e4, k: 'pause', at: 1 }), false); assert.equal(full.length, L.OM.ev);
+  assert.deepEqual(L.omLabel({ k: 'pause', at: 12.34 }), ['pause', 'pauza na 0:12,3']);
+  assert.deepEqual(L.omLabel({ k: 'rate', r: 0.25 }), ['', 'tempo ¼×']);
+  assert.deepEqual(L.omLabel({ k: 'draw', i: { k: 'text', s: 'kolana' } }), ['edit', 'rysunek: napis „kolana”']);
+  assert.deepEqual(L.omLabel({ k: 'play', at: 61, r: 0.5 }), ['play', 'odtwarzanie od 1:01,0, ½×']);
+  assert.equal(L.omParse(''), null); assert.equal(L.omParse('{zle'), null); assert.equal(L.omParse('{"f":"a","dur":0}'), null);
+  assert.deepEqual(L.omParse('{"v":1,"f":"abc","dur":12.5,"mime":"audio/mp4","at":"2026-12-08T20:00:00Z","ev":[{"t":0,"k":"pause","at":1}]}'),
+    { f: 'abc', dur: 12.5, mime: 'audio/mp4', at: '2026-12-08T20:00:00Z', ev: [{ t: 0, k: 'pause', at: 1 }] });
+});
+
 test('rysunki trenera (30.11): rysNorm, rysAt, kąty, prosta / okrąg z odręcznej kreski, linie w komentarzach', () => {
   const n = L.rysNorm(JSON.stringify({ v: 1, items: [{ k: 'vert', t: 2.04, p: [[0.5, 0.8], [0.6, 0.7], [0, 0]] }, { k: 'circle', t: 4, d: 0, p: [[0.5, 0.5], [0.6, 0.5]] }, { k: 'pen', p: [[0.1, 0.1]] }] })).items;
   assert.deepEqual(n.map(x => [x.k, x.t, x.d, x.p.length]), [['vert', 2, 1.5, 2], ['circle', 4, 0, 2]]);
@@ -1578,6 +1652,8 @@ test('strony L/P („/str”): perSide, sidesOf, sidesTxt, tonReps, tonaż jedno
   assert.equal(L.tonReps({ powt: 8, strony: 'L10 P8' }, '10/str'), 18);   // L + P
   assert.equal(L.tonReps({ powt: 10 }, '10/str'), 20);                    // stary wpis przy „/str”: liczba na stronę
   assert.equal(L.tonReps({ powt: 5 }, '5'), 5);
+  assert.equal(L.tonReps({ powt: 3, typ: 'FAIL' }, '3'), 0);              // ✖ poza tonażem (15.12)
+  assert.equal(L.tonReps({ powt: 3, typ: 'DROP+FAIL' }, '3'), 0);
   const sets = L.doneSets([{ tydzien: 1, jednostka: 'T1', nr_cw: 1, seria: 1, kg: 20, powt: 8, strony: 'L10 P8', wykonane: 'TAK', data: '2026-11-30' }],
     [{ week: 1, day: 'T1', order: 1, name: 'Wykroki', reps: '10/str' }]);
   assert.equal(sets[0].reps, 8); assert.equal(sets[0].tr, 18);           // e1RM ze słabszej strony, tonaż z obu
@@ -1624,6 +1700,51 @@ test('grafiki w web/img: format, rozmiar ≤ 200 KB, SVG bez skryptów, animacja
     assert.doesNotMatch(s, /<script|\son[a-z]+\s*=|javascript:/i, f + ': SVG bez skryptów');
     if (/@keyframes|<animate/i.test(s)) assert.match(s, /prefers-reduced-motion/, f + ': animacja bez prefers-reduced-motion');
   }
+});
+
+// szkielet ruchu (PR 4a): syntetyczna sylwetka z boku, punkty w ułamku obrazu 1000 × 1000
+const poseLm = (knee, trunk, vis) => {               // biodro w (0,5; 0,5), udo poziomo w przód przy kolanie 90°
+  const lm = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0, visibility: 0.1 }));
+  const r = d => d * Math.PI / 180, hip = [0.5, 0.5], kneeP = [0.7, 0.5];
+  const sh = [hip[0] + 0.3 * Math.sin(r(trunk)), hip[1] - 0.3 * Math.cos(r(trunk))];
+  const a = r(knee), ank = [kneeP[0] - 0.2 * Math.cos(a), kneeP[1] + 0.2 * Math.sin(a)];   // kąt w kolanie między udem (w tył) i podudziem
+  [[11, sh], [23, hip], [25, kneeP], [27, ank], [31, [ank[0] + 0.05, ank[1]]]].forEach(([i, q]) => { lm[i] = { x: q[0], y: q[1], z: -0.1, visibility: vis === undefined ? 0.95 : vis }; lm[i + 1] = { x: q[0], y: q[1], z: 0.1, visibility: 0.3 }; });
+  return lm;
+};
+test('szkielet: punkty, strona bliżej kamery, kąty kolana i tułowia', () => {
+  assert.equal(L.poseKeep([]), null);
+  const p = L.poseKeep(poseLm(90, 30));
+  assert.equal(p.length, 10);
+  assert.deepEqual(p[2], [0.5, 0.5, 0.95, -0.1]);                      // biodro L
+  assert.equal(L.poseSide([{ t: 0, p }]), 'L');
+  const a = L.poseAngles(L.poseJoints(p, 'L'), 1000, 1000);
+  assert.equal(Math.round(a.knee), 90); assert.equal(Math.round(a.trunk), 30);
+  // strona P niewidoczna (widoczność 0,3) = bez kątów
+  assert.deepEqual(L.poseAngles(L.poseJoints(p, 'P'), 1000, 1000), { knee: null, trunk: null });
+  // poprawka rysikiem: biodro przesunięte wyżej → kąt kolana inny, punkt pewny
+  const fx = L.poseAngles(L.poseJoints(p, 'P', { h: [0.5, 0.5], s: [0.5, 0.2], k: [0.7, 0.5], a: [0.7, 0.7] }), 1000, 1000);
+  assert.deepEqual([Math.round(fx.knee), Math.round(fx.trunk)], [90, 0]);
+  // kąty w pikselach: film 1920 × 1080, punkty w ułamku nie dają tego samego kąta co kwadrat
+  const w = L.poseAngles({ h: [0, 0, 1], k: [0.1, 0, 1], a: [0.1, 0.1, 1], s: [0, -0.1, 1] }, 1920, 1080);
+  assert.equal(Math.round(w.knee), 90);
+  assert.equal(Math.round(L.poseAngles({ h: [0, 0, 1], k: [0, 0, 1], a: [0, 0, 1], s: [0.1, -0.1, 1] }, 1920, 1080).trunk), 61);
+});
+test('szkielet: seria, wygładzenie, najniższe pozycje, linia do komentarza', () => {
+  const ks = [170, 168, 150, 120, 95, 80, 82, 100, 130, 160, 171, 150, 110, 70, 90, 140, 170];
+  const fr = ks.map((k, i) => ({ t: i / 10, p: L.poseKeep(poseLm(k, 20 + (170 - k) / 4)) }));
+  fr.push({ t: 1.7, p: null });
+  const s = L.poseSeries(fr, 'L', 1000, 1000, { 5: { h: [0.5, 0.45] } });
+  assert.equal(s.length, 18); assert.equal(s[17].knee, null); assert.equal(s[5].fix, true);
+  assert.notEqual(Math.round(s[5].knee), 80);                          // biodro poprawione → inny kąt w tej klatce
+  const sm = L.poseSmooth(s, 'knee');
+  assert.equal(sm[5], s[5].knee);                                       // poprawiona klatka bez wygładzania
+  assert.equal(Math.round(sm[2]), 150);
+  const lows = L.poseLows(s.map(r => r.knee), s.map(r => r.t));
+  assert.equal(lows.length, 2); assert.equal(lows[1].i, 13); assert.equal(Math.round(lows[1].v), 70);
+  assert.equal(L.poseAt(fr, 0.52), 5); assert.equal(L.poseAt(fr, 0.56), 6); assert.equal(L.poseAt(fr, 9), -1); assert.equal(L.poseAt([], 0), -1);
+  assert.equal(L.poseLine(3.24, 78.4, 41.2), '0:03,2 kolano 78°, tułów 41° od pionu (szkielet)');
+  assert.equal(L.poseLine(3.24, 78.4, null, { set: 1, knee: 92 }), '0:03,2 kolano 78° (szkielet; seria 1 najniżej: kolano 92°)');
+  assert.equal(L.poseLine(1, null, null), '');
 });
 
 // ---------- frekwencja i tydzień bloku (3.12.2026, karta klienta w panelu) ----------

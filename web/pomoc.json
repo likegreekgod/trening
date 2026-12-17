@@ -1,6 +1,7 @@
 {
   "_": "Pomoc klienta (ekran „Pomoc” pod ? w górnym pasku, docs/wyglad.md). Tekst zwykły, **pogrubienie** w gwiazdkach. t = oba tryby, prosty / pro = dopisek tylko w tym trybie. nowe: najnowsze na górze, id nie zmieniaj (pamięć „przeczytane” w telefonie).",
   "nowe": [
+    { "id": "2026-12-15-usun-serie", "d": "2026-12-15", "h": "Zbędną serię można usunąć", "t": ["Zrobiłeś mniej serii, niż było w planie, albo zapisałeś o jedną za dużo? Dotknij **⋯** przy ćwiczeniu i wybierz **Popraw albo usuń serie**. Przy numerze serii pojawi się kosz: dotknij go dwa razy. Ostatnia seria znika z dzisiejszego treningu, trener zobaczy „skrócone do 4 z 5 serii”. Nie oznaczaj takiej serii jako nieudanej (**✕**), bo nieudana liczy się w statystykach."] },
     { "id": "2026-12-04-popraw", "d": "2026-12-04", "h": "Poprawki serii w jednym miejscu", "t": ["Pomyłka w zapisanej serii? Dotknij **⋯** przy ćwiczeniu i wybierz **Popraw zapisane serie**: pola, które da się zmienić, dostaną ramkę. Gdy kończysz trening z niezapisanymi seriami, aplikacja najpierw pokaże, co zostało."] },
     { "id": "2026-12-04-stan", "d": "2026-12-04", "h": "Widać, czy wszystko jest wysłane", "t": ["Napis w górnym pasku pokazuje godzinę ostatniego połączenia (**● 18:42**) albo ostrzeżenie, gdy zapisy czekają na zasięg. Dotknij go, żeby zobaczyć szczegóły. Nowa wersja aplikacji pyta teraz o **Odśwież**, zamiast zmieniać się po cichu."] },
     { "id": "2026-12-01-strony", "d": "2026-12-01", "h": "Lewa i prawa strona osobno",
@@ -13,7 +14,7 @@
       { "id": "seria", "h": "Jak zapisać serię", "k": "seria zapis ptaszek ✓ nieudana żółte",
         "t": ["Szare liczby w polach to plan. Zrobiłeś tak samo? Dotknij **✓**. Inaczej? Wpisz swoją liczbę, niczego nie kasujesz.",
               "Drugie dotknięcie **✓** zmienia serię w nieudaną (**✕**), trzecie czyści pole. Żółte pole znaczy, że seria czeka na zasięg i wyśle się sama.",
-              "Pomyłka w zapisanej serii? **⋯** przy ćwiczeniu → **Popraw zapisane serie**. Zmiana liczby zapisuje się od razu."],
+              "Pomyłka w zapisanej serii? **⋯** przy ćwiczeniu → **Popraw albo usuń serie**. Zmiana liczby zapisuje się od razu, kosz przy numerze usuwa serię (dwa dotknięcia)."],
         "prosty": ["Całe ćwiczenie poszło jak w planie? Dotknij **✓ Wszystko jak w planie**."],
         "pro": ["Dotknięcie numeru serii zmienia ją w drop set, a potem w nieudaną."] },
       { "id": "ocena", "h": "Jak ciężko było", "k": "ocena światła lekko średnio ciężko rpe rir",

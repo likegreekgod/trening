@@ -126,11 +126,8 @@ function ledExOne_(e, ix, simple, sug, warn, unknown) {
   const raw = String(e.cwiczenie === undefined || e.cwiczenie === null ? '' : e.cwiczenie).trim().replace(/\s+/g, ' ').slice(0, 80);
   if (!raw) return { error: 'Każde ćwiczenie potrzebuje nazwy.' };
   const hit = ix && ix.k ? ix.k[exKey_(raw)] : null, name = hit ? hit.name : raw;
-  if (!(ix && exInfo_(ix, name).found)) {
-    const p = sug ? sug(name) : [];
-    warn.push(name + ': nie ma w bazie ćwiczeń, więc brak filmu i partii' + (p.length ? '; najbliższe w bazie: ' + cwPropTxt_(p) : ''));
-    unknown.push({ cwiczenie: name, propozycje: p });
-  }
+  if (!ix) { const p = sug ? sug(name) : []; warn.push(name + ': nie ma w bazie ćwiczeń, więc brak filmu i partii' + (p.length ? '; najbliższe w bazie: ' + cwPropTxt_(p) : '')); unknown.push({ cwiczenie: name, propozycje: p }); }
+  else exWarn_(ix, name, sug, warn, unknown);                               // też składowa kompleksu „A + B” spoza bazy (15.12)
   const S = ledSets_(e.serie, simple);
   if (S.error) return { error: name + ': ' + S.error + '.' };
   const work = S.filter(x => /^\d+$/.test(x.set)).sort((a, b) => +a.set - +b.set);
@@ -200,13 +197,23 @@ function trSerieRows_(rows, list, all, simple) {
   const want = {}, order = [];
   const put = (nr, set, x) => { const k = nr + '|' + set; if (!want[k]) { want[k] = { nr: nr, set: set }; order.push(k); } Object.assign(want[k], x || {}); };
   if (all) act.forEach(r => { const n = Number(r.serie) || 0; for (let i = 1; i <= n; i++) put(Number(r.nr), String(i)); });
+  const dels = [], delOut = [];
   for (const x of [].concat(list || []).filter(Boolean)) {
     const nr = Number(x.nr), set = String(x.seria === undefined || x.seria === null ? '' : x.seria).trim().toUpperCase();
     if (!Number.isInteger(nr) || nr < 1) return { error: 'Każda seria potrzebuje numeru ćwiczenia „nr”.' };
+    if (x.usun === true) {                                                         // usunięcie serii z Logu (15.12.2026); 0 = cofnięcie pominięcia
+      if (!/^(0|[1-9]\d?|[RD][1-9]\d?)$/.test(set)) return { error: 'nr ' + nr + ': do usunięcia seria 1, 2, …, R1…, D1… albo 0 (pominięcie).' };
+      const r = act.find(p => Number(p.nr) === nr);
+      if (!r) return { error: 'Nie ma ćwiczenia nr ' + nr + ' w tej jednostce.' };
+      if (order.indexOf(nr + '|' + set) >= 0 || dels.some(d => d.order === nr && d.set === set)) return { error: 'nr ' + nr + ' seria ' + set + ': ta sama seria do zapisu i do usunięcia.' };
+      dels.push({ order: nr, set: set }); delOut.push(nr + ' ' + String(r.cwiczenie).trim() + ': usunięta seria ' + set);
+      continue;
+    }
     if (!/^([1-9]\d?|[RD][1-9]\d?)$/.test(set)) return { error: 'nr ' + nr + ': seria 1, 2, … (robocza), R1… (rozgrzewka) albo D1… (drop).' };
+    if (dels.some(d => d.order === nr && d.set === set)) return { error: 'nr ' + nr + ' seria ' + set + ': ta sama seria do zapisu i do usunięcia.' };
     put(nr, set, x);
   }
-  if (!order.length) return { error: 'Nie ma czego zapisać: podaj „serie” albo „wszystkie_wg_planu”.' };
+  if (!order.length && !dels.length) return { error: 'Nie ma czego zapisać: podaj „serie” albo „wszystkie_wg_planu”.' };
   const sets = [], out = {};
   for (const k of order) {
     const x = want[k], r = act.find(p => Number(p.nr) === x.nr);
@@ -227,7 +234,16 @@ function trSerieRows_(rows, list, all, simple) {
     sets.push(s);
     (out[x.nr] = out[x.nr] || { n: name, s: [] }).s.push(ledSetTxt_(s));
   }
-  return { sets: sets, out: Object.keys(out).map(Number).sort((a, b) => a - b).map(n => n + ' ' + out[n].n + ': ' + out[n].s.join(', ')) };
+  return { sets: sets, dels: dels, out: Object.keys(out).map(Number).sort((a, b) => a - b).map(n => n + ' ' + out[n].n + ': ' + out[n].s.join(', ')).concat(delOut) };
+}
+/** Usunięcie serii z Logu po id klient|tydzień|jednostka|nr|seria (jak deleteSet w Code.gs); wiersze od dołu. → liczba usuniętych */
+function ledLogDelete_(clientId, week, day, dels) {
+  if (!dels.length) return 0;
+  const sh = sheet_('Log', LOG_HEADERS), n = sh.getLastRow(); if (n < 2) return 0;
+  const want = {}; dels.forEach(d => { want[[clientId, week, day, d.order, d.set].join('|')] = 1; });
+  const rows = []; sh.getRange(2, 1, n - 1, 1).getValues().forEach((r, i) => { if (want[String(r[0])]) rows.push(i + 2); });
+  rows.sort((a, b) => b - a).forEach(r => sh.deleteRow(r));
+  return rows.length;
 }
 
 /**
@@ -368,7 +384,8 @@ function trSerie(id, o) {
     if (res.error) throw new Error(res.error);
     const date = ledD10_((plan[0] || {}).data) || today_();
     ledLogWrite_(c.id, week, day, date, res.sets);
-    return { week: week, day: day, name: c.name, n: res.sets.length, cwiczenia: res.out };
+    const del = ledLogDelete_(c.id, week, day, res.dels || []);
+    return { week: week, day: day, name: c.name, n: res.sets.length, del: del, cwiczenia: res.out };
   } finally { lock.releaseLock(); }
 }
 

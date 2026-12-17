@@ -3909,7 +3909,7 @@ for (const scheme of ['light', 'dark']) test(`Tryb skupienia ${scheme}: przejśc
   await touch('touchstart', 300); await touch('touchmove', 280); await touch('touchmove', 180);
   const r = await rot(); assert.match(r, /^rotate\(-\d/);                       // w lewo = obrót przeciwnie do zegara wokół „dłoni”
   assert.equal(await p.$$eval('.fx-gh', g => g.length), 1);                      // spod spodu wychyla się ćwiczenie 2
-  assert.equal(await p.$eval('.fx-gh', g => g.dataset.card + '|' + g.getAttribute('aria-hidden') + '|' + g.querySelectorAll('[id]').length), '2|true|0');
+  assert.equal(await p.$eval('.fx-gh', g => g.firstElementChild.dataset.card + '|' + g.getAttribute('aria-hidden') + '|' + g.querySelectorAll('[id]').length), '2|true|0');
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `skupienie-luk-${scheme}.png`) }); }
   await touch('touchmove', 260); await touch('touchend', 260);                     // za krótko: karta wraca, bez zmiany
   assert.deepEqual(await shown(), [1]); assert.equal(await p.$$eval('.fx-gh', g => g.length), 0); assert.equal(await rot(), '');
@@ -5545,6 +5545,32 @@ test('warstwy i pliki stylów: bez <style> w stronach aplikacji, z-index tylko z
   assert.deepEqual(bad, []);
 });
 
+// Czasy ruchu (8.12, docs/wyglad.md „Ruch”): przejścia i animacje tylko przez --t-1…--t-4 i krzywe --e-* z tokens.css,
+// najdłuższy ruch 500 ms. Własny czas mają tylko sygnały (SYGNALY: drgnięcie, mignięcie, pulsowanie) i animacja otwarcia.
+test('czasy ruchu: przejścia tylko przez --t-* z tokens.css, nic ponad 500 ms', () => {
+  const SYGNALY = ['busy', 'due', 'flash', 'intro-safe', 'need', 'nudge', 'pop'];
+  const tok = fs.readFileSync(path.join(WEB, 'tokens.css'), 'utf8');
+  const T = Object.fromEntries([...tok.matchAll(/(--t-\d):(\d+)ms;/g)].map(m => [m[1], +m[2]]));
+  assert.deepEqual(Object.keys(T), ['--t-1', '--t-2', '--t-3', '--t-4']);
+  assert.ok(Object.values(T).every(v => v <= 500), 'ruch najwyżej 500 ms');
+  assert.ok(Object.values(T).every((v, i, a) => !i || v > a[i - 1]), 'czasy rosną od --t-1');
+  for (const e of ['--e-out', '--e-in', '--e-io']) assert.match(tok, new RegExp(e + ':cubic-bezier\\('), e);
+  const bad = [];
+  for (const f of fs.readdirSync(WEB).filter(f => /\.(html|css)$/.test(f) && f !== 'tokens.css')) {
+    const src = fs.readFileSync(path.join(WEB, f), 'utf8');
+    for (const m of src.matchAll(/(transition|animation)(-duration)?:([^;}"]*)/g)) {
+      const v = m[3].trim(), name = (v.match(/^[a-z][a-z-]*/) || [''])[0];
+      if (!/\d(\.\d+)?m?s\b/.test(v) || (m[1] === 'animation' && SYGNALY.includes(name))) continue;
+      bad.push(f + ': ' + m[0]);
+    }
+    for (const m of src.matchAll(/var\((--t-\d)\)/g)) if (!(m[1] in T)) bad.push(f + ': nieznany ' + m[1]);
+  }
+  const js = fs.readFileSync(path.join(WEB, 'app.js'), 'utf8');
+  js.split('\n').forEach((l, i) => { if (/duration:\s*\d/.test(l) && !/delay: tm\./.test(l)) bad.push('app.js:' + (i + 1) + ' liczba zamiast ms(\'--t-…\')'); });
+  for (const f of ['trener.js', 'para.js']) if (/duration:\s*\d/.test(fs.readFileSync(path.join(WEB, f), 'utf8'))) bad.push(f + ': duration liczbą');
+  assert.deepEqual(bad, []);
+});
+
 // Jeden zestaw ikon (W4 przeglądu po #195): ikony tylko z web/ikony.js przez ik('nazwa'). Test pilnuje, żeby w szablonach
 // nie wracały znaki, które zestaw zastąpił, a każda użyta nazwa była w zestawie. rys.js (narzędzia rysowania) poza testem.
 test('ikony: jeden zestaw w web/ikony.js, bez dawnych znaków w szablonach', () => {
@@ -5726,6 +5752,65 @@ test('Dolne menu: przełożenie kartki w obie strony, bez ruchu przy reduced-mot
     await p.click('#nav [data-tab="trening"]'); await p.waitForSelector('#nav [data-tab="trening"][aria-current="page"]');
     await p.waitForFunction(() => !document.documentElement.dataset.flip);
     assert.deepEqual(await p.evaluate(() => window.FLIPS), motion ? ['f', 'b'] : []);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
+
+// czytnik ekranu (6.12, przegląd dostępności W8–W13): komunikaty czytane na głos, fokus wraca po oknie, etykiety od widocznego napisu
+test('Czytnik ekranu: komunikat w #say, fokus wraca na „⋯” po zamknięciu okna, etykiety dni i oceny zaczynają się od widocznego napisu', async () => {
+  const { ctx, p } = await page([]);
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
+  assert.equal(await p.getAttribute('#say', 'role'), 'status');
+  await p.evaluate(() => toast('Zapisano'));
+  await p.waitForFunction(() => document.querySelector('#say').textContent === 'Zapisano');
+  await p.focus('#umore'); await p.click('#umore'); await p.waitForSelector('#sheet:not([hidden])');
+  await p.click('#sheet [data-close]'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'umore');
+  const bad = await p.$$eval('.wk-d, .set .ef, .set .lt', bs => bs.map(b => [b.textContent.replace(/\s+/g, ' ').trim(), b.getAttribute('aria-label')])
+    .filter(([t, l]) => t && !l.toLowerCase().startsWith(t.split(' ').slice(0, 2).join(' ').toLowerCase())));
+  assert.deepEqual(bad, []);
+  assert.equal(await p.$('.wl-dots:not([role])'), null);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('Popraw albo usuń serie (15.12): kosz przy serii z planu, ostatnia = skrócenie „skrócone do 4 z 5 serii”, wcześniejsza = sam zapis', async () => {
+  const day = dayRel(0);
+  for (const [simple, scheme] of [[false, 'light'], [true, 'dark']]) {
+    const LD = { cfg: { name: 'Ola', pain: true, simple, extra: 1, scale: 'RPE' },
+      plan: [{ week: 15, day: 'S1', title: 'Siła', date: day, order: 1, name: 'Front Squat', prio: 'A', sets: 5, reps: '3', pct: null, kg: 140, rpe: 8, note: '', extra: 0, drop: 0, block: 'B3' },
+        { week: 15, day: 'S1', title: 'Siła', date: day, order: 2, name: 'Wykroki', prio: 'B', sets: 3, reps: '8', pct: null, kg: 20, rpe: '', note: '', extra: 1, drop: 0, block: 'B3' }],
+      logs: [1, 2, 3, 4, 5].map(s => ({ id: 'ola|15|S1|1|' + s, tydzien: 15, jednostka: 'S1', data: day, nr_cw: 1, cwiczenie: 'Front Squat', seria: s,
+        kg: s === 5 ? 157.5 : 140, powt: 3, rpe: s === 5 ? '' : 8, wykonane: 'TAK', typ: s === 5 ? 'FAIL' : '', zapisano: day + 'T07:0' + s + ':00.000Z' })),
+      sessions: [] };
+    const calls = []; const { ctx, p } = await page(calls, false, { data: LD, scheme });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"][data-s="5"]', { state: 'attached' });
+    if (await p.$('#fx')) await p.click('#fx-list');
+    await p.click('[data-more="1"]');
+    assert.match(await p.textContent('#sheet [data-mfix]'), /Popraw albo usuń serie/);
+    await p.click('[data-mfix]'); await p.waitForSelector('.card.fix[data-card="1"] .del.fdel');
+    assert.equal(await p.$$eval('.card.fix .set[data-k="p"] .del.fdel', a => a.length), 5);   // każda zapisana seria z planu
+    const shot = n => { if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); return p.screenshot({ path: path.join(SCREENS, 'usun-serie-' + n + '-' + (simple ? 'prosty' : 'pro') + '-' + scheme + '.png') }); } };
+    await p.$eval('.card.fix .fixb', e => e.scrollIntoView({ block: 'start' })); await p.evaluate(() => scrollBy(0, -70));
+    await shot('1-tryb');
+    await p.click('.set[data-o="1"][data-s="5"] .del'); assert.equal(await p.textContent('.set[data-o="1"][data-s="5"] .del'), 'usuń?');
+    await shot('2-usun');
+    await p.click('.set[data-o="1"][data-s="5"] .del');
+    const del = (await callsOf(calls, 'deleteSet', 1))[0], sk = (await callsOf(calls, 'logSet', 1)).find(x => String(x.set) === '0');
+    assert.deepEqual([del.order, String(del.set)], [1, '5']);
+    assert.deepEqual([sk.typ, sk.note, sk.done], ['SKIP', 'skrócone do 4 z 5 serii', false]);
+    await p.waitForSelector('.card.fix[data-card="1"]');                                     // tryb poprawek zostaje po przerysowaniu
+    assert.equal(await p.$('.set[data-o="1"][data-s="5"]'), null);
+    assert.equal(await p.$$eval('.set[data-o="1"][data-k="p"]', a => a.length), 4);
+    await p.$eval('.card.fix .fixb', e => e.scrollIntoView({ block: 'start' })); await p.evaluate(() => scrollBy(0, -70));
+    await shot('3-po');
+    // wcześniejsza seria: tylko zapis znika, wiersz zostaje pusty
+    await p.click('.set[data-o="1"][data-s="2"] .del'); await p.click('.set[data-o="1"][data-s="2"] .del');
+    const d2 = (await callsOf(calls, 'deleteSet', 2))[1];
+    assert.equal(String(d2.set), '2');
+    assert.equal(await p.$eval('.set[data-o="1"][data-s="2"]', r => r.dataset.st), '');
+    assert.equal(calls.filter(c => c.fn === 'logSet' && String(c.args[0].set) === '0').length, 1);
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }
