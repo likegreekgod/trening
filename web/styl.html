@@ -146,6 +146,12 @@
 .mv b{position:absolute;left:0;top:2px;width:20px;height:20px;border-radius:50%;background:var(--accent);transition:left var(--t) var(--e-out)}
 .mv:hover b,.mv:active b{left:calc(100% - 20px)}
 @media (prefers-reduced-motion:reduce){.mv b{transition:none}}
+  /* ładowanie panelu (18.12): kopia reguł .sk z web/trener.css */
+  .ldx{display:grid;gap:12px;--sk:color-mix(in srgb,var(--ink) 10%,transparent);--sk-hi:color-mix(in srgb,var(--ink) 4%,transparent)}
+  .ldx i{display:block;position:relative;overflow:hidden;height:14px;border-radius:var(--r-s);background:var(--sk)}
+  .ldx i::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent 10%,var(--sk-hi) 50%,transparent 90%);animation:ladowanie 2.4s ease-in-out infinite}
+  @keyframes ladowanie{to{transform:translateX(100%)}}
+  @media (prefers-reduced-motion:reduce){.ldx i::after{display:none}}
 </style>
 </head>
 <body>
@@ -362,6 +368,13 @@
       <div><i style="background:var(--view-bar)"></i><span>--view-bar · Widok klienta</span></div>
     </div>
     <p class="tip">Akcent (<code>--accent</code>, w przyciskach <code>--cta</code>) tylko na akcji głównej i na znaczniku „teraz”: dziś w pasku tygodnia, wybrana zakładka, wybrana pozycja.</p>
+  </section>
+
+  <section>
+    <h2>Ładowanie (panel)</h2>
+    <p class="lbl">Szkic ekranu zamiast napisu „Ładowanie…”: szare kreski, po których przesuwa się jaśniejszy pas</p>
+    <div class="ldx" aria-hidden="true"><i style="width:34%"></i><i style="width:62%;height:30px"></i><i style="width:80%"></i><i style="width:55%"></i></div>
+    <p class="tip">W panelu <code>ldShow(el, rodzaj)</code> i klasy <code>.sk</code> (<code>web/trener.css</code>). Zasady: <code>docs/wyglad.md</code>, „Ładowanie (panel)”.</p>
   </section>
 
   <section>

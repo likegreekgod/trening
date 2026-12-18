@@ -321,9 +321,46 @@ details.ses summary .sh{min-width:220px;display:inline-flex;align-items:center;g
 .acin{display:flex;gap:8px;align-items:flex-start}.acin textarea{flex:1;min-width:0}
 .mic{flex:none;width:44px;height:44px;border-radius:50%;border:1.5px solid var(--accent);background:var(--surface);color:var(--accent);display:grid;place-items:center;cursor:pointer;padding:0}.mic .ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 .mic.on{background:var(--accent);color:var(--on-accent);box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 25%,transparent)}.acmic{color:var(--accent);margin:4px 0 0}
-#busy{position:fixed;top:0;left:0;right:0;height:3px;background:var(--accent);transform-origin:left;animation:busy 1.2s ease-in-out infinite}
-@keyframes busy{0%{transform:scaleX(0)}50%{transform:scaleX(.7)}100%{transform:scaleX(1);opacity:0}}
+#busy{position:fixed;top:0;left:0;width:40%;z-index:calc(var(--z-pasek) + 1);height:3px;border-radius:0 3px 3px 0;background:var(--accent);animation:busy 2.4s ease-in-out infinite}
+/* odcinek jedzie spokojnie z lewej na prawą (18.12; dawniej rósł i znikał co 1,2 s, co wyglądało jak mruganie) */
+@keyframes busy{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 @media (prefers-reduced-motion:reduce){#busy{animation:none}}
+/* ładowanie (18.12): szkic ekranu ołówkiem zamiast „Ładowanie…” (trener.js ldShow); kreski w kolorze tekstu z małym kryciem, więc pasują do kartki i do tablicy */
+.ld{--sk:color-mix(in srgb,var(--ink) 10%,transparent);--sk-hi:color-mix(in srgb,var(--ink) 4%,transparent)}
+.sk{display:block;position:relative;overflow:hidden;height:14px;border-radius:var(--r-s);background:var(--sk);width:var(--w,70%)}
+.sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent 10%,var(--sk-hi) 50%,transparent 90%);animation:ladowanie 2.4s ease-in-out infinite}
+/* wolny, miękki pas (2,4 s, krycie 4%): bez mrugania, daleko od progu 3 błysków na sekundę (WCAG 2.3.1); pętla = sygnał postępu jak #busy */
+@keyframes ladowanie{to{transform:translateX(100%)}}
+.ld-dz{display:grid;gap:14px}
+.sk-d{--w:34%;height:12px}
+.sk-h1{--w:62%;height:34px;margin-bottom:6px}
+.sk-h2{--w:42%;height:24px;margin-top:14px}
+.sk-ps{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}
+.sk-p{--w:100%;height:120px;border-radius:4px;transform:rotate(-1deg)}
+.sk-p:nth-child(2){transform:rotate(1.2deg)}
+.sk-p:nth-child(3){transform:rotate(-.6deg)}
+.sk-cks{display:grid;gap:12px}
+.sk-ck{display:flex;align-items:center;gap:12px}
+.sk-ck .sk:last-child{--w:72%}
+.sk-ck:nth-child(2) .sk:last-child{--w:56%}
+.sk-ck:nth-child(3) .sk:last-child{--w:80%}
+.sk-ck:nth-child(4) .sk:last-child{--w:48%}
+.sk-bx{--w:22px;height:22px;flex:none;border-radius:3px}
+.ld-ls{display:grid;gap:14px}
+.ld-ls>.sk:nth-child(3n){--w:58%}
+.ld-ls>.sk:nth-child(3n+1){--w:84%}
+.sk-rw{display:flex;align-items:center;gap:12px}
+.sk-rw>div{flex:1;display:grid;gap:8px}
+.sk-rw:nth-child(2n)>div>.sk{--w:54%}
+.sk-rw:nth-child(3n)>div>.sk{--w:78%}
+.sk-rw>div>.sk.sk-s{--w:30%;height:10px}
+.sk-o{--w:36px;height:36px;flex:none;border-radius:50%}
+.ld-st{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.sk-n{--w:100%;height:64px;border-radius:var(--r)}
+.ld-msg{margin:4px 0 0;display:flex;justify-content:center}
+.ld-msg:empty{display:none}
+@media (prefers-reduced-motion:reduce){.sk::after{animation:none;display:none}}
+@media (max-width:767px){.ld-st{grid-template-columns:repeat(2,minmax(0,1fr))}.sk-ps{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.sk-p{height:88px}}
 /* klienci: lista, ustawienia (flagi), nowy klient */
 .kl .flags{color:var(--muted);font-size:12.5px}.kl .km{display:none}.kl tr.off td{color:var(--muted)}.kl th{white-space:normal}.kl .lk{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
 .cp{min-height:40px;border-radius:var(--r);border:1px solid var(--ink-2);background:transparent;padding:0 12px;font:600 var(--fs-2)/1.2 var(--f-body);white-space:nowrap;display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--ink-2)}

@@ -219,6 +219,13 @@ Wariant C z trzech (szkic `/mnt/project-files/powiadomienia-szkic/`, decyzja Dam
 - Pod polem dopisek `.dft` „✓ Szkic zachowany w tej karcie · 15:52” (13 px, `--muted`, pusty = schowany). Po odświeżeniu nad polem pasek `.rst` (tło `--surface-2`, kreska akcentu z lewej jak `.aiflag`) „Przywrócono …” z cichym przyciskiem „Odrzuć szkic”. Okno, które znika przy odświeżeniu (edytor jednostki), ma zamiast tego pasek `.drk` nad kalendarzem z „Wróć do edycji” (główny) i „Odrzuć”.
 - Bez okienek „Czy na pewno?”: Safari na iPhonie i iPadzie ich nie pokazuje, więc zapis idzie w czasie pisania.
 
+## Ładowanie (panel)
+
+- Czekanie na dane panelu (pierwsze wejście, karta klienta, listy, okno jednostki) to szkic ekranu ołówkiem: szare kreski i prostokąty w układzie ekranu, który się wczyta (`ldShow(el, 'dzis' | 'lista' | 'karta' | 'okno')` w `web/trener.js`, klasy `.sk` w `web/trener.css`). Na „Dziś” trzy lekko obrócone karteczki i kwadraty do odhaczania.
+- Kolor kresek = kolor tekstu z kryciem 10% (`color-mix`), więc pasuje do kartki i do tablicy bez nowych tokenów. Po kreskach powoli przesuwa się miękki, jaśniejszy pas (krycie 4%, 2,4 s, w pętli `ladowanie`, bo to wskaźnik postępu, nie przejście; test „czasy ruchu” zna go jako sygnał). Bez mrugania: zmiana jasności jest mała i wolna, daleko od progu 3 błysków na sekundę (WCAG 2.3.1). Przy `prefers-reduced-motion` pas stoi.
+- Bez napisów (Damian 18.12): „Wczytuję dane” tylko dla czytnika ekranu. Po 15 s pod szkicem sam przycisk „Odśwież stronę”.
+- Pasek `#busy` (3 px akcentu u góry) leży nad górnym paskiem telefonu (`--z-pasek` + 1).
+
 ## Szablony do planów (panel)
 
 - Okno jednostki (Kalendarz, siatka Planu) ma na dole kartę „Zapisz jako szablon” (`#kw-sz`, `.kwsz`): pole nazwy i zwykły przycisk „Zapisz szablon” (główny w oknie zostaje jeden). Ta sama nazwa = zdanie „zostanie zastąpiony”, po zapisie `.saved` z linkiem do Biblioteki.
