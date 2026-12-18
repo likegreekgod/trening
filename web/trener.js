@@ -779,7 +779,8 @@ function rysBind(v, pv, vid, st){
   const stop = RYS.stopper(vid, () => v.rysD);
   const ed = RYS.editor(cv, { time: () => vid.currentTime, items: v.rysD, gest: st, paused: () => vid.paused, pause: () => vid.pause(),
     list: () => omRec(v) ? omSt(v).items : v.rysD, onOp: (k, it) => omOp(v, k, it),
-    onChange: () => { if (!omRec(v)) { SV.ok = false; SV.err = ''; } tb(); marks(); } });
+    onChange: () => { if (!omRec(v)) { SV.ok = false; SV.err = ''; } tb(); marks(); },
+    ask: put => { SV.ask = put; tb(); const i = $('#pvrx'); if (i) i.focus(); } });
   PVK.rys = () => v.rysD; PVK.ed = ed;
   const tb = () => { tbar.hidden = !RYSON; if (!RYSON) return;
     const n = v.rysD.length, dirty = !saved() && !omRec(v), om = omRec(v);
@@ -787,7 +788,10 @@ function rysBind(v, pv, vid, st){
       : dirty ? pl(n) + ' ' + (n === 1 ? 'rysunek' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'rysunki' : 'rysunków') + ' · <b>niezapisane</b>'
       : SV.ok ? '✓ Zapisane. Klient zobaczy je na filmie, a film zatrzyma się na każdym.'
       : n ? pl(n) + ' zapisane · klient je widzi' : 'Wybierz narzędzie i rysuj po klatce.';
-    tbar.innerHTML = '<div class="rr"><div class="rt" role="group" aria-label="Narzędzie">' + RYS.TOOLS.map(x => '<button class="ib" type="button" data-rt="' + x[0] + '" aria-pressed="' + (ed.tool === x[0]) + '" title="' + esc(x[2]) + '" aria-label="' + esc(x[2]) + '">' + x[1] + '</button>').join('') + '</div>' +
+    const rx0 = $('#pvrx'), rxv = rx0 ? rx0.value : '';                  // przerysowanie paska nie gubi wpisanego napisu
+    tbar.innerHTML = (SV.ask ? '<div class="rr rx"><label><span class="vh">Napis na filmie</span><input id="pvrx" maxlength="80" autocomplete="off" placeholder="Napis na filmie (do 80 znaków)"></label>' +
+      '<button class="b" type="button" data-rx="ok">Wstaw</button><button class="b q" type="button" data-rx="no">Anuluj</button></div>' : '') +
+      '<div class="rr"><div class="rt" role="group" aria-label="Narzędzie">' + RYS.TOOLS.map(x => '<button class="ib" type="button" data-rt="' + x[0] + '" aria-pressed="' + (ed.tool === x[0]) + '" title="' + esc(x[2]) + '" aria-label="' + esc(x[2]) + '">' + x[1] + '</button>').join('') + '</div>' +
       '<div class="rc" role="group" aria-label="Kolor">' + RYS.COLORS.map((c, i) => '<button type="button" data-rc="' + i + '" aria-pressed="' + (ed.color === i) + '" aria-label="' + RYS.NAMES[i] + '" title="' + RYS.NAMES[i] + '" style="--c:' + c + '"></button>').join('') + '</div></div>' +
       '<div class="rr"><div class="rd" role="group" aria-label="Jak długo widać rysunek"><button class="ib" type="button" data-rd="' + TL.RYS_D + '" aria-pressed="' + (ed.dur > 0) + '">' + pl(TL.RYS_D) + ' s</button><button class="ib" type="button" data-rd="0" aria-pressed="' + (ed.dur === 0) + '">do końca</button></div>' +
       '<button class="ib" type="button" data-ra="undo" aria-label="Cofnij" title="Cofnij (stuknij dwoma palcami)">' + ik('undo') + '</button><button class="ib" type="button" data-ra="redo" aria-label="Ponów" title="Ponów (stuknij trzema palcami)">' + ik('redo') + '</button>' +
@@ -795,6 +799,9 @@ function rysBind(v, pv, vid, st){
       '<button class="b p" type="button" data-ra="save"' + (dirty && !SV.busy ? '' : ' disabled') + '>Zapisz rysunki</button></div>' +
       '<p class="hint" id="pvrs" role="status">' + msg + '</p>' +
       '<p class="hint">' + (RYS.penSeen ? 'Rysik rysuje, palec przewija i powiększa. ' : 'Rysuj rysikiem, myszą albo palcem. ') + 'Dwa palce stuknięciem = cofnij, trzy = ponów. Narysuj i przytrzymaj = prosta albo okrąg. Kąt: stuknij 3 punkty (np. bark, biodro, kolano), „od pionu”: 2 punkty.</p>';
+    const rx = ok => { const f = SV.ask, i = $('#pvrx'); SV.ask = null; if (ok && f && i) f(i.value); tb(); };
+    tbar.querySelectorAll('[data-rx]').forEach(b => b.onclick = () => rx(b.dataset.rx === 'ok'));
+    const rxi = $('#pvrx'); if (rxi && rxv) rxi.value = rxv; if (rxi) rxi.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); rx(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); rx(false); } };
     tbar.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { ed.tool = b.dataset.rt; tb(); });
     tbar.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { ed.color = +b.dataset.rc; tb(); });
     tbar.querySelectorAll('[data-rd]').forEach(b => b.onclick = () => { ed.dur = +b.dataset.rd; tb(); });

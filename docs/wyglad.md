@@ -185,8 +185,18 @@ Sekcja „Szkielet: kąt kolana i tułowia” pod odtwarzaczem, jak „Tor sztan
 
 - Górny pasek aplikacji ma jeden napis stanu `#sync` (`setSync(stan)` w `web/app.js`): na bieżąco „● 18:42” (godzina ostatniego połączenia; od 768 px „● Na bieżąco · 18:42”, `.syl`), „wczytuję…” (ikona `again`), „zapisuję…”. Ostrzeżenie to pigułka `.warn` > `.sp` z ikoną `warn` (przycisk dalej 44 px wysokości) (obrys `--warn`, tło `--warn` 22%): „2 zapisy czekają”, „Bez sieci · dane z 18:40” (`navigator.onLine` = false), „Brak połączenia · …” (sieć jest, serwer nie odpowiada na fetch), „Błąd serwera · …”. Nigdy wersaliki i nigdy wygląd przycisku głównego, bo to stan, nie akcja.
 - Dotknięcie napisu otwiera okno „Połączenie” (`openConn`): co się dzieje jednym zdaniem, godzina danych z serwera, kolejka, numer wersji, „Spróbuj teraz” / „Odśwież teraz”.
-- Nowa wersja (`sw.js` czeka, wzorzec „prompt for reload”): pasek `#nv` nad dolnym menu, warstwa `--z-menu`, z „Odśwież” (główny) i ✕; schowany przy otwartej klawiaturze. Numer wersji jest na końcu Pomocy (`.ver`). `docs/zmiany/2026-12-04-stan-polaczenia.md`.
+- Nowa wersja (`sw.js` czeka, wzorzec „prompt for reload”): pasek `#nv` nad dolnym menu (od 18.12 fiszka, „Powiadomienia”), warstwa `--z-menu`, z „Odśwież” i ✕; schowany przy otwartej klawiaturze. Numer wersji jest na końcu Pomocy (`.ver`). `docs/zmiany/2026-12-04-stan-polaczenia.md`.
 - Panel: w menu po lewej dwie godziny, „odświeżone 23:58” (ostatnie pobranie pulpitu) i „podsumowania z 06:10 · przelicz”.
+
+## Powiadomienia (18.12)
+
+Wariant C z trzech (szkic `/mnt/project-files/powiadomienia-szkic/`, decyzja Damiana 18.12): krótki komunikat to **fiszka przy menu**, nie ciemny dymek.
+- `#toast` (`toast()` w `web/app.js`): fiszka `--flag-a` z `--flag-ink`, zaokrąglona tylko u góry (10 px jak zakładki menu), cień zakładki, przyklejona do górnej krawędzi dolnego menu, wyśrodkowana, tekst `--fs-4` pogrubiony; w ciemnym motywie przyciemniona jak wybrana fiszka menu. `pointer-events: none`: nie łapie dotknięć, więc nie blokuje przycisków pod spodem. W czasie przerwy leży na pasku przerwy.
+- `#nv` (nowa wersja): ta sama fiszka z „Odśwież” odwróconym (`--flag-ink` na tle, napis `--flag-a`) i cichym ✕. `#pban` w parze: ta sama fiszka, ale zwisa spod zakładek osób (zaokrąglona u dołu).
+- Koniec przerwy nie ma osobnego komunikatu: pasek przerwy (`#rest.done`, `restDone`) zostaje 3 s z napisem „Koniec przerwy” i następną serią („Seria 3 · 110 kg × 5”, po ostatniej serii „Dalej: …”, w obwodzie „Runda n”), pasek pełny `--flag-a`, bez przycisków.
+- Mignięcie przy końcu przerwy, EMOM i stoperze (`flash()`): jedno łagodne rozjaśnienie (krycie do 25%, narasta i gaśnie przez 1,2 s), nie trzy błyski; przy `prefers-reduced-motion` bez rozjaśnienia. Powód: bezpieczeństwo przy padaczce światłoczułej (WCAG 2.3.1, najwyżej 3 błyski na sekundę; dawne 2 błyski/s na cały ekran przy kryciu 75% mieściły się w limicie, ale były za ostre).
+- Panel: bez okienek przeglądarki (`prompt`, `alert`, `confirm`); napis na filmie wpisuje się w polu paska narzędzi rysowania (`#pvrx`, Enter = wstaw, Esc = anuluj; `RYS.editor` z `ask`).
+- Powiadomienie systemowe w tle (`notifyBg`) wygląda jak w telefonie, tego nie zmieniamy.
 
 ## Poprawki i bezpieczne zakończenie
 

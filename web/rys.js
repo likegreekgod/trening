@@ -129,8 +129,9 @@
         d.p.push(q); if (d.p.length === 3) commit(d); else draw(); return;
       }
       if (S.tool === 'text') {
-        const s = (root.prompt ? root.prompt('Napis na filmie (do 80 znaków):', '') : '') || '';
-        if (s.trim()) commit(Object.assign(fresh('text', [q]), { s: s.trim().slice(0, 80) })); return;
+        // napis (18.12): o.ask(put) = pole w pasku narzędzi panelu zamiast okienka przeglądarki; bez o.ask jak dawniej prompt
+        const put = s => { s = String(s || '').trim(); if (s) commit(Object.assign(fresh('text', [q]), { s: s.slice(0, 80) })); };
+        if (o.ask) o.ask(put); else put(root.prompt ? root.prompt('Napis na filmie (do 80 znaków):', '') : ''); return;
       }
       S.draft = null;
       cur = { id: e.pointerId, it: fresh(S.tool, S.tool === 'pen' || S.tool === 'hl' ? [pr === undefined ? q : q.concat(pr)] : [q, q]) };
