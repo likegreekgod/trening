@@ -5597,7 +5597,7 @@ test('warstwy i pliki stylów: bez <style> w stronach aplikacji, z-index tylko z
 // Czasy ruchu (8.12, docs/wyglad.md „Ruch”): przejścia i animacje tylko przez --t-1…--t-4 i krzywe --e-* z tokens.css,
 // najdłuższy ruch 500 ms. Własny czas mają tylko sygnały (SYGNALY: drgnięcie, mignięcie, pulsowanie) i animacja otwarcia.
 test('czasy ruchu: przejścia tylko przez --t-* z tokens.css, nic ponad 500 ms', () => {
-  const SYGNALY = ['busy', 'due', 'flash', 'intro-safe', 'need', 'nudge', 'pop'];
+  const SYGNALY = ['busy', 'due', 'flash', 'intro-safe', 'ladowanie', 'need', 'nudge', 'pop'];   // ladowanie = pas po szkicu ładowania panelu (pętla jak busy)
   const tok = fs.readFileSync(path.join(WEB, 'tokens.css'), 'utf8');
   const T = Object.fromEntries([...tok.matchAll(/(--t-\d):(\d+)ms;/g)].map(m => [m[1], +m[2]]));
   assert.deepEqual(Object.keys(T), ['--t-1', '--t-2', '--t-3', '--t-4']);

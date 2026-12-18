@@ -69,10 +69,10 @@ async function start(){
 /** „Mój trening”: klucz własnego planu trenera na jego urządzeniu (tr_own; aplikacja wraca do niego zamiast do ostatnio otwartego linku klienta) */
 function ownSync(ja){ try { if (ja && ja.key) localStorage.setItem('tr_own', ja.key); else localStorage.removeItem('tr_own'); } catch (e) {} }
 /* ---------- ładowanie (18.12.2026, docs/zmiany/2026-12-18-ladowanie-panelu.md) ----------
-   Zamiast „Ładowanie…” szkic ekranu ołówkiem (szare kreski w układzie ekranu, przesuwa się po nich jaśniejszy pas)
-   i zdanie o stanie: po LD_SLOW arkusz „odpowiada wolniej”, po LD_STUCK przycisk „Odśwież stronę”. Bez ruchu przy prefers-reduced-motion. */
-const LD_SLOW = 5000, LD_STUCK = 15000;
-let LDN = 0;   // numer bieżącego ładowania: stary zegar nie zmienia napisu nowego ekranu
+   Zamiast „Ładowanie…” szkic ekranu ołówkiem: szare kreski w układzie ekranu, po których przesuwa się jaśniejszy pas (bez ruchu przy
+   prefers-reduced-motion). Bez napisów (Damian 18.12); „Wczytuję dane” tylko dla czytnika ekranu. Po LD_STUCK sam przycisk „Odśwież stronę”. */
+const LD_STUCK = 15000;
+let LDN = 0;   // numer bieżącego ładowania: stary zegar nie dokłada przycisku na nowym ekranie
 const skL = (c, n) => ('<i class="sk' + (c ? ' ' + c : '') + '"></i>').repeat(n || 1);   // długości kresek i obrót karteczek: nth-child w trener.css (bez style w szablonach)
 const LD_KIND = {
   dzis: () => '<div class="ld-dz">' + skL('sk-d') + skL('sk-h1') + '<div class="sk-ps">' + skL('sk-p', 3) + '</div>' + skL('sk-h2') + '<div class="sk-cks">' + '<div class="sk-ck"><i class="sk sk-bx"></i><i class="sk"></i></div>'.repeat(4) + '</div></div>',
@@ -83,10 +83,8 @@ const LD_KIND = {
 /** szkic ładowania w el (#main albo okno), kind = dzis | lista | karta | okno; top = to, co ma zostać nad szkicem (nagłówek ekranu) */
 function ldShow(el, kind, top){
   const n = ++LDN;
-  el.innerHTML = (top || '') + '<div class="pg ld" aria-busy="true">' + LD_KIND[kind]() + '<p class="ld-msg" role="status">Wczytuję dane…</p></div>';
-  const say = (t, b) => { const m = n === LDN && el.querySelector('.ld-msg'); if (m) m.innerHTML = esc(t) + (b ? ' <button type="button" class="b" data-reload>Odśwież stronę</button>' : ''); };
-  setTimeout(() => say('Arkusz Google odpowiada dziś wolniej niż zwykle…'), LD_SLOW);
-  setTimeout(() => say('Wciąż czekam na arkusz. Możesz poczekać albo spróbować jeszcze raz.', true), LD_STUCK);
+  el.innerHTML = (top || '') + '<div class="pg ld" aria-busy="true"><span class="vh" role="status">Wczytuję dane</span>' + LD_KIND[kind]() + '<p class="ld-msg"></p></div>';
+  setTimeout(() => { const m = n === LDN && el.querySelector('.ld-msg'); if (m) m.innerHTML = '<button type="button" class="b" data-reload>Odśwież stronę</button>'; }, LD_STUCK);
 }
 function errBox(e){ return '<div class="pg"><div class="card es"><b>Nie udało się wczytać danych</b><span class="err">' + esc(e.message) + '</span><p><button class="b" data-retry>Spróbuj ponownie</button></p></div></div>'; }
 function route(){

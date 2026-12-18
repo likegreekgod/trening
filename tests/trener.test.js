@@ -165,6 +165,7 @@ async function page(calls, opt = {}) {
     else if (st.authFail > 0) { st.authFail--; out = { ok: false, error: 'Logowanie: bilet wygasł' }; }
     else if (b.fn === 'trOdhacz') { await new Promise(res => setTimeout(res, 80));   // „Do zrobienia”: odhaczenie na serwerze (Trener.gs odhSet_)
       const a = new Set(b.args[2]); st.odh = (st.odh || []).filter(k => a.has(k) && k !== b.args[0]).concat(b.args[1] ? [b.args[0]] : []); out = { ok: true, result: { odhaczone: st.odh } }; }
+    else if (b.fn === 'trPulpit' && opt.pulWait && !st.pulDone) { st.pulDone = 1; await opt.pulWait; out = { ok: true, result: Object.assign({}, PULPIT, { odhaczone: [] }) }; }
     else if (b.fn === 'trPulpit' || b.fn === 'trPrzelicz') out = { ok: true, result: Object.assign({}, PULPIT, { odhaczone: st.odh || [] }, b.fn === 'trPrzelicz' ? { at: TODAY + 'T09:30:00.000Z' } : {}, opt.diskLow ? { dysk: { used: 13.5 * 1024 ** 3, limit: 15 * 1024 ** 3, free: 1.5 * 1024 ** 3, low: true } } : {},
       opt.queue ? { clients: PULPIT.clients.map(c => c.id === 'bartek' ? Object.assign({}, c, { queue: 2, planLeft: null, signals: c.signals.concat([{ lv: 'warn', t: 'w kolejce bez daty: zostały 2 treningi' }]) }) : c) } : {},
       opt.pkg ? { clients: PULPIT.clients.map(c => PKG[c.id] ? Object.assign({}, c, { pkg: PKG[c.id] }) : c) } : {},
@@ -352,6 +353,24 @@ const callsOf = async (calls, fn, n = 1, ms = 5000) => {
   }
 };
 const shot = async (p, name) => { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, name), fullPage: true }); };
+
+test('panel: ładowanie = szkic ekranu bez napisów, inicjały od razu, pasek postępu nad górnym paskiem (18.12)', async () => {
+  const calls = []; let go; const pulWait = new Promise(r => { go = r; });
+  const { ctx, p } = await page(calls, { loggedIn: true, pulWait, vp: { width: 390, height: 844 } });
+  await p.goto(base + 'trener.html');
+  await p.waitForSelector('.ld .sk-p');
+  assert.equal(await p.locator('#main .sk-p').count(), 3, 'trzy karteczki na „Dziś”');
+  assert.equal(await p.evaluate(() => [...document.querySelectorAll('#main *')].filter(e => !e.closest('.vh') && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())).length), 0, 'bez widocznych napisów pod szkicem');
+  assert.equal(await p.locator('.ld [role=status]').textContent(), 'Wczytuję dane');
+  assert.equal(await p.locator('#av').textContent(), 'T', 'inicjały z biletu przed danymi');
+  assert.equal(await p.evaluate(() => document.elementFromPoint(100, 1).id), 'busy', 'pasek postępu nad górnym paskiem');
+  await shot(p, 'trener-ladowanie-telefon.png');
+  go();
+  await p.waitForSelector('.r5');
+  assert.equal(await p.locator('.ld').count(), 0);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
 
 test('panel: logowanie przyciskiem Google → ekran Dziś (liczby, kto dziś trenuje, co wymaga uwagi, klienci)', async () => {
   const calls = [];
