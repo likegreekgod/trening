@@ -57,7 +57,9 @@ async function guard(p){
 async function start(){
   if (!tokenGet()) return login();
   $('#login').hidden = true; $('#app').hidden = false;
-  $('#main').innerHTML = '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  $('#av').textContent = meInit();   // inicjały od razu: bez nich w czasie ładowania był pusty biały krąg
+  const v0 = (location.hash || '#dzis').slice(1).split('/')[0];
+  ldShow($('#main'), !v0 || v0 === 'dzis' || v0 === 'pulpit' ? 'dzis' : v0 === 'k' ? 'karta' : 'lista');
   try { PUL = await guard(api('trPulpit')); PUL_T = Date.now(); } catch (e) { if (!e.auth) $('#main').innerHTML = errBox(e); return; }
   try { localStorage.setItem('tr_dev', '1'); } catch (e) {}   // to urządzenie trenera: aplikacja pokaże „Panel trenera” (zostaje po wylogowaniu)
   ownSync(PUL.ja);
@@ -66,6 +68,26 @@ async function start(){
 }
 /** „Mój trening”: klucz własnego planu trenera na jego urządzeniu (tr_own; aplikacja wraca do niego zamiast do ostatnio otwartego linku klienta) */
 function ownSync(ja){ try { if (ja && ja.key) localStorage.setItem('tr_own', ja.key); else localStorage.removeItem('tr_own'); } catch (e) {} }
+/* ---------- ładowanie (18.12.2026, docs/zmiany/2026-12-18-ladowanie-panelu.md) ----------
+   Zamiast „Ładowanie…” szkic ekranu ołówkiem (szare kreski w układzie ekranu, przesuwa się po nich jaśniejszy pas)
+   i zdanie o stanie: po LD_SLOW arkusz „odpowiada wolniej”, po LD_STUCK przycisk „Odśwież stronę”. Bez ruchu przy prefers-reduced-motion. */
+const LD_SLOW = 5000, LD_STUCK = 15000;
+let LDN = 0;   // numer bieżącego ładowania: stary zegar nie zmienia napisu nowego ekranu
+const skL = (c, n) => ('<i class="sk' + (c ? ' ' + c : '') + '"></i>').repeat(n || 1);   // długości kresek i obrót karteczek: nth-child w trener.css (bez style w szablonach)
+const LD_KIND = {
+  dzis: () => '<div class="ld-dz">' + skL('sk-d') + skL('sk-h1') + '<div class="sk-ps">' + skL('sk-p', 3) + '</div>' + skL('sk-h2') + '<div class="sk-cks">' + '<div class="sk-ck"><i class="sk sk-bx"></i><i class="sk"></i></div>'.repeat(4) + '</div></div>',
+  lista: () => '<div class="card ld-ls">' + '<div class="sk-rw"><i class="sk sk-o"></i><div><i class="sk"></i><i class="sk sk-s"></i></div></div>'.repeat(6) + '</div>',
+  karta: () => '<div class="ld-st">' + skL('sk-n', 4) + '</div>' + ('<div class="card ld-ls">' + skL('sk-h2') + skL('', 3) + '</div>').repeat(2),
+  okno: () => '<div class="ld-ls">' + skL('', 3) + '</div>'
+};
+/** szkic ładowania w el (#main albo okno), kind = dzis | lista | karta | okno; top = to, co ma zostać nad szkicem (nagłówek ekranu) */
+function ldShow(el, kind, top){
+  const n = ++LDN;
+  el.innerHTML = (top || '') + '<div class="pg ld" aria-busy="true">' + LD_KIND[kind]() + '<p class="ld-msg" role="status">Wczytuję dane…</p></div>';
+  const say = (t, b) => { const m = n === LDN && el.querySelector('.ld-msg'); if (m) m.innerHTML = esc(t) + (b ? ' <button type="button" class="b" data-reload>Odśwież stronę</button>' : ''); };
+  setTimeout(() => say('Arkusz Google odpowiada dziś wolniej niż zwykle…'), LD_SLOW);
+  setTimeout(() => say('Wciąż czekam na arkusz. Możesz poczekać albo spróbować jeszcze raz.', true), LD_STUCK);
+}
 function errBox(e){ return '<div class="pg"><div class="card es"><b>Nie udało się wczytać danych</b><span class="err">' + esc(e.message) + '</span><p><button class="b" data-retry>Spróbuj ponownie</button></p></div></div>'; }
 function route(){
   if (!PUL) return;
@@ -123,6 +145,7 @@ window.addEventListener('hashchange', () => { route(); scrollLockSync(); window.
 document.addEventListener('click', e => {
   const r = e.target.closest('tr.row[data-k]'); if (r && !e.target.closest('a,button')) location.hash = '#k/' + encodeURIComponent(r.dataset.k);
   if (e.target.closest('[data-retry]')) start();
+  if (e.target.closest('[data-reload]')) location.reload();
 });
 async function recalc(){ try { PUL = await guard(api('trPrzelicz')); PUL_T = Date.now(); if ('ja' in PUL) ownSync(PUL.ja); Object.keys(CK).forEach(k => delete CK[k]); Object.keys(KAL).forEach(k => delete KAL[k]); PKA = null; SZ = null; route(); } catch (e) { if (!e.auth) alertBox(e); } }
 // Samo odświeżanie (3.12.2026, docs/zmiany/2026-12-03-odswiezanie.md): Dziś, Klienci i karta klienta co 60 s i po powrocie do karty
@@ -1210,7 +1233,7 @@ const MIES = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lip
 const miesTxt = m => MIES[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4);
 async function renderProwadzone(mies){
   const k = mies || '_';
-  if (!PRW[k]) { $('#main').innerHTML = head('Panel trenera', 'Prowadzone treningi') + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  if (!PRW[k]) { ldShow($('#main'), 'lista', head('Panel trenera', 'Prowadzone treningi'));
     try { PRW[k] = await guard(api('trProwadzone', mies)); } catch (e) { if (!e.auth) $('#main').innerHTML = head('Panel trenera', 'Prowadzone treningi') + errBox(e); return; }
     if (!onPrw()) return; }
   const r = PRW[k];
@@ -1237,7 +1260,7 @@ async function renderProwadzone(mies){
 let CW = null, CWD = {}, CWM = { busy: '', ok: {}, err: {}, chk: false, chkErr: '' }, CWQ = '';   // lista, szkice linków, stan zapisu; tylko w pamięci strony
 const cwOkUrl = u => /^https?:\/\/[^\s"<>]+$/i.test(u) && u.length <= 500;
 async function renderCwiczenia(){
-  if (!CW) { $('#main').innerHTML = head('Panel trenera', 'Ćwiczenia') + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  if (!CW) { ldShow($('#main'), 'lista', head('Panel trenera', 'Ćwiczenia'));
     try { CW = await guard(api('trCwiczenia')); } catch (e) { if (!e.auth) $('#main').innerHTML = head('Panel trenera', 'Ćwiczenia') + errBox(e); return; }
     if (!onCw()) return; }
   cwDraw();
@@ -1303,7 +1326,7 @@ let SZ = null, SZE = null, SZM = { busy: '', ok: '', err: '', del: '' };
 const SZ_MAXEX = 20, szOn = () => location.hash.startsWith('#biblioteka/szablony');
 const szRow = () => ({ name: '', sets: 3, reps: '8', circuit: '' });
 async function renderSzablony(){
-  if (!SZ) { $('#main').innerHTML = head('Biblioteka', 'Szablony') + subTabs('biblioteka', BIB_T, 'szablony', 'Biblioteka') + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  if (!SZ) { ldShow($('#main'), 'lista', head('Biblioteka', 'Szablony') + subTabs('biblioteka', BIB_T, 'szablony', 'Biblioteka'));
     try { SZ = await guard(api('trSzablony')); } catch (e) { if (!e.auth) $('#main').innerHTML = head('Biblioteka', 'Szablony') + errBox(e); return; }
     if (!szOn()) return; }
   if (!CWN) api('trCwNazwy').then(x => { CWN = x || []; const dl = $('#sz-dl'); if (dl) dl.innerHTML = szDl(); }).catch(() => { CWN = []; });
@@ -1440,7 +1463,7 @@ function szwBind(){
 let PKA = null;   // odpowiedź trPakiety, tylko w pamięci strony
 async function renderPakiety(){
   const top = head('Rozliczenia · pakiety treningów personalnych', 'Pakiety') + subTabs('rozliczenia', ROZ_T, 'pakiety', 'Rozliczenia');
-  if (!PKA) { $('#main').innerHTML = top + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  if (!PKA) { ldShow($('#main'), 'lista', top);
     try { PKA = await guard(api('trPakiety')); } catch (e) { if (!e.auth) $('#main').innerHTML = top + errBox(e); return; }
     if (!location.hash.startsWith('#rozliczenia/pakiety')) return; }
   const L = PKA.list || [], on = L.filter(x => x.on), warn = on.filter(x => pkgLv(x) !== 'lv-ok');
@@ -1466,7 +1489,7 @@ const US = [['ai', 'Asystent AI', 'klucz Claude API i zasady'], ['ja', 'Mój tre
 const usSec = () => { const s = location.hash.split('/')[1] || ''; return US.some(u => u[0] === s) ? s : 'ai'; };
 const usNav = sec => '<nav class="snav" aria-label="Ustawienia panelu">' + US.map(u => '<a href="#ustawienia/' + u[0] + '" aria-current="' + (u[0] === sec ? 'page' : 'false') + '">' + u[1] + '<small>' + u[2] + '</small></a>').join('') + '</nav>';
 async function renderUstawienia(){
-  if (!AIS) { $('#main').innerHTML = head('Panel trenera', 'Ustawienia') + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  if (!AIS) { ldShow($('#main'), 'lista', head('Panel trenera', 'Ustawienia'));
     try { [AIS, MS, DY, ZS, MJ] = await Promise.all([guard(api('trAI')), guard(api('trMail')), guard(api('trDysk')), guard(api('trZasady')), guard(api('trMojTrening'))]); ZD = null; } catch (e) { if (!e.auth) $('#main').innerHTML = head('Panel trenera', 'Ustawienia') + errBox(e); return; }
     if (!location.hash.startsWith('#ustawienia')) return; }
   const a = AIS, m = AIM, dis = m.busy ? ' disabled' : '';
@@ -1779,7 +1802,7 @@ function heatCard(){
   }).join('') + '</div><div class="legend">sRPE tygodnia względem najcięższego tygodnia tej osoby; puste = brak danych. Od ' + esc(dm(PUL.weeks[0])) + ' do ' + esc(dm(PUL.weeks[11])) + '.</div></details>';
 }
 async function renderKlienci(sub){
-  if (!KL) { $('#main').innerHTML = head('Panel trenera', 'Klienci') + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  if (!KL) { ldShow($('#main'), 'lista', head('Panel trenera', 'Klienci'));
     try { KL = await guard(api('trKlienci')); } catch (e) { if (!e.auth) $('#main').innerHTML = head('Panel trenera', 'Klienci') + errBox(e); return; }
     if (!location.hash.startsWith('#klienci')) return; }
   if (sub === 'nowy') return renderNowyKlient();
@@ -1835,7 +1858,7 @@ const ustSum = (k, s) => s === 'aplikacja' ? [k.on ? '' : 'nieaktywny', k.mode =
   : s === 'maile' ? (k.mail || k.mailKom ? [k.mail ? 'rano' : '', k.mailKom ? 'po komentarzu' : ''].filter(Boolean).join(' · ') : 'wyłączone')
   : s === 'link' && k.devs ? k.devs + ' ' + plN(k.devs, 'telefon', 'telefony', 'telefonów') : '';
 async function renderKlientUst(id){
-  if (!KL) { $('#main').innerHTML = khHtml(id, 'ustawienia') + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  if (!KL) { ldShow($('#main'), 'lista', khHtml(id, 'ustawienia'));
     try { KL = await guard(api('trKlienci')); } catch (e) { if (!e.auth) $('#main').innerHTML = khHtml(id, 'ustawienia') + errBox(e); return; }
     if (!ustOn(id)) return; }
   const k = KL.find(x => x.id === id), sec = ustSec();
@@ -2129,7 +2152,7 @@ async function renderKalendarz(a, b){
   }
   const key = from + '|' + to, hash = location.hash;
   if (!KAL[key]) {
-    $('#main').innerHTML = head('Wszyscy klienci', 'Kalendarz') + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+    ldShow($('#main'), 'lista', head('Wszyscy klienci', 'Kalendarz'));
     try { KAL[key] = await guard(api('trKalendarz', from, to)); } catch (e) { if (!e.auth) $('#main').innerHTML = errBox(e); return; }
     if (location.hash !== hash) return;
   }
@@ -2196,7 +2219,7 @@ async function kwOpen(i){
     hq('jednostka', 'okno jednostki i edycja') + '<a class="sb" href="' + kHref(u.id, u.st === 'done' ? 'sesje' : 'plan') + '">Karta klienta ›</a><button type="button" class="b kwx" data-kwx aria-label="Zamknij">' + ik('close') + '</button></header>' +
     '<div class="kwb">' + body + '</div><footer class="kwf">' + near(i - 1) + '<span class="hint hide-m">← → poprzednia / następna z kalendarza</span>' + near(i + 1) + '</footer></div>';
   if (!CK[u.id]) {
-    o.innerHTML = shell('<div class="es">Ładowanie…</div>');
+    o.innerHTML = shell('<div class="kwld"></div>'); ldShow(o.querySelector('.kwld'), 'okno');
     try { CK[u.id] = await guard(api('trKlient', u.id)); } catch (e) { if (KW && KW.i === i) o.innerHTML = shell(e.auth ? '' : '<p class="err">' + esc(e.message) + '</p>'); return; }
     if (!KW || KW.i !== i) return;
   }
@@ -2598,7 +2621,7 @@ async function renderKlient(id, tab){
   if (tab === 'ustawienia') return renderKlientUst(id);
   const c = PUL.clients.find(x => x.id === id) || { id, name: id, signals: [], load: [], week: '' };
   if (CID !== id || !CK[id]) {
-    $('#main').innerHTML = head('Klient', c.name) + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+    ldShow($('#main'), 'karta', head('Klient', c.name));
     try { CK[id] = await guard(api('trKlient', id)); } catch (e) { if (!e.auth) $('#main').innerHTML = errBox(e); return; }
     CID = id;
     if (!location.hash.startsWith('#k/' + encodeURIComponent(id))) return;
