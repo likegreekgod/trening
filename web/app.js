@@ -414,13 +414,33 @@ function startRest(ex, sec, label){
   if (REST) clearTimeout(REST.to);
   // ćwiczenie zrobione → w napisie następne niezrobione („Dalej: Farmer Carry”) zamiast zrobionego, żeby przerwa po poprzednim nie myliła
   const nx = !label && cardDone(ex.order) ? curExs().find(e => e.order !== ex.order && !cardDone(e.order)) : null;
-  REST = { end: Date.now() + total * 1000, total, pre: false, name: label || ex.name, round: label && / · (przed rundą \d+)$/.test(label) ? label.match(/ · (przed rundą \d+)$/)[1] : '', next: nx ? swName(nx) : '', last: null };
+  REST = { end: Date.now() + total * 1000, total, pre: false, name: label || ex.name, round: label && / · (przed rundą \d+)$/.test(label) ? label.match(/ · (przed rundą \d+)$/)[1] : '', next: nx ? swName(nx) : '', o: ex.order, last: null };
   REST.to = setTimeout(restTick, total * 1000 + 30);                  // pojedynczy budzik: w tle mniej przycinany niż interwał
+  clearTimeout(restDone.t); $("#rest").classList.remove("done");
   $("#rest").hidden = false; document.body.classList.add("resting");
   wake(true);
   restTick(); embRest();
 }
-function stopRest(){ if (REST) clearTimeout(REST.to); REST = null; $("#rest").hidden = true; $("#rest").classList.remove("end"); document.body.classList.remove("resting"); embRest(); }
+function stopRest(){ if (REST) clearTimeout(REST.to); clearTimeout(restDone.t); REST = null; $("#rest").hidden = true; $("#rest").classList.remove("end", "done"); document.body.classList.remove("resting"); embRest(); }
+/** co teraz (18.12): następna niezapisana seria ćwiczenia („Seria 3 · 110 kg × 5”), po ostatniej „Dalej: …”, w obwodzie runda */
+function restNow(r){
+  if (r.round) return 'Runda ' + r.round.replace(/\D+/g, '');
+  const row = [...document.querySelectorAll(`.set[data-o="${r.o}"]`)].find(x => /^[px]$/.test(x.dataset.k || '') && !x.dataset.st);
+  if (row) {
+    const v = c => { const i = row.querySelector(c); return i ? fv(i) || i.dataset.ph || '' : ''; }, kg = v('.kg'), reps = v('.reps');
+    const w = kg && reps ? (/^\d/.test(kg) ? kg + ' kg' : kg) + ' × ' + reps : '';
+    return 'Seria ' + row.dataset.s + (w ? ' · ' + w : '');
+  }
+  return r.next ? 'Dalej: ' + r.next : 'Czas na serię';
+}
+/** koniec przerwy (18.12): pasek przerwy zostaje 3 s z napisem „Koniec przerwy” i następną serią, zamiast osobnego powiadomienia */
+function restDone(r){
+  stopRest(); const el = $("#rest"), t = restNow(r);
+  el.hidden = false; el.classList.add("done"); document.body.classList.add("resting");
+  $("#rlbl").textContent = 'Koniec przerwy'; $("#rtime").textContent = t; $("#rfill").style.width = '100%';
+  const s = $('#say'); if (s) { s.textContent = ''; setTimeout(() => { s.textContent = 'Koniec przerwy. ' + t + '.'; }, 50); }
+  restDone.t = setTimeout(() => { if (!REST) { el.hidden = true; el.classList.remove("done"); document.body.classList.remove("resting"); } }, 3000);
+}
 /** napis nad zegarem przerwy (5.12): bez nazwy ćwiczenia (widać ją na ekranie); po ostatniej serii „Dalej: …”, w obwodzie numer rundy */
 function restLabel(r, last){
   if (r.next) return (last ? 'Zaraz koniec · dalej: ' : 'Dalej: ') + r.next;
@@ -429,7 +449,7 @@ function restLabel(r, last){
 function restTick(){
   if (!REST) return;
   const left = (REST.end - Date.now()) / 1000;
-  if (left <= 0) { stopRest(); embRest(true); restSignal(); toast("Koniec przerwy."); return; }
+  if (left <= 0) { const r = REST; restDone(r); embRest(true); restSignal(); return; }
   if (SG.pre && !REST.pre && left <= 10 && REST.total > 15) { REST.pre = true; vib(150); beep(1, 660, 0.12); }
   const last = left <= REST_END;                                       // ostatnie 10 s: czerwone cyfry i pasek, „Zaraz koniec”
   if (REST.last !== last) { REST.last = last; $("#rest").classList.toggle("end", last); $("#rlbl").textContent = restLabel(REST, last); }

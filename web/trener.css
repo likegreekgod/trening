@@ -201,6 +201,7 @@ svg.ch text{font:500 var(--fs-1) var(--f-mono);fill:var(--muted)}
 .pv.draw .stage{box-shadow:inset 0 0 0 2px var(--accent)}
 .pv .rtb{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
 .pv .rtb .rr{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pv .rtb .rx label{flex:1 1 220px}.pv .rtb .rx input{width:100%;min-height:44px}   /* napis na filmie w pasku zamiast okienka przeglądarki (18.12) */
 .pv .rtb .rt,.pv .rtb .rd{display:flex;gap:4px;flex-wrap:wrap}
 .pv .rtb .rt .ib{min-width:44px;font-size:18px}
 .pv .rtb .rc{display:flex;gap:6px}

@@ -583,9 +583,14 @@ test('Przerwa: start po ✓ (A 2:00, K 1:00), ±15 s, Pomiń, koniec z wibracją
   await p.click('.set[data-o="3"][data-s="1"] .ok');                             // K → 1:00
   assert.equal(await p.textContent('#rtime'), '1:00');
   await p.clock.runFor(61000);
-  assert.equal(await p.isHidden('#rest'), true);
+  assert.equal(await p.$eval('#rest', e => !e.hidden && e.classList.contains('done')), true);           // koniec: pasek zostaje 3 s z następną serią (18.12)
+  assert.equal(await p.textContent('#rlbl'), 'Koniec przerwy');
+  assert.match(await p.textContent('#rtime'), /^Seria 2\b/);
+  assert.notEqual(await p.$eval('#toast', e => e.style.display), 'block');                               // bez osobnego powiadomienia
   assert.deepEqual(await p.evaluate(() => window.__vib.filter(v => Array.isArray(v) && v.join() === '300,150,300,150,600').length), 1);   // koniec: mocny wzór wibracji
-  assert.ok(await p.evaluate(() => document.body.classList.contains('flash')));                          // i mignięcie ekranu
+  assert.ok(await p.evaluate(() => document.body.classList.contains('flash')));                          // i jedno łagodne rozjaśnienie
+  await p.clock.runFor(3100);
+  assert.equal(await p.isHidden('#rest'), true);
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });

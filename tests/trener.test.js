@@ -2128,6 +2128,14 @@ test('panel: rysowanie po filmie (✎ Rysuj: linia, kąt, cofnij, zapis do Log.r
   // cofnij i ponów
   await p.click('[data-ra="undo"]'); assert.match(await p.textContent('#pvrs'), /1 rysunek · niezapisane/);
   await p.click('[data-ra="redo"]'); assert.match(await p.textContent('#pvrs'), /2 rysunki/);
+  // napis: pole w pasku narzędzi zamiast okienka przeglądarki (18.12); Esc anuluje, Enter wstawia
+  await p.$eval('[data-rt="text"]', b => b.click()); await p.mouse.click(...at(0.3, 0.3));
+  await p.waitForSelector('#pvrx'); await p.press('#pvrx', 'Escape'); assert.equal(await p.$('#pvrx'), null);
+  assert.match(await p.textContent('#pvrs'), /2 rysunki/);
+  await p.mouse.click(...at(0.3, 0.3)); await p.fill('#pvrx', 'Kolano'); await p.press('#pvrx', 'Enter');
+  assert.equal(await p.$('#pvrx'), null); assert.match(await p.textContent('#pvrs'), /3 rysunki/);
+  await p.click('[data-ra="undo"]'); assert.match(await p.textContent('#pvrs'), /2 rysunki/);
+  await p.$eval('[data-rt="line"]', b => b.click());
   assert.equal(await p.$$eval('#pvm button.rm', a => a.length), 1);                    // jedna chwila z rysunkami na pasku
   await shot(p, 'trener-filmy-rysuj.png');
   await p.click('[data-ra="save"]'); await p.waitForFunction(() => /Zapisane/.test(document.querySelector('#pvrs').textContent));

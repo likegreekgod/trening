@@ -45,13 +45,15 @@ header #sync.warn{color:var(--bar-ink)}
 .set.fresh{box-shadow:inset 0 0 0 2px var(--accent);border-radius:var(--r)}
 .fresh-n{margin:2px 0 6px 6px;font:600 var(--fs-1)/1.3 var(--f-body);color:var(--accent)}
 /* nowa wersja aplikacji (U4): pasek nad dolnym menu, pod oknami */
-#nv{position:fixed;left:12px;right:12px;bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:var(--z-menu);display:flex;gap:8px;align-items:center;
-  max-width:520px;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--rc);padding:6px 6px 6px 14px;
-  box-shadow:0 6px 24px rgba(0,0,0,.25);font:600 15px/1.3 var(--f-body);color:var(--ink)}
+#nv{position:fixed;left:12px;right:12px;bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:var(--z-menu);display:flex;gap:8px;align-items:center;   /* fiszka przy menu jak #toast (18.12) */
+  max-width:520px;margin:0 auto;background:var(--flag-a);color:var(--flag-ink);border-radius:10px 10px 0 0;padding:6px 6px 6px 16px;
+  box-shadow:0 -2px 3px rgba(0,0,0,.25);font:700 15px/1.3 var(--f-body)}
+@media (prefers-color-scheme:dark){#nv{background:color-mix(in srgb,var(--flag-a) 92%,#000)}}
 #nv[hidden],body.resting #nv{display:none}   /* nie zasłania przerwy */
 #nv span{flex:1}
 #nv .btn{width:auto;flex:none;min-height:44px;padding:0 16px}
-#nv .ghost{width:44px;flex:none;min-height:44px;padding:0;display:inline-grid;place-items:center}
+#nv .btn.p{background:var(--flag-ink);border-color:var(--flag-ink);color:var(--flag-a)}   /* na fiszce odwrotnie: akcent zlewał się z bursztynem w ciemnym motywie */
+#nv .ghost{color:var(--flag-ink);background:transparent;border-color:transparent;width:44px;flex:none;min-height:44px;padding:0;display:inline-grid;place-items:center}
 .ver{margin:16px 0 12px;padding-top:12px;border-top:1px solid var(--line);font:500 14px/1.5 var(--f-body);color:var(--muted)}
 .ver b{color:var(--ink)}
 .sp8{height:8px}
@@ -780,8 +782,11 @@ details.hpt > summary > span{flex:1}
 .sess .fl{margin-top:10px}
 .sess .fl input{font:400 17px/1.3 var(--f-body)}
 .timebox small{color:var(--light-white);opacity:.8;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
-#toast{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--panel);color:var(--light-white);
-       border-left:4px solid var(--light-amber);padding:10px 16px;border-radius:var(--r);font-size:15px;display:none;z-index:var(--z-komunikat);max-width:calc(100% - 32px)}
+/* powiadomienie = fiszka przyklejona do dolnego menu (18.12, wariant C): jak zakładki menu, nie wisi nad przyciskami; dotyk przechodzi */
+#toast{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom,0px));margin:0 auto;width:fit-content;max-width:calc(100% - 32px);
+       background:var(--flag-a);color:var(--flag-ink);border-radius:10px 10px 0 0;box-shadow:0 -2px 3px rgba(0,0,0,.25);padding:12px 20px 14px;font:700 var(--fs-4)/1.3 var(--f-body);
+       display:none;z-index:var(--z-komunikat);pointer-events:none;text-align:center}
+@media (prefers-color-scheme:dark){#toast{filter:brightness(.92)}}   /* jak wybrana fiszka menu */
 .scale{display:grid;gap:4px;margin-top:4px}
 .scale.s5{grid-template-columns:repeat(5,1fr)}
 .scale.s11{grid-template-columns:repeat(6,1fr)}
@@ -1148,8 +1153,11 @@ a.btn{text-decoration:none}
 .rbar i{display:block;height:100%;background:var(--light-amber);width:100%}
 #rest.end .rtime{color:var(--light-red)}                                                              /* ostatnie 10 s */
 #rest.end .rbar i{background:var(--light-red)}
+#rest.done .rbar i{background:var(--flag-a)}                                                         /* koniec przerwy: pełny pasek, napis zamiast zegara (18.12) */
+#rest.done .rtime{font-size:var(--fs-6);line-height:1.15;color:var(--light-white);padding-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rest.done .rbtns{display:none}
 body.resting main{padding-bottom:calc(190px + env(safe-area-inset-bottom,0px))}
-body.resting #toast{bottom:calc(170px + env(safe-area-inset-bottom,0px))}
+body.resting #toast{bottom:calc(58px + env(safe-area-inset-bottom,0px) + 86px)}   /* fiszka na pasku przerwy */
 
 /* okno od dołu (kalkulator talerzy, później zamiana ćwiczenia i kamera) */
 /* Ekran powitalny (v80): przy pierwszym wejściu z linku od trenera, 3 kroki; ponownie z zakładki Trener (welOpen) */
@@ -1391,9 +1399,11 @@ body.emfs-on{overflow:hidden}
 .hhelp.tipring{outline:0}
 .hhelp.tipring span{outline:3px solid var(--accent);outline-offset:3px}
 .hmore.tipring{outline-offset:-3px}
-body.flash::after{content:"";position:fixed;inset:0;z-index:var(--z-blysk);pointer-events:none;background:var(--light-amber);animation:flash .5s ease-out 3}
-@keyframes flash{from{opacity:.75}to{opacity:0}}
-@media (prefers-reduced-motion: reduce){ body.flash::after{animation:flash 1.5s ease-out 1} }
+/* koniec przerwy (18.12): jedno łagodne rozjaśnienie zamiast trzech błysków (dawniej 2 błyski/s na cały ekran, krycie 75%);
+   narasta i gaśnie przez 1,2 s, krycie najwyżej 25%; przy ograniczeniu ruchu bez rozjaśnienia (zostaje pasek, dźwięk i wibracja) */
+body.flash::after{content:"";position:fixed;inset:0;z-index:var(--z-blysk);pointer-events:none;background:var(--light-amber);opacity:0;animation:flash 1.2s ease-in-out 1}
+@keyframes flash{0%,100%{opacity:0}40%{opacity:.25}}
+@media (prefers-reduced-motion: reduce){ body.flash::after{animation:none;display:none} }
 
 /* animacja otwarcia „Siła z Ruchu”: zasłona na cały ekran w kolorach marki (te same w jasnym i ciemnym motywie, tło jak ekran startowy z manifestu).
    Pokazuje ją skrypt pod znacznikiem #intro, ruch prowadzi introRun. Bezpiecznik intro-safe: gdyby skrypt nie ruszył, zasłona sama znika po 7 s. */
