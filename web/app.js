@@ -1600,10 +1600,13 @@ function renderStan(){
   };
   const rows = list.map(r => `<div class="kv st-r"><span><b>${weekday(r.day)} ${ddmm(r.day)}</b> · ${esc(r.miejsce)}${r.strona ? ' ' + esc(r.strona) : ''} <b class="st-o ${painSev(+r.ocena)}">${esc(String(r.ocena))}/10</b>${r.kontekst ? '<small> · ' + esc(ctxTxt(r.kontekst, r.cwiczenie)) + '</small>' : ''}${r.notatka ? '<small> · ' + esc(r.notatka) + '</small>' : ''}</span>
       <button type="button" class="st-del" data-del="${esc(stanKey(r.day, r.miejsce, r.strona))}" aria-label="Usuń wpis: ${esc(r.miejsce)}${r.strona ? ' ' + esc(r.strona) : ''}, ${ddmm(r.day)}">${ik('trash')}</button></div>`).join('');
+  // wiersz = miejsce, w nim strony (L / P); ocena otwiera się od razu pod swoim wierszem
+  const pick = o => { const on = SD.sel.includes(o.k); return `<button type="button" class="pl ${on ? 'on' : ''}" data-st="${esc(o.k)}" aria-pressed="${on}" aria-label="${o.k === 'inne' ? 'Inne miejsce' : esc(o.k)}">${o.side || 'Wpisz'}</button>`; };
+  const row = (name, os) => `<div class="st-w"><span>${esc(name)}</span>${os.map(pick).join('')}</div>` + os.filter(o => SD.sel.includes(o.k)).map(o => ent(o.k)).join('');
   box.innerHTML = `<section class="card stan"><div class="cn">Ból / napięcie</div>
-      <div class="sub">Możesz zapisać w dowolny dzień, także bez treningu. Zaznacz miejsca, oceń i zapisz. Trener zobaczy historię.</div>
-      <div class="pls st-pl" role="group" aria-label="Miejsce">${opts.map(o => `<button type="button" class="pl ${SD.sel.includes(o.k) ? 'on' : ''}" data-st="${esc(o.k)}" aria-pressed="${SD.sel.includes(o.k)}">${o.k === 'inne' ? 'Inne' : esc(o.k)}</button>`).join('')}</div>
-      ${SD.sel.map(ent).join('')}
+      <div class="sub">Zaznacz stronę, oceń i zapisz, także w dniu bez treningu. Trener zobaczy historię.</div>
+      <div class="st-h" aria-hidden="true"><span>Lewa</span><span>Prawa</span></div>
+      ${STAN_PLACES.map(pl => row(pl, opts.filter(o => o.place === pl))).join('')}${row('Inne miejsce', opts.filter(o => o.k === 'inne'))}
       <datalist id="st-exl">${stanExNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       ${SD.sel.length ? `<button type="button" class="btn p" id="st-save" ${ready.length ? '' : 'disabled'}>${saveTxt(ready.length)}</button>` : ''}
       <div class="st-list"><div class="lbl">Ostatnie ${STAN_DAYS} dni</div>${rows || '<p class="sub">Brak wpisów.</p>'}</div></section>`;

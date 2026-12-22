@@ -141,6 +141,11 @@ body.zs .pd-k div:first-child{border-left:0;padding-left:2px}
 body.zs .bd{background:transparent;box-shadow:inset 0 0 0 1px var(--line);border-radius:14px}
 body.zs #postep .btn:not(.p):not(.go),body.zs #dysp .btn:not(.p):not(.go){border-radius:22px}
 /* Dyspozycja: werdykt jako pasek w kolorze poziomu z lewej, „Brak pomiaru” mniejszy i szary (to nie błąd, tylko brak wpisu) */
+body.zs #dysp .cn + .sub{margin:var(--s2) 0}   /* opis nie klei się do tytułu sekcji */
+body.zs #dysp .rd-col > .btn.p + .sub{margin:var(--s3) 0 0}
+body.zs #dysp .rhist .cn{margin-bottom:var(--s2)}
+body.zs #dysp .stan .st-e .scale + .sub{margin-top:var(--s3)}
+body.zs #dysp .card .scale.s7{margin-left:0;margin-right:0}   /* karta bez bocznych odstępów: skala równo z tekstem, nadal ≥ 44 px */
 body.zs #dysp .verdict{padding-left:16px;box-shadow:inset 4px 0 0 var(--muted)}
 body.zs #dysp .verdict.lv-ok{box-shadow:inset 4px 0 0 var(--ok)}
 body.zs #dysp .verdict.lv-warn{box-shadow:inset 4px 0 0 var(--warn)}
