@@ -2693,7 +2693,9 @@ test('EMOM: odliczanie, pauza, start od rundy, cooldown, poprawka rundy w trakci
   const at = await p.textContent(F + '.ef-clk'); await p.clock.runFor(90000);
   assert.equal(await p.textContent(F + '.ef-clk'), at);
   assert.match(await p.textContent(F + '.ef-r .t'), /1 z 3/); assert.deepEqual(await a11y(p), []); await shot('pauza');
-  await p.click(F + '[data-emgo="resume"]'); assert.equal(await p.textContent(F + '.ef-clk'), at);
+  await p.click(F + '[data-emgo="resume"]');
+  const secs = t => t.split(':').reduce((a, x) => a * 60 + +x, 0), gone = secs(at) - secs(await p.textContent(F + '.ef-clk'));
+  assert.ok(gone >= 0 && gone <= 2, 'po wznowieniu od ' + at + ' ubyło ' + gone + ' s');   // zegar już biegnie, sekunda może przeskoczyć
   // przerysowanie treningu (odświeżenie danych) nie cofa ciężaru do planu
   await p.click(F + '.ef-x'); await p.evaluate(() => render());
   assert.deepEqual(await kgs(), ['65', '(65)', '(65)']);
@@ -2721,7 +2723,8 @@ test('EMOM: odliczanie, pauza, start od rundy, cooldown, poprawka rundy w trakci
   await p.mouse.click(sb.x + sb.width * 0.85, sb.y + 20); assert.match(await p.textContent(F + '.ef-r .t'), /Poprawiasz rundę 3/);
   await p.click(F + '[data-emfx="-1"]');
   // koniec rund → cooldown 1 min, runda bez oceny do dopisania, potem koniec
-  await p.clock.runFor(60500); await p.waitForSelector('#emfs.cool');
+  // 65 s, nie 60,5: zegar testu płynie też sam, a przy samym progu szybki komputer widział jeszcze (poprawne) 2:00 zamiast 1:5x
+  await p.clock.runFor(65000); await p.waitForSelector('#emfs.cool');
   assert.match(await p.textContent('#emfs'), /Runda 2 bez oceny/);
   await p.click(F + '[data-emrate="L"]'); await p.click(F + '[data-emgo="cool1"]');
   assert.match(await p.textContent(F + '.ef-clk'), /^1:5\d$/); assert.deepEqual(await a11y(p), []); await shot('cooldown');
