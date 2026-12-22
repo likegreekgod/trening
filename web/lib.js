@@ -1766,6 +1766,20 @@
     return (lo === hi ? L.fmtKg(lo) : L.fmtKg(lo) + '–' + L.fmtKg(hi)) + ' kg';
   };
 
+  /* zegar EMOM (22.12.2026): odliczanie przed startem, minuty, pauza, cooldown; wszystko z różnicy zegara, więc przeżywa tło i przeładowanie */
+  L.EMOM_PREP = [0, 5, 10, 30];                                         // s przed pierwszą minutą
+  L.EMOM_COOL = [0, 1, 3, 5];                                           // min spokojnego ruchu po ostatniej rundzie
+  /** nowy zegar: runda r (od 1) rusza za prep sekund; start = umowny początek minuty 1 (przy r > 1 w przeszłości), go = chwila ruszenia */
+  L.emomStart = (now, r, prep) => { const go = now + (prep || 0) * 1000; return { start: go - ((r || 1) - 1) * 60000, go, from: r || 1 }; };
+  /** stan zegara w chwili now: e = {start, go?, pause?: ms biegu w chwili pauzy, cool?: {end, total} (ms)} → {phase: 'prep' | 'run' | 'pause' | 'cool' | 'done', m: minuta, left: s, part: 0–1} */
+  L.emomAt = (e, now) => {
+    if (e.cool) { const left = (e.cool.end - now) / 1000; return { phase: left > 0 ? 'cool' : 'done', m: 0, left: Math.max(0, Math.ceil(left)), part: Math.min(1, Math.max(0, 1 - left * 1000 / e.cool.total)) }; }
+    const run = e.pause === undefined || e.pause === null;
+    if (run && e.go && now < e.go) return { phase: 'prep', m: e.from || 1, left: Math.ceil((e.go - now) / 1000), part: 0 };
+    const t = Math.max(0, run ? now - e.start : e.pause), s = Math.floor(t / 1000) % 60;
+    return { phase: run ? 'run' : 'pause', m: Math.floor(t / 60000) + 1, left: 60 - s, part: s / 60 };
+  };
+
   /** wzór CMJ: h = g·t²/8 (Balsalobre-Fernández i in. 2015); t w s → cm */
   L.CMJ_G = 9.81;
   L.CMJ_FPS = [30, 60, 120, 200, 240];

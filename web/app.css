@@ -1289,6 +1289,12 @@ body.resting #toast{bottom:calc(58px + env(safe-area-inset-bottom,0px) + 86px)} 
 .em-tg button{width:44px;height:44px;border-radius:var(--r);border:1px solid var(--light-off);background:transparent;color:var(--light-white);font:700 20px var(--f-mono)}
 .em-tg button:disabled{opacity:.35}
 .em-tg b{font:800 24px/1 var(--f-display);min-width:30px;text-align:center;color:var(--light-amber)}
+.em-set{display:grid;gap:8px;border-top:1px solid var(--light-off);padding-top:8px} .em-set[hidden]{display:none}
+.em-set>div{display:flex;align-items:center;gap:8px} .em-set>div>span{flex:1;font:600 var(--fs-3)/1.3 var(--f-body)}
+.em-sg{display:grid;grid-template-columns:repeat(4,minmax(52px,auto));border:1px solid var(--light-off);border-radius:var(--r);overflow:hidden}
+.em-sg button{min-height:44px;border:0;padding:0 4px;background:transparent;color:var(--light-white);font:600 var(--fs-3) var(--f-body)}
+.em-sg button+button{border-left:1px solid var(--light-off)}
+.em-sg [aria-pressed="true"]{background:var(--light-amber);color:var(--panel)}
 /* EMOM na pełnym ekranie: czytelny z odległości; jasny motyw jasny (czarne cyfry), ciemny na --panel */
 body.emfs-on{overflow:hidden}
 #emfs{position:fixed;inset:0;z-index:var(--z-pelny);display:flex;flex-direction:column;gap:14px;overflow:auto;overscroll-behavior:contain;
@@ -1302,6 +1308,13 @@ body.emfs-on{overflow:hidden}
 .ef-mn b{font:800 30px/1 var(--f-display);color:var(--ink);letter-spacing:.02em}
 .ef-clk{flex:1;display:grid;place-items:center;min-height:150px;font:800 min(42vw,40vh,220px)/.9 var(--f-display);font-variant-numeric:tabular-nums;color:var(--accent)}
 #emfs.end .ef-clk{flex:none;font-size:min(24vw,110px)}
+#emfs.cool .ef-clk{font-size:min(34vw,34vh,170px)} #emfs.pause .ef-clk{color:var(--muted)}
+.ef-r .t.c{text-align:center} .ef-r button:disabled{opacity:.35}
+.ef-nav{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px}
+.ef-nav button{height:44px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);font:700 var(--fs-5)/1 var(--f-body)} .ef-nav button:disabled{opacity:.35}
+.ef-nav .ef-seg{align-items:center;height:44px;gap:3px;cursor:pointer}
+.ef-seg i.sel{height:28px;outline:2px solid var(--ink);outline-offset:1px}
+.ef-ev [aria-pressed="true"]{outline:3px solid var(--ink);outline-offset:2px}
 .ef-bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
 .ef-bar i{display:block;height:100%;background:var(--accent)}
 .ef-seg{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:4px}
