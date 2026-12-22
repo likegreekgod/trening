@@ -229,3 +229,17 @@ test('arkusz: Claude „zapisz_serie” z usun (trSerie, 15.12) usuwa zbędną s
   assert.ok(logRow(F, LH, 'anna|2|A|1|1') && logRow(F, LH, 'anna|2|A|1|2') && logRow(F, LH, 'anna|1|A|1|1'), 'inne serie zostają');
   assert.deepEqual(plain(S.trSerie('anna', { week: 2, day: 'A', sets: [{ nr: 1, seria: '4', usun: true }] })).del, 0);   // drugi raz: nic do usunięcia
 });
+
+test('arkusz: setEmom (22.12) zmienia tryb i nazwę w Planie, a zapisane serie w Logu zostają pod tym samym id', () => {
+  const { S, F, LH } = setup();
+  const u = S.addOwnUnit(KA, { week: 2, day: 'W1', date: dayRel(0), exercises: [{ name: 'EMOM Push Jerk', sets: 3, reps: '1' }, { name: 'Pompki', sets: 3, reps: '10' }] });
+  const day = u.day || 'W1';
+  S.logSet(KA, { week: 2, day, order: 1, set: 1, name: 'EMOM Push Jerk', kg: 60, reps: '1', rpe: 7, done: true, date: dayRel(0) });
+  S.setEmom(KA, { week: 2, day, order: 1, on: true });
+  const row = () => plain(S.getData(KA)).plan.find(r => r.week === 2 && r.day === day && r.order === 1);
+  assert.deepEqual([row().name, row().mode], ['Push Jerk', 'EMOM']);
+  const l = logRow(F, LH, 'anna|2|' + day + '|1|1'); assert.deepEqual([l.cwiczenie, l.kg, l.wykonane], ['Push Jerk', 60, 'TAK']);
+  S.setEmom(KA, { week: 2, day, order: 1, on: false });
+  assert.deepEqual([row().name, row().mode || ''], ['Push Jerk', '']);
+  assert.throws(() => S.setEmom(KA, { week: 2, day: 'A', order: 1, on: true }), /własnym treningu/);
+});

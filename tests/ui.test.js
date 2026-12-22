@@ -3071,6 +3071,55 @@ test('Superserie (28.11): „⛓ Połącz z poprzednim” od razu przy jednej mo
   await ctx.close();
 });
 
+test('Skok z Biblioteki (22.12): przyciski biorą go bez ustawień w telefonie, wyjątek w telefonie ma pierwszeństwo', async () => {
+  const { ctx, p } = await page([], false, { data: Object.assign({}, PRO, { plan: PRO.plan.map(r => r.order === 1 ? Object.assign({}, r, { step: 1 }) : r) }) });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.step[data-o="1"]');
+  const t = () => p.$$eval('.step[data-o="1"] [data-d]', b => b.map(x => x.textContent));
+  assert.deepEqual(await t(), ['−2', '−1', '+1', '+2']);
+  await p.click('.step[data-o="1"] .skb'); await p.click('#sheet [data-skok="0.5"]');
+  assert.deepEqual(await t(), ['−1', '−0,5', '+0,5', '+1']);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('EMOM jako tryb (22.12): przełącznik w kreatorze, „⋯ → Zrób z tego EMOM” z zapisaną serią, nazwa „EMOM …” do poprawy, plan trenera bez opcji', async () => {
+  const calls = [], api = b => b.fn === 'getExNames' ? [['Push Jerk', '', 'nogi'], ['Power Snatch from blocks', '', 'nogi']] : null;
+  const { ctx, p } = await page(calls, false, { data: Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { own: true }) }), api });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+  await p.click('.card[data-card="1"] [data-more]'); assert.equal(await p.$('#sheet [data-memom]'), null, 'ćwiczenie z planu trenera'); await p.click('#sheet [data-close]');
+  await p.click('#nav [data-tab="plan"]'); await p.click('#own-new'); await p.waitForFunction(() => EXN.list.length > 0);
+  const add = async n => { await p.fill('#ow-q', n); await p.dispatchEvent('#ow-q', 'input'); await p.click(`#ow-res .ow-add[data-n="${n}"]`); };
+  await add('Push Jerk'); await p.fill('#ow-q', 'EMOM Power Snatch from blocks'); await p.dispatchEvent('#ow-q', 'input'); await p.click('#ow-res .ow-new'); await add('Power Snatch from blocks');
+  assert.equal(await p.$('#ow-list [data-em="1"]'), null, 'nazwa już z EMOM');
+  await p.click('#ow-list [data-em="2"]');
+  assert.equal(await p.getAttribute('#ow-list [data-em="2"]', 'aria-pressed'), 'true');
+  assert.match(await p.textContent('#ow-list .ow-it:nth-child(3)'), /rundy/);
+  assert.equal(await p.$('#ow-list [data-link="2"] >> text=Obwód'), null);
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.locator('#ow-list').screenshot({ path: path.join(SCREENS, 'emom-kreator.png') }); }
+  await p.click('#ow-save'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  assert.deepEqual((await callsOf(calls, 'addOwnUnit', 1))[0].exercises.map(e => e.mode || ''), ['', '', 'EMOM']);
+  assert.ok(await p.$('.card[data-card="3"] .emom')); assert.equal(await p.textContent('.card[data-card="3"] .rx .emb'), 'EMOM');
+  assert.equal(await p.$('.card[data-card="1"] .emom'), null);
+  // w trakcie: zapisana seria zostaje, karta dostaje zegar
+  await p.fill('.set[data-o="1"][data-s="1"] .kg', '60'); await p.click('.set[data-o="1"][data-s="1"] .lt'); await p.click('.rate [data-q="L"]'); await callsOf(calls, 'logSet', 1);
+  await p.click('.card[data-card="1"] [data-more]'); assert.match(await p.textContent('#sheet [data-memom]'), /Zrób z tego EMOM/);
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, 'emom-wiecej.png') });
+  await p.click('#sheet [data-memom]'); await p.waitForSelector('.card[data-card="1"] .emom');
+  const a = (await callsOf(calls, 'setEmom', 1))[0]; assert.deepEqual([a.order, a.on], [1, true]); assert.match(a.day, /^W\d+$/);
+  assert.equal(await p.getAttribute('.set[data-o="1"][data-s="1"]', 'data-st'), 'ok'); assert.equal(await p.inputValue('.set[data-o="1"][data-s="1"] .kg'), '60');
+  if (process.env.SCREENS !== '0') await p.locator('.card[data-card="1"]').screenshot({ path: path.join(SCREENS, 'emom-karta.png') });
+  await p.click('.card[data-card="1"] [data-more]'); assert.match(await p.textContent('#sheet [data-memom]'), /Zwykłe serie/);
+  await p.click('#sheet [data-memom]'); await p.waitForSelector('.card[data-card="1"] .emom', { state: 'detached' });
+  assert.equal((await callsOf(calls, 'setEmom', 2))[1].on, false);
+  // dawny sposób: nazwa „EMOM …” → nazwa z bazy, EMOM zostaje
+  await p.click('.card[data-card="2"] [data-more]'); assert.match(await p.textContent('#sheet [data-memom]'), /Popraw nazwę: Power Snatch from blocks/);
+  await p.click('#sheet [data-memom]'); await callsOf(calls, 'setEmom', 3);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 test('Superserie (28.11): plan trenera nie ma „Połącz z poprzednim” w „⋯”', async () => {
   const { ctx, p } = await page([]);
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');

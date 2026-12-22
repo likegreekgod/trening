@@ -12,6 +12,8 @@
   L.plural = (n, one, few, many) => n === 1 ? one : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? few : many;
   /** kg w dół do 2,5 kg */
   L.floor25 = v => Math.floor(v / 2.5) * 2.5;
+  /** w dół do skoku ćwiczenia (Ćwiczenia „skok”, 22.12.2026); bez skoku 2,5 kg */
+  L.floorTo = (v, step) => !step || step === 2.5 ? L.floor25(v) : Math.round(Math.floor(v / step + 1e-9) * step * 100) / 100;
   /** numer serii: „3” → 3, „R1” / „D2” bez zmian */
   L.setKey = s => /^\d+$/.test(String(s)) ? +s : String(s);
   /** kompleks „2+1” = 3 podniesienia; „8/str”, „10 m”, „6-8” → pierwsza liczba */
@@ -165,7 +167,7 @@
    * „Zaplanuj następną” (prowadzony trening, punkt 3c przeglądu v80, 23.11.2026): ta sama jednostka w następnym tygodniu.
    * src = ćwiczenia dzisiejszej jednostki z planu [{order, name, sets, reps, kg, rpe, prio}], done = {order: [{kg, rpe, fail}]} (serie robocze
    * i dodatkowe zapisane dziś, bez rozgrzewki i drop setów), target = ta jednostka w tyg. + 1, jeśli już jest w planie (te same pola) albo null.
-   * Same 🟢 (każda seria ≤ RPE 7,5, bez nieudanej) w A i B z liczbą kg → najcięższa dzisiejsza + 2,5 kg (w dół do 2,5); inaczej kg z planu.
+   * Same 🟢 (każda seria ≤ RPE 7,5, bez nieudanej) w A i B z liczbą kg → najcięższa dzisiejsza + skok ćwiczenia (src[].step, domyślnie 2,5 kg, w dół do skoku); inaczej kg z planu.
    * Plan z wyższym ciężarem niż propozycja zostaje. K, ćwiczenia na czas i kg słowem (BW, guma) bez zmian.
    * → [{order, torder, name, sets, reps, rpe, kg, was, today, lights, up}]
    */
@@ -180,7 +182,7 @@
       const rr = L.repRange(base.reps), top = rr && sets.length > 0 && sets.every(x => !x.fail && +x.reps >= rr.hi);
       const up = /^[AB]$/.test(e.prio || '') && (rr ? top : lights.length > 0 && lights.every(q => q === 'L')) && !sets.some(x => x.easy) && isFinite(today) && !L.timeUnit(e.reps)
         && (typeof planKg === 'number' || planKg === '' || planKg === null || planKg === undefined);
-      const prop = up ? L.floor25(today + 2.5) : NaN;
+      const prop = up ? L.floorTo(today + (e.step || 2.5), e.step) : NaN;
       const kg = up && !(num(planKg) >= prop) ? prop : planKg;
       return { order: e.order, torder: t ? t.order : null, name: e.name, sets: base.sets, reps: base.reps, rpe: base.rpe === undefined ? null : base.rpe,
         kg: kg === undefined ? '' : kg, was: planKg === undefined ? '' : planKg, today, lights, up: up && kg === prop && kg !== planKg };
@@ -457,11 +459,11 @@
     const ls = (logs || []).filter(l => +l.tydzien === week && l.jednostka === day && workDone_(l));
     return { week, day, title: rows[0].title || day, date: U[k].slice(0, 10), list: rows.map(r => {
       const mine = ls.filter(l => +l.nr_cw === r.order), kgs = mine.map(l => parseFloat(String(l.kg).replace(',', '.'))).filter(x => x > 0);
-      return { name: r.name, sets: mine.length || r.sets, reps: String(r.reps), kg: kgs.length ? Math.max(...kgs) : r.kg === null || r.kg === undefined ? '' : r.kg, c: r.circuit || '' };
+      return { name: r.name, sets: mine.length || r.sets, reps: String(r.reps), kg: kgs.length ? Math.max(...kgs) : r.kg === null || r.kg === undefined ? '' : r.kg, c: r.circuit || '', ...(r.mode ? { mode: r.mode } : {}) };
     }) };
   };
   /** szablon trenera {name, ex: [{name, sets, reps, circuit}]} → lista do kreatora z kg z historii klienta */
-  L.tplUnit = (tpl, logs) => ({ title: tpl.name, list: (tpl.ex || []).map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), kg: L.histKg(logs, e.name), c: e.circuit || '', tempo: e.tempo || '' })) });
+  L.tplUnit = (tpl, logs) => ({ title: tpl.name, list: (tpl.ex || []).map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), kg: L.histKg(logs, e.name), c: e.circuit || '', tempo: e.tempo || '', ...(e.mode ? { mode: e.mode } : {}) })) });
   /** nowa jednostka w „Prowadź” = trening prowadzony P<n> (poza planem, numeracja ciągła u klienta, jak ledNextDay_ w Prowadzony.gs) */
   L.liveNextDay = plan => {
     const n = plan.map(r => (/^P(\d{1,3})$/.exec(String(r.day)) || [])[1]).filter(Boolean).map(Number);
@@ -635,7 +637,7 @@
   L.STEPS = [0.25, 0.5, 1, 1.25, 2.5, 5];
   L.stepOf = v => L.STEPS.indexOf(+v) >= 0 ? +v : 2.5;
   /** skok z zapisanych wyborów: własny ćwiczenia (po nazwie) → domyślny („*”) → 2,5 */
-  L.stepPick = (all, name) => L.stepOf(name && all[name] !== undefined ? all[name] : all['*']);
+  L.stepPick = (all, name, base) => L.stepOf(name && all[name] !== undefined ? all[name] : base || all['*']);
   /** ciężar po skoku: bez ułamków z dodawania, nigdy poniżej 0 */
   L.stepKg = (kg, d) => Math.max(0, Math.round((+kg + +d) * 100) / 100);
   L.plates = (total, bar = 20, collars = 5) => {
@@ -726,7 +728,7 @@
    * (poniżej planu dalej działają zejścia po drugiej walce i dwóch spalonych). 🔴 / ✖ na ostatniej serii → „+ drop set” −10%.
    */
   L.sugOly = (rows, i, o = {}) => {
-    const r = rows[i];
+    const r = rows[i], S = o.step || 2.5;                                        // skok ćwiczenia z Biblioteki (22.12.2026)
     if (!r || !r.done || !r.rate) return null;
     if (rows.some((x, j) => j > i && x.done)) return null;                       // tylko ostatnie ocenione
     const kg = r.kg, f = v => L.fmtKg(v) + ' kg', cap = o.cap, plan = o.plan > 0 ? o.plan : null;
@@ -743,18 +745,18 @@
         // wariant b (22.11.2026): w PRO „max dziś” otwiera tylko Łatwo z RPE ≤ 6,5 (Dokładniej); zwykłe Łatwo (7) dokłada do planu.
         // Sufit w kg (Klienci „sufit_kg” albo liczba w Planie „sufit”, 29.11.2026): każde Łatwo dokłada do sufitu.
         const easy = o.simple || o.kgMode || !plan || L.isNum(r.rpe) && r.rpe <= L.EASY_RPE;
-        if (!easy && cap > plan && kg + 2.5 > plan && kg + 2.5 <= cap && !L.olyLocked(rows.slice(0, i + 1)))     // po blokadzie: niżej
+        if (!easy && cap > plan && kg + S > plan && kg + S <= cap && !L.olyLocked(rows.slice(0, i + 1)))     // po blokadzie: niżej
           return kg < plan ? { lvl: 'up', kg: plan, txt: `Łatwo: możesz wrócić do planu (${f(plan)}). Wyżej (do ${f(cap)}) tylko po bardzo łatwym: Dokładniej, RPE ≤ 6,5.` }
             : { lvl: 'stay', kg, txt: `Łatwo: zostań przy ${f(kg)}. Do ${f(cap)} dokładasz tylko po bardzo łatwym: Dokładniej, RPE ≤ 6,5.` };
-        if (!has || kg + 2.5 <= cap)
-          return { lvl: 'up', kg: kg + 2.5, txt: 'Łatwo: możesz dołożyć 2,5 kg.' + (cap ? ' Sufit dziś ' + f(cap) + '.' : '') };
+        if (!has || kg + S <= cap)
+          return { lvl: 'up', kg: kg + S, txt: 'Łatwo: możesz dołożyć ' + f(S) + '.' + (cap ? ' Sufit dziś ' + f(cap) + '.' : '') };
         if (kg < cap) return { lvl: 'up', kg: cap, txt: `Łatwo: możesz dojść do ${f(cap)}. To sufit dnia.` };
         return { lvl: 'stay', kg, txt: o.weak ? `Łatwo, ale dyspozycja dnia: ${o.why || 'uwaga'}. Zostań przy ${f(kg)}.`
           : o.noUp ? `Łatwo, ale dziś bez dokładania: zostań przy ${f(kg)}.` : `Łatwo, ale to sufit dnia (${f(cap)}). Zostań.` };
       }
       if (r.rate === 'S') return { lvl: 'stay', kg, txt: `Średnio: zostań przy ${f(kg)}.` };
       if (r.rate === 'W') {
-        if (prev && prev.rate === 'W') { const k = Math.max(2.5, kg - 2.5); return { lvl: 'down', kg: k, txt: `Druga walka z rzędu: zejdź do ${f(k)}.` }; }
+        if (prev && prev.rate === 'W') { const k = Math.max(S, kg - S); return { lvl: 'down', kg: k, txt: `Druga walka z rzędu: zejdź do ${f(k)}.` }; }
         return { lvl: 'stay', kg, txt: `Walka: nie dokładaj, zostań przy ${f(kg)}.` };
       }
       if (r.rate === 'X') {
@@ -1160,15 +1162,15 @@
    * Zwraca {kg, up} (up: true = ciężej niż dziś, false = lżej) albo null, gdy różnica < 2,5 kg albo brak danych.
    */
   L.RPE_CALC_UP = 0.05;
-  L.rpeCalc = (kg, reps, rpe, target, planReps, planKg, cap) => {
+  L.rpeCalc = (kg, reps, rpe, target, planReps, planKg, cap, step) => {
     const r = Number(rpe), t = Number(target), n = Number(planReps) || Number(reps);
     if (rpe === '' || rpe === null || !(r >= 6 && r <= 10) || !(t >= 6 && t <= 10) || !(kg > 0 && reps > 0 && n > 0)) return null;
     const e = L.e1rm(kg, reps, r);
     if (!(e > 0)) return null;
-    let next = L.floor25(e / (1 + (n + 10 - t) / 30));
+    let next = L.floorTo(e / (1 + (n + 10 - t) / 30), step);
     if (L.isNum(cap) && cap > 0) next = Math.min(next, cap);                    // sufit dnia (L.ceilOf, 29.11.2026)
-    else if (planKg > 0) next = Math.min(next, L.floor25(planKg * (1 + L.RPE_CALC_UP)));
-    if (!(next > 0) || Math.abs(next - kg) < 2.5) return null;
+    else if (planKg > 0) next = Math.min(next, L.floorTo(planKg * (1 + L.RPE_CALC_UP), step));
+    if (!(next > 0) || Math.abs(next - kg) < (step || 2.5)) return null;
     return { kg: next, up: next > kg };
   };
   L.e1rm = (kg, reps, rpe) => {
@@ -1754,6 +1756,14 @@
   /* ---------- 17.10: EMOM, CMJ (rozrzut, klatkaż), pasek tygodnia, skracanie treningu ---------- */
   /** EMOM: kolumna planu „tryb” = EMOM albo nazwa zaczynająca się od „EMOM” */
   L.isEmom = ex => String(ex && ex.mode || '').trim().toUpperCase() === 'EMOM' || /^\s*EMOM\b/i.test(String(ex && ex.name || ''));
+  /** nazwa bez „EMOM” z przodu (EMOM to tryb ćwiczenia, nie osobne ćwiczenie); = emomName_ w Code.gs */
+  L.emomName = n => { const t = String(n || '').trim(); return t.replace(/^EMOM\b[\s:·–-]*/i, '').trim() || t; };
+  /** wpisy Logu tylko z EMOM (emom = true) albo tylko ze zwykłych serii: „Ostatnio” i historia nie mieszają obu (Log nie ma trybu, więc z wierszy planu) */
+  L.emomLogs = (logs, plan, emom) => {
+    const K = {}; let any = false; (plan || []).forEach(r => { if (L.isEmom(r)) { K[r.week + '|' + r.day + '|' + r.order] = any = true; } });
+    if (!any && !emom) return logs || [];
+    return (logs || []).filter(l => !!K[l.tydzien + '|' + l.jednostka + '|' + l.nr_cw] === !!emom);
+  };
   L.SETS_MAX = 40;   // najwięcej serii jednego ćwiczenia (jak SETS_MAX w Code.gs)
   /** EMOM: pasek rund z wierszy serii roboczych [{st, rate, rpe}] → klasy odcinków: g / y / r (ocena albo światło z RPE), x (nieudana), d (zrobiona bez oceny), now (następna), '' (czeka) */
   L.emomSegs = rows => {

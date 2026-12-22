@@ -24,6 +24,8 @@ const DAY_PL = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' });
 export const d10 = v => { const t = s(v); if (!/^\d{4}-\d\d-\d\dT\d/.test(t)) return t.slice(0, 10); const ms = Date.parse(t); return isNaN(ms) ? t.slice(0, 10) : DAY_PL.format(ms); };
 const LATWIEJ_D = 'łatwiejsza wersja ćwiczenia do szybkiej zmiany w aplikacji w trakcie serii (np. Pompki → „Pompki na kolanach”); serie od zmiany liczą się do łatwiejszego ćwiczenia; pusty = z bazy (albo brak); najwyżej 80 znaków (dłuższa = błąd)';
 const SUFIT_D = 'sufit podpowiedzi ciężaru w aplikacji: „plan” = bez dokładania ponad kg z planu (np. lżejszy tydzień), liczba = do plan + tyle kg (np. „5”), pusty = jak w ustawieniach klienta';
+const SKOK_D = 'domyślny skok ciężaru tego ćwiczenia w kg: przyciski − / + i podpowiedzi „możesz dołożyć” u klientów; pusty = 2,5 kg';
+const EMOM_D = 'true = EMOM (seria co minutę, zegar w aplikacji): tryb zwykłego ćwiczenia, więc nazwa bez „EMOM”; serie = liczba rund; false = zwykłe serie; nie w obwodzie';
 const TEMPO_D = 'tempo 4 znaki: w dół, pauza na dole, w górę, pauza na górze (s), np. „3010”, „31X1”; X = wybuchowo, tylko na 3. miejscu; myślniki wolno';
 const nz = o => { Object.keys(o).forEach(k => { const v = o[k]; if (v === '' || v === null || v === undefined || (Array.isArray(v) && !v.length)) delete o[k]; }); return o; };
 
@@ -278,7 +280,7 @@ export const TOOLS = [
     annotations: RW },
   { name: 'zmien_plan', title: 'Zmień plan jednostki',
     description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): ćwiczenie (inna nazwa), serie, powt., kg, % maksa, RPE max, tempo, sufit (podpowiedź ciężaru: „plan” = bez dokładania, liczba = plan + n kg), latwiej (łatwiejsza wersja na „Za trudno?”), uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu), obwod (superseria); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. '
-      + 'W jednostce zrobionej albo w trakcie i we własnym treningu klienta (W…) można zmienić tylko obwod i uwagi. Wyjątek: w_trakcie: true = jednostka zaczęta, ale jeszcze nie zakończona (trener zmienia plan w czasie treningu, np. kg albo mniej serii); serii nie mniej niż zapisanych (zbędne najpierw usuń „zapisz_serie” z usun). Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
+      + 'W jednostce zrobionej albo w trakcie i we własnym treningu klienta (W…) można zmienić tylko obwod, emom i uwagi. Wyjątek: w_trakcie: true = jednostka zaczęta, ale jeszcze nie zakończona (trener zmienia plan w czasie treningu, np. kg albo mniej serii); serii nie mniej niż zapisanych (zbędne najpierw usuń „zapisz_serie” z usun). Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
       zmiany: { type: 'array', items: { type: 'object', properties: { nr: { type: 'integer' },
         cwiczenie: { type: 'string', description: 'inne ćwiczenie pod tym numerem (nazwa jak w bazie; sprawdź „cwiczenia”); grupa i zamienniki z planu się czyszczą' }, serie: { type: 'integer' }, powt: { type: 'string' }, kg: { type: 'string', description: 'liczba albo BW / guma' },
@@ -286,6 +288,7 @@ export const TOOLS = [
         tempo: { type: 'string', description: TEMPO_D + '; pusty = bez tempa' },
         sufit: { type: 'string', description: SUFIT_D },
         latwiej: { type: 'string', description: LATWIEJ_D },
+        emom: { type: 'boolean', description: EMOM_D },
         sekcja: { type: 'string', enum: ['Rozgrzewka', 'Główne', 'Korekcyjne', ''], description: 'sekcja w jednostce (nagłówek grupy w aplikacji); pusta = bez sekcji' },
         obwod: { type: 'string', description: 'litera A–Z = superseria / obwód z sąsiednimi ćwiczeniami o tej samej literze (podaj wszystkie w jednym wywołaniu), "" = rozłącz; litera bez sąsiada z tą samą literą sama się czyści. Prościej: narzędzie „polacz”' } }, required: ['nr'], additionalProperties: false } },
       notatka_do_jednostki: { type: 'string' }, kolejne_tygodnie: { type: 'boolean' },
@@ -429,6 +432,7 @@ const CW = { type: 'object', properties: {
   obwod: { type: 'string', description: 'litera A–Z: superseria / drabinka, ta sama litera przy sąsiednich ćwiczeniach' },
   sekcja: { type: 'string', enum: ['R', 'G', 'K'], description: 'R rozgrzewka (bez tonażu), G główne, K korekcyjne' },
   tempo: { type: 'string', description: TEMPO_D },
+  emom: { type: 'boolean', description: EMOM_D },
   serie: { type: 'array', minItems: 1, maxItems: 40, items: SERIA, description: 'wykonane serie, każda z własnym powt (drabinka: 9, 8, … 1)' } },
   required: ['cwiczenie', 'serie'], additionalProperties: false };
 const P_DAY = { type: 'string', description: 'kod jednostki prowadzonej, np. „P2” (z „prowadzony_start”)' };
@@ -533,6 +537,7 @@ TOOLS.push(
         kg: { type: 'string', description: 'liczba albo BW / guma' }, procent: { type: 'number', description: '% maksa, np. 75' }, rpe_max: { type: 'number' }, uwagi: { type: 'string' },
         sekcja: { type: 'string', enum: ['Rozgrzewka', 'Główne', 'Korekcyjne', ''] }, tempo: { type: 'string', description: '4 znaki, np. 3010 albo 31X1' },
         sufit: { type: 'string', description: SUFIT_D }, latwiej: { type: 'string', description: 'łatwiejsza wersja ćwiczenia do „Za trudno?” w aplikacji; pusty = z bazy; najwyżej 80 znaków (dłuższa = błąd)' },
+        emom: { type: 'boolean', description: EMOM_D },
         z_jednostki: { type: 'object', properties: { tydzien: WEEK, jednostka: DAY, nr: { type: 'integer' } }, required: ['tydzien', 'jednostka', 'nr'], additionalProperties: false,
           description: 'kopia ćwiczenia z innej jednostki klienta' } }, additionalProperties: false } },
       kolejne_tygodnie: { type: 'boolean' } }, required: ['id', 'tydzien', 'jednostka', 'cwiczenia'], additionalProperties: false },
@@ -578,7 +583,7 @@ export function planTxt(r, zapis) {
 
 const sesLink = id => PANEL + '#k/' + encodeURIComponent(id) + '/sesje';
 /** Ćwiczenie z MCP → postać dla serwera (te same nazwy pól: serwer sprawdza i liczy). */
-const cwOut = c => nz({ nr: c.nr, cwiczenie: s(c.cwiczenie), uwagi: c.uwagi, grupa: c.grupa, obwod: c.obwod, sekcja: c.sekcja, prio: c.prio, tempo: c.tempo,
+const cwOut = c => nz({ nr: c.nr, cwiczenie: s(c.cwiczenie), uwagi: c.uwagi, grupa: c.grupa, obwod: c.obwod, sekcja: c.sekcja, prio: c.prio, tempo: c.tempo, emom: c.emom,
   serie: (c.serie || []).map(x => nz({ seria: x.seria, kg: x.kg === undefined ? '' : String(x.kg), powt: x.powt === undefined ? '' : String(x.powt), swiatlo: x.swiatlo, rpe: x.rpe, typ: x.typ })) });
 /** Odpowiedź serwera po zapisie ćwiczeń → krótko. */
 export const cwTxt = r => nz({ cwiczenia: r.cwiczenia || [], ostrzezenia: r.ostrzezenia || [], nie_w_bazie: (r.nie_w_bazie || []).filter(x => x.propozycje && x.propozycje.length) });
@@ -619,6 +624,7 @@ function addOf(z) {
   const o = Object.assign(f, z.po_nr === undefined || z.po_nr === null ? {} : { after: Number(z.po_nr) });
   [['cwiczenie', 'name'], ['prio', 'prio'], ['serie', 'sets'], ['powt', 'reps'], ['kg', 'kg'], ['procent', 'pct'], ['rpe_max', 'rpe'], ['uwagi', 'note'], ['sekcja', 'section'], ['tempo', 'tempo'], ['sufit', 'ceil'], ['latwiej', 'easy']]
     .forEach(([k, t]) => { if (z[k] !== undefined && z[k] !== null && !(k === 'cwiczenie' && !s(z[k]))) o[t] = typeof z[k] === 'string' ? z[k].trim() : z[k]; });
+  if (z.emom !== undefined && z.emom !== null) o.mode = z.emom === true ? 'EMOM' : '';
   return o;
 }
 /** Wynik trJednCw / trPolacz → odpowiedź: co zmieniono i jak wygląda jednostka. */
@@ -672,6 +678,7 @@ export async function run(name, a, api, o) {
         if (z.tempo !== undefined) x.tempo = String(z.tempo);              // pusty = bez tempa
         if (z.sufit !== undefined) x.ceil = String(z.sufit);               // pusty = sufit klienta
         if (z.latwiej !== undefined) x.easy = String(z.latwiej);           // pusty = z bazy ćwiczeń
+        if (z.emom !== undefined) x.mode = z.emom === true ? 'EMOM' : '';
         if (z.obwod !== undefined) x.circuit = s(z.obwod).toUpperCase();     // pusty = rozłącz
         return x; });
       ex.forEach(x => { if (!x.order) throw new Error('Każda zmiana potrzebuje numeru ćwiczenia „nr”.'); });
@@ -841,9 +848,9 @@ export async function run(name, a, api, o) {
     }
     case 'cwiczenie_dodaj': {
       const r = await api('trCwDodaj', nz({ nazwa: s(need(a, 'nazwa')), aliasy: [].concat(a.aliasy || []).map(s).filter(Boolean), grupa: s(a.grupa).toUpperCase(),
-        partie: [].concat(a.partie || []).map(s).filter(Boolean), film: s(a.film), latwiej: s(a.latwiej) }));
+        partie: [].concat(a.partie || []).map(s).filter(Boolean), film: s(a.film), latwiej: s(a.latwiej), skok: s(a.skok) }));
       const w = r.row || {};
-      return nz({ zapisano: true, cwiczenie: r.name, aliasy: s(w.aliasy), grupa: s(w.grupa), partie: s(w.partia), latwiej: s(w.latwiej), film: s(w.instruktaz) ? 'tak' : 'nie', zaslepka_wypelniona: r.filled ? 'tak' : '', ostrzezenia: r.warn || [] });
+      return nz({ zapisano: true, cwiczenie: r.name, aliasy: s(w.aliasy), grupa: s(w.grupa), partie: s(w.partia), latwiej: s(w.latwiej), skok_kg: s(w.skok), film: s(w.instruktaz) ? 'tak' : 'nie', zaslepka_wypelniona: r.filled ? 'tak' : '', ostrzezenia: r.warn || [] });
     }
     case 'cwiczenie_zmien': {
       const f = { nazwa: s(need(a, 'nazwa')) };
@@ -853,13 +860,14 @@ export async function run(name, a, api, o) {
       if (a.usun_aliasy !== undefined) f.usun_aliasy = [].concat(a.usun_aliasy || []).map(s).filter(Boolean);
       if (a.nowa_nazwa !== undefined) f.nowa_nazwa = s(a.nowa_nazwa);
       if (a.latwiej !== undefined) f.latwiej = s(a.latwiej);
+      if (a.skok !== undefined) f.skok = s(a.skok);
       const r = await api('trCwZmien', f), w = r.row || {};
-      return nz({ zapisano: true, cwiczenie: r.name, zmiany: r.zmiany || [], aliasy: s(w.aliasy), grupa: s(w.grupa), partie: s(w.partia), film: s(w.instruktaz) ? 'tak' : 'nie', latwiej: s(w.latwiej), ostrzezenia: r.warn || [] });
+      return nz({ zapisano: true, cwiczenie: r.name, zmiany: r.zmiany || [], aliasy: s(w.aliasy), grupa: s(w.grupa), partie: s(w.partia), film: s(w.instruktaz) ? 'tak' : 'nie', latwiej: s(w.latwiej), skok_kg: s(w.skok), ostrzezenia: r.warn || [] });
     }
     case 'szablony': {
       const L = await api('trSzablony'), q = s(a.nazwa).toLowerCase();
       const one = t => ({ nazwa: t.name, cwiczenia: (t.ex || []).map((e, i) => nz({ nr: i + 1, cwiczenie: e.name, serie: e.sets, powt: e.reps, prio: e.prio, rpe_max: e.rpe,
-        tempo: e.tempo, obwod: e.circuit, sekcja: SEKCJA[e.section] || e.section, uwagi: e.note })) });
+        tempo: e.tempo, obwod: e.circuit, sekcja: SEKCJA[e.section] || e.section, tryb: e.mode, uwagi: e.note })) });
       const out = (L || []).filter(t => !q || t.name.toLowerCase() === q).map(one);
       if (q && !out.length) return { szablony: [], uwaga: 'Nie ma szablonu „' + s(a.nazwa) + '”.', dostepne: (L || []).map(t => t.name) };
       return { szablony: out };
@@ -973,11 +981,11 @@ TOOLS.push(
       grupa: { type: 'string', enum: ['R', 'P', 'CR', 'CP', 'PS', 'I', ''], description: 'boje i ciągi; zwykle puste (wyliczana z nazwy)' },
       partie: { type: 'array', maxItems: 8, items: { type: 'string' }, description: 'partie mięśni do liczenia serii twardych' },
       film: { type: 'string', description: 'link https do filmu „Jak wykonać”' },
-      latwiej: { type: 'string', description: LATWIEJ_D } },
+      latwiej: { type: 'string', description: LATWIEJ_D }, skok: { type: 'string', enum: ['', '0.25', '0.5', '1', '1.25', '2.5', '5'], description: SKOK_D } },
       required: ['nazwa'], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } },
   { name: 'cwiczenie_zmien', title: 'Popraw ćwiczenie w bazie',
-    description: 'Poprawia istniejące ćwiczenie w bazie (zakładka Ćwiczenia): partie (zastępują dotychczasowe; [] czyści), grupa ("" = z nazwy), film (link https; "" usuwa), usun_aliasy (z kolumny aliasy), latwiej (łatwiejsza wersja domyślna w każdym planie, np. Pompki → „Pompki na kolanach”; "" usuwa) i nowa_nazwa (stara nazwa zostaje aliasem, więc plany i historia dalej trafiają w to ćwiczenie). Pole pominięte = bez zmian. nazwa = nazwa w bazie albo jej alias (z „cwiczenia”). Nieznana partia = ostrzeżenie. ' + ZAP,
+    description: 'Poprawia istniejące ćwiczenie w bazie (zakładka Ćwiczenia): partie (zastępują dotychczasowe; [] czyści), grupa ("" = z nazwy), film (link https; "" usuwa), usun_aliasy (z kolumny aliasy), latwiej (łatwiejsza wersja domyślna w każdym planie, np. Pompki → „Pompki na kolanach”; "" usuwa), skok (domyślny skok ciężaru) i nowa_nazwa (stara nazwa zostaje aliasem, więc plany i historia dalej trafiają w to ćwiczenie). Pole pominięte = bez zmian. nazwa = nazwa w bazie albo jej alias (z „cwiczenia”). Nieznana partia = ostrzeżenie. ' + ZAP,
     inputSchema: { type: 'object', properties: {
       nazwa: { type: 'string', description: 'ćwiczenie z bazy' },
       partie: { type: 'array', maxItems: 8, items: { type: 'string' }, description: 'nowa lista partii, np. ["dwugłowe uda", "pośladki"]' },
@@ -985,6 +993,7 @@ TOOLS.push(
       film: { type: 'string', description: 'link https do filmu „Jak wykonać”; "" usuwa' },
       usun_aliasy: { type: 'array', maxItems: 10, items: { type: 'string' } },
       latwiej: { type: 'string', description: LATWIEJ_D },
+      skok: { type: 'string', enum: ['', '0.25', '0.5', '1', '1.25', '2.5', '5'], description: SKOK_D },
       nowa_nazwa: { type: 'string' } },
       required: ['nazwa'], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } },

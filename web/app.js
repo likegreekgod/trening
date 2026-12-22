@@ -70,7 +70,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
   doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, noteArch, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, perSide, sidesOf, sidesTxt, sidesShow, tonReps, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
-  isEmom, SETS_MAX, emomSegs, emomKg, EMOM_PREP, EMOM_COOL, emomStart, emomAt, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, stripWeeks, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
+  isEmom, emomName, emomLogs, SETS_MAX, emomSegs, emomKg, EMOM_PREP, EMOM_COOL, emomStart, emomAt, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, stripWeeks, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
 /** słowo dla jednostki planu: klient widzi „trening”, trener w „Prowadź” „jednostkę” (jak panel i arkusz; przegląd po #195, T1). `t` = tekst dla klienta, `j` = dla trenera */
 const unitWord = (t, j) => LIVE ? j : t;
 
@@ -966,6 +966,7 @@ function useData(d){
     if (it.fn === 'przesunJednostke') applyMoves(p, false);
     if (it.fn === 'editPlan') applyEdit(p, false);                            // zmiana w jednostce trenera czekająca w kolejce
     if (it.fn === 'addOwnUnit') applyOwn(p, false);                           // własny trening czekający w kolejce
+    if (it.fn === 'setEmom') applyEmom(p, false);                              // EMOM przy ćwiczeniu czekający w kolejce
     if (it.fn === 'setObwod') applyCirc(p, false);                             // połączenie / rozłączenie czekające w kolejce
     if (it.fn === 'saveDyspozycja') applyReady(p, false);
     if (it.fn === 'saveStan') applyStan(p, false);                             // ból / napięcie czekające w kolejce
@@ -2363,7 +2364,7 @@ const calOk = u => !!u && !u.done && u.date >= localDate();
 function calEvent(u, time, alarm){
   const exs = ((units(PLAN).find(x => x.week === u.week && x.day === u.day) || {}).rows || []).slice().sort(byPos);
   const t = todayInfo(exs.map(ex => ({ order: ex.order, name: ex.name, prio: ex.prio, sets: ex.sets, done: 0 })), u.date, u.date, true);
-  const rx = ex => ex.sets + '×' + ex.reps + (ex.kg !== '' ? ' · ' + fmtKg(ex.kg) + (typeof ex.kg === 'number' ? ' kg' : '') : '');
+  const rx = ex => (isEmom(ex) ? 'EMOM ' : '') + ex.sets + '×' + ex.reps + (ex.kg !== '' ? ' · ' + fmtKg(ex.kg) + (typeof ex.kg === 'number' ? ' kg' : '') : '');
   const note = (exs.find(ex => String(ex.unote || '').trim()) || {}).unote;
   return { uid: ('trening-' + u.week + '-' + u.day).replace(/[^\w-]+/g, '_') + '@' + (location.host || 'sila-z-ruchu'),
     date: u.date, time, alarm, min: t.min, title: 'Trening · ' + (u.title || u.day),
@@ -3079,7 +3080,7 @@ function applyOwn(u, save){
   const led = LIVE && TL.ledDay(u.day), coach = LIVE && /^T\d/.test(String(u.day));   // trener: trening prowadzony P (poza planem) albo dawna jednostka planu T
   const rows = u.exercises.map((e, i) => ({ week: u.week, day: u.day, title: led ? u.title || 'Trening z trenerem' : coach ? u.title || 'Trening' : 'Własny' + (u.title ? ' · ' + u.title : ''), date: u.date, order: i + 1,
     name: e.name, prio: 'A', sets: +e.sets, reps: String(e.reps), pct: null, kg: kgOf(e.kg), rpe: '', note: '', extra: null, drop: 0,
-    group: '', block: led ? '' : block, swaps: [], infos: dx(e.name).infos, parts: dx(e.name).parts, ...(led ? { led: true } : coach ? { coach: true } : { own: true }), circuit: e.circuit || '', tempo: e.tempo || '' }));
+    group: '', block: led ? '' : block, swaps: [], infos: dx(e.name).infos, parts: dx(e.name).parts, ...(led ? { led: true } : coach ? { coach: true } : { own: true }), circuit: e.circuit || '', tempo: e.tempo || '', mode: e.mode || '' }));
   DATA.plan = DATA.plan.filter(r => !(r.week === u.week && r.day === u.day)).concat(rows); PLAN = DATA.plan;
   if (save) try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {}
 }
@@ -3119,7 +3120,7 @@ function openTplSave(s0){
     if (!nm.value.trim()) return err('Wpisz nazwę szablonu.');
     if (navigator.onLine === false) return err('Bez sieci szablonu nie zapiszę.');
     const b = $('#tps-ok'); b.disabled = true; b.textContent = 'Zapisuję…';
-    call('saveTemplate', { name: nm.value.trim(), ex: exs.map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), circuit: e.circuit || '', ...(e.tempo ? { tempo: e.tempo } : {}) })) })
+    call('saveTemplate', { name: nm.value.trim(), ex: exs.map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), circuit: e.circuit || '', ...(e.tempo ? { tempo: e.tempo } : {}), ...(isEmom(e) ? { mode: 'EMOM' } : {}) })) })
       .then(list => { DATA.templates = list || []; try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {} closeSheet(); toast('Szablon zapisany.'); })
       .catch(e => { b.disabled = false; b.textContent = 'Zapisz szablon'; err(e.message); });
   };
@@ -3127,8 +3128,8 @@ function openTplSave(s0){
 function openOwn(unit, preset){   // preset (trening bez planu): {title, list: [{name, sets, reps, kg, c}]} = gotowa lista do poprawki
   const kgS = v => v === '' || v === null || v === undefined ? '' : typeof v === 'number' ? String(fmtKg(v)) : String(v);
   OWN = unit ? { week: unit.week, day: unit.day, date: unit.date, title: String(unit.title || '').replace(/^Własny( · )?/, ''), edit: true,
-      list: unit.rows.slice().sort(byPos).map(r => ({ name: r.name, sets: r.sets, reps: String(r.reps), kg: r.kg === '' ? '' : String(fmtKg(r.kg)), old: true, c: r.circuit || '', tempo: r.tempo || '' })) }
-    : { date: localDate(), title: preset ? String(preset.title || '').slice(0, 40) : '', list: preset ? preset.list.map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), kg: kgS(e.kg), c: e.c || '', tempo: e.tempo || '' })) : [], edit: false };
+      list: unit.rows.slice().sort(byPos).map(r => ({ name: r.name, sets: r.sets, reps: String(r.reps), kg: r.kg === '' ? '' : String(fmtKg(r.kg)), old: true, c: r.circuit || '', tempo: r.tempo || '', mode: r.mode || '' })) }
+    : { date: localDate(), title: preset ? String(preset.title || '').slice(0, 40) : '', list: preset ? preset.list.map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), kg: kgS(e.kg), c: e.c || '', tempo: e.tempo || '', mode: e.mode || '' })) : [], edit: false };
   OWN.pick = -1; OWN.ren = -1; PK = pkNew({ cls: 'ow-add', who: LIVE ? NAME : '' });
   const lv = LIVE && !OWN.edit;                                  // trener: nowa jednostka w planie klienta (bieżący blok)
   openSheet(`<h2 id="sheet-t">${OWN.edit ? 'Dodaj ćwiczenie' : lv ? 'Nowa jednostka: ' + esc(NAME) : 'Własny trening'}</h2>
@@ -3210,17 +3211,18 @@ function ownList(){
   const mvL = L.map(e => ({ c: e.c, lock: !!e.old }));                       // strzałki: zapisane (old) stoją
   const item = (e, i) => {
     const cx = isComplex(e.name), nm = (e.c ? tagOf(i) + ' · ' : '') + e.name;
-    if (e.old) return `<div class="ow-it old"><b>${esc(nm)}</b><span>${esc(String(e.sets))} × ${esc(e.reps)}${e.kg ? ' · ' + esc(e.kg) + ' kg' : ''}</span></div>`;
+    if (e.old) return `<div class="ow-it old"><b>${esc(nm)}</b><span>${e.mode ? 'EMOM · ' : ''}${esc(String(e.sets))} × ${esc(e.reps)}${e.kg ? ' · ' + esc(e.kg) + ' kg' : ''}</span></div>`;
     const link = canJoin(i) || canCirc(i);
     return `<div class="ow-it ${e.c ? 'in' : ''}">${OWN.ren === i ? ordNameIn(i, e.name) : `<div class="ow-nm"><b>${esc(nm)}</b>${ordRenBtn(i, e.name)}${ordMvBtns(mvL, i, false, e.name)}</div>`}
         <div class="ow-row">${cx ? `<span class="ow-tag">kompleks</span><button type="button" class="ow-tm" data-split="${i}" aria-label="Rozłącz kompleks ${esc(e.name)}">Rozłącz</button>`
           : `<button type="button" class="ow-tm" data-tm="${i}" aria-pressed="${!!e.t}" aria-label="${esc(e.name)}: ${OWN_TM[e.t || '']}, dotknij, aby zmienić">${e.t === 's' ? ik('timer') + ' ' : ''}${OWN_TM[e.t || '']}</button>`}
           <button type="button" class="ow-tm" data-lk="${i}" aria-label="${esc(e.name)}: ciężar ${OWN_LK[e.k || 'kg']}, dotknij, aby zmienić">${OWN_LK[e.k || 'kg']}</button>
+          ${e.c || e.t || /^\s*EMOM\b/i.test(e.name) ? '' : `<button type="button" class="ow-tm" data-em="${i}" aria-pressed="${!!e.mode}" aria-label="${esc(e.name)}: EMOM, runda co minutę">EMOM</button>`}
           ${e.c && oldHead(i) ? `<button type="button" class="ow-tm" data-unlink="${i}" aria-label="Rozłącz ${esc(e.name)} z obwodu ${esc(e.c)}">Rozłącz</button>` : ''}
           ${link ? `<button type="button" class="ow-tm" data-link="${i}" aria-expanded="${OWN.pick === i}" aria-label="Połącz ${esc(e.name)} z poprzednim: ${esc(L[i - 1].name)}">${ik('link')} Połącz z poprzednim</button>` : ''}</div>
         ${link && OWN.pick === i ? `<div class="ow-ch">${canJoin(i) ? `<button type="button" class="opt" data-join="${i}"><b>Kompleks</b><small>Jedno po drugim bez odkładania ciężaru. Jedno ćwiczenie „A + B”, powt. „1+1”.</small></button>` : ''}
           ${canCirc(i) ? `<button type="button" class="opt" data-circ="${i}"><b>Obwód / superseria</b><small>Na zmianę: po serii jednego od razu następne, przerwa po całej rundzie.</small></button>` : ''}</div>` : ''}<span></span>
-        ${e.c ? '' : `<label>serie<input inputmode="numeric" data-i="${i}" data-f="sets" value="${esc(String(e.sets))}"></label>`}
+        ${e.c ? '' : `<label>${isEmom(e) ? 'rundy' : 'serie'}<input inputmode="numeric" data-i="${i}" data-f="sets" value="${esc(String(e.sets))}"></label>`}
         <label>${e.t === 'm' ? 'metry' : e.t ? 'sek.' : 'powt.'}<input ${e.t ? 'inputmode="numeric" ' : ''}${cx ? 'placeholder="1+1" ' : ''}data-i="${i}" data-f="reps" value="${esc(e.reps)}"></label>
         ${e.k === 'bw' ? '<label>kg<input value="BW" disabled aria-label="masa ciała"></label>' : e.k === 'band' ? `<label>guma<input data-i="${i}" data-f="kg" value="${esc(e.kg)}" placeholder="kolor"></label>` : `<label>kg<input inputmode="decimal" data-i="${i}" data-f="kg" value="${esc(e.kg)}" placeholder="—"></label>`}
         <button type="button" class="ow-rm" data-rm="${i}" aria-label="Usuń ${esc(e.name)}">${ik('trash')}</button></div>`;
@@ -3241,6 +3243,7 @@ function ownList(){
     e.t = k; if (String(e.reps).trim() === DEF[was] || !/^\d+$/.test(String(e.reps).trim())) e.reps = DEF[k];
     ownList();
   });
+  box.querySelectorAll('[data-em]').forEach(b => b.onclick = () => { const i = +b.dataset.em; L[i].mode = L[i].mode ? '' : 'EMOM'; ownList(); const f = box.querySelector(`[data-em="${i}"]`); if (f) f.focus(); });   // EMOM = tryb ćwiczenia, nie osobna nazwa
   const redo = () => { OWN.pick = -1; OWN.list = circuitTidy(OWN.list); ownList(); };
   const circ = i => { const a = L[i - 1]; if (!a.c) a.c = circuitLetter(L); L[i].c = a.c; redo(); };   // dołącz do obwodu poprzedniego albo załóż nowy (litera od razu, przed zapisem)
   box.querySelectorAll('[data-link]').forEach(b => b.onclick = () => {          // jedna możliwość (tylko obwód) = od razu; dwie = wybór Kompleks / Obwód
@@ -3273,7 +3276,7 @@ function ownSave(){
     OWN.date = d; OWN.title = $('#ow-title').value.trim(); OWN.week = ownWeek(PLAN, d); OWN.day = LIVE ? TL.liveNextDay(PLAN) : ownNextDay(PLAN, OWN.week);
   }
   const u = { week: OWN.week, day: OWN.day, date: OWN.date, title: OWN.title,
-    exercises: OWN.list.map(e => ({ name: e.name, sets: +e.sets, reps: e.t && !e.old ? parseInt(e.reps) + (e.t === 'm' ? ' m' : ' s') : String(e.reps).trim(), kg: e.old ? String(e.kg || '').trim() : loadKg(e.k, e.kg), ...(e.c ? { circuit: e.c } : {}), ...(e.tempo ? { tempo: e.tempo } : {}) })) };
+    exercises: OWN.list.map(e => ({ name: e.name, sets: +e.sets, reps: e.t && !e.old ? parseInt(e.reps) + (e.t === 'm' ? ' m' : ' s') : String(e.reps).trim(), kg: e.old ? String(e.kg || '').trim() : loadKg(e.k, e.kg), ...(e.c ? { circuit: e.c } : {}), ...(e.tempo ? { tempo: e.tempo } : {}), ...(e.mode ? { mode: e.mode } : {}) })) };
   applyOwn(u, true);
   send('addOwnUnit', u).catch(() => {});
   closeSheet();
@@ -3497,7 +3500,7 @@ function rpeSugHtml(ex){
   // sufit dnia od kg z planu; po serii 🟡 / 🔴 / ✖ (RPE ≥ 8 albo nieudana) wyżej niż plan już nie (29.11.2026)
   const plan = isNum(ex.kg) && ex.kg > 0 ? ex.kg : 0, c = capOf(ex);
   const lock = plan && ceilLocked(rows.map(x => ({ done: !!x.dataset.st, fail: x.dataset.st === 'x', rpe: num(x.dataset.rpe) })));
-  const s = rpeCalc(kg, reps, rpe, ex.rpe, repsDefault(ex.reps), plan, lock ? plan : c.cap);
+  const s = rpeCalc(kg, reps, rpe, ex.rpe, repsDefault(ex.reps), plan, lock ? plan : c.cap, stepBase(ex));
   if (!s) return null;
   const sc = v => SCALE === 'RIR' ? 'RIR ' + fmtKg(rirOfRpe(v)) : 'RPE ' + fmtKg(v);
   const txt = `${sc(rpe)} przy ${fmtKg(kg)} kg → na ${sc(ex.rpe)}: ${fmtKg(s.kg)} kg${s.up && isNum(ex.kg) && s.kg > ex.kg ? ' (ponad plan)' : ''}`;
@@ -3520,7 +3523,7 @@ function olySug(ex){
   const rows = workRows(ex.order), plan = isNum(ex.kg) && ex.kg > 0 ? ex.kg : null;
   const model = rows.map(r => ({ kg: num(fv(r.querySelector('.kg'))), rate: r.dataset.rate || '', done: !!r.dataset.st, rpe: num(r.dataset.rpe) }));
   let i = -1; model.forEach((m, j) => { if (m.done && m.rate) i = j; });
-  return { rows, model, i, lock: !!plan && olyLocked(model), s: i < 0 || !isNum(model[i].kg) ? null : sugOly(model, i, Object.assign(capOf(ex), { plan, simple: SIMPLE })) };
+  return { rows, model, i, lock: !!plan && olyLocked(model), s: i < 0 || !isNum(model[i].kg) ? null : sugOly(model, i, Object.assign(capOf(ex), { plan, simple: SIMPLE, step: stepBase(ex) })) };
 }
 const lockPh = (rows, kg) => rows.forEach(r => { const x = r.querySelector('.kg'); if (x && x.value.trim() === '') setPh(x, fmtKg(kg)); });
 /** po przerysowaniu treningu (odświeżenie, powrót): niezrobione serie dalej jak ostatnia zapisana, a nie znów z planu */
@@ -3561,7 +3564,7 @@ function updateSug(ex, fresh){
 }
 /** „Ostatnio: 105 kg × 5 · RPE 9” (PROSTY: słownie) – z poprzedniej jednostki z tym ćwiczeniem */
 function lastLine(ex){
-  const t = lastTop(DATA ? DATA.logs : [], ex.name, cur.week, cur.day);
+  const t = lastTop(emomLogs(DATA && DATA.logs, PLAN, isEmom(ex)), ex.name, cur.week, cur.day);
   if (!t) return '';
   const kg = typeof t.kg === 'number' ? fmtKg(t.kg) + ' kg' : esc(t.kg);
   const eff = effTxt(ex, t);
@@ -3574,7 +3577,7 @@ function effTxt(ex, t){
 }
 /** okno „Historia”: wykres siły (jak Postęp → Siła) i 5 ostatnich jednostek z tym ćwiczeniem, bez bieżącej */
 function openHist(ex){
-  const logs = (DATA && DATA.logs) || [], dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 5, dates);
+  const logs = emomLogs(DATA && DATA.logs, PLAN, isEmom(ex)), dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 5, dates);
   if (!hist.length) return;
   const nm = String(ex.name).trim().toLowerCase(), oly = isOly(ex), unit = timeUnit(ex.reps), kgT = v => typeof v === 'number' ? fmtKg(v) : esc(v);
   // punkty wykresu z całej wcześniejszej historii (rekord = lepszy od wszystkiego przed nim), pokazane ostatnie 5
@@ -4122,6 +4125,7 @@ function openMore(ex){
       ${SIMPLE && !gone && document.querySelector(`[data-drop="${ex.order}"][hidden]`) ? `<button type="button" class="opt" data-mdrop="${ex.order}"><i aria-hidden="true">${ik('easier')}</i>Dodaj drop set<small>od razu lżej, do zmęczenia</small></button>` : ''}
       ${sk ? '' : `<button type="button" class="opt" data-skip="${ex.order}"><i aria-hidden="true">${ik('skip')}</i>${ex.prio === 'B' ? 'Pomiń' : 'Pomiń…<small>z powodem dla trenera</small>'}</button>`}
       ${circOpt(ex) ? `<button type="button" class="opt" data-mcirc="${circOpt(ex)}"><i aria-hidden="true">${ik('link')}</i>${circOpt(ex) === 'on' ? 'Połącz z poprzednim<small>superseria z: ' + esc(circPrev(ex).name) + '</small>' : 'Rozłącz z poprzednim<small>osobno od: ' + esc(circPrev(ex).name) + '</small>'}</button>` : ''}
+      ${emOpt(ex) ? `<button type="button" class="opt" data-memom="${emOpt(ex)}"><i aria-hidden="true">${ik('timer')}</i>${emOpt(ex) === 'off' ? 'Zwykłe serie (bez EMOM)<small>zapisane serie zostają</small>' : emOpt(ex) === 'name' ? 'Popraw nazwę: ' + esc(emomName(ex.name)) + '<small>EMOM zostaje jako tryb, wraca film i historia</small>' : 'Zrób z tego EMOM<small>runda co minutę, z zegarem; zapisane serie zostają</small>'}</button>` : ''}
       ${edOn(ex) ? `<button type="button" class="opt" data-del="${ex.order}"><i aria-hidden="true">${ik('trash')}</i>Usuń z treningu…<small>np. brak sprzętu</small></button>` : ''}
     </div>
     <button type="button" class="btn" data-close>Zamknij</button>`);
@@ -4136,6 +4140,7 @@ function openMore(ex){
   on('[data-mbw]', () => bwSet(ex, bwTo));
   on('[data-mdrop]', () => { const d = document.querySelector(`[data-drop="${ex.order}"]`); if (d) { d.hidden = false; d.click(); } });
   on('[data-tmpm]', () => setTempoMiss(ex, !tempoMiss(ex)));
+  on('[data-memom]', () => emSet(ex, emOpt(ex) !== 'off'));
   on('[data-mcirc]', () => circSet(ex, circOpt(ex) === 'on'));
 }
 /* ---------- „⋯ → Popraw zapisane serie” (4.12, U1 przeglądu UX): jedno wejście do poprawek ----------
@@ -4201,6 +4206,30 @@ function circSet(ex, on){
   send('setObwod', p).catch(() => {});
   render();
   toast(on ? 'Połączone: ' + ex.name + ' na zmianę z poprzednim.' : 'Rozłączone: ' + ex.name + '.');
+}
+/* ---------- EMOM jako tryb ćwiczenia (22.12.2026): „⋯ → Zrób z tego EMOM / Zwykłe serie” → setEmom ----------
+ * Własny trening klienta (także zakończony), w „Prowadź” każda jednostka. Zapisane serie zostają: zmienia się tylko Plan.tryb,
+ * a nazwa „EMOM …” (dawny sposób) traci przedrostek także w zapisanych seriach, więc ćwiczenie wraca do filmu i historii z bazy. */
+const emOpt = ex => (!LIVE && !ex.own) || (ex.skip && !ex.sets) || ex.swap || ex.circuit || timeUnit(ex.reps) ? ''
+  : String(ex.mode || '').toUpperCase() === 'EMOM' ? 'off' : isEmom(ex) ? 'name' : 'on';
+function applyEmom(p, save){
+  const r = PLAN.find(x => x.week === p.week && x.day === p.day && x.order === p.order); if (!r) return;
+  const name = emomName(r.name);
+  r.mode = p.on ? 'EMOM' : '';
+  if (name !== r.name) {
+    r.name = name;
+    Object.values(LOGS).forEach(l => { if (+l.tydzien === p.week && String(l.jednostka) === p.day && +l.nr_cw === p.order && !l.zamiana) l.cwiczenie = name; });
+  }
+  if (save) try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {}
+}
+function emSet(ex, on){
+  const p = { week: cur.week, day: cur.day, order: ex.order, on }, ren = emomName(ex.name) !== ex.name;
+  if (!on && EM && EM.k === emKey(ex)) { EM = null; emSave(); }                // zegar minut tego ćwiczenia już niepotrzebny
+  if (on && REST) stopRest();                                                  // w EMOM przerwę odmierza minuta
+  applyEmom(p, true);
+  send('setEmom', p).then(() => { if (ren) refreshData(); }).catch(() => {});   // nowa nazwa: film i partie z bazy przychodzą z serwera
+  render();
+  toast(ren ? 'Ćwiczenie: ' + emomName(ex.name) + ', tryb EMOM.' : on ? 'EMOM włączony: ' + ex.name + '.' : 'Zwykłe serie: ' + ex.name + '.');
 }
 /** okno „Komentarz”: jeden komentarz na ćwiczenie; gdy już jest, okno go poprawia (albo usuwa), a nie dodaje kolejnego */
 function openNote(ex){
@@ -4278,6 +4307,7 @@ function card(ex, tag){
   const warmLine = wp.length ? `<div class="wu" data-wu="${ex.order}" ${warm || anyWork ? 'hidden' : ''}><div class="wu-t"><b>Rozgrzewka</b>${warmTxt(wp)}</div><button type="button" class="btn sm" data-wuadd="${ex.order}">Wstaw (${wp.length})</button></div>` : '';
   const dropInfo = plannedDrops(ex) ? `<div class="hint">+ ${plannedDrops(ex)} × drop set po ostatniej serii (ok. −20% ciężaru, do upadku technicznego).</div>` : '';
   const sk = ex.skip, gone = sk && !ex.sets, emom = isEmom(ex) && !gone;
+  const emB = String(ex.mode || '').toUpperCase() === 'EMOM' && !/^\s*EMOM\b/i.test(ex.name) ? '<span class="badge emb bp">EMOM</span>' : '';   // EMOM = tryb, więc nie ma go w nazwie
   const note = exNote(ex);
   // komentarz: pusty schowany (dodaje go „⋯” → Komentarz), wpisany widoczny w karcie; dotknięcie otwiera okno z tym samym komentarzem do poprawy
   const noteBox = `<button type="button" class="exn" data-note="${ex.order}" ${note ? '' : 'hidden'} aria-label="Popraw komentarz do ćwiczenia ${esc(ex.name)}"><span><small>Twój komentarz</small><span class="exn-x">${esc(note)}</span></span><i aria-hidden="true">${ik('edit')}</i></button>`;
@@ -4290,14 +4320,14 @@ function card(ex, tag){
     : infs.length ? `<button type="button" class="infb" data-inf="${ex.order}" aria-label="Jak wykonać: ${esc(ex.name)} (${infs.length} filmy)">${PLAY_SVG}</button>`
     : fxOf(ex).length ? fxBtn(ex) : `<span class="infb" data-fxo="${ex.order}" aria-hidden="true"></span>`;
   const top = `<div class="card ${ex.prio === 'K' ? 'k' : ''} ${oly ? 'oly' : ''} ${gone ? 'skip' : ''}" data-card="${ex.order}">
-    <div class="ch"><button type="button" class="fold-b" data-fold="${ex.order}" aria-expanded="true">${tag ? `<span class="gl">${tag}</span>` : ''}<span class="ft"><span class="cn">${esc(ex.name)}</span>${prioHide ? '' : `<span class="badge ${ex.prio}">${prioTxt}</span>`}<span class="fsum"></span></span></button>
+    <div class="ch"><button type="button" class="fold-b" data-fold="${ex.order}" aria-expanded="true">${tag ? `<span class="gl">${tag}</span>` : ''}<span class="ft"><span class="cn">${esc(ex.name)}</span>${emB}${prioHide ? '' : `<span class="badge ${ex.prio}">${prioTxt}</span>`}<span class="fsum"></span></span></button>
       <div class="acts">${infBtn}<button type="button" class="more" data-more="${ex.order}" aria-label="Więcej akcji: ${esc(ex.name)}">${MORE_SVG}</button><button type="button" class="fold-c" data-fold="${ex.order}" aria-expanded="true" aria-label="Zwiń albo rozwiń: ${esc(ex.name)}"><i class="chev" aria-hidden="true"></i></button></div></div>
     <div class="cbody">
     ${ex.swap ? `<div class="swapped"><span>Zamiast: ${esc(ex.swap.from)} · ${esc(ex.swap.why)}</span><button type="button" class="btn sm" data-unswap="${ex.order}">Cofnij zamianę</button></div>` : ''}
     ${skipLine}`;
   if (gone) return top + noteBox + '</div></div>';
   return top + `
-    <div class="rx">${prioHide ? '' : `<span class="badge ${ex.prio} bp">${prioTxt}</span>`}${SIMPLE ? rxSimple(ex) : rxPro(ex)}${tempoBadge(ex)}${LIVE ? `<button type="button" class="tplan" data-tplan="${ex.order}" aria-label="Zmień plan: ${esc(ex.name)}">${ik('edit')} zmień plan</button>` : ''}</div>
+    <div class="rx">${emB}${prioHide ? '' : `<span class="badge ${ex.prio} bp">${prioTxt}</span>`}${SIMPLE ? rxSimple(ex) : rxPro(ex)}${tempoBadge(ex)}${LIVE ? `<button type="button" class="tplan" data-tplan="${ex.order}" aria-label="Zmień plan: ${esc(ex.name)}">${ik('edit')} zmień plan</button>` : ''}</div>
     ${tempoBox(ex)}
     ${ex.note ? `<div class="note"><span class="note-h">Od trenera</span>${esc(ex.note)}</div>` : ''}
     ${lastLine(ex)}
@@ -4450,7 +4480,7 @@ function nextDraft(){
       .map(l => ({ kg: num(l.kg), reps: num(l.powt), rpe: num(l.rpe), fail: /FAIL/.test(l.typ || ''), easy: isEasySwap(l.zamiana) })); });
   const t0 = target[0], date = t0 ? t0.date || '' : addDays(curDate(), 7);
   return { week, day: cur.day, title: (t0 || raw[0]).title || cur.day, date, exists: !!target.length,
-    items: nextUnit(raw.map(r => ({ order: r.order, name: r.name, sets: r.sets, reps: r.reps, kg: r.kg, rpe: r.rpe, prio: r.prio })), done, target.length ? target : null) };
+    items: nextUnit(raw.map(r => ({ order: r.order, name: r.name, sets: r.sets, reps: r.reps, kg: r.kg, rpe: r.rpe, prio: r.prio, step: r.step })), done, target.length ? target : null) };
 }
 const nuKg = v => typeof v === 'number' ? fmtKg(v) : String(v === null || v === undefined ? '' : v);
 function nuRow(it, i){
@@ -4540,7 +4570,8 @@ function followRow(row){
  * Zmienia tylko przyciski: podpowiedzi po ocenie i „Zaplanuj następną” liczą dalej co 2,5 kg. */
 const STEPK = 'skok_' + KEY;
 function stepPrefs(){ try { return JSON.parse(localStorage.getItem(STEPK) || '{}') || {}; } catch (e) { return {}; } }
-const stepFor = ex => stepPick(stepPrefs(), ex && bwName(ex));
+const stepBase = ex => ex && !ex.swap && ex.step || '';                       // skok ćwiczenia z Biblioteki trenera: zmienia też podpowiedzi
+const stepFor = ex => stepPick(stepPrefs(), ex && bwName(ex), stepBase(ex));  // wyjątek w telefonie → Biblioteka → domyślny → 2,5
 const stepLink = ex => `<small>skok ${esc(fmtKg(stepFor(ex)))} kg ▾</small>`;
 /** okno wyboru skoku: dla ćwiczenia albo (ex = null, z „⋯” treningu) domyślny; after = przerysowanie miejsca, z którego je otwarto */
 function openStep(ex, after){
@@ -4552,7 +4583,7 @@ function openStep(ex, after){
       ${ex ? `<div class="seg" role="group" aria-label="Dla czego"><button type="button" data-skw="0" aria-pressed="${!every}">To ćwiczenie</button><button type="button" data-skw="1" aria-pressed="${every}">Wszystkie</button></div>` : ''}
       <div class="skg" role="group" aria-label="Skok ciężaru">${STEPS.map(x => `<button type="button" data-skok="${x}" aria-pressed="${x === now}">${esc(fmtKg(x))} kg</button>`).join('')}</div>
       <p class="sub">${every ? 'Skok domyślny.' + (others ? ' Ćwiczenia z własnym skokiem (' + others + ') zostają bez zmian.' : ' Przy każdym ćwiczeniu możesz ustawić inny.') : 'Na sztandze to suma obu stron: skok 1 kg = po 0,5 kg na stronę.'}</p>
-      ${own && !every ? `<button type="button" class="btn" id="sk-def">Wróć do domyślnego (${esc(fmtKg(stepFor(null)))} kg)</button>` : ''}
+      ${own && !every ? `<button type="button" class="btn" id="sk-def">Wróć do domyślnego (${esc(fmtKg(stepBase(ex) || stepFor(null)))} kg)</button>` : ''}
       <button type="button" class="btn" data-close>Zamknij</button>`);
     document.querySelectorAll('#sheet [data-skw]').forEach(b => b.onclick = () => { draw(b.dataset.skw === '1'); $(`#sheet [data-skw="${b.dataset.skw}"]`).focus(); });
     document.querySelectorAll('#sheet [data-skok]').forEach(b => b.onclick = () => save(a => { if (every) { a['*'] = +b.dataset.skok; delete a[nm]; } else a[nm] = +b.dataset.skok; }));
@@ -4769,7 +4800,7 @@ function tlDraw(steps, exs, done){
   const st = steps[FXI], ex = st ? byO(st.orders[0]) : null;
   let hx = '';
   if (ex && ex.name) {
-    const logs = (DATA && DATA.logs) || [], dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 3, dates), unit = timeUnit(ex.reps), nm = String(ex.name).trim().toLowerCase();
+    const logs = emomLogs(DATA && DATA.logs, PLAN, isEmom(ex)), dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 3, dates), unit = timeUnit(ex.reps), nm = String(ex.name).trim().toLowerCase();
     const all = unit ? [] : strengthSeries(doneSets(logs.filter(x => !(String(x.tydzien) === String(cur.week) && String(x.jednostka) === String(cur.day))), PLAN, dates)
       .filter(x => x.name.trim().toLowerCase() === nm).map(x => Object.assign({}, x, { name: nm })), nm, SIMPLE);
     const best = all.reduce((m, x) => Math.max(m, x.v), 0);

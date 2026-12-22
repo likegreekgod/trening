@@ -67,7 +67,8 @@ function trCwiczenia_(plan, cw, klienci, martwe) {
     if (why[u]) dead.push({ name: name, url: u, why: why[u], n: use[k] ? use[k].n : 0 });
   });
   dead.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'pl'));
-  return { missing: missing, dead: dead, links: links };
+  const steps = (cw || []).filter(r => cwSkok_(r.skok) && !exStr_(r.glowna).trim()).map(r => ({ name: exStr_(r.cwiczenie).trim(), step: cwSkok_(r.skok) })).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  return { missing: missing, dead: dead, links: links, steps: steps };
 }
 
 /**
@@ -325,13 +326,19 @@ function cwDodaj_(rows, f) {
   const u = exStr_(f.film).trim();
   if (u && !linkOk_(u)) throw new Error('Link do filmu musi zaczynać się od https:// (najwyżej ' + LINK_MAX + ' znaków).');
   if (latwiejErr_(f.latwiej)) throw new Error(latwiejErr_(f.latwiej));
-  const val = { cwiczenie: n, aliasy: al.join('; '), instruktaz: u, partia: parts.join('; '), zamienniki: '', grupa: g, glowna: '', latwiej: latwiej_(f.latwiej) };
+  const val = { cwiczenie: n, aliasy: al.join('; '), instruktaz: u, partia: parts.join('; '), zamienniki: '', grupa: g, glowna: '', latwiej: latwiej_(f.latwiej), skok: skokIn_(f.skok) };
   const out = { row: CW_HEADERS.map(h => val[h]), name: n, warn: warn };
   const ph = (rows || []).findIndex(r => exKey_(r.cwiczenie) === exKey_(n) && cwEmpty_(r));   // zaślepka z „Uzupełnij listę ćwiczeń”
   if (ph >= 0) out.i = ph;
   return out;
 }
 
+/** Czysta: skok ciężaru z panelu / Claude → liczba z CW_SKOKI albo '' (puste = 2,5 kg); inna wartość = błąd */
+function skokIn_(v) {
+  if (blank_(v)) return '';
+  const k = cwSkok_(v); if (!k) throw new Error('Skok ciężaru: ' + CW_SKOKI.join(' / ').replace(/\./g, ',') + ' kg albo puste.');
+  return k;
+}
 /**
  * Czysta: zmiana istniejącego ćwiczenia f = {nazwa, partie?: [], grupa?, film?, usun_aliasy?: [], nowa_nazwa?}
  * → {i, set: {kolumna: wartość}, name, zmiany: [opis], warn: []}. Pole pominięte = bez zmian; partie [] / grupa '' / film '' czyszczą.
@@ -369,6 +376,9 @@ function cwZmien_(rows, f) {
     set.latwiej = l; zm.push('łatwiej: ' + (latwiej_(r.latwiej) || '–') + ' → ' + (l || '–'));
     if (l && !ix.k[exKey_(l)]) warn.push('„' + l + '” nie ma w bazie: zapisze się bez filmu i partii (cwiczenie_dodaj albo cwiczenie_alias).');
   }
+  if (f.skok !== undefined) {                                                // domyślny skok ciężaru (22.12): przyciski i podpowiedzi w aplikacji
+    const k = skokIn_(f.skok); set.skok = k; zm.push('skok: ' + (cwSkok_(r.skok) || '–') + ' → ' + (k || '– (2,5 kg)'));
+  }
   [].concat(f.usun_aliasy || []).forEach(v => {
     const a = exStr_(v).replace(/\s+/g, ' ').trim(), j = al.map(exKey_).indexOf(exKey_(a));
     if (j < 0) throw new Error('„' + a + '” nie jest aliasem „' + name + '” w kolumnie aliasy' + (ix.k[exKey_(a)] && ix.k[exKey_(a)].name !== e.name ? ' (wskazuje na „' + ix.k[exKey_(a)].name + '”)' : '') + '.');
@@ -385,7 +395,7 @@ function cwZmien_(rows, f) {
       if ((rows || []).some(x => exKey_(x.glowna) === exKey_(e.name))) warn.push('Wiersze z „glowna” = „' + e.name + '” dalej trafiają w to ćwiczenie, bo stara nazwa jest aliasem.');
     }
   }
-  if (!zm.length) throw new Error('Nic do zmiany: podaj partie, grupa, film, latwiej, usun_aliasy albo nowa_nazwa.');
+  if (!zm.length) throw new Error('Nic do zmiany: podaj partie, grupa, film, latwiej, skok, usun_aliasy albo nowa_nazwa.');
   return { i: i, set: set, name: name, zmiany: zm, warn: warn };
 }
 

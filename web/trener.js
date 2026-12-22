@@ -1262,7 +1262,7 @@ async function renderProwadzone(mies){
 }
 
 /* ---------- Ćwiczenia (punkt 7 przeglądu v80): ćwiczenia z planów bez filmu „Jak wykonać”, link trenera, martwe linki (apps-script/Instruktaz.gs) ---------- */
-let CW = null, CWD = {}, CWM = { busy: '', ok: {}, err: {}, chk: false, chkErr: '' }, CWQ = '';   // lista, szkice linków, stan zapisu; tylko w pamięci strony
+let CW = null, CWD = {}, CWM = { busy: '', ok: {}, err: {}, chk: false, chkErr: '' }, CWQ = '', CWS = { name: '', step: '1', busy: false, ok: '', err: '' };   // lista, szkice linków, stan zapisu; tylko w pamięci strony
 const cwOkUrl = u => /^https?:\/\/[^\s"<>]+$/i.test(u) && u.length <= 500;
 async function renderCwiczenia(){
   if (!CW) { ldShow($('#main'), 'lista', head('Panel trenera', 'Ćwiczenia'));
@@ -1282,6 +1282,32 @@ function cwRow(x, k, dead){
     (CWM.ok[k] ? '<p class="saved" role="status">' + esc(CWM.ok[k]) + '</p>' : '') + (CWM.err[k] ? '<p class="err" role="alert">' + esc(CWM.err[k]) + '</p>' : '') +
     '<p class="err" data-cwbad="' + esc(k) + '"' + (bad ? '' : ' hidden') + '>Link musi zaczynać się od https://</p></li>';
 }
+/** Skok ciężaru ćwiczenia (22.12.2026, kolumna Ćwiczenia „skok”): przyciski − / + i podpowiedzi „dołóż” u klientów; bez wpisu 2,5 kg */
+function cwStepCard(){
+  const L = CW.steps || [], dis = CWS.busy ? ' disabled' : '';
+  return '<div class="card" id="cw-step"><h2>Skok ciężaru</h2><p class="legend mt0">Domyślnie 2,5 kg. Tu ustawiasz inny skok przy ćwiczeniu: u klientów zmieni przyciski − / + i podpowiedzi „możesz dołożyć”.</p>' +
+    (L.length ? '<ul class="cwl">' + L.map((x, i) => '<li class="cwr cwsr"><b>' + esc(x.name) + '</b><span class="mono">' + pl(x.step) + ' kg</span><button class="cp" type="button" data-cwsd="' + i + '" aria-label="Wróć do 2,5 kg: ' + esc(x.name) + '"' + dis + '>Wróć do 2,5</button></li>').join('') + '</ul>' : '') +
+    '<div class="cwsf"><input class="inp" id="cws-n" list="cws-dl" autocomplete="off" placeholder="Ćwiczenie z bazy" aria-label="Ćwiczenie" value="' + esc(CWS.name) + '"' + dis + '><datalist id="cws-dl">' + szDl() + '</datalist>' +
+    '<select class="inp" id="cws-k" aria-label="Skok ciężaru"' + dis + '>' + TL.STEPS.map(k => '<option value="' + k + '"' + (String(k) === CWS.step ? ' selected' : '') + '>' + pl(k) + ' kg</option>').join('') + '</select>' +
+    '<button class="b" type="button" id="cws-go"' + (CWS.busy || !CWS.name.trim() ? ' disabled' : '') + '>' + (CWS.busy ? 'Zapisuję…' : 'Zapisz') + '</button></div>' +
+    (CWS.ok ? '<p class="saved" role="status">' + esc(CWS.ok) + '</p>' : '') + (CWS.err ? '<p class="err" role="alert">' + esc(CWS.err) + '</p>' : '') + '</div>';
+}
+function cwStepBind(){
+  if (!CWN) api('trCwNazwy').then(x => { CWN = x || []; const dl = $('#cws-dl'); if (dl) dl.innerHTML = szDl(); }).catch(() => { CWN = []; });
+  const go = async (nazwa, skok) => {
+    CWS.busy = true; CWS.ok = CWS.err = ''; cwDraw();
+    try { const r = await guard(api('trCwZmien', { nazwa, skok })), L = (CW.steps || []).filter(x => x.name !== r.name);
+      CW.steps = (skok === '' ? L : L.concat({ name: r.name, step: Number(skok) })).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+      CWS.name = ''; CWS.ok = '✓ ' + r.name + ': ' + (skok === '' ? '2,5' : pl(Number(skok))) + ' kg. Klienci zobaczą przy następnym otwarciu aplikacji.';
+    } catch (e) { if (e.auth) { CWS.busy = false; return; } CWS.err = e.message; }
+    CWS.busy = false; if (onCw()) cwDraw();
+  };
+  const n = $('#cws-n'), b = $('#cws-go');
+  n.oninput = () => { CWS.name = n.value; b.disabled = !n.value.trim(); };
+  $('#cws-k').onchange = e => { CWS.step = e.target.value; };
+  b.onclick = () => go(CWS.name.trim(), CWS.step);
+  document.querySelectorAll('[data-cwsd]').forEach(x => x.onclick = () => go(CW.steps[+x.dataset.cwsd].name, ''));
+}
 function cwDraw(){
   const r = CW, q = CWQ.trim().toLowerCase(), fit = x => !q || (x.name + ' ' + (x.as || []).join(' ')).toLowerCase().includes(q);
   const miss = r.missing.filter(fit), dead = r.dead.filter(fit), nm = r.missing.filter(x => !x.done).length, nd = r.dead.filter(x => !x.done).length;
@@ -1297,7 +1323,8 @@ function cwDraw(){
       '<p class="legend">Klient widzi przy tych ćwiczeniach link, który nie działa. Wklej nowy albo popraw adres w zakładce Ćwiczenia w arkuszu.</p></div>' : '') +
     '<div class="card" id="cw-miss"><h2>Bez filmu</h2>' + (r.missing.length ? '<ul class="cwl">' + (miss.length ? miss.map(x => cwRow(x, 'm:' + x.name)).join('') : '<li class="legend">Nic nie pasuje do wyszukiwania.</li>') + '</ul>' +
       '<p class="legend">Ćwiczenia z planów aktywnych klientów, przy których klient nie ma Twojego filmu (części kompleksu osobno), od najczęściej używanych. Link trafia do zakładki Ćwiczenia (kolumna instruktaz); klient zobaczy go przy następnym otwarciu planu. Do czasu filmu aplikacja pokazuje zdjęcia i opis z bazy, jeśli są.</p>'
-      : '<div class="es"><b>Wszystkie ćwiczenia z planów mają film</b>Nowe nazwy pojawią się tu po wczytaniu planu.</div>') + '</div></div></div>';
+      : '<div class="es"><b>Wszystkie ćwiczenia z planów mają film</b>Nowe nazwy pojawią się tu po wczytaniu planu.</div>') + '</div>' + cwStepCard() + '</div></div>';
+  cwStepBind();
   const qi = $('#cw-q'); qi.oninput = e => { CWQ = e.target.value; const p = e.target.selectionStart; cwDraw(); const n = $('#cw-q'); n.focus(); try { n.setSelectionRange(p, p); } catch (er) {} };
   document.querySelectorAll('[data-cwu]').forEach(i => i.oninput = () => {
     const k = i.dataset.cwu, v = i.value.trim(); CWD[k] = i.value; delete CWM.ok[k]; delete CWM.err[k];
@@ -2246,7 +2273,7 @@ function kwBody(u, d){
       .map(x => '<div class="st"><b>' + esc(x[0]) + '</b><span>' + x[1] + '</span></div>').join('') + '</div>';
   }
   if (ex.length) h += '<div class="card"><h3>' + (s ? 'Wykonanie' : 'Zapisane serie') + '</h3>' + ex.map(e => { const r = Object.values(P).find(x => x.name === e.name || (e.swap && x.name === e.swap.from)) || {};
-    return '<div class="kwe"><div><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + (e.note ? '<small>„' + esc(e.note) + '”</small>' : '') + '</div>' +
+    return '<div class="kwe"><div><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio + (e.mode ? ' · ' + e.mode : '')) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + (e.note ? '<small>„' + esc(e.note) + '”</small>' : '') + '</div>' +
       '<span class="mono muted">' + esc(r.name ? [r.sets + ' × ' + r.reps, nf(r.kg) > 0 ? pl(r.kg) + ' kg' : r.kg || '', r.rpe ? 'RPE ≤ ' + pl(r.rpe) : ''].filter(Boolean).join(' · ') : '') + '</span><span class="sets">' + setsShort(e.sets) + '</span></div>'; }).join('') + ndNote(ex) + '</div>';
   const left = rows.filter(r => !ex.some(e => e.name === r.name || (e.swap && e.swap.from === r.name)));
   if (!s && left.length) h += '<div class="card"><h3>' + (ex.length ? 'Jeszcze do zrobienia' : 'Plan') + '</h3>' + left.map(puLine).join('') + (rows[0] && rows[0].unote ? '<p class="note"><span class="eb">Notatka do jednostki</span><br>' + esc(rows[0].unote) + '</p>' : '') + '</div>';
@@ -2269,7 +2296,7 @@ function kwBody(u, d){
 /* „Zapisz jako szablon” w oknie jednostki (4.12.2026, docs/zmiany/2026-12-04-szablony-do-planu.md): każda jednostka z ćwiczeniami, też własna i prowadzona.
  * Szablon bez kg i imienia klienta (trSzablon = tplSave_). Stan KSZ tylko w pamięci strony. */
 let KSZ = null;
-const kszEx = rows => rows.filter(r => !r.added || r.coach).map(r => ({ name: r.name, sets: r.sets, reps: String(r.reps || ''), circuit: r.circuit || '', tempo: r.tempo || '',
+const kszEx = rows => rows.filter(r => !r.added || r.coach).map(r => ({ name: r.name, sets: r.sets, reps: String(r.reps || ''), circuit: r.circuit || '', ...(r.mode ? { mode: r.mode } : {}), tempo: r.tempo || '',
   prio: /^[ABK]$/.test(String(r.prio || '').toUpperCase()) ? String(r.prio).toUpperCase() : '', rpe: nf(r.rpe) >= 5 && nf(r.rpe) <= 10 ? nf(r.rpe) : '', note: r.note || '', section: r.section || '' })).filter(x => x.name && x.reps);
 function kszHtml(u, rows){
   const k = kKey(u); if (!KSZ || KSZ.k !== k) KSZ = { k, name: ownTitle(u.title || '').slice(0, 40), busy: false, ok: '', err: '' };
@@ -2325,12 +2352,12 @@ function keStart(u){
   const rows = (d.plan || []).filter(r => uKey(r.week, r.day) === key).sort(TL.byPos);
   const logged = {}; (d.logs || []).forEach(l => { if (uKey(l.tydzien, l.jednostka) === key) logged[Number(l.nr_cw)] = 1; });
   const items = rows.map(r => ({ uid: ++KE_UID, order: r.order, name: r.name, prio: String(r.prio || 'B').toUpperCase(), sets: peTxt(r, 'sets'), reps: peTxt(r, 'reps'), kg: peTxt(r, 'kg'),
-    pct: peTxt(r, 'pct'), rpe: peTxt(r, 'rpe'), tempo: peTxt(r, 'tempo'), note: peTxt(r, 'note'), circuit: r.circuit || '', logged: !!logged[r.order], tag: r.appended ? 'dopisane przez Ciebie · poza planem' : r.added ? 'dodane przez klienta' : r.coach ? 'dodane przez Ciebie' : '' }));
+    pct: peTxt(r, 'pct'), rpe: peTxt(r, 'rpe'), tempo: peTxt(r, 'tempo'), note: peTxt(r, 'note'), circuit: r.circuit || '', mode: r.mode || '', logged: !!logged[r.order], tag: r.appended ? 'dopisane przez Ciebie · poza planem' : r.added ? 'dodane przez klienta' : r.coach ? 'dodane przez Ciebie' : '' }));
   const unote = (rows.find(r => r.unote) || {}).unote || '', date = (rows.find(r => r.date) || {}).date || '';
   KE = { k: kKey(u), id: u.id, week: u.week, day: u.day, block: u.block, items, orig: JSON.parse(JSON.stringify(items)), date, date0: date, unote, unote0: unote, next: false, sel: {}, q: '', busy: false, err: '' };
   if (!CWN) api('trCwNazwy').then(x => { CWN = x || []; if (KE && KE.q) keRes(); }).catch(() => { CWN = []; });
 }
-const KE_FLD = ['name', 'prio', 'sets', 'reps', 'kg', 'pct', 'rpe', 'tempo', 'note', 'circuit'];
+const KE_FLD = ['name', 'prio', 'sets', 'reps', 'kg', 'pct', 'rpe', 'tempo', 'note', 'circuit', 'mode'];
 function keChanges(){
   if (!KE) return 0;
   let n = 0;
@@ -2370,7 +2397,7 @@ function keHtml(){
       '<button type="button" class="keg" draggable="true" data-kedrag aria-label="Przeciągnij: ' + esc(x.name) + ' (albo Alt + ↑ ↓)"' + dis + '>' + ik('grip') + '</button>' +
       '<input type="checkbox" class="kesel" data-kesel aria-label="Zaznacz: ' + esc(x.name) + '"' + (KE.sel[x.uid] ? ' checked' : '') + dis + '>' +
       '<div class="ken"><span class="ktag">' + esc(tag) + '</span><label class="pc' + (nameChg ? ' chg' : '') + '"><i class="lb">Ćwiczenie</i><input data-kef="name" value="' + esc(x.name) + '" maxlength="80" aria-label="Nazwa ćwiczenia ' + (i + 1) + '"' + dis + '></label>' +
-      '<small>' + esc([o ? '' : 'nowe', nameChg ? 'było ' + o.name : '', x.tag, x.logged ? 'ma zapisane serie' : ''].filter(Boolean).join(' · ')) + '</small></div>' +
+      '<small>' + esc([x.mode ? 'EMOM · seria co minutę' : '', o && o.mode && !x.mode ? 'było: EMOM' : '', o ? '' : 'nowe', nameChg ? 'było ' + o.name : '', x.tag, x.logged ? 'ma zapisane serie' : ''].filter(Boolean).join(' · ')) + '</small></div>' +
       '<div class="seg kep" role="group" aria-label="Priorytet">' + ['A', 'B', 'K'].map(p => '<button type="button" data-keprio="' + p + '" aria-pressed="' + (x.prio === p) + '"' + dis + '>' + p + '</button>').join('') + '</div>' +
       KE_F.map(cell).join('') +
       '<div class="kebt"><button type="button" class="ib" data-kemv="-1" aria-label="Wyżej"' + (i ? '' : ' disabled') + dis + '>' + ik('up') + '</button><button type="button" class="ib" data-kemv="1" aria-label="Niżej"' + (i < it.length - 1 ? '' : ' disabled') + dis + '>' + ik('down') + '</button>' +
@@ -2385,6 +2412,7 @@ function keHtml(){
     (gone.length ? '<p class="kegone">Usunięte: ' + gone.map(o => '<button type="button" class="txl" data-keback="' + o.uid + '"' + dis + '>' + esc(o.name) + ' ' + ik('again') + '</button>').join(', ') + '</p>' : '') +
     '<div class="kea"><div class="keq"><input id="ke-q" type="search" autocomplete="off" placeholder="+ dodaj ćwiczenie: wpisz nazwę" aria-label="Dodaj ćwiczenie" value="' + esc(KE.q) + '"' + dis + '><div class="kes" id="ke-res" role="listbox"></div></div>' +
     '<button type="button" class="b" data-kelink' + (nsel >= 2 && !KE.busy ? '' : ' disabled') + '>' + ik('link') + ' Połącz zaznaczone</button><button type="button" class="b" data-keunlink' + (nsel && !KE.busy ? '' : ' disabled') + '>Rozłącz</button>' +
+    '<button type="button" class="b" data-keemom' + (nsel && !KE.busy ? '' : ' disabled') + '>' + ik('timer') + ' EMOM</button>' +
     '<span class="hint hide-m">przeciągnij ' + ik('grip') + ' albo Alt + ↑ ↓</span></div></div>' +
     '<div class="kef">' + (later.length ? '<label class="pnx"><input type="checkbox" data-kef="next"' + (KE.next ? ' checked' : '') + dis + '><span><b>Także kolejne tygodnie: ' + esc(KE.day) + ' w tyg. ' + esc(later.length > 1 ? later[0] + '–' + later[later.length - 1] : later[0]) + (KE.block ? ' bloku ' + esc(KE.block) : '') + '</b> (niezrobione): kg i % o tę samą różnicę, nowe i usunięte ćwiczenia po nazwie.</span></label>' : '<span></span>') +
     '<div class="row">' + (KE.err ? '<span class="err" role="alert">' + esc(KE.err) + '</span>' : bad && n ? '<span class="err">' + esc(bad) + '</span>' : '<span class="muted">Zmienione: ' + n + '</span>') + '<span class="sp"></span>' +
@@ -2414,7 +2442,7 @@ function keRes(){
 function keAdd(name){
   name = String(name).trim().replace(/\s+/g, ' ').slice(0, 80); if (!name) return;
   const last = KE.items[KE.items.length - 1];
-  KE.items.push({ uid: ++KE_UID, name, prio: 'B', sets: '3', reps: '10', kg: '', pct: '', rpe: last && last.rpe ? last.rpe : '8', tempo: '', note: '', circuit: '', logged: false, tag: '' });
+  KE.items.push({ uid: ++KE_UID, name, prio: 'B', sets: '3', reps: '10', kg: '', pct: '', rpe: last && last.rpe ? last.rpe : '8', tempo: '', note: '', circuit: '', mode: '', logged: false, tag: '' });
   KE.q = ''; KE.err = ''; keDraw('#ke-q');
 }
 function keMove(i, d, focus){
@@ -2439,7 +2467,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const s = e.target.closest('#kw [data-kesel]'); if (s && KE) { const x = KE.items[keRow(s)]; if (x) KE.sel[x.uid] = s.checked; const sel = Object.keys(KE.sel).filter(k => KE.sel[k]).length;
-    const l = $('#kw [data-kelink]'), u = $('#kw [data-keunlink]'); if (l) l.disabled = sel < 2; if (u) u.disabled = !sel; return; }
+    const l = $('#kw [data-kelink]'), u = $('#kw [data-keunlink]'), em = $('#kw [data-keemom]'); if (l) l.disabled = sel < 2; if (u) u.disabled = !sel; if (em) em.disabled = !sel; return; }
   const d = e.target.closest('#kw [data-kwdate]'); if (d && KW) { const u = KLIST[KW.i]; if (u && d.value) kMove(u, d.value); }
 });
 document.addEventListener('click', async e => {
@@ -2455,16 +2483,23 @@ document.addEventListener('click', async e => {
   if (t.closest('[data-kelink]')) {
     const ix = KE.items.map((x, i) => KE.sel[x.uid] ? i : -1).filter(i => i >= 0);
     if (ix.length < 2) return;
+    if (ix.some(i => KE.items[i].mode)) { KE.err = 'EMOM nie łączy się w obwód. Najpierw wyłącz EMOM.'; keFoot(); return; }
     if (ix[ix.length - 1] - ix[0] !== ix.length - 1) { KE.err = 'Zaznacz ćwiczenia, które stoją obok siebie (przesuń je najpierw).'; keFoot(); return; }
     const used = new Set(KE.items.map(x => x.circuit).filter(Boolean)), own = KE.items[ix[0]].circuit;
     const c = own && ix.every(i => !KE.items[i].circuit || KE.items[i].circuit === own) ? own : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find(l => !used.has(l)) || 'Z';
     ix.forEach(i => { KE.items[i].circuit = c; }); KE.sel = {}; KE.err = ''; keDraw(); return;
   }
   if (t.closest('[data-keunlink]')) { KE.items.forEach(x => { if (KE.sel[x.uid]) x.circuit = ''; }); KE.sel = {}; keDraw(); return; }
+  if (t.closest('[data-keemom]')) {                                          // EMOM = tryb zaznaczonych ćwiczeń: wszystkie już mają = wyłącz
+    const sel = KE.items.filter(x => KE.sel[x.uid]); if (!sel.length) return;
+    const on = !sel.every(x => x.mode), bad = on && sel.find(x => x.circuit);
+    if (bad) { KE.err = bad.name + ': EMOM nie łączy się w obwód. Najpierw „Rozłącz”.'; keFoot(); return; }
+    sel.forEach(x => { x.mode = on ? 'EMOM' : ''; }); KE.sel = {}; KE.err = ''; keDraw(); return;
+  }
   if (t.closest('[data-kecancel]')) { KE = null; const u = KLIST[KW.i]; if (u) kwOpen(KW.i); return; }
   if (t.closest('[data-kesave]')) {
     const s = KE, bad = keBad(); if (bad || !keChanges() || s.busy) return;
-    const req = { week: s.week, day: s.day, next: !!s.next, items: s.items.map(x => { const o = { name: x.name.trim(), prio: x.prio, sets: x.sets, reps: x.reps, kg: x.kg, pct: x.pct, rpe: x.rpe, tempo: x.tempo, note: x.note, circuit: x.circuit }; if (x.order !== undefined) o.order = x.order; return o; }) };
+    const req = { week: s.week, day: s.day, next: !!s.next, items: s.items.map(x => { const o = { name: x.name.trim(), prio: x.prio, sets: x.sets, reps: x.reps, kg: x.kg, pct: x.pct, rpe: x.rpe, tempo: x.tempo, note: x.note, circuit: x.circuit, mode: x.mode || '' }; if (x.order !== undefined) o.order = x.order; return o; }) };
     if (s.date !== s.date0) req.date = s.date;
     if (s.unote.trim() !== s.unote0.trim()) req.unote = s.unote.trim();
     s.busy = true; s.err = ''; keDraw();
@@ -2719,7 +2754,7 @@ function setsOf(d, u){
   const P = {}; (d.plan || []).forEach(r => { P[uKey(r.week, r.day) + '|' + r.order] = r; });
   const by = {};
   (d.logs || []).filter(l => uKey(l.tydzien, l.jednostka) === u && logged(l)).forEach(l => {
-    const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null, tempo: r.tempo || '', reps: r.reps || '', tmiss: false };
+    const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null, tempo: r.tempo || '', reps: r.reps || '', mode: r.mode || '', tmiss: false };
     e.sets.push(l); if (sv(l.tempo) === '-' && !/^R/i.test(sv(l.seria))) e.tmiss = true; const z = sv(l.zamiana) ? TL.parseSwap(l.zamiana) : null;
     if (z && z.why === TL.EASY_WHY) { const n = +sv(l.seria); if (n > 0 && (!e.easy || n < e.easy.from)) e.easy = { to: z.to, from: n }; }   // łatwiejsza wersja od serii n (nazwa ćwiczenia z planu zostaje)
     else if (!e.swap && z) { e.swap = z; e.name = z.to; } });
@@ -2788,7 +2823,7 @@ function sesList(d, dates){
     return '<div class="sesw"><details class="ses"' + (i === 0 || TN[x.u] || DR['kd|' + CID + '|' + x.u] ? ' open' : '') + '><summary>' + sesHead(x) +
       '<span class="muted">' + [x.s.czas_min ? x.s.czas_min + ' min' : '', nf(x.s.rpe_sesji) >= 0 ? 'RPE ' + pl(x.s.rpe_sesji) : '', nf(x.s.samopoczucie) > 0 ? 'samopoczucie ' + x.s.samopoczucie + '/5' : '', isFinite(p[1]) && p[1] > 0 ? 'ból ' + pl(p[1]) + (p[0] ? ' ' + p[0] : '') : '', sv(x.s.odpowiedz_klienta) ? { ik: 'reply', t: 'odpowiedź klienta' } : ''].filter(Boolean).map(escI).join(' · ') + '</span></summary>' +
       snBox(x) +
-      '<div class="tw"><table><tbody>' + ex.map(e => '<tr><td><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + '</td><td class="sets">' + e.sets.map(setTxt).join(', ') + '</td><td>' + esc(e.note) + '</td></tr>').join('') + '</tbody></table></div>' + ndNote(ex) +
+      '<div class="tw"><table><tbody>' + ex.map(e => '<tr><td><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio + (e.mode ? ' · ' + e.mode : '')) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + '</td><td class="sets">' + e.sets.map(setTxt).join(', ') + '</td><td>' + esc(e.note) + '</td></tr>').join('') + '</tbody></table></div>' + ndNote(ex) +
       (x.s.uwagi ? '<p class="note"><span class="eb">Uwagi klienta</span><br>' + esc(x.s.uwagi) + '</p>' : '') +
       komBox(x.s, ex.length) + '</details>' + sesRen(x) + '</div>';
   }).join('') + '</div>';
@@ -3248,7 +3283,7 @@ function planList(d, dates, today){
 /** ćwiczenie w widoku (bez edycji): „3 × 5 · 47 kg · 75% · RPE ≤ 8” w jednej linii, uwagi pod spodem */
 function puLine(r){
   const t = f => peTxt(r, f), sr = [t('sets'), t('reps')].filter(Boolean).join(' × ');
-  const rx = [sr, t('kg') && t('kg') !== '0' ? t('kg') + (/^[\d,.]+$/.test(t('kg')) ? ' kg' : '') : '', t('pct') ? t('pct') + '%' : '', t('rpe') ? 'RPE ≤ ' + t('rpe') : '', r.tempo ? { ik: 'timer', t: TL.tempoTxt(r.tempo) + tutPl(r) } : '', r.ceil === 'plan' ? 'bez dokładania' : r.ceil ? 'sufit +' + pl(r.ceil) + ' kg' : ''].filter(Boolean).map(escI).join(' · ');
+  const rx = [r.mode ? 'EMOM' : '', sr, t('kg') && t('kg') !== '0' ? t('kg') + (/^[\d,.]+$/.test(t('kg')) ? ' kg' : '') : '', t('pct') ? t('pct') + '%' : '', t('rpe') ? 'RPE ≤ ' + t('rpe') : '', r.tempo ? { ik: 'timer', t: TL.tempoTxt(r.tempo) + tutPl(r) } : '', r.ceil === 'plan' ? 'bez dokładania' : r.ceil ? 'sufit +' + pl(r.ceil) + ' kg' : ''].filter(Boolean).map(escI).join(' · ');
   return '<div class="pxl"><span class="pp pp-' + esc(String(r.prio || '').toUpperCase()) + '">' + esc(r.prio || '') + '</span><div class="pxt"><b>' + esc(r.name) + (r.appended ? ' <span class="muted">· dopisane przez Ciebie · poza planem</span>' : r.added ? ' <span class="muted">· dodane przez klienta</span>' : '') + (r.coach ? ' <span class="muted">· dodane przez Ciebie</span>' : '') + '</b>' +
     '<span class="mono">' + (rx || '–') + '</span>' + (t('note') ? '<small>' + esc(t('note')) + '</small>' : '') + '</div></div>';
 }
