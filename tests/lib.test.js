@@ -1234,6 +1234,19 @@ test('Prowadź trening: liveNoteRow, liveNextDay, planEdit trenera', () => {
   assert.equal(L.planEdit(r.plan, [], {}, { op: 'add', week: 1, day: 'T1', name: 'wykrok', sets: 3, reps: 10, trainer: true }).n, 0);
 });
 
+test('emomStart / emomAt: odliczanie, minuty, start od rundy, pauza, cooldown', () => {
+  const at = (e, now) => { const v = L.emomAt(e, now); return [v.phase, v.m, v.left]; }, e = L.emomStart(1000, 1, 10);
+  assert.deepEqual(at(e, 1000), ['prep', 1, 10]);
+  assert.deepEqual(at(e, 11000), ['run', 1, 60]);
+  assert.deepEqual(at(e, 11000 + 61000), ['run', 2, 59]);
+  assert.deepEqual(at(L.emomStart(0, 8, 0), 0), ['run', 8, 60]);
+  assert.deepEqual(at(L.emomStart(0, 8, 5), 2000), ['prep', 8, 3]);
+  assert.deepEqual(at(Object.assign({}, e, { pause: 97000 }), 9e9), ['pause', 2, 23]);
+  assert.deepEqual(at({ start: 0, m: 1 }, 5000), ['run', 1, 55]);                 // zegar zapisany przez starszą wersję
+  assert.deepEqual(at({ cool: { end: 60000, total: 60000 } }, 15000), ['cool', 0, 45]);
+  assert.equal(L.emomAt({ cool: { end: 60000, total: 60000 } }, 60000).phase, 'done');
+});
+
 test('emomSegs / emomKg: pasek rund EMOM i zakres ciężarów', () => {
   assert.deepEqual(Array.from(L.emomSegs([{ st: 'ok', rate: 'L' }, { st: 'ok', rpe: 8 }, { st: 'ok', rpe: '' }, { st: 'x' }, { st: 'ok', rate: 'W' }, { st: '' }, { st: '' }])),
     ['g', 'y', 'd', 'x', 'r', 'now', '']);

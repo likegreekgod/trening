@@ -70,7 +70,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
   doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, noteArch, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, perSide, sidesOf, sidesTxt, sidesShow, tonReps, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
-  isEmom, SETS_MAX, emomSegs, emomKg, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, stripWeeks, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
+  isEmom, SETS_MAX, emomSegs, emomKg, EMOM_PREP, EMOM_COOL, emomStart, emomAt, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, stripWeeks, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
 /** słowo dla jednostki planu: klient widzi „trening”, trener w „Prowadź” „jednostkę” (jak panel i arkusz; przegląd po #195, T1). `t` = tekst dla klienta, `j` = dla trenera */
 const unitWord = (t, j) => LIVE ? j : t;
 
@@ -357,7 +357,7 @@ setInterval(tick, 1000);
  * Ustawienia w telefonie (sg_<klucz>). iPhone nie ma navigator.vibrate: tam dźwięk i powiadomienie.
  */
 const SGK = 'sg_' + KEY;
-const SG = { sound: true, vib: true, vol: 0.7, pre: false, asked: false };
+const SG = { sound: true, vib: true, tap: true, vol: 0.7, pre: false, asked: false };   // vib = wibracja sygnałów, tap = wibracja przy dotknięciu
 try { Object.assign(SG, JSON.parse(localStorage.getItem(SGK) || '{}')); } catch (e) {}
 const sgSave = () => { try { localStorage.setItem(SGK, JSON.stringify(SG)); } catch (e) {} };
 let AC = null;
@@ -391,6 +391,7 @@ function beep(n, freq = 880, dur = 0.18, gap = 0.12){
 let AC_IDLE = null;
 function acIdle(ms){ clearTimeout(AC_IDLE); AC_IDLE = setTimeout(() => { try { if (AC && AC.state === 'running') AC.suspend(); } catch (e) {} }, ms); }
 const vib = pat => { if (SG.vib && navigator.vibrate) try { navigator.vibrate(pat); } catch (e) {} };
+const tapVib = pat => { if (SG.tap && navigator.vibrate) try { navigator.vibrate(pat); } catch (e) {} };   // potwierdzenie dotknięcia (✓ serii, przytrzymanie dnia)
 function flash(){ document.body.classList.remove('flash'); void document.body.offsetWidth; document.body.classList.add('flash'); setTimeout(() => document.body.classList.remove('flash'), 1700); }
 const END_VIB = [300, 150, 300, 150, 600];
 async function notifyBg(title, body){
@@ -470,16 +471,17 @@ $("#r-set").onclick = openSignal;
 /** ustawienia sygnału przerwy i EMOM + „Sprawdź sygnał” */
 function openSignal(){
   const ios = !navigator.vibrate, perm = 'Notification' in window ? Notification.permission : 'brak';
-  openSheet(`<h2 id="sheet-t" data-free>Sygnał przerwy</h2><p class="sub">Koniec przerwy: 3 sygnały, wibracja i mignięcie ekranu. W tle: powiadomienie.</p>
-    <button type="button" class="btn tg" data-sg="sound">Dźwięk</button>
+  openSheet(`<h2 id="sheet-t" data-free>Dźwięk i wibracje</h2><p class="sub">Sygnał: koniec przerwy, minuty EMOM i stoper. W tle zamiast niego powiadomienie.</p>
+    <button type="button" class="btn tg" data-sg="sound">Dźwięk sygnału</button>
     <label class="fl">Głośność<input type="range" class="scrub" id="sg-vol" min="10" max="100" value="${Math.round(100 * (+SG.vol || 0.7))}"></label>
-    <button type="button" class="btn tg" data-sg="vib" ${ios ? 'disabled' : ''}>Wibracja</button>
+    <button type="button" class="btn tg" data-sg="vib" ${ios ? 'disabled' : ''}>Wibracja sygnału</button>
+    <button type="button" class="btn tg" data-sg="tap" ${ios ? 'disabled' : ''}>Wibracja przy dotknięciu (✓ serii)</button>
     <button type="button" class="btn tg" data-sg="pre">Krótka wibracja 10 s przed końcem</button>
     <button type="button" class="btn" id="sg-test">Sprawdź sygnał</button>
     ${perm === 'default' ? '<button type="button" class="btn" id="sg-perm">Włącz powiadomienia (sygnał w tle)</button>' : ''}
     <p class="sub">${ios ? 'Ten telefon nie wibruje z przeglądarki (iPhone): zostaje dźwięk i powiadomienie. ' : ''}${perm === 'denied' ? 'Powiadomienia są wyłączone w ustawieniach przeglądarki — w tle sygnału nie będzie. ' : perm === 'brak' ? 'Ta przeglądarka nie pokazuje powiadomień. ' : ''}Telefon wyciszony: dźwięk idzie głośnością multimediów; wibracja zależy od trybu (wibracje / wyciszony).</p>
     <button type="button" class="btn p" data-close>Gotowe</button>`);
-  const draw = () => document.querySelectorAll('#sheet [data-sg]').forEach(b => b.setAttribute('aria-pressed', String(!!SG[b.dataset.sg])));
+  const draw = () => document.querySelectorAll('#sheet [data-sg]').forEach(b => b.setAttribute('aria-pressed', String(!!SG[b.dataset.sg] && !b.disabled)));
   document.querySelectorAll('#sheet [data-sg]').forEach(b => b.onclick = () => { SG[b.dataset.sg] = !SG[b.dataset.sg]; sgSave(); draw(); });
   $('#sg-vol').oninput = e => { SG.vol = +e.target.value / 100; sgSave(); };
   $('#sg-test').onclick = () => { audioUnlock(); beep(3); vib(END_VIB); flash(); };
@@ -487,38 +489,61 @@ function openSignal(){
   draw();
 }
 
-/* ---------- EMOM: zegar minut z sygnałem; liczba rund = liczba serii roboczych (− / + dodaje albo zdejmuje serie), pełny ekran z oceną rundy ---------- */
-const EMK = 'em_' + KEY;
-let EM = (() => { try { return JSON.parse(localStorage.getItem(EMK) || 'null'); } catch (e) { return null; } })();   // {k: tydz|jedn|nr, start, m}
+/* ---------- EMOM: zegar minut z sygnałem; liczba rund = liczba serii roboczych (− / + dodaje albo zdejmuje serie), pełny ekran z oceną rundy.
+   Od 22.12 (docs/zmiany/2026-12-22-emom-zegar.md): odliczanie przed startem, pauza, start od wybranej rundy, cooldown; stan liczy lib emomAt ---------- */
+const EMK = 'em_' + KEY, EMOK = 'emo_' + KEY;
+let EM = (() => { try { return JSON.parse(localStorage.getItem(EMK) || 'null'); } catch (e) { return null; } })();   // {k: tydz|jedn|nr, start, go, from, m: ostatnia zasygnalizowana minuta, cue, pause?, r?: runda wybrana w pauzie, cool?, n?}
+const EMO = { prep: 10, cool: 0 };                 // „Start za” (s) i „Cooldown po” (min), pamięć telefonu
+try { Object.assign(EMO, JSON.parse(localStorage.getItem(EMOK) || '{}')); } catch (e) {}
 let EMFS = null;                                   // otwarty pełny ekran: {o, end: liczba minut po końcu zegara albo 0}
 const emKey = ex => cur.week + '|' + cur.day + '|' + ex.order;
 const emSave = () => { try { localStorage.setItem(EMK, JSON.stringify(EM)); } catch (e) {} };
 const emBox = o => document.querySelector(`.emom[data-emom="${o}"]`);
+const emSeg = (k, label, opts, txt) => `<div><span>${label}</span><div class="em-sg" role="group" aria-label="${label}">${opts.map(v => `<button type="button" data-emo="${k}" data-v="${v}" aria-pressed="${EMO[k] === v}">${txt(v)}</button>`).join('')}</div></div>`;
 function emomBox(ex){
   return `<div class="emom" data-emom="${ex.order}" role="group" aria-label="EMOM">
       <div class="em-top"><span class="em-l">EMOM · rundy</span><b class="em-n">0</b><span class="em-of">/ ${ex.sets}</span><b class="em-t" aria-label="Minuta EMOM">–</b></div>
       <div class="em-b"><button type="button" class="btn em-go">${ik('play')} Start minut</button><button type="button" class="btn go em-fs">${ik('full')} Pełny ekran</button></div>
-      ${emTgHtml(ex, 'em-tg')}</div>`;
+      ${emTgHtml(ex, 'em-tg')}
+      <div class="em-set">${emSeg('prep', 'Start za', EMOM_PREP, v => v + ' s')}${emSeg('cool', 'Cooldown po', EMOM_COOL, v => v ? v + ' min' : 'brak')}</div></div>`;
 }
 /** „Ile rund dziś − n +”: liczba serii roboczych ćwiczenia */
 function emTgHtml(ex, cls){
   return `<div class="${cls}"><span>Ile rund dziś<small>Plan ${ex.planSets || ex.sets}. − / + zdejmuje albo dodaje serie w tabeli.</small></span>
       <button type="button" class="em-minus" aria-label="Mniej rund">−</button><b class="em-cnt" aria-live="polite">${ex.sets}</b><button type="button" class="em-plus" aria-label="Więcej rund">+</button></div>`;
 }
+/** krótki stan zegara w karcie */
+const emTxt = v => v.phase === 'prep' ? 'start za ' + v.left : v.phase === 'pause' ? 'pauza · ' + fmtClock(v.left) : v.phase === 'cool' ? 'cooldown ' + fmtClock(v.left) : 'min ' + v.m + ' · ' + fmtClock(v.left);
+const emClk = v => v.phase === 'prep' ? String(v.left) : fmtClock(v.left);
 function emTick(){
   if (!EM) return;
-  const o = EM.k.split('|')[2], here = cur.week + '|' + cur.day + '|' + o === EM.k, box = here && emBox(o);
-  const t = Math.max(0, Date.now() - EM.start), m = Math.floor(t / 60000) + 1, left = 60 - Math.floor(t / 1000) % 60;
-  if (box && box._end && m > box._end()) {         // ostatnia minuta minęła: zegar staje z długim sygnałem
-    const n = box._end(); EM = null; emSave(); beep(3); vib(END_VIB); flash(); notifyBg('EMOM: koniec', n + ' ' + plural(n, 'minuta', 'minuty', 'minut') + '.');
-    if (EMFS && EMFS.o === +o) EMFS.end = n;
+  const o = EM.k.split('|')[2], here = cur.week + '|' + cur.day + '|' + o === EM.k, box = here && emBox(o), now = Date.now();
+  let v = emomAt(EM, now);
+  if (v.phase === 'run' && box && box._end && v.m > box._end()) {   // ostatnia minuta minęła: długi sygnał, potem cooldown albo koniec
+    const n = box._end(), total = EMO.cool * 60000, end = EM.start + n * 60000 + total;   // od końca minuty, nie od chwili powrotu z tła
+    EM = total && end > now ? { k: EM.k, n, cool: { end, total } } : null; emSave();
+    beep(3); vib(END_VIB); flash(); notifyBg('EMOM: koniec rund', n + ' ' + plural(n, 'minuta', 'minuty', 'minut') + (EM ? '. Teraz cooldown.' : '.'));
+    if (!EM && EMFS && EMFS.o === +o) EMFS.end = n;
     box._draw(); return;
   }
-  if (m > (EM.m || 0)) { EM.m = m; emSave(); if (m > 1) { beep(2, 988, 0.2); vib([250, 120, 250]); notifyBg('EMOM: minuta ' + m, 'Kolejna runda.'); } }
+  if (v.phase === 'done') {                        // cooldown minął
+    if (EMFS && EMFS.o === +o) EMFS.end = EM.n;
+    EM = null; emSave(); beep(3); vib(END_VIB); flash(); notifyBg('Cooldown: koniec', 'EMOM zrobiony.');
+    if (box) box._draw(); return;
+  }
+  if (v.phase === 'prep' && v.left <= 3 && EM.cue !== v.left) { EM.cue = v.left; emSave(); beep(1, 660, 0.12); vib(80); }
+  if (v.phase === 'run' && v.m > (EM.m || 0)) {
+    const first = v.m === (EM.from || 1); EM.m = v.m; emSave();
+    if (first) { beep(1, 988, 0.25); vib(200); } else { beep(2, 988, 0.2); vib([250, 120, 250]); notifyBg('EMOM: minuta ' + v.m, 'Kolejna runda.'); }
+  }
   if (!box) return;
-  box.querySelector('.em-t').textContent = 'min ' + m + ' · ' + fmtClock(left);
-  const fs = EMFS && EMFS.o === +o && !EMFS.end && $('#emfs'), fm = fs && fs.querySelector('.ef-m');
-  if (fm) { fs.querySelector('.ef-m').textContent = m; fs.querySelector('.ef-clk').textContent = fmtClock(left); fs.querySelector('.ef-bar i').style.width = Math.round((60 - left) / 60 * 100) + '%'; }
+  box.querySelector('.em-t').textContent = emTxt(v);
+  if (box.dataset.ph !== v.phase) { box._draw(); return; }        // odliczanie → minuta: inne przyciski
+  const fs = EMFS && EMFS.o === +o && !EMFS.end && $('#emfs'); if (!fs) return;
+  const fm = fs.querySelector('.ef-m'); if (fm && v.phase === 'run') fm.textContent = v.m;
+  fs.querySelector('.ef-clk').textContent = emClk(v);
+  const w = v.phase === 'prep' ? 1 - (EM.go - now) / Math.max(1000, EM.prep || 1000) : v.part;
+  fs.querySelector('.ef-bar i').style.width = Math.round(w * 100) + '%';
 }
 setInterval(emTick, 250);
 function emClose(){ const fs = $('#emfs'); if (fs) fs.remove(); EMFS = null; document.body.classList.remove('emfs-on'); scrollLockSync(); }
@@ -544,60 +569,116 @@ function bindEmom(ex, s0, h){
   };
   const plus = n => { let k = 0; for (let i = 0; i < n; i++) if (addOne()) k++; redraw(); return k; };
   const minus = () => { const r = lastFree(); if (!r) { toast(rows().length > (ex.planSets || ex.sets) ? 'Ostatnia runda jest zapisana: usuń ją w tabeli.' : 'Mniej rund niż w planie: „⋯” → Pomiń / Skróć.'); return; } r.remove(); h.refreshDel(o); placeStep(o); refreshStats(); redraw(); };
-  const start = (from) => { audioUnlock(); askNotify(); EM = { k: emKey(ex), start: Date.now() - (from || 0) * 60000, m: (from || 0) + 1 }; emSave(); beep(1, 988, 0.25); vib(200); wake(true); markStart(); emTick(); };
+  const view = () => on() ? emomAt(EM, Date.now()) : null;
+  /** start od rundy r (bez niej: pierwsza niezapisana), po odliczaniu prep s */
+  const start = (r, prep) => {
+    audioUnlock(); askNotify();
+    const p = prep === undefined ? EMO.prep : prep;
+    EM = Object.assign({ k: emKey(ex), m: 0, prep: p * 1000 }, emomStart(Date.now(), r || firstFree(), p)); emSave(); wake(true); markStart(); emTick();
+  };
   const stop = () => { EM = null; emSave(); };
+  const pause = () => { audioUnlock(); const v = view(); if (!v || v.phase !== 'run') return; EM.pause = Date.now() - EM.start; EM.r = Math.min(v.m, rows().length); emSave(); };
+  // wznowienie tej samej rundy: od tej samej sekundy; innej: pełna minuta po odliczaniu
+  const resume = () => {
+    const v = view(); if (!v || v.phase !== 'pause') return;
+    if (EM.r !== v.m) return start(EM.r);
+    audioUnlock(); EM.start = Date.now() - EM.pause; EM.go = 0; delete EM.pause; delete EM.r; emSave(); wake(true); emTick();
+  };
   // pełny ekran: odliczanie minuty, pasek rund, ciężar następnej rundy, ocena = zapis rundy
-  const nextRow = () => rows().find(r => !r.dataset.st);
+  const firstFree = () => { const i = rows().findIndex(r => !r.dataset.st); return i < 0 ? 1 : i + 1; };
+  // następna do oceny: od rundy, od której ruszył zegar (pominięte wcześniejsze zostają puste), a gdy tam nic nie ma, pierwsza niezapisana
+  const nextRow = () => { const l = rows(), from = on() && EM.from || 1; return l.slice(from - 1).find(r => !r.dataset.st) || l.find(r => !r.dataset.st); };
   const kgOf = r => { const i = r && r.querySelector('.kg'); return i ? fv(i) || i.dataset.ph || '' : ''; };
   const repsOf = r => { const i = r && r.querySelector('.reps'); return i ? fv(i) || i.dataset.ph || '' : ''; };
+  const load = r => `${esc(fmtKg(num(kgOf(r))) || '–')}${kgOf(r) !== '' && isNum(num(kgOf(r))) ? ' kg' : ''} × ${esc(String(repsOf(r) || '–'))}`;
+  const like = r => { const l = rows(), i = l.indexOf(r), p = l[i - 1]; return p && p.dataset.st && kgOf(p) !== '' && num(kgOf(p)) === num(kgOf(r)) ? ' · jak runda ' + i : ' · zrobione ' + done().length; };
   const KEYS = ['L', 'S', 'W', 'X'], LBL = k => oly ? RATE[k].label : EFF[k].label, CLS = { L: 'g', S: 'y', W: 'r', X: 'x' };
   const fsDraw = () => {
     let fs = $('#emfs'); if (!EMFS || EMFS.o !== o) return;
     if (!fs) { document.body.insertAdjacentHTML('beforeend', '<div id="emfs" role="dialog" aria-modal="true" aria-label="EMOM na pełnym ekranie"></div>'); fs = $('#emfs'); document.body.classList.add('emfs-on'); }
-    const rs = rows(), segs = emomSegs(rs.map(r => ({ st: r.dataset.st, rate: r.dataset.rate, rpe: r.dataset.rpe }))), nd = done().length, nx = nextRow();
+    const rs = rows(), segs = emomSegs(rs.map(r => ({ st: r.dataset.st, rate: r.dataset.rate, rpe: r.dataset.rpe }))), nd = done().length, nx = nextRow(), v = view(), ph = v ? v.phase : 'idle', fx = EMFS.fix ? done().find(r => r.dataset.s === EMFS.fix) : null;
     const head = `<div class="ef-h"><b>${esc(ex.name)}</b><button type="button" class="ef-x">${ik('close')} Zmniejsz</button></div>`;
-    const bar = `<div class="ef-seg" style="--n:${rs.length}" aria-label="Zrobione rundy: ${nd} z ${rs.length}">${segs.map(c => `<i class="${c}"></i>`).join('')}</div>`;
+    segs.forEach((c, i) => { if (c === 'now') segs[i] = ''; }); if (nx) segs[rs.indexOf(nx)] = 'now';
+    // pasek rund: strzałki i dotknięcie kratki wybierają zapisaną rundę do poprawki (zegar idzie dalej); w odliczaniu i pauzie sam podgląd
+    const pick = rs.filter(r => r.dataset.st || r === nx), at = fx || nx, pi = at ? pick.indexOf(at) : pick.length, nav = nd && ph !== 'prep' && ph !== 'pause';
+    const seg = `<div class="ef-seg" style="--n:${rs.length}" aria-label="Zrobione rundy: ${nd} z ${rs.length}">${segs.map((c, i) => `<i class="${c}${fx && rs[i] === fx ? ' sel' : ''}"></i>`).join('')}</div>`;
+    const arr = (d, t, off) => `<button type="button" data-emfx="${d}" aria-label="${t}" ${off ? 'disabled' : ''}>${d < 0 ? '‹' : '›'}</button>`;
+    const bar = nav ? `<div class="ef-nav">${arr(-1, 'Wcześniejsza runda', pi <= 0)}${seg}${arr(1, 'Późniejsza runda', !fx)}</div>` : seg;
+    const fixQ = fx ? (fx.dataset.st === 'x' ? 'X' : fx.dataset.rate || lightOf(fx.dataset.rpe) || '') : null, fixN = fx ? rs.indexOf(fx) + 1 : 0;
+    const rates = `<div class="ef-ev">${KEYS.map(k => `<button type="button" class="${CLS[k]}" data-emrate="${k}"${fx ? ` aria-pressed="${k === fixQ}"` : ''}>${k === 'X' ? '✖' : '●'} ${LBL(k)}</button>`).join('')}</div>`;
+    const kgRow = (r, t) => `<div class="ef-r"><button type="button" data-emkg="-2.5" aria-label="Runda ${rs.indexOf(r) + 1}: 2,5 kg mniej">−2,5</button><div class="t">${t}<b>${load(r)}</b></div><button type="button" data-emkg="2.5" aria-label="Runda ${rs.indexOf(r) + 1}: 2,5 kg więcej">+2,5</button></div>`;
+    const fixBox = fx ? kgRow(fx, 'Poprawiasz rundę ' + fixN) + rates : '';
     if (EMFS.end) {
       const kg = emomKg(done().filter(r => r.dataset.st === 'ok').map(r => num(kgOf(r))));
       fs.className = 'end';
       fs.innerHTML = `${head}<div class="ef-mn"><span>Koniec</span><span><b>${EMFS.end}</b> z ${EMFS.end} min</span></div>
         <div class="ef-clk">${nd} / ${rs.length}</div>${bar}
-        <div class="ef-r"><div class="t">Zrobione rundy<b>${nd}${kg ? ' · ' + esc(kg) : ''}</b></div></div>
+        ${fx ? fixBox : `<div class="ef-r"><div class="t">Zrobione rundy<b>${nd}${kg ? ' · ' + esc(kg) : ''}</b></div></div>
         <p class="ef-p">Zegar stanął po ostatniej minucie. Chcesz dalej? Dodaj rundy, zegar idzie od minuty ${EMFS.end + 1}.</p>
-        <div class="ef-ev"><button type="button" class="x" data-emmore="1">+ 1 runda</button><button type="button" class="x" data-emmore="5">+ 5 rund</button></div>
+        <div class="ef-ev"><button type="button" class="x" data-emmore="1">+ 1 runda</button><button type="button" class="x" data-emmore="5">+ 5 rund</button></div>`}
         <button type="button" class="ef-ok">Gotowe</button>`;
+    } else if (ph === 'prep' || ph === 'pause' || ph === 'cool') {
+      fs.className = ph;
+      const mn = (t, r) => `<div class="ef-mn"><span>${t}</span><span>${r}</span></div>`;
+      const clk = `<div class="ef-clk" aria-live="off">${emClk(v)}</div><div class="ef-bar"><i style="width:${Math.round(v.part * 100)}%"></i></div>${bar}`;
+      if (ph === 'prep') fs.innerHTML = `${head}${mn('Przygotuj się', `<b>${v.m}</b> z ${rs.length}`)}${clk}
+        <div class="ef-r"><div class="t">Runda ${v.m}<b>${rs[v.m - 1] ? load(rs[v.m - 1]) : '–'}</b></div></div>
+        <button type="button" class="ef-ok" data-emgo="now">Start teraz</button><button type="button" class="ef-go" data-emgo="stop">Anuluj</button>`;
+      else if (ph === 'pause') fs.innerHTML = `${head}${mn('Pauza', `<b>${v.m}</b> z ${rs.length}`)}${clk}
+        <div class="ef-r"><button type="button" data-emr="-1" aria-label="Wcześniejsza runda" ${EM.r <= 1 ? 'disabled' : ''}>−</button><div class="t c" aria-live="polite">Wznów od rundy<b>${EM.r} z ${rs.length}</b></div><button type="button" data-emr="1" aria-label="Późniejsza runda" ${EM.r >= rs.length ? 'disabled' : ''}>+</button></div>
+        <p class="ef-p">${EM.r === v.m ? 'Zegar rusza od ' + fmtClock(v.left) + '.' : 'Runda ' + EM.r + ' dostanie pełną minutę.'}</p>
+        <button type="button" class="ef-ok" data-emgo="resume">Wznów</button><button type="button" class="ef-go" data-emgo="stop">Zakończ EMOM</button>`;
+      else {
+        const kg = emomKg(done().filter(r => r.dataset.st === 'ok').map(r => num(kgOf(r))));
+        fs.innerHTML = `${head}${mn('Cooldown', `po <b>${EM.n}</b> min`)}${clk}
+        ${fx ? fixBox : `<div class="ef-r"><div class="t">Zrobione rundy<b>${nd}${kg ? ' · ' + esc(kg) : ''}</b></div></div>
+        ${nx ? `<p class="ef-p">Runda ${rs.indexOf(nx) + 1} bez oceny · ${load(nx)}</p>${rates}` : `<p class="ef-p">Spokojny ruch i oddech. Nie liczy się do rund ani tonażu.</p>
+        <div class="ef-ev"><button type="button" class="x" data-emgo="cool1">+ 1 min</button><button type="button" class="x" data-emmore="1">+ 1 runda</button></div>`}`}
+        <button type="button" class="ef-ok" data-emgo="stop">Zakończ cooldown</button>`;
+      }
     } else {
       fs.className = '';
-      const r0 = on() ? Math.max(0, Date.now() - EM.start) : 0, m = on() ? Math.floor(r0 / 60000) + 1 : 1, left = on() ? 60 - Math.floor(r0 / 1000) % 60 : 60;
+      const m = v ? v.m : firstFree(), left = v ? v.left : 60;
       fs.innerHTML = `${head}<div class="ef-mn"><span>Minuta</span><span><b class="ef-m">${m}</b> z ${rs.length}</span></div>
         <div class="ef-clk" aria-live="off">${fmtClock(left)}</div><div class="ef-bar"><i style="width:${Math.round((60 - left) / 60 * 100)}%"></i></div>${bar}
-        ${nx ? `<div class="ef-r"><button type="button" data-emkg="-2.5" aria-label="Następna runda 2,5 kg mniej">−2,5</button><div class="t">Runda ${rows().indexOf(nx) + 1} · zrobione ${nd}<b>${esc(fmtKg(num(kgOf(nx))) || '–')}${kgOf(nx) !== '' && isNum(num(kgOf(nx))) ? ' kg' : ''} × ${esc(String(repsOf(nx) || '–'))}</b></div><button type="button" data-emkg="2.5" aria-label="Następna runda 2,5 kg więcej">+2,5</button></div>`
+        ${at ? kgRow(at, fx ? 'Poprawiasz rundę ' + fixN : `Runda ${rs.indexOf(nx) + 1}${like(nx)}`)
              : `<div class="ef-r"><div class="t">Wszystkie rundy zrobione<b>${nd} z ${rs.length}</b></div></div>`}
-        <div class="ef-ev">${KEYS.map(k => `<button type="button" class="${CLS[k]}" data-emrate="${k}">${k === 'X' ? '✖' : '●'} ${LBL(k)}</button>`).join('')}</div>
+        ${rates}
         ${emTgHtml(ex, 'ef-tg')}
-        <button type="button" class="ef-go">${on() ? ik('stop') + ' Zatrzymaj zegar' : ik('play') + ' Start minut'}</button>`;
+        <button type="button" class="ef-go" data-emgo="${v ? 'pause' : 'start'}">${v ? ik('pause') + ' Pauza' : ik('play') + ' Start minut'}</button>`;
       fs.querySelector('.ef-tg small').textContent = 'Plan ' + (ex.planSets || ex.sets) + ' · ocena powyżej zapisuje rundę';
       fs.querySelector('.em-cnt').textContent = rs.length;
     }
     fs.querySelector('.ef-x').onclick = emClose;
-    fs.querySelectorAll('[data-emmore]').forEach(b => b.onclick = () => { const from = EMFS.end; if (plus(+b.dataset.emmore)) { EMFS.end = 0; redraw(); start(from); } redraw(); });
-    const ok = fs.querySelector('.ef-ok'); if (ok) ok.onclick = emClose;
+    fs.querySelectorAll('[data-emmore]').forEach(b => b.onclick = () => { const n = rows().length; if (plus(+b.dataset.emmore)) { EMFS.end = 0; start(n + 1); } redraw(); });
+    const ok = fs.querySelector('.ef-ok:not([data-emgo])'); if (ok) ok.onclick = emClose;
     fs.querySelectorAll('[data-emkg]').forEach(b => b.onclick = () => {
-      const r = nextRow(), i = r && r.querySelector('.kg'); if (!i) return;
-      const v = num(kgOf(r)); if (!isNum(v)) return;
+      const r = fx || nextRow(), i = r && r.querySelector('.kg'); if (!i) return;
+      const v = kgOf(r) === '' ? 0 : num(kgOf(r)); if (!isNum(v)) return;   // puste pole = od zera; BW, guma: bez zmian
       i.value = fmtKg(Math.max(0, v + +b.dataset.emkg)); i.classList.remove('ph');
       i.dispatchEvent(new Event('change', { bubbles: true })); fsDraw();
     });
     fs.querySelectorAll('[data-emrate]').forEach(b => b.onclick = () => {
-      if (!on()) start();
-      const k = b.dataset.emrate, r = nextRow() || addOne(); if (!r) return;
+      if (!on() && !fx) start(0, 0);                                                    // ocena przed startem = runda już zrobiona, bez odliczania
+      const k = b.dataset.emrate, r = fx || nextRow() || addOne(); if (!r) return;
+      if (fx) EMFS.fix = '';                                                     // poprawiona ocena = powrót do bieżącej rundy
       if (oly) r._save(k === 'X' ? 'x' : 'ok', k, k !== 'X' ? RATE[k].rpe : '');
       else r._save(k === 'X' ? 'x' : 'ok', '', k !== 'X' ? EFF[k].rpe : '');
-      toast('Runda ' + done().length + ': ' + LBL(k) + '.');
+      toast((fx ? 'Poprawiona runda ' : 'Runda ') + (rows().indexOf(r) + 1) + ': ' + LBL(k) + '.');
     });
     const fm = fs.querySelector('.em-minus'), fp = fs.querySelector('.em-plus');
     if (fm) { fm.onclick = minus; fp.onclick = () => plus(1); fm.disabled = !lastFree(); }
-    const fg = fs.querySelector('.ef-go'); if (fg) fg.onclick = () => { if (on()) stop(); else start(); redraw(); };
+    fs.querySelectorAll('[data-emr]').forEach(b => b.onclick = () => { EM.r = Math.max(1, Math.min(rows().length, EM.r + +b.dataset.emr)); emSave(); fsDraw(); const f = $(`#emfs [data-emr="${b.dataset.emr}"]`); if (f) f.focus({ preventScroll: true }); });
+    const go2 = r => { EMFS.fix = r && r !== nx && r.dataset.st ? r.dataset.s : ''; fsDraw(); };
+    fs.querySelectorAll('[data-emfx]').forEach(b => b.onclick = () => { go2(pick[pi + +b.dataset.emfx]); const f = $(`#emfs [data-emfx="${b.dataset.emfx}"]`); if (f && !f.disabled) f.focus({ preventScroll: true }); });
+    const sg = nav && fs.querySelector('.ef-seg'); if (sg) sg.onclick = e => { const q = sg.getBoundingClientRect(), r = rs[Math.min(rs.length - 1, Math.max(0, Math.floor((e.clientX - q.left) / q.width * rs.length)))]; if (pick.includes(r)) go2(r); };
+    fs.querySelectorAll('[data-emgo]').forEach(b => b.onclick = () => {
+      const a = b.dataset.emgo;
+      if (a === 'start') start(); else if (a === 'pause') pause(); else if (a === 'resume') resume(); else if (a === 'now') start(EM.from, 0);
+      else if (a === 'cool1') { EM.cool.end += 60000; EM.cool.total += 60000; emSave(); }
+      else { if (ph === 'cool') EMFS.end = EM.n; stop(); }                       // koniec cooldownu = widok końca; pauza i odliczanie = z powrotem do „Start minut”
+      redraw();
+    });
   };
   const draw = () => {
     if (!box.isConnected) return;
@@ -606,12 +687,18 @@ function bindEmom(ex, s0, h){
     box.querySelector('.em-cnt').textContent = rows().length;
     box.querySelector('.em-minus').disabled = !lastFree();
     box.querySelector('.em-plus').disabled = rows().length >= SETS_MAX;
-    go.innerHTML = on() ? ik('stop') + ' Stop' : ik('play') + ' Start minut'; go.setAttribute('aria-pressed', String(on()));
-    if (!on()) box.querySelector('.em-t').textContent = '–';
+    const v = view(), ph = v ? v.phase : 'idle'; box.dataset.ph = ph;
+    go.innerHTML = ph === 'idle' ? ik('play') + ' Start minut' : ph === 'run' ? ik('pause') + ' Pauza' : ph === 'pause' ? ik('play') + ' Wznów' : ik('stop') + (ph === 'prep' ? ' Anuluj' : ' Zakończ');
+    box.querySelector('.em-set').hidden = on();                                 // ustawienia tylko przed startem
+    box.querySelector('.em-t').textContent = v ? emTxt(v) : '–';
     fsDraw();
   };
   const open = () => { EMFS = { o, end: 0 }; fsDraw(); const b = $('#emfs [data-emrate]'); if (b) b.focus({ preventScroll: true }); };
-  go.onclick = () => { if (on()) stop(); else { start(); open(); } draw(); };
+  go.onclick = () => { const v = view(); if (!v) { start(); open(); } else if (v.phase === 'run') pause(); else if (v.phase === 'pause') resume(); else stop(); draw(); };
+  box.querySelectorAll('[data-emo]').forEach(b => b.onclick = () => {
+    EMO[b.dataset.emo] = +b.dataset.v; try { localStorage.setItem(EMOK, JSON.stringify(EMO)); } catch (e) {}
+    document.querySelectorAll(`[data-emo="${b.dataset.emo}"]`).forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.v === +b.dataset.v)));
+  });
   box.querySelector('.em-fs').onclick = open;
   box.querySelector('.em-minus').onclick = minus;
   box.querySelector('.em-plus').onclick = () => plus(1);
@@ -2184,7 +2271,7 @@ function bindWeekBar(){
     let t = null, held = false;
     c.onpointerdown = () => { held = false; clearTimeout(t); t = setTimeout(() => {
       held = true; const us = at(c.dataset.date); if (!us.length) return;
-      if (navigator.vibrate) try { navigator.vibrate(20); } catch (e) {}
+      tapVib(20);
       us.length > 1 ? choose(us, openMove, 'Którą przesunąć?') : openMove(us[0]); }, 550); };
     c.onpointerup = c.onpointerleave = c.onpointercancel = () => clearTimeout(t);
     c.oncontextmenu = e => e.preventDefault();
@@ -3322,7 +3409,8 @@ function renderTrening(){
          ordOk(s0) ? '<button type="button" class="opt" id="u-ord"><i aria-hidden="true">' + ik('order') + '</i>Kolejność i nazwy<small>przesuń ćwiczenie, popraw nazwę</small></button>' : '',
          // tryb skupienia ma własne „☰ Cała lista” w pasku kroków (U5), więc w menu tylko włączenie
          fx ? '' : `<button type="button" class="opt" id="fx-sw"><i aria-hidden="true">${ik('focus')}</i>Tryb skupienia<small>jedno ćwiczenie na ekranie</small></button>`,
-         `<button type="button" class="opt" id="u-ref"><i aria-hidden="true">${ik('again')}</i>Odśwież dane<small>serie i plan z serwera</small></button>`],
+         `<button type="button" class="opt" id="u-ref"><i aria-hidden="true">${ik('again')}</i>Odśwież dane<small>serie i plan z serwera</small></button>`,
+         `<button type="button" class="opt" id="u-sig"><i aria-hidden="true">${ik('sound')}</i>Dźwięk i wibracje<small>sygnały i dotknięcia</small></button>`],
         // dalej: kolejne treningi i inne miejsca
         [!LIVE && calOk(unitList().find(x => x.week === cur.week && x.day === cur.day)) ? `<button type="button" class="opt" id="u-cal"><i aria-hidden="true">${CAL_SVG}</i>Dodaj do kalendarza<small>Google, iPhone</small></button>` : '',
          LIVE ? '<button type="button" class="opt" id="u-new"><i aria-hidden="true">' + ik('addsq') + '</i>Nowa jednostka<small>jak ostatnio, z szablonu albo pusta</small></button>' : '',
@@ -3340,6 +3428,7 @@ function renderTrening(){
     const fa = $('#fold-all'); if (fa) fa.onclick = () => { closeSheet(); foldAll(); };
     const fs = $('#fx-sw'); if (fs) fs.onclick = () => { closeSheet(); fxSet(!fx); };
     $('#u-ref').onclick = () => { closeSheet(); syncTry(); };
+    $('#u-sig').onclick = () => { closeSheet(); openSignal(); };
     const uc = $('#u-cal'); if (uc) uc.onclick = () => { const l = unitList(), u = l.find(x => x.week === cur.week && x.day === cur.day), m = mondayOf(u.date);
       openCal(u, l.filter(x => calOk(x) && x.date >= m && x.date <= addDays(m, 6))); };
     const ur = $('#u-reset'); if (ur) ur.onclick = () => openReset(s0);
@@ -3422,19 +3511,29 @@ function rpeSugBind(ex){
     placeStep(o); rpeSug(ex);
   };
 }
+/** stan podpowiedzi w boju: serie robocze, blokada sufitu, ostatnie ocenione podejście i propozycja (lib sugOly) */
+function olySug(ex){
+  const rows = workRows(ex.order), plan = isNum(ex.kg) && ex.kg > 0 ? ex.kg : null;
+  const model = rows.map(r => ({ kg: num(fv(r.querySelector('.kg'))), rate: r.dataset.rate || '', done: !!r.dataset.st, rpe: num(r.dataset.rpe) }));
+  let i = -1; model.forEach((m, j) => { if (m.done && m.rate) i = j; });
+  return { rows, model, i, lock: !!plan && olyLocked(model), s: i < 0 || !isNum(model[i].kg) ? null : sugOly(model, i, Object.assign(capOf(ex), { plan, simple: SIMPLE })) };
+}
+const lockPh = (rows, kg) => rows.forEach(r => { const x = r.querySelector('.kg'); if (x && x.value.trim() === '') setPh(x, fmtKg(kg)); });
+/** po przerysowaniu treningu (odświeżenie, powrót): niezrobione serie dalej jak ostatnia zapisana, a nie znów z planu */
+function followSaved(ex){
+  const rows = workRows(ex.order), last = rows.filter(r => r.dataset.st).pop(); if (!last || rows.every(r => r.dataset.st)) return;
+  followRow(last);
+  if (isOly(ex) && !isEmom(ex)) { const { s } = olySug(ex); if (s && s.lock) lockPh(rows.filter(r => !r.dataset.st), s.kg); }
+}
 function updateSug(ex, fresh){
   if (!isOly(ex)) { rpeSug(ex); return; }
   const o = ex.order;
   document.querySelectorAll(`.sug[data-o="${o}"]`).forEach(x => x.remove());
-  const rows = workRows(o), plan = isNum(ex.kg) && ex.kg > 0 ? ex.kg : null;
-  const model = rows.map(r => ({ kg: num(fv(r.querySelector('.kg'))), rate: r.dataset.rate || '', done: !!r.dataset.st, rpe: num(r.dataset.rpe) }));
-  const lock = !!plan && olyLocked(model);
+  const { rows, model, lock, i, s } = olySug(ex);
   document.querySelectorAll(`.mxd[data-mx="${o}"]`).forEach(m => { m.classList.toggle('lock', lock); m.setAttribute('aria-label', lock ? 'max dziś zablokowane, sufit = plan' : ''); if (!lock) m.removeAttribute('aria-label'); });
-  let i = -1; model.forEach((m, j) => { if (m.done && m.rate) i = j; });
-  const s = i < 0 || !isNum(model[i].kg) ? null : sugOly(model, i, Object.assign(capOf(ex), { plan, simple: SIMPLE }));
   if (!s || s.drop && document.querySelector(`.set[data-o="${o}"][data-k="d"]`)) return;   // drop set już dodany
   const todo = rows.filter(r => !r.dataset.st);
-  if (fresh && s.lock) { todo.forEach(r => { const x = r.querySelector('.kg'); if (x && x.value.trim() === '') setPh(x, fmtKg(s.kg)); }); placeStep(o); }
+  if (fresh && s.lock && !isEmom(ex)) { lockPh(todo, s.kg); placeStep(o); }      // EMOM: runda zostaje przy ciężarze poprzedniej, powrót do planu tylko jako podpowiedź
   const at = rows[i].nextElementSibling && rows[i].nextElementSibling.classList.contains('rate') ? rows[i].nextElementSibling : rows[i];
   const need = !s.drop && todo.some(r => num(fv(r.querySelector('.kg'))) !== s.kg);
   at.insertAdjacentHTML('afterend', `<div class="sug ${s.lvl}" data-o="${o}" role="status"><span>${esc(s.txt)}</span>` +
@@ -3505,9 +3604,12 @@ function hintSimple(ex){
   return `<div class="hint">Nie do upadku – zostaw ok. ${rir} ${plural(rir, 'powtórzenie', 'powtórzenia', 'powtórzeń')} w zapasie.</div>`;
 }
 /* ---------- serie: robocze (p), rozgrzewka (w: R1…), dodatkowe (x: > serii z planu), drop set (d: D1…) ---------- */
+/** napis „+ seria (n)”: n = ile jeszcze pozwolił trener; we własnym treningu bez liczby */
+const extraTxt = (ex, left) => '+ seria' + (ex.own && !isEmom(ex) ? '' : ' (' + Math.max(0, left) + ')');
 function allowedExtra(ex){
   if (ex.skip) return 0;                                                      // skrócone: bez dopisywania (numer serii wszedłby w plan)
   if (isEmom(ex)) return Math.max(0, SETS_MAX - ex.sets);                     // EMOM: rund tyle, ile zrobiono (do 40 serii)
+  if (ex.own) return Math.max(0, SETS_MAX - ex.sets);                         // własny trening: limit serii dodatkowych dotyczy tylko planu trenera (22.12)
   return (ex.extra !== null && ex.extra !== undefined && ex.extra !== '') ? (Number(ex.extra) || 0) : (Number(EXTRA_DEF) || 0);
 }
 /* ---------- pominięte / skrócone ćwiczenie (Log: seria 0, typ SKIP, uwagi = „skrócone do 2 z 4 serii · powód” albo powód) ---------- */
@@ -4165,7 +4267,7 @@ function card(ex, tag){
     : `<div class="set-head set${sidesHead(ex) ? ' sd' : ''}"><div></div><div class="lbl">kg</div><div class="lbl">${sidesHead(ex) ? 'L · P' : rl}</div><div class="lbl">${SCALE}</div><div></div><div></div></div>`;
   const tools = `<div class="adds">
       <button type="button" class="ghost w" data-warm="${ex.order}">+ rozgrzewka</button>
-      ${liveSetsOk(ex) ? liveSetsBtns(ex) : allowX > 0 ? `<button type="button" class="ghost" data-extra="${ex.order}" ${extra >= allowX ? 'disabled' : ''}>+ seria (${Math.max(0, allowX - extra)})</button>` : ''}
+      ${liveSetsOk(ex) ? liveSetsBtns(ex) : allowX > 0 ? `<button type="button" class="ghost" data-extra="${ex.order}" ${extra >= allowX ? 'disabled' : ''}>${extraTxt(ex, allowX - extra)}</button>` : ''}
       <button type="button" class="ghost d" data-drop="${ex.order}" ${dropHid(ex, nd) ? 'hidden' : ''}>+ drop set</button>
     </div>`;
   const wp = warmPlan(ex), anyWork = Object.keys(exLogs(ex)).some(k => /^\d+$/.test(k) && +k > 0);
@@ -4424,8 +4526,8 @@ const workRows = o => [...document.querySelectorAll(`.set[data-o="${o}"]`)].filt
 function followRow(row){
   const all = workRows(row.dataset.o), i = all.indexOf(row);
   if (i < 0) return;                                                           // rozgrzewka nie zmienia propozycji serii roboczych
+  if (all.slice(i + 1).some(r => r.dataset.st)) return;                        // poprawka wcześniejszej serii: propozycje trzymają się ostatniej zapisanej
   all.slice(i + 1).forEach(r => {
-    if (r.dataset.st) return;
     ['.kg', '.reps', '.sdl', '.sdr'].forEach(c => { const x = r.querySelector(c), s = row.querySelector(c); if (x && s && x.value.trim() === '') setPh(x, fv(s)); });
   });
 }
@@ -4844,7 +4946,7 @@ function bindRow(row, ex, s0){
     const tn = () => { if (LIVE && st) tnFlush(ex); };            // czekająca notatka trenera: dopiero po serii (online) albo za nią w kolejce
     send('logSet', p).then(() => { if (row.dataset.st === st) setState(row, st); tn(); }).catch(tn);
     const em = document.querySelector(`.emom[data-emom="${ex.order}"]`); if (em && em._draw) em._draw();
-    if (st && navigator.vibrate) navigator.vibrate(st === 'x' ? [30, 60, 30] : 30);
+    if (st) tapVib(st === 'x' ? [30, 60, 30] : 30);
   };
   row._save = save;                                     // EMOM: ocena rundy na pełnym ekranie
   const sw = row.querySelector('.stw'); if (sw) sw.onclick = () => stwOpen(ex, row.dataset.s);   // stoper serii na czas
@@ -4903,7 +5005,7 @@ function bind(exs, s0){
     fixDel(ex);                                                     // tryb „Popraw albo usuń serie”: kosze przy seriach z planu
     recDraw(ex);                                                    // pasek rekordu zostaje pod swoją serią po dodaniu / usunięciu wiersza
     const b = document.querySelector(`[data-extra="${o}"]`);
-    if (b) { const left = allowedExtra(ex) - rowsOf(o, 'x').length; b.disabled = left <= 0; b.textContent = '+ seria (' + Math.max(0, left) + ')'; }
+    if (b) { const left = allowedExtra(ex) - rowsOf(o, 'x').length; b.disabled = left <= 0; b.textContent = extraTxt(ex, left); }
   };
   const addRow = (o, html, after, before) => {
     if (after) after.insertAdjacentHTML('afterend', html); else before.insertAdjacentHTML('beforebegin', html);
@@ -4953,7 +5055,7 @@ function bind(exs, s0){
     const i = e.target.closest('.kg, .reps, .sdi'), row = i && i.closest('.set'); if (!row || (row.dataset.k !== 'p' && row.dataset.k !== 'x')) return;
     followRow(row); placeStep(row.dataset.o);
   }));
-  exs.forEach(ex => placeStep(ex.order));
+  exs.forEach(ex => { followSaved(ex); placeStep(ex.order); });
   // + rozgrzewka (R1, R2…) przed seriami roboczymi
   // kolejny krok proponowanej rozgrzewki (ćwiczenie A) jako placeholder; poza propozycją wiersz pusty
   const addWarm = o => {

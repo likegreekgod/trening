@@ -2597,7 +2597,7 @@ test('EMOM: liczba rund = serie robocze (− / +), pełny ekran po starcie, ocen
   const calls = [];
   const { ctx, p } = await page(calls, false, { data: D17 });
   await p.clock.install({ time: new Date('2026-10-06T16:00:00') });
-  await p.addInitScript(() => { window.__vib = []; navigator.vibrate = v => { window.__vib.push(v); return true; }; });
+  await p.addInitScript(() => { localStorage.setItem('emo_kabc', '{"prep":0,"cool":0}'); window.__vib = []; navigator.vibrate = v => { window.__vib.push(v); return true; }; });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.emom[data-emom="3"]');
   const box = '.emom[data-emom="3"]';
   assert.equal(await p.textContent(box + ' .em-of'), '/ 3');
@@ -2625,7 +2625,7 @@ test('EMOM: liczba rund = serie robocze (− / +), pełny ekran po starcie, ocen
   assert.equal(await p.textContent(box + ' .em-n'), '3');
   assert.equal(await p.isHidden('#rest'), true);                                 // EMOM ma zegar minut zamiast przerwy
   const sets = calls.filter(c => c.fn === 'logSet' && c.args[0].order === 3 && /^\d+$/.test(String(c.args[0].set))).map(c => c.args[0]);
-  assert.deepEqual(sets.map(s => s.set + ':' + s.kg + '×' + s.reps + ':' + (s.done ? '✓' : '') + s.rpe + s.ocena + s.typ), ['1:60×1:✓7L', '2:62.5×1:✓8S', '3:60×1:✓XFAIL']);   // 🟡 nad planem → wracasz do planu (zejście po ocenie)
+  assert.deepEqual(sets.map(s => s.set + ':' + s.kg + '×' + s.reps + ':' + (s.done ? '✓' : '') + s.rpe + s.ocena + s.typ), ['1:60×1:✓7L', '2:62.5×1:✓8S', '3:62.5×1:✓XFAIL']);   // EMOM: 🟡 nad planem nie cofa ciężaru do planu (22.12)
   assert.ok(await p.evaluate(() => window.__vib.filter(v => Array.isArray(v) && v[0] === 250).length >= 3));   // sygnał co minutę
   // czwarta minuta mija → koniec zegara (4 rundy), widok końca z „+ 1 runda”
   await p.clock.runFor(60000);
@@ -2641,8 +2641,103 @@ test('EMOM: liczba rund = serie robocze (− / +), pełny ekran po starcie, ocen
   assert.equal(await p.textContent(box + ' .em-n'), '5');
   await p.click('#emfs .ef-x');                                                  // zmniejsz
   assert.equal(await p.$('#emfs'), null);
-  await p.click(box + ' .em-go');                                                // stop
-  assert.equal(await p.textContent(box + ' .em-t'), '–');
+  await p.click(box + ' .em-go');                                                // pauza w karcie
+  assert.match(await p.textContent(box + ' .em-t'), /^pauza/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('EMOM: odliczanie, pauza, start od rundy, cooldown, poprawka rundy w trakcie; ciężar z ostatniej rundy po przerysowaniu', async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls, false, { data: D17 });
+  await p.clock.install({ time: new Date('2026-10-06T16:00:00') });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.emom[data-emom="3"]');
+  const box = '.emom[data-emom="3"]', F = '#emfs ', kgs = () => p.$$eval('.set[data-o="3"][data-k="p"] .kg, .set[data-o="3"][data-k="x"] .kg', l => l.map(i => i.value || '(' + i.dataset.ph + ')'));
+  const shot = async n => { if (process.env.SCREENS === '0') return; fs.mkdirSync(SCREENS, { recursive: true }); for (const c of ['light', 'dark']) { await p.emulateMedia({ colorScheme: c }); await p.screenshot({ path: path.join(SCREENS, `emom-${n}-${c}.png`) }); } await p.emulateMedia({ colorScheme: 'light' }); };
+  assert.equal(await p.getAttribute(box + ' [data-emo="prep"][data-v="10"]', 'aria-pressed'), 'true');   // domyślnie 10 s, bez cooldownu
+  assert.equal(await p.getAttribute(box + ' [data-emo="cool"][data-v="0"]', 'aria-pressed'), 'true');
+  await p.click(box + ' [data-emo="cool"][data-v="1"]');
+  await p.$eval(box, b => b.scrollIntoView({ block: 'center' })); assert.deepEqual(await a11y(p), []); await shot('karta');
+  await p.click(box + ' .em-go'); await p.waitForSelector(F + '[data-emgo="now"]');
+  assert.match(await p.textContent(F + '.ef-clk'), /^(9|10)$/);
+  assert.equal(await p.isHidden(box + ' .em-set'), true);
+  await p.clock.runFor(4000); assert.match(await p.textContent(F + '.ef-clk'), /^[5-7]$/);
+  assert.deepEqual(await a11y(p), []); await shot('start');
+  await p.clock.runFor(6300); await p.waitForSelector(F + '[data-emgo="pause"]');
+  assert.equal(await p.textContent(F + '.ef-m'), '1');
+  await p.click(F + '[data-emkg="2.5"]'); await p.click(F + '[data-emkg="2.5"]');
+  await p.click(F + '[data-emrate="S"]');                                        // 65 kg 🟡 nad planem 60
+  assert.deepEqual(await kgs(), ['65', '(65)', '(65)']);
+  assert.match(await p.textContent(F + '.ef-r .t'), /Runda 2 · jak runda 165 kg × 1/);
+  // pauza: zegar stoi, „Wznów” od tej samej sekundy
+  await p.clock.runFor(20000); await p.click(F + '[data-emgo="pause"]');
+  const at = await p.textContent(F + '.ef-clk'); await p.clock.runFor(90000);
+  assert.equal(await p.textContent(F + '.ef-clk'), at);
+  assert.match(await p.textContent(F + '.ef-r .t'), /1 z 3/); assert.deepEqual(await a11y(p), []); await shot('pauza');
+  await p.click(F + '[data-emgo="resume"]'); assert.equal(await p.textContent(F + '.ef-clk'), at);
+  // przerysowanie treningu (odświeżenie danych) nie cofa ciężaru do planu
+  await p.click(F + '.ef-x'); await p.evaluate(() => render());
+  assert.deepEqual(await kgs(), ['65', '(65)', '(65)']);
+  await p.click(box + ' .em-fs');
+  // start od rundy 3: pełna minuta po odliczaniu, runda 2 zostaje pusta
+  await p.click(F + '[data-emgo="pause"]'); await p.click(F + '[data-emr="1"]'); await p.click(F + '[data-emr="1"]');
+  assert.equal(await p.isDisabled(F + '[data-emr="1"]'), true);
+  await p.click(F + '[data-emgo="resume"]'); await p.click(F + '[data-emgo="now"]');
+  assert.equal(await p.textContent(F + '.ef-m'), '3');
+  await p.click(F + '[data-emkg="2.5"]'); await p.click(F + '[data-emrate="L"]');
+  assert.deepEqual(await kgs(), ['65', '(65)', '67,5']);
+  // poprawka rundy 1 w trakcie: zapis od razu, propozycja rundy 2 bez zmian
+  await p.click(F + '[data-emfx="-1"]'); assert.match(await p.textContent(F + '.ef-r .t'), /Poprawiasz rundę 1/);
+  assert.equal(await p.isDisabled(F + '[data-emfx="-1"]'), true);
+  assert.equal(await p.getAttribute(F + '[data-emrate="S"]', 'aria-pressed'), 'true');
+  assert.deepEqual(await a11y(p), []); await shot('poprawka');
+  await p.click(F + '[data-emkg="-2.5"]'); await p.click(F + '[data-emrate="W"]'); await p.waitForTimeout(80);
+  assert.deepEqual((({ set, kg, ocena, rpe }) => ({ set: +set, kg, ocena, rpe }))(lastSet(calls)), { set: 1, kg: 62.5, ocena: 'W', rpe: 9 });
+  assert.deepEqual(await kgs(), ['62,5', '(65)', '67,5']);
+  assert.match(await p.textContent(F + '.ef-r .t'), /^Runda 2/);                 // po ocenie wraca bieżąca
+  const sb = await p.locator(F + '.ef-seg').boundingBox();                       // dotknięcie kratki rundy 3
+  await p.mouse.click(sb.x + sb.width * 0.85, sb.y + 20); assert.match(await p.textContent(F + '.ef-r .t'), /Poprawiasz rundę 3/);
+  await p.click(F + '[data-emfx="-1"]');
+  // koniec rund → cooldown 1 min, runda bez oceny do dopisania, potem koniec
+  await p.clock.runFor(60500); await p.waitForSelector('#emfs.cool');
+  assert.match(await p.textContent('#emfs'), /Runda 2 bez oceny/);
+  await p.click(F + '[data-emrate="L"]'); await p.click(F + '[data-emgo="cool1"]');
+  assert.match(await p.textContent(F + '.ef-clk'), /^1:5\d$/); assert.deepEqual(await a11y(p), []); await shot('cooldown');
+  await p.clock.runFor(121000); await p.waitForSelector('#emfs.end');
+  assert.equal(await p.evaluate(() => localStorage.getItem('em_kabc')), 'null');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('Własny trening: „+ seria” bez limitu trenera i bez liczby; ćwiczenie z planu dalej wg limitu', async () => {
+  const data = Object.assign({}, D17, { plan: [R17(1, 'Push Jerk', 'A', 3, '10', '', { day: 'W1', title: 'Własny', own: true, extra: null, group: 'P' })] });
+  const { ctx, p } = await page([], false, { data });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('[data-extra="1"]');
+  assert.equal((await p.textContent('[data-extra="1"]')).trim(), '+ seria');
+  await p.click('[data-extra="1"]'); await p.click('[data-extra="1"]');
+  assert.equal((await p.$$('.set[data-o="1"][data-k="x"]')).length, 2);
+  assert.equal((await p.textContent('[data-extra="1"]')).trim(), '+ seria');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+  const b = await page([], false, { data: D17 });
+  await b.p.goto(base + '?k=kabc'); await b.p.waitForSelector('.set[data-o="1"]');
+  assert.equal(await b.p.$('[data-extra="1"]'), null);                            // dod_serie 0 w planie trenera
+  await b.ctx.close();
+});
+
+test('Wibracje: osobny wyłącznik dotknięć, wejście z „⋯” treningu', async () => {
+  const { ctx, p } = await page([], false, { data: D17 });
+  await p.addInitScript(() => { window.__vib = []; navigator.vibrate = v => { window.__vib.push(v); return true; }; });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="2"]');
+  await p.click('.set[data-o="2"][data-s="1"] .ok');
+  assert.equal(await p.evaluate(() => window.__vib.includes(30)), true);
+  await p.click('#umore'); await p.click('#u-sig'); await p.click('#sheet [data-sg="tap"]');
+  assert.deepEqual(await a11y(p), []);
+  await p.click('#sheet [data-close]'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  await p.evaluate(() => { window.__vib = []; });
+  await p.click('.set[data-o="2"][data-s="2"] .ok');
+  assert.equal(await p.evaluate(() => window.__vib.includes(30)), false);
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('sg_kabc')).vib), true);   // sygnały zostają
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
@@ -2712,7 +2807,7 @@ for (const w of [360, 412]) test(`Pasek tygodnia przy ${w} px: taśma dni, dziś
   assert.equal(await p.getAttribute('#main [data-wkd="0"]', 'aria-pressed'), 'true');
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.evaluate(() => { WK = null; render(); }); await p.screenshot({ path: path.join(SCREENS, `tydzien-${w}.png`) }); }
   await p.click('.set[data-o="1"][data-s="1"] .ok'); await p.click('#r-set');
-  assert.equal(await p.textContent('#sheet-t'), 'Sygnał przerwy');
+  assert.equal(await p.textContent('#sheet-t'), 'Dźwięk i wibracje');
   assert.equal(await p.getAttribute('#sheet [data-sg="sound"]', 'aria-pressed'), 'true');
   await p.click('#sheet [data-sg="pre"]');
   assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('sg_kabc')).pre), true);
