@@ -142,7 +142,8 @@ function ledExOne_(e, ix, simple, sug, warn, unknown) {
   if (grp && GROUPS.indexOf(grp) < 0) return { error: name + ': grupa R / P / CR / CP / PS / I.' };
   const prio = ledBlank_(e.prio) ? '' : String(e.prio).trim().toUpperCase();
   if (prio && ['A', 'B', 'K'].indexOf(prio) < 0) return { error: name + ': prio A, B albo K.' };
-  return { name: name, S: S, work: work, sek: sek, ob: ob, tmp: tmp, grp: grp, prio: prio, note: ledBlank_(e.uwagi) ? null : String(e.uwagi).trim().slice(0, LED_NOTE_MAX) };
+  if (e.emom === true && ob) return { error: name + ': EMOM nie łączy się w obwód.' };
+  return { name: name, S: S, emom: typeof e.emom === 'boolean' ? e.emom : null, work: work, sek: sek, ob: ob, tmp: tmp, grp: grp, prio: prio, note: ledBlank_(e.uwagi) ? null : String(e.uwagi).trim().slice(0, LED_NOTE_MAX) };
 }
 /** Czysta: wiersz Planu z ćwiczenia (ledExOne_) na bazie istniejącego wiersza (ten sam nr) albo pustego; f = klient, tydzien, …, zrodlo, prio. */
 function ledExRow_(base, x, f) {
@@ -151,7 +152,7 @@ function ledExRow_(base, x, f) {
   const rs = x.work.map(z => z.reps + (z.timed ? ' s' : '')), kgs = x.work.map(z => z.kg).filter(k => k !== '');
   return Object.assign(r, { cwiczenie: x.name, serie: x.work.length, powt: rs.every(v => v === rs[0]) ? rs[0] : rs.join(','),
     kg: kgs.length ? Math.max(...kgs) : x.work.some(z => z.bw) ? 'BW' : '', procent: '', rpe_max: '', grupa: x.grp,
-    uwagi: x.note === null ? r.uwagi : x.note, obwod: x.ob, sekcja: x.sek || '', tryb: '', ciecie: '', serie_min: '', dod_serie: '', drop: '', pominieta: '',
+    uwagi: x.note === null ? r.uwagi : x.note, obwod: x.ob, sekcja: x.sek || '', tryb: x.emom === null || x.emom === undefined ? r.tryb : x.emom ? 'EMOM' : '', ciecie: '', serie_min: '', dod_serie: '', drop: '', pominieta: '',
     tempo: x.tmp ? x.tmp.t : r.tempo }, f);
 }
 

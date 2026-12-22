@@ -913,7 +913,7 @@ test('Ćwiczenia: kolumna „glowna” robi z nazwy klienta alias; exNames_ do w
   assert.deepEqual(plain(C.exNames_(rows)), [['Hammer Curl', 'https://example.test/hc', 'biceps', ''], ['Pull-up', '', 'plecy', 'podciąganie']]);
   assert.deepEqual(plain(C.cwMerge_(rows)), { aliases: [{ i: 0, value: 'młotki' }, { i: 3, value: 'podciąganie; drążek' }], drop: [1, 4] });
   assert.deepEqual(Array.from(C.missingExercises_([{ cwiczenie: 'młotki' }, { cwiczenie: 'coś' }], rows)), ['coś']);
-  assert.equal(C.CW_HEADERS[C.CW_HEADERS.length - 2], 'glowna');
+  assert.equal(C.CW_HEADERS[C.CW_HEADERS.length - 3], 'glowna');
 });
 
 test('errRow_, errRecent_: błędy z aplikacji w zakładce Błędy i w Przeglądzie', () => {
@@ -2287,9 +2287,9 @@ test('taper w Podsumowanie_OLY (wiersz bieżącego tygodnia) i w imporcie planu'
 
 test('tplRows_ / tplList_: szablony jednostek trenera (bez kg i imion klientów)', () => {
   const r = plain(C.tplRows_({ name: '  Full  body A ', ex: [{ name: 'Bench', sets: '4', reps: 8, tempo: '3-0-1-0' }, { name: 'Plank', sets: 2, reps: '30 s', circuit: 'a' }, { name: '' }] }, '2026-11-23T10:00:00.000Z'));
-  assert.deepEqual(r, { name: 'Full body A', rows: [['Full body A', 1, 'Bench', 4, '8', '', '2026-11-23T10:00:00.000Z', '3010', '', '', '', ''], ['Full body A', 2, 'Plank', 2, '30 s', 'A', '2026-11-23T10:00:00.000Z', '', '', '', '', '']] });
+  assert.deepEqual(r, { name: 'Full body A', rows: [['Full body A', 1, 'Bench', 4, '8', '', '2026-11-23T10:00:00.000Z', '3010', '', '', '', '', ''], ['Full body A', 2, 'Plank', 2, '30 s', 'A', '2026-11-23T10:00:00.000Z', '', '', '', '', '', '']] });
   // 4.12: priorytet, RPE max, uwagi i sekcja (plan z szablonu)
-  assert.deepEqual(plain(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, prio: 'a', rpe: '8,5', note: '  pauza  na klatce ', section: 'główne' }] }, 't')).rows[0].slice(8), ['A', 8.5, 'pauza na klatce', 'G']);
+  assert.deepEqual(plain(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, prio: 'a', rpe: '8,5', note: '  pauza  na klatce ', section: 'główne' }] }, 't')).rows[0].slice(8), ['A', 8.5, 'pauza na klatce', 'G', '']);
   assert.match(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, prio: 'X' }] }).error, /Bench: priorytet/);
   assert.match(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, rpe: 11 }] }).error, /RPE max/);
   assert.match(C.tplRows_({ name: 'A', ex: [{ name: 'Bench', sets: 3, reps: 5, section: 'cardio' }] }).error, /sekcja/);
@@ -2399,7 +2399,7 @@ test('trCwiczenia_: ćwiczenia z planów aktywnych klientów bez filmu (części
     { name: 'Wymyślone ćwiczenie', inBase: false, as: [], n: 1, clients: 1, last: '' }]);
   assert.deepEqual(r.dead, [{ name: 'Hang Clean', url: 'https://youtu.be/bbbbbbbbbbb', why: 'brak', n: 1 }]);
   assert.equal(r.links, 2);
-  assert.deepEqual(plain(C.trCwiczenia_([], [], [], [])), { missing: [], dead: [], links: 0 });
+  assert.deepEqual(plain(C.trCwiczenia_([], [], [], [])), { missing: [], dead: [], links: 0, steps: [] });
 });
 
 test('RODO (Rodo.gs): rodoCol_, rodoPick_, rodoRuns_, csvOf_, rodoFile_ – wiersze klienta z każdej zakładki, usuwanie od dołu', () => {
@@ -2420,7 +2420,7 @@ test('cwFilm_, linkProbe_, linkStan_: zapis linku trenera do bazy i ocena odpowi
   const rows = [{ cwiczenie: 'Back Squat' }, { cwiczenie: 'Stary', glowna: 'Back Squat' }, { cwiczenie: 'Face  Pull' }];
   assert.deepEqual(plain(C.cwFilm_(rows, 'face pull', ' https://youtu.be/x ')), { i: 2, value: 'https://youtu.be/x' });
   assert.deepEqual(plain(C.cwFilm_(rows, 'Back Squat', '')), { i: 0, value: '' });                 // pusty = usuń film
-  assert.deepEqual(plain(C.cwFilm_(rows, 'Nowe  ćwiczenie', 'https://a.test/v')).add, ['Nowe ćwiczenie', '', 'https://a.test/v', '', '', '', '', '']);
+  assert.deepEqual(plain(C.cwFilm_(rows, 'Nowe  ćwiczenie', 'https://a.test/v')).add, ['Nowe ćwiczenie', '', 'https://a.test/v', '', '', '', '', '', '']);
   assert.deepEqual(plain(C.cwFilm_(rows, 'Stary', 'https://a.test/v')).add[0], 'Stary');           // wiersz z „glowna” nie dostaje filmu
   assert.throws(() => C.cwFilm_(rows, 'Back Squat', 'javascript:alert(1)'), /https/);
   assert.throws(() => C.cwFilm_(rows, 'Back Squat', '=HYPERLINK("x")'), /https/);
@@ -3289,7 +3289,7 @@ test('cwiczenia w Claude: szukanie w bazie (cwSzukaj_), propozycje, alias (cwAli
   assert.throws(() => C.cwDodaj_(mini, { nazwa: 'Landmine Press', grupa: 'X' }), /Grupa/);
   assert.throws(() => C.cwDodaj_(mini, { nazwa: 'Landmine Press', film: 'javascript:alert(1)' }), /https/);
   const d = C.cwDodaj_(mini, { nazwa: 'Landmine Press', aliasy: ['Wyciskanie landmine', 'Landmine Press'], partie: ['Barki', 'klata'], film: 'https://example.test/lp' });
-  assert.deepEqual(plain(d.row), ['Landmine Press', 'Wyciskanie landmine', 'https://example.test/lp', 'barki; klata', '', '', '', '']);
+  assert.deepEqual(plain(d.row), ['Landmine Press', 'Wyciskanie landmine', 'https://example.test/lp', 'barki; klata', '', '', '', '', '']);
   assert.equal(d.i, undefined);
   assert.match(d.warn.join(' '), /klata/);
   assert.equal(C.cwDodaj_(mini, { nazwa: 'Wyciskanie z gumą', partie: ['barki'] }).i, 2, 'zaślepka');
@@ -3379,13 +3379,13 @@ test('superserie po fakcie (28.11): circuitLink_ = lib circuitLink, obwodEdit_ (
   assert.deepEqual(r.unit.map(x => x.obwod), ['', '', '', '']);
 
   // trPlanEdit_ (Claude „zmien_plan” z obwodem): własny trening i zrobiona jednostka = tylko obwód i uwagi
-  assert.match(C.trPlanEdit_(own, [], [], 'marcin', { week: 2, day: 'W1', ex: [{ order: 3, kg: '40' }] }).error, /tylko obwód i uwagi/);
+  assert.match(C.trPlanEdit_(own, [], [], 'marcin', { week: 2, day: 'W1', ex: [{ order: 3, kg: '40' }] }).error, /tylko obwód, EMOM i uwagi/);
   // „Prowadź” (live, 3.12): trener zmienia też serie i kg we własnym treningu klienta
   { const lv = plain(C.trPlanEdit_(own, [], [], 'marcin', { week: 2, day: 'W1', live: true, ex: [{ order: 3, kg: '40' }] })); assert.equal(lv.error, undefined); assert.equal(lv.n, 1); }
   r = plain(C.trPlanEdit_(own, [], [], 'marcin', { week: 2, day: 'W1', ex: [{ order: 3, circuit: 'A' }, { order: 4, circuit: 'A', note: 'bez bujania' }] }));
   assert.deepEqual(r.set, [[2, { obwod: 'A' }], [3, { obwod: 'A', uwagi: 'bez bujania' }]]);
   const ses = [{ klient: 'marcin', tydzien: 2, jednostka: 'A' }];
-  assert.match(C.trPlanEdit_(own, ses, [], 'marcin', { week: 2, day: 'A', ex: [{ order: 1, sets: '4' }] }).error, /tylko obwód i uwagi/);
+  assert.match(C.trPlanEdit_(own, ses, [], 'marcin', { week: 2, day: 'A', ex: [{ order: 1, sets: '4' }] }).error, /tylko obwód, EMOM i uwagi/);
   r = plain(C.trPlanEdit_(own, ses, [], 'marcin', { week: 2, day: 'A', ex: [{ order: 1, circuit: 'C' }, { order: 2, circuit: 'C' }] }));
   assert.deepEqual(r.set, [[4, { obwod: 'C' }], [5, { obwod: 'C' }]]);
   // rozłączenie jednego z pary czyści też drugie (litera bez sąsiada = zwykłe ćwiczenie)
@@ -3881,7 +3881,7 @@ test('łatwiejsza wersja i guma (30.11.2026): Plan / Ćwiczenia „latwiej”, w
   assert.deepEqual(Array.from(C.validatePlan_([R(1, { latwiej: 'Pompki na kolanach' })])), []);
   assert.match(C.validatePlan_([R(1, { latwiej: 'x'.repeat(81) })])[0], /latwiej/);
   assert.equal(C.PLAN_HEADERS[C.PLAN_HEADERS.length - 1], 'latwiej', 'nowa kolumna na końcu');
-  assert.equal(C.CW_HEADERS[C.CW_HEADERS.length - 1], 'latwiej');
+  assert.equal(C.CW_HEADERS[C.CW_HEADERS.length - 2], 'latwiej');
   // odcisk z_pliku: puste „latwiej” nie zmienia skrótu
   assert.equal(C.planSigHash_([R(1)]), C.planSigHash_([R(1, { latwiej: '' })]));
   assert.notEqual(C.planSigHash_([R(1)]), C.planSigHash_([R(1, { latwiej: 'Pompki na kolanach' })]));
@@ -4039,4 +4039,50 @@ test('kontrakt API: nazwy wywołań w app.js, trener.js i mcp/src/tools.js są n
   const mcp = names('mcp/src/tools.js', /'(tr[A-Z][A-Za-z]+)'/g);
   assert.ok(mcp.length >= 20, 'za mało nazw w tools.js: ' + mcp.length);
   assert.deepEqual(mcp.filter(n => !C.TR_FNS[n]), [], 'mcp/src/tools.js');
+});
+
+test('EMOM jako tryb ćwiczenia (22.12): emomEdit_, własny trening, panel, prowadzony i szablon; nazwa bez „EMOM”', () => {
+  const L = require('../web/lib.js');
+  for (const [a, b] of [['EMOM Power Snatch from blocks', 'Power Snatch from blocks'], ['emom: Push Jerk', 'Push Jerk'], ['EMOM', 'EMOM'], ['Push Jerk', 'Push Jerk'], ['Emomat', 'Emomat']]) {
+    assert.equal(C.emomName_(a), b); assert.equal(L.emomName(a), b);
+  }
+  const R = (nr, n, x) => Object.assign({ klient: 'ania', tydzien: 2, jednostka: 'W1', nr, cwiczenie: n, serie: 10, powt: '1', zrodlo: 'klient', tryb: '', obwod: '' }, x || {});
+  const plan = [R(1, 'EMOM Power Snatch from blocks'), R(2, 'Push Jerk'), R(3, 'Row', { obwod: 'A' }), R(4, 'Curl', { obwod: 'A' }), R(1, 'Squat', { jednostka: 'A', zrodlo: '' }), R(5, 'Dip', { zrodlo: 'usuniete' })];
+  const p = (order, on, day) => ({ week: 2, day: day || 'W1', order, on });
+  assert.deepEqual(plain(C.emomEdit_(plan, 'ania', p(1, true))), { set: [[0, { tryb: 'EMOM', cwiczenie: 'Power Snatch from blocks' }]], name: 'Power Snatch from blocks', ren: true });
+  assert.deepEqual(plain(C.emomEdit_(plan, 'ania', p(2, true))), { set: [[1, { tryb: 'EMOM' }]], name: 'Push Jerk', ren: false });
+  assert.deepEqual(plain(C.emomEdit_(plan, 'ania', p(2, false))).set, [[1, { tryb: '' }]]);
+  assert.match(C.emomEdit_(plan, 'ania', p(3, true)).error, /obwód/);
+  assert.match(C.emomEdit_(plan, 'ania', p(1, true, 'A')).error, /własnym treningu/);
+  assert.equal(C.emomEdit_(plan, 'ania', p(1, true, 'A'), true).error, undefined, 'trener: każda jednostka');
+  assert.match(C.emomEdit_(plan, 'ania', p(5, true)).error, /Nie ma/);
+  assert.match(C.emomEdit_(plan, 'bartek', p(1, true)).error, /Nie ma/);
+  assert.ok(C.API_FNS.setEmom && C.LIVE_FNS.setEmom && !C.TR_FNS.setEmom);
+  // kreator: tryb zapisany, w obwodzie nie
+  const own = C.ownRows_('ania', { week: 2, day: 'W2', date: '2026-12-22', exercises: [{ name: 'Push Jerk', sets: 10, reps: '1', mode: 'EMOM' }, { name: 'Row', sets: 3, reps: '8' }, { name: 'A', sets: 3, reps: '8', circuit: 'A', mode: 'EMOM' }, { name: 'B', sets: 3, reps: '8', circuit: 'A' }] }, []);
+  assert.deepEqual(plain(own.rows.map(r => r.tryb)), ['EMOM', '', '', '']);
+  // panel / Claude: pole mode; obwód + EMOM = błąd; w zrobionej jednostce wolno
+  assert.deepEqual(plain(C.trPlanEdit_(plan, [], [], 'ania', { week: 2, day: 'W1', ex: [{ order: 2, mode: 'EMOM' }] }).set), [[1, { tryb: 'EMOM' }]]);
+  assert.match(C.trPlanEdit_(plan, [], [], 'ania', { week: 2, day: 'W1', ex: [{ order: 3, mode: 'EMOM' }] }).error, /obwód/);
+  const pt = [R(1, 'Squat', { jednostka: 'A', zrodlo: '', prio: 'A', tryb: 'EMOM' }), R(2, 'Row', { jednostka: 'A', zrodlo: '', prio: 'B' })];
+  const it = (o, n, x) => Object.assign({ order: o, name: n }, x || {});
+  assert.equal(C.trUnitEdit_(pt, {}, {}, 'ania', { week: 2, day: 'A', items: [it(1, 'Squat'), it(2, 'Row')] }).set.length, 0, 'stary panel bez pola mode nie kasuje EMOM');
+  assert.deepEqual(plain(C.trUnitEdit_(pt, {}, {}, 'ania', { week: 2, day: 'A', items: [it(1, 'Squat', { mode: '' }), it(2, 'Row', { mode: 'EMOM' })] }).set), [[0, { tryb: '' }], [1, { tryb: 'EMOM' }]]);
+  assert.match(C.trUnitEdit_(pt, {}, {}, 'ania', { week: 2, day: 'A', items: [it(1, 'Squat', { circuit: 'A' }), it(2, 'Row', { circuit: 'A' })] }).error, /EMOM/);
+  // szablon zachowuje tryb
+  const H = C.SZ_HEADERS, tr = C.tplRows_({ name: 'A', ex: [{ name: 'Push Jerk', sets: 10, reps: '1', mode: 'EMOM' }] }, 't').rows[0];
+  assert.equal(H[H.length - 1], 'tryb');
+  assert.equal(C.tplList_([Object.fromEntries(H.map((h, i) => [h, tr[i]]))])[0].ex[0].mode, 'EMOM');
+});
+
+test('skok ciężaru w bazie ćwiczeń (22.12): kolumna „skok” → plan, zmiana z panelu / Claude', () => {
+  assert.deepEqual(Array.from(C.CW_SKOKI), Array.from(require('../web/lib.js').STEPS));
+  assert.deepEqual([C.cwSkok_('1,25'), C.cwSkok_(0.5), C.cwSkok_(3), C.cwSkok_('')], [1.25, 0.5, '', '']);
+  const cw = [{ cwiczenie: 'Curl', aliasy: 'uginanie', skok: 1 }, { cwiczenie: 'Row', partia: 'plecy' }];
+  assert.equal(C.exInfo_(C.exIndex_(cw), 'Uginanie').step, 1);
+  assert.ok(!('step' in C.exInfo_(C.exIndex_(cw), 'Row')));
+  assert.equal(C.cwZmien_(cw, { nazwa: 'Row', skok: '1.25' }).set.skok, 1.25);
+  assert.equal(C.cwZmien_(cw, { nazwa: 'Curl', skok: '' }).set.skok, '');
+  assert.throws(() => C.cwZmien_(cw, { nazwa: 'Row', skok: 3 }), /Skok ciężaru/);
+  assert.deepEqual(plain(C.trCwiczenia_([], cw, [], []).steps), [{ name: 'Curl', step: 1 }]);
 });

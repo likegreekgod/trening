@@ -258,15 +258,17 @@ async function page(calls, opt = {}) {
       out = { ok: true, result: m === prev ? { mies: m, months: [TODAY.slice(0, 7), prev], clients: [], n: 0, min: 0 } : { mies: m, months: [TODAY.slice(0, 7), prev], n: 3, min: 160,
         clients: [{ id: 'ania', name: 'Ania', n: 2, min: 100, items: [{ date: m + '-03', week: 12, day: 'T1', title: 'Dół; „mocno”', min: 55 }, { date: m + '-10', week: 13, day: 'T1', title: 'Dół', min: 45 }] },
           { id: 'bartek', name: 'Bartek', n: 1, min: 60, items: [{ date: m + '-05', week: 4, day: 'T2', title: 'FBW', min: 60 }] }] } }; }
-    else if (b.fn === 'trCwiczenia' || b.fn === 'trCwFilm' || b.fn === 'trCwSprawdz') {   // panel → Ćwiczenia (apps-script/Instruktaz.gs)
+    else if (b.fn === 'trCwiczenia' || b.fn === 'trCwFilm' || b.fn === 'trCwSprawdz' || b.fn === 'trCwZmien') {   // panel → Ćwiczenia (apps-script/Instruktaz.gs)
       if (b.fn !== 'trCwiczenia') await new Promise(res => setTimeout(res, 100));
       st.cw = st.cw || { films: {}, at: '' };
       if (b.fn === 'trCwFilm') st.cw.films[b.args[0]] = b.args[1];
+      if (b.fn === 'trCwZmien') st.cw.step = b.args[0].skok;
       if (b.fn === 'trCwSprawdz') st.cw.at = TODAY + 'T09:30:00.000Z';
       const miss = [{ name: 'Goblet Squat', inBase: true, as: ['Przysiad goblet'], n: 6, clients: 2, last: TODAY }, { name: 'Face Pull', inBase: true, as: ['Hang Clean + Face Pull'], n: 2, clients: 1, last: addDays(TODAY, -3) },
         { name: 'Wymyślone „ćwiczenie” <b>', inBase: false, as: [], n: 1, clients: 1, last: '' }].filter(x => !st.cw.films[x.name]);
       const dead = [{ name: 'Hang Clean', url: 'https://youtu.be/bbbbbbbbbbb', why: 'brak', n: 2 }].filter(x => !st.cw.films[x.name]);
-      out = { ok: true, result: { missing: miss, dead, links: 640, at: st.cw.at, checked: st.cw.at ? 641 : 0, trigger: true } }; }
+      out = { ok: true, result: { missing: miss, dead, links: 640, at: st.cw.at, checked: st.cw.at ? 641 : 0, trigger: true, steps: st.cw.step ? [{ name: 'Hang Clean', step: Number(st.cw.step) }] : [] } };
+      if (b.fn === 'trCwZmien') out.result = { name: b.args[0].nazwa }; }
     else if (b.fn === 'trSzablony' || b.fn === 'trSzablon') {   // Biblioteka → Szablony (zakładka Szablony, tplSave_)
       st.sz = st.sz || [{ name: 'Full body A', ex: [{ name: 'Przysiad tylny', sets: 3, reps: '5', circuit: '' }, { name: 'Wyciskanie na ławce', sets: 3, reps: '6-8', circuit: '' }, { name: 'Plank', sets: 2, reps: '30 s', circuit: '' }] },
         { name: 'Rozruch', ex: [{ name: 'Goblet Squat', sets: 2, reps: '10', circuit: 'A' }, { name: 'Face pull', sets: 2, reps: '15', circuit: 'A' }] }];
@@ -861,6 +863,9 @@ test('panel: Kalendarz → edycja jednostki w oknie (kolejność, nowe z bazy, o
       assert.equal(await p.isDisabled('#kw [data-kesave]'), true);
       await p.keyboard.press('Alt+ArrowDown');
     }
+    // EMOM = tryb zaznaczonego ćwiczenia (22.12)
+    if (!vp) { await p.check('#kw [data-ke="0"] [data-kesel]'); await p.click('#kw [data-keemom]');
+      assert.match(await p.textContent('#kw [data-ke="0"] .ken small'), /EMOM · seria co minutę/); }
     await p.fill('#kw [data-kef="unote"]', 'Pauza 1 s na klatce');
     await p.keyboard.press('Escape'); assert.ok(await p.$('#kw'), 'niezapisane zmiany: Esc nie zamyka okna');
     assert.match(await p.textContent('#kw .kef'), /niezapisane zmiany/);
@@ -871,6 +876,7 @@ test('panel: Kalendarz → edycja jednostki w oknie (kolejność, nowe z bazy, o
     assert.equal(req[0], 'ania');
     const L = vp ? '' : 'A';
     assert.deepEqual(req[1].items.map(x => [x.order, x.name, x.kg, x.circuit]), [[2, 'Podciąganie', '0', ''], [1, 'Wyciskanie na ławce', '50', L], [undefined, 'Wyciskanie hantli nad głowę', '', L]]);
+    assert.equal(req[1].items[0].mode || '', vp ? '' : 'EMOM');
     assert.equal(req[1].unote, 'Pauza 1 s na klatce');
     assert.equal(req[1].date, undefined);
     assert.match(await p.textContent('#kmsg'), /Zapisano 4 zmiany/);
@@ -1071,6 +1077,13 @@ test('panel: Ćwiczenia bez filmu (link trenera do bazy, martwe linki, szukanie,
     if (!vp) assert.equal(await p.getAttribute('#nav2 a[data-v="biblioteka"]', 'aria-current'), 'page');
     else { assert.equal(await p.getAttribute('#bnav a[data-v="wiecej"]', 'aria-current'), 'page'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390)); }
     // zły link: przycisk nieaktywny, komunikat; dobry: zapis, ćwiczenie zostaje na liście z potwierdzeniem
+    // skok ciężaru ćwiczenia (22.12): trCwZmien, lista, powrót do 2,5
+    await p.fill('#cws-n', 'Hang Clean'); await p.selectOption('#cws-k', '1.25'); await p.click('#cws-go'); await p.waitForSelector('#cw-step .cwsr');
+    assert.deepEqual(calls.filter(c => c.fn === 'trCwZmien').pop().args, [{ nazwa: 'Hang Clean', skok: '1.25' }]);
+    assert.match(await p.textContent('#cw-step .cwsr'), /Hang Clean.*1,25 kg/);
+    if (process.env.SCREENS !== '0') { await p.locator('#cw-step').scrollIntoViewIfNeeded(); await shot(p, 'trener-skok-' + (vp ? 'telefon' : 'komputer') + '.png'); }
+    await p.click('[data-cwsd="0"]'); await p.waitForSelector('#cw-step .cwsr', { state: 'detached' });
+    assert.equal(calls.filter(c => c.fn === 'trCwZmien').pop().args[0].skok, '');
     const inp = '[data-cwu="m:Goblet Squat"]', btn = '[data-cws="m:Goblet Squat"]';
     assert.ok(await p.$eval(btn, b => b.disabled));
     await p.fill(inp, 'youtu.be/abc'); await p.locator(inp).blur();
