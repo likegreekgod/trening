@@ -65,7 +65,7 @@ const ms = (v, d) => { const x = parseFloat(tok(v)); return isFinite(x) ? x : d;
 // czyste funkcje z lib.js (testy: tests/lib.test.js)
 const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, filmBig, filmSize, filmTime, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, localDate,
   addDays, dayDiff, ddmm, weekday, monthShort, units, lightWeeks, blockInfo, unitStats,
-  RIR_OPTS, rirOfRpe, rpeOfRir, rirMin, plateZone, lastTop, exHistory, histBars, planEdit, restSec, fmtClock, plates,
+  RIR_OPTS, rirOfRpe, rpeOfRir, rirMin, plateZone, lastTop, exHistory, histBars, planEdit, restSec, fmtClock, plates, STEPS, stepPick, stepKg,
   isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, loadKind, bandOf, loadKg, bwPlan, bwDefault, bwSwitch, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
@@ -606,7 +606,8 @@ function bindEmom(ex, s0, h){
     const bar = nav ? `<div class="ef-nav">${arr(-1, 'Wcześniejsza runda', pi <= 0)}${seg}${arr(1, 'Późniejsza runda', !fx)}</div>` : seg;
     const fixQ = fx ? (fx.dataset.st === 'x' ? 'X' : fx.dataset.rate || lightOf(fx.dataset.rpe) || '') : null, fixN = fx ? rs.indexOf(fx) + 1 : 0;
     const rates = `<div class="ef-ev">${KEYS.map(k => `<button type="button" class="${CLS[k]}" data-emrate="${k}"${fx ? ` aria-pressed="${k === fixQ}"` : ''}>${k === 'X' ? '✖' : '●'} ${LBL(k)}</button>`).join('')}</div>`;
-    const kgRow = (r, t) => `<div class="ef-r"><button type="button" data-emkg="-2.5" aria-label="Runda ${rs.indexOf(r) + 1}: 2,5 kg mniej">−2,5</button><div class="t">${t}<b>${load(r)}</b></div><button type="button" data-emkg="2.5" aria-label="Runda ${rs.indexOf(r) + 1}: 2,5 kg więcej">+2,5</button></div>`;
+    const sk = stepFor(ex), emKg = (r, d) => `<button type="button" data-emkg="${d}" aria-label="Runda ${rs.indexOf(r) + 1}: ${fmtKg(sk)} kg ${d < 0 ? 'mniej' : 'więcej'}">${d < 0 ? '−' : '+'}${fmtKg(sk)}</button>`;
+    const kgRow = (r, t) => `<div class="ef-r">${emKg(r, -sk)}<button type="button" class="t skb" aria-label="${esc(load(r).replace(/<[^>]*>/g, ''))}, skok ${fmtKg(sk)} kg: zmień skok">${t}<b>${load(r)}</b>${stepLink(ex)}</button>${emKg(r, sk)}</div>`;
     const fixBox = fx ? kgRow(fx, 'Poprawiasz rundę ' + fixN) + rates : '';
     if (EMFS.end) {
       const kg = emomKg(done().filter(r => r.dataset.st === 'ok').map(r => num(kgOf(r))));
@@ -655,9 +656,10 @@ function bindEmom(ex, s0, h){
     fs.querySelectorAll('[data-emkg]').forEach(b => b.onclick = () => {
       const r = fx || nextRow(), i = r && r.querySelector('.kg'); if (!i) return;
       const v = kgOf(r) === '' ? 0 : num(kgOf(r)); if (!isNum(v)) return;   // puste pole = od zera; BW, guma: bez zmian
-      i.value = fmtKg(Math.max(0, v + +b.dataset.emkg)); i.classList.remove('ph');
+      i.value = fmtKg(stepKg(v, b.dataset.emkg)); i.classList.remove('ph');
       i.dispatchEvent(new Event('change', { bubbles: true })); fsDraw();
     });
+    const skb = fs.querySelector('.skb'); if (skb) skb.onclick = () => openStep(ex, fsDraw);
     fs.querySelectorAll('[data-emrate]').forEach(b => b.onclick = () => {
       if (!on() && !fx) start(0, 0);                                                    // ocena przed startem = runda już zrobiona, bez odliczania
       const k = b.dataset.emrate, r = fx || nextRow() || addOne(); if (!r) return;
@@ -3410,7 +3412,8 @@ function renderTrening(){
          // tryb skupienia ma własne „☰ Cała lista” w pasku kroków (U5), więc w menu tylko włączenie
          fx ? '' : `<button type="button" class="opt" id="fx-sw"><i aria-hidden="true">${ik('focus')}</i>Tryb skupienia<small>jedno ćwiczenie na ekranie</small></button>`,
          `<button type="button" class="opt" id="u-ref"><i aria-hidden="true">${ik('again')}</i>Odśwież dane<small>serie i plan z serwera</small></button>`,
-         `<button type="button" class="opt" id="u-sig"><i aria-hidden="true">${ik('sound')}</i>Dźwięk i wibracje<small>sygnały i dotknięcia</small></button>`],
+         `<button type="button" class="opt" id="u-sig"><i aria-hidden="true">${ik('sound')}</i>Dźwięk i wibracje<small>sygnały i dotknięcia</small></button>`,
+         `<button type="button" class="opt" id="u-step"><i aria-hidden="true">${ik('up')}</i>Skok ciężaru<small>domyślnie ${esc(fmtKg(stepFor(null)))} kg</small></button>`],
         // dalej: kolejne treningi i inne miejsca
         [!LIVE && calOk(unitList().find(x => x.week === cur.week && x.day === cur.day)) ? `<button type="button" class="opt" id="u-cal"><i aria-hidden="true">${CAL_SVG}</i>Dodaj do kalendarza<small>Google, iPhone</small></button>` : '',
          LIVE ? '<button type="button" class="opt" id="u-new"><i aria-hidden="true">' + ik('addsq') + '</i>Nowa jednostka<small>jak ostatnio, z szablonu albo pusta</small></button>' : '',
@@ -3429,6 +3432,7 @@ function renderTrening(){
     const fs = $('#fx-sw'); if (fs) fs.onclick = () => { closeSheet(); fxSet(!fx); };
     $('#u-ref').onclick = () => { closeSheet(); syncTry(); };
     $('#u-sig').onclick = () => { closeSheet(); openSignal(); };
+    $('#u-step').onclick = () => { closeSheet(); openStep(null); };
     const uc = $('#u-cal'); if (uc) uc.onclick = () => { const l = unitList(), u = l.find(x => x.week === cur.week && x.day === cur.day), m = mondayOf(u.date);
       openCal(u, l.filter(x => calOk(x) && x.date >= m && x.date <= addDays(m, 6))); };
     const ur = $('#u-reset'); if (ur) ur.onclick = () => openReset(s0);
@@ -4531,32 +4535,51 @@ function followRow(row){
     ['.kg', '.reps', '.sdl', '.sdr'].forEach(c => { const x = r.querySelector(c), s = row.querySelector(c); if (x && s && x.value.trim() === '') setPh(x, fv(s)); });
   });
 }
-/* pasek skoku ciężaru pod pierwszą niezrobioną serią roboczą: zmienia ją i kolejne; przytrzymanie ±2,5 = ±1 kg */
-const STEP_HOLD_MS = 500;
+/* ---------- skok ciężaru (22.12): o ile kg zmieniają przyciski − / + ----------
+ * Domyślny dla wszystkich ćwiczeń (klucz „*”) i wyjątki po nazwie ćwiczenia, w telefonie (skok_<klucz>).
+ * Zmienia tylko przyciski: podpowiedzi po ocenie i „Zaplanuj następną” liczą dalej co 2,5 kg. */
+const STEPK = 'skok_' + KEY;
+function stepPrefs(){ try { return JSON.parse(localStorage.getItem(STEPK) || '{}') || {}; } catch (e) { return {}; } }
+const stepFor = ex => stepPick(stepPrefs(), ex && bwName(ex));
+const stepLink = ex => `<small>skok ${esc(fmtKg(stepFor(ex)))} kg ▾</small>`;
+/** okno wyboru skoku: dla ćwiczenia albo (ex = null, z „⋯” treningu) domyślny; after = przerysowanie miejsca, z którego je otwarto */
+function openStep(ex, after){
+  const all = stepPrefs(), nm = ex && bwName(ex), own = !!ex && all[nm] !== undefined;
+  const save = f => { f(all); try { localStorage.setItem(STEPK, JSON.stringify(all)); } catch (e) {} closeSheet(); document.querySelectorAll('.step').forEach(x => placeStep(x.dataset.o)); if (after) after(); };
+  const draw = every => {
+    const now = stepFor(every ? null : ex), others = Object.keys(all).filter(k => k !== '*' && k !== nm).length;
+    openSheet(`<h2 id="sheet-t" data-free>Skok ciężaru</h2><p class="sub">${ex ? esc(ex.name) + '. ' : ''}O tyle zmieniają ciężar przyciski − i +.</p>
+      ${ex ? `<div class="seg" role="group" aria-label="Dla czego"><button type="button" data-skw="0" aria-pressed="${!every}">To ćwiczenie</button><button type="button" data-skw="1" aria-pressed="${every}">Wszystkie</button></div>` : ''}
+      <div class="skg" role="group" aria-label="Skok ciężaru">${STEPS.map(x => `<button type="button" data-skok="${x}" aria-pressed="${x === now}">${esc(fmtKg(x))} kg</button>`).join('')}</div>
+      <p class="sub">${every ? 'Skok domyślny.' + (others ? ' Ćwiczenia z własnym skokiem (' + others + ') zostają bez zmian.' : ' Przy każdym ćwiczeniu możesz ustawić inny.') : 'Na sztandze to suma obu stron: skok 1 kg = po 0,5 kg na stronę.'}</p>
+      ${own && !every ? `<button type="button" class="btn" id="sk-def">Wróć do domyślnego (${esc(fmtKg(stepFor(null)))} kg)</button>` : ''}
+      <button type="button" class="btn" data-close>Zamknij</button>`);
+    document.querySelectorAll('#sheet [data-skw]').forEach(b => b.onclick = () => { draw(b.dataset.skw === '1'); $(`#sheet [data-skw="${b.dataset.skw}"]`).focus(); });
+    document.querySelectorAll('#sheet [data-skok]').forEach(b => b.onclick = () => save(a => { if (every) { a['*'] = +b.dataset.skok; delete a[nm]; } else a[nm] = +b.dataset.skok; }));
+    const d = $('#sk-def'); if (d) d.onclick = () => save(a => { delete a[nm]; });
+  };
+  draw(!ex);
+}
+/* pasek skoku ciężaru pod pierwszą niezrobioną serią roboczą: zmienia ją i kolejne; wewnętrzne przyciski = 1 skok, zewnętrzne = 2 */
 function placeStep(o){
   document.querySelectorAll(`.step[data-o="${o}"]`).forEach(x => x.remove());
-  const row = workRows(o).find(r => !r.dataset.st), i = row && row.querySelector('.kg'), kg = i ? num(fv(i)) : NaN;
-  if (!row || !isNum(kg)) return;                                             // BW, „max” itp.: bez paska
+  const row = workRows(o).find(r => !r.dataset.st), i = row && row.querySelector('.kg'), kg = i ? num(fv(i)) : NaN, ex = unitEx(o);
+  if (!row || !ex || !isNum(kg)) return;                                      // BW, „max” itp.: bez paska
   const at = row.nextElementSibling && row.nextElementSibling.classList.contains('efp') ? row.nextElementSibling : row;   // tablet: światła zostają tuż pod serią
+  const s = stepFor(ex), btn = d => `<button type="button" data-d="${d}" aria-label="${d < 0 ? 'minus' : 'plus'} ${fmtKg(Math.abs(d))} kg">${d < 0 ? '−' : '+'}${fmtKg(Math.abs(d))}</button>`;
   at.insertAdjacentHTML('afterend', `<div class="step" data-o="${o}" role="group" aria-label="Ciężar serii ${esc(row.dataset.s)} i kolejnych">
-    <button type="button" data-d="-5" aria-label="minus 5 kg">−5</button><button type="button" data-d="-2.5" data-f="-1" aria-label="minus 2,5 kg (przytrzymaj: minus 1 kg)">−2,5</button>
-    <b>${esc(fmtKg(kg))} kg</b>
-    <button type="button" data-d="2.5" data-f="1" aria-label="plus 2,5 kg (przytrzymaj: plus 1 kg)">+2,5</button><button type="button" data-d="5" aria-label="plus 5 kg">+5</button></div>`);
-  let held = null, used = false;
-  at.nextElementSibling.querySelectorAll('button').forEach(b => {
-    b.onpointerdown = () => { used = false; clearTimeout(held); if (b.dataset.f) held = setTimeout(() => { used = true; bump(o, +b.dataset.f); }, STEP_HOLD_MS); };
-    b.onpointerup = b.onpointerleave = b.onpointercancel = () => clearTimeout(held);
-    b.oncontextmenu = e => e.preventDefault();
-    b.onclick = () => { if (used) { used = false; return; } bump(o, +b.dataset.d); };
-  });
+    ${btn(-2 * s)}${btn(-s)}<button type="button" class="skb" aria-label="${esc(fmtKg(kg))} kg, skok ${esc(fmtKg(s))} kg: zmień skok"><b>${esc(fmtKg(kg))} kg</b>${stepLink(ex)}</button>${btn(s)}${btn(2 * s)}</div>`);
+  at.nextElementSibling.querySelectorAll('[data-d]').forEach(b => b.onclick = () => bump(o, +b.dataset.d));
+  at.nextElementSibling.querySelector('.skb').onclick = () => openStep(ex);
 }
+const unitEx = o => PLAN.find(x => x.week === cur.week && x.day === cur.day && x.order === +o);
 function bump(o, d){
   const row = workRows(o).find(r => !r.dataset.st); if (!row) return;
-  const i = row.querySelector('.kg'), v = Math.max(0, Math.round((num(fv(i)) + d) * 100) / 100);
+  const i = row.querySelector('.kg'), v = stepKg(num(fv(i)), d);
   i.value = fmtKg(v);
   workRows(o).slice(workRows(o).indexOf(row) + 1).forEach(r => { const x = r.querySelector('.kg'); if (!r.dataset.st && x && x.value.trim() === '') setPh(x, fmtKg(v)); });
   placeStep(o);
-  const ex = PLAN.find(x => x.week === cur.week && x.day === cur.day && x.order === +o); if (ex) updateSug(ex);
+  const ex = unitEx(o); if (ex) updateSug(ex);
 }
 /* zwijanie ćwiczeń: stan w localStorage per jednostka; brak wpisu = zwinięte, gdy wszystkie serie robocze zrobione */
 const FK = 'fold_' + KEY;

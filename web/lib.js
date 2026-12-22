@@ -630,7 +630,14 @@
   /** 95 → „1:35”, ujemne → „0:00” */
   L.fmtClock = sec => { const s = Math.max(0, Math.ceil(sec)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   /** talerze na stronę (zachłannie): gryf 20/15 kg, zamki 2 × 2,5 kg; reszta = czego nie da się ułożyć */
-  L.PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
+  L.PLATES = [25, 20, 15, 10, 5, 2.5, 1.25, 1, 0.5, 0.25];
+  /** skoki ciężaru do wyboru przy ćwiczeniu (kg łącznie na sztandze); domyślny 2,5 */
+  L.STEPS = [0.25, 0.5, 1, 1.25, 2.5, 5];
+  L.stepOf = v => L.STEPS.indexOf(+v) >= 0 ? +v : 2.5;
+  /** skok z zapisanych wyborów: własny ćwiczenia (po nazwie) → domyślny („*”) → 2,5 */
+  L.stepPick = (all, name) => L.stepOf(name && all[name] !== undefined ? all[name] : all['*']);
+  /** ciężar po skoku: bez ułamków z dodawania, nigdy poniżej 0 */
+  L.stepKg = (kg, d) => Math.max(0, Math.round((+kg + +d) * 100) / 100);
   L.plates = (total, bar = 20, collars = 5) => {
     const t = parseFloat(String(total).replace(',', '.'));
     if (!(t > 0)) return { side: [], rest: 0, under: false };
