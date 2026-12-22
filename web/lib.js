@@ -62,7 +62,8 @@
   /** widok „L10 / P8” albo '' */
   L.sidesShow = v => { const s = L.sidesOf(v); return s ? 'L' + String(s.l).replace('.', ',') + ' / P' + String(s.p).replace('.', ',') : ''; };
   /** powtórzenia do tonażu: strony z Logu = L + P; plan „/str” bez stron (stare wpisy) = 2 × powt; inaczej powt (= tonReps_ w Code.gs) */
-  L.tonReps = (l, planReps) => { const s = L.sidesOf(l && l.strony); if (s) return s.l + s.p;
+  // seria nieudana (FAIL) = 0: ✖ poza tonażem (15.12.2026, = tonReps_ w Code.gs)
+  L.tonReps = (l, planReps) => { if (/FAIL/.test(String(l && l.typ || ''))) return 0; const s = L.sidesOf(l && l.strony); if (s) return s.l + s.p;
     const r = sideNum(l && l.powt); return isNaN(r) ? NaN : L.perSide(planReps) ? 2 * r : r; };
   /* ---------- stoper serii na czas (29.11): cel z planu, przygotowanie, odliczanie, dalej na plusie, strony L/P ---------- */
   L.STW_PREP = 5;                                                       // s na przygotowanie przed startem (pomijalne)
@@ -865,7 +866,7 @@
    * powtórzeń w tym samym filmie. Progi uzgodnione z Damianem 8.12 (szkic raport-filmu), poprawione po badaniu 8.12: zakres 5 cm
    * (błąd zakresu z jednej kamery ok. ±5 cm, Trowell i in. 2024, doi 10.7717/peerj.17789), zapas zejścia 1 s, wyciskanie leżąc bez
    * reguły pionu (tor „J” 8,6–13 cm, Król i Gołaś 2017, doi 10.1519/JSC.0000000000001816). */
-  L.RAP = { loss: 20, depth: 5, path: 5, slack: 1, downMin: 0.1 };
+  L.RAP = { loss: 20, depth: 5, path: 5, slack: 1, downMin: 0.1, pose: 8, poseWin: 0.3 };
   /** wyciskanie leżąc i pokrewne: tor po łuku „J” od klatki nad barki jest normą, więc bez progu „od pionu” */
   L.rapArc = ex => /wyciskani[ea].*(le[żz]|ław|law|skos|podłog|podlog)|bench|floor press|larsen|spoto/i.test(String(ex || ''));
   /** czas zejścia każdego powtórzenia [s] albo null: odcinki w dół ≥ 10 cm; ruch zaczęty od zejścia (przysiad) = zejście przed
@@ -894,6 +895,37 @@
     let m = 0; for (let k = r.s; k <= r.e; k++) m = Math.max(m, Math.abs(res.x[k]));
     return Math.round(m * 100);
   });
+  /** kolano i tułów ze szkieletu w dole każdego powtórzenia (17.12, docs/zmiany/2026-12-17-raport-katy-szkielet.md): dół = początek ruchu w górę
+   *  z toru talerza (res.t liczone od t0 = chwila filmu, od której śledzono talerz); w oknie ±RAP.poseWin s najmniejszy wygładzony kąt kolana,
+   *  tułów w tej samej klatce. ser = {raw: [{t, fix}], knee, trunk} z poseSeries + poseSmooth. → {knee: [], trunk: [], fix: n poprawionych klatek w dołach} */
+  L.repPose = (res, ser, t0) => {
+    const out = { knee: [], trunk: [], fix: 0 };
+    if (!res || !res.reps || !ser || !ser.raw) return out;
+    res.reps.forEach(r => {
+      const tb = (+t0 || 0) + res.t[r.s]; let b = -1;
+      ser.raw.forEach((x, i) => { if (Math.abs(x.t - tb) > L.RAP.poseWin || ser.knee[i] === null) return; if (b < 0 || ser.knee[i] < ser.knee[b]) b = i; });
+      const tr = b >= 0 ? ser.trunk[b] : null;
+      out.knee.push(b >= 0 ? Math.round(ser.knee[b]) : null); out.trunk.push(tr === null || tr === undefined ? null : Math.round(tr));
+      if (b >= 0 && ser.raw[b].fix) out.fix++;
+    });
+    return out;
+  };
+  /** dwa wiersze raportu z kątów (repPose): więcej stopni niż P1 o RAP.pose = płycej (kolano) / bardziej pochylony (tułów); same porównania w tym filmie */
+  L.rapPose = pose => {
+    const R = L.RAP, P = i => 'P' + (i + 1), out = [];
+    const row = (k, name, vals, bad, ok, why) => {
+      const i0 = vals.findIndex(v => v !== null), n = vals.filter(v => v !== null).length;
+      const hi = i0 < 0 ? [] : vals.map((v, i) => i > i0 && v !== null && v - vals[i0] >= R.pose ? i : -1).filter(i => i >= 0);
+      const most = hi.length ? Math.max(...hi.map(i => vals[i] - vals[i0])) : 0;
+      out.push({ k, name, vals, hi, st: n < 2 ? 'info' : hi.length ? 'warn' : 'ok',
+        word: !n ? 'Brak pewnych punktów' : n < 2 ? 'Jedno powtórzenie' : hi.length ? bad + ': ' + hi.map(P).join(', ') : ok,
+        why: (hi.length ? 'o ' + most + '° więcej niż ' + P(i0) + ' (zwróć uwagę od ' + R.pose + '°); ' : n < 2 ? '' : 'porównanie z ' + P(i0) + ', zwróć uwagę od ' + R.pose + '°; ') + why });
+    };
+    row('knee', 'Kolano najniżej (°, szkielet)', pose.knee, 'Płycej', 'Równo', '180° = prosta noga. Jedna kamera myli się o 10–20°, więc tylko porównanie powtórzeń w tym filmie');
+    row('trunk', 'Tułów od pionu najniżej (°, szkielet)', pose.trunk, 'Pochyla się', 'Równo',
+      (pose.fix ? pose.fix + (pose.fix === 1 ? ' klatka poprawiona' : ' klatki poprawione') + ' rysikiem. ' : '') + 'Talerz zasłania bark? Przesuń bark na filmie');
+    return out;
+  };
   /** raport: res z L.analyse (tylko siłowe, nie boje), o = {tempo: „3010”, ex: nazwa ćwiczenia} → null albo {n, kpi, checks: [{k, name, vals, hi, st, word, why}]};
    *  st: ok | warn | bad | info; hi = indeksy powtórzeń do wyróżnienia */
   L.filmReport = (res, o) => {
@@ -918,10 +950,12 @@
     checks.push({ k: 'path', name: 'Tor od pionu startu (cm)', vals: dr, hi: hiP, st: arc ? 'info' : hiP.length ? 'warn' : 'ok',
       word: arc ? 'Łuk „J”' : hiP.length ? 'Ucieka od pionu' : 'W porządku',
       why: arc ? 'najwięcej ' + mx + ' cm; w wyciskaniu leżąc sztanga idzie po łuku od klatki nad barki, porównaj powtórzenia między sobą' : 'najwięcej ' + mx + ' cm; w porządku do ' + R.path + ' cm' });
+    if (o.pose) checks.push(...L.rapPose(o.pose));
+    else if (o.pose === null) checks.push({ k: 'szk', name: 'Kolano i tułów (szkielet)', vals: [], hi: [], st: 'info', word: 'Nie policzone', why: 'kąt kolana i tułowia w dole każdego powtórzenia, liczony w tej przeglądarce' });
     return { n, checks, kpi: { mcv: Math.max(...mcv), best: bi, loss: n > 1 ? loss : null, down: dv.length ? [Math.min(...dv), Math.max(...dv)] : null, tempoDown: eDown || null, path: mx } };
   };
   /** raport jako tekst (szkic AI, wnioski trenera): „Zejście (s): 1,9 · 1,7 → Za szybko (plan 3 s…)” */
-  L.filmReportTxt = rep => !rep ? '' : rep.checks.map(c => c.name + ': ' + c.vals.map(v => v === null ? '–' : String(v).replace('.', ',')).join(' · ') + ' → ' + c.word + ' (' + c.why + ')').join('\n');
+  L.filmReportTxt = rep => !rep ? '' : rep.checks.filter(c => c.k !== 'szk').map(c => c.name + ': ' + c.vals.map(v => v === null ? '–' : String(v).replace('.', ',')).join(' · ') + ' → ' + c.word + ' (' + c.why + ')').join('\n');
   /* ---------- talerz z jednego dotknięcia i koniec toru (15.12.2026, docs/zmiany/2026-12-15-tor-talerz-elipsa.md) ----------
    * Talerz na filmie z ukosa to elipsa: dłuższa oś = 450 mm (skala), krótsza ÷ dłuższa = cos kąta kamery.
    * Elipsa: promienie z dotkniętego punktu, krawędzie na każdym promieniu, RANSAC + dopasowanie stożkowej najmniejszymi
@@ -1309,7 +1343,7 @@
   };
   /** tonaż tygodniowy (pon–niedz), ostatnie n tygodni do tygodnia z dziś włącznie, tygodnie bez treningu = 0 */
   L.weeklyTonnage = (sets, today, n = 12) => {
-    const t = {}; sets.forEach(s => { if (s.kg > 0 && s.reps > 0 && !s.timed) { const w = mondayOf(s.date); t[w] = (t[w] || 0) + s.kg * (s.tr || s.reps); } });
+    const t = {}; sets.forEach(s => { if (s.kg > 0 && s.reps > 0 && !s.timed && !s.fail) { const w = mondayOf(s.date); t[w] = (t[w] || 0) + s.kg * (s.tr || s.reps); } });
     const end = mondayOf(today), out = [];
     for (let i = n - 1; i >= 0; i--) { const w = L.addDays(end, -7 * i); out.push({ week: w, ton: Math.round(t[w] || 0) }); }
     return out;
@@ -1327,7 +1361,7 @@
    */
   L.loadCalendar = (sessions, sets, today, weeks = 12) => {
     const load = {}, ton = {};
-    sets.forEach(s => { if (s.kg > 0 && s.reps > 0 && !s.timed) ton[s.date] = (ton[s.date] || 0) + s.kg * (s.tr || s.reps); });
+    sets.forEach(s => { if (s.kg > 0 && s.reps > 0 && !s.timed && !s.fail) ton[s.date] = (ton[s.date] || 0) + s.kg * (s.tr || s.reps); });
     sessions.forEach(s => { const r = nf(s.rpe), m = nf(s.min); if (s.date && r >= 0 && m > 0) load[s.date] = (load[s.date] || 0) + r * m; });
     Object.keys(ton).forEach(d => { if (!(load[d] > 0)) load[d] = ton[d] / 100; });
     const start = L.addDays(mondayOf(today), -7 * (weeks - 1)), days = [];
@@ -1388,7 +1422,7 @@
       const f = x[0], sets = x.map(n => n.set);
       return Object.assign({}, f, { title: f.ex + ' · serie ' + L.setsRange(sets), merged: true, keys: x.map(n => n.key),
         lines: x.flatMap(n => n.lines.filter(l => l.t).map(l => Object.assign({ set: n.set, rk: n.kind + '|' + n.id, video: n.video }, l))).concat(f.lines.filter(l => !l.t)),
-        films: x.filter(n => n.video).map(n => ({ set: n.set, rk: n.kind + '|' + n.id })), video: x.some(n => n.video) });
+        films: x.filter(n => n.video).map(n => ({ set: n.set, rk: n.kind + '|' + n.id, om: n.om ? n.om.dur : 0 })), video: x.some(n => n.video), om: null, quiet: x.every(n => n.quiet) });
     });
   };
 
@@ -1448,6 +1482,68 @@
   };
   /** n chwil miniatur na pasku pod filmem (środki równych odcinków) */
   L.rysThumbs = (dur, n) => !(dur > 0) || !(n > 0) ? [] : Array.from({ length: n }, (_, i) => Math.round((i + 0.5) * dur / n * 100) / 100);
+  /* ---------- szkielet ruchu z filmu (panel, PR 4a; docs/zmiany/2026-12-03-szkielet-prototyp.md) ----------
+   * Punkty MediaPipe Pose (33, x i y w ułamku obrazu, visibility 0–1). Trzymamy tylko 10 potrzebnych: bark, biodro, kolano, kostka, palce stopy,
+   * lewa i prawa strona. Kąty liczone w pikselach filmu (W × H), bo ułamki szerokości i wysokości mają różną skalę. Liczby z jednej kamery
+   * mają błąd rzędu 10–20° (raport szkielet-badanie): służą do porównania seria vs seria z tego samego kadru, nie do ocen bezwzględnych. */
+  L.POSE_IDX = [11, 12, 23, 24, 25, 26, 27, 28, 31, 32];               // kolejność w klatce: bark L, bark P, biodro L, P, kolano L, P, kostka L, P, palce L, P
+  L.POSE_J = ['s', 'h', 'k', 'a', 'f'];                                  // bark (shoulder), biodro, kolano, kostka (ankle), stopa (foot)
+  L.POSE_NAME = { s: 'bark', h: 'biodro', k: 'kolano', a: 'kostka', f: 'stopa' };
+  L.POSE_VIS = 0.5;                                                      // poniżej: punkt niepewny (zasłonięty), kąta w tej klatce nie liczymy
+  /** wynik MediaPipe (landmarks jednej osoby) → klatka: 10 punktów [x, y, widoczność, z] w ułamku obrazu */
+  L.poseKeep = lm => !lm || lm.length < 33 ? null : L.POSE_IDX.map(i => { const q = lm[i] || {}; return [+(+q.x || 0).toFixed(4), +(+q.y || 0).toFixed(4), +(+(q.visibility === undefined ? 1 : q.visibility) || 0).toFixed(2), +(+q.z || 0).toFixed(3)]; });
+  /** strona bliżej kamery: większa widoczność biodra, kolana i kostki; remis = mniejsze z (bliżej) */
+  L.poseSide = frames => {
+    let l = 0, p = 0, zl = 0, zp = 0, n = 0;
+    (frames || []).forEach(f => { if (!f || !f.p) return; n++; [2, 4, 6].forEach(i => { l += f.p[i][2]; p += f.p[i + 1][2]; zl += f.p[i][3]; zp += f.p[i + 1][3]; }); });
+    if (!n) return 'L';
+    return Math.abs(l - p) > n * 0.15 ? (l > p ? 'L' : 'P') : (zl <= zp ? 'L' : 'P');
+  };
+  /** punkty jednej strony {s, h, k, a, f}: [x, y, widoczność] w ułamku; poprawka trenera (fix {h: [x, y]}) ma widoczność 1 */
+  L.poseJoints = (p, side, fix) => { const o = side === 'P' ? 1 : 0, out = {};
+    L.POSE_J.forEach((j, i) => { const f = fix && fix[j]; out[j] = f ? [f[0], f[1], 1] : p ? [p[2 * i + o][0], p[2 * i + o][1], p[2 * i + o][2]] : null; });
+    return out; };
+  /** kąt kolana (biodro–kolano–kostka, 180° = prosta noga) i tułów od pionu (biodro → bark); null, gdy któryś punkt niepewny */
+  L.poseAngles = (j, W, H) => {
+    const px = q => q && q[2] >= L.POSE_VIS ? [q[0] * W, q[1] * H] : null, s = px(j.s), h = px(j.h), k = px(j.k), a = px(j.a);
+    return { knee: h && k && a ? L.rysAngle(h, k, a) : null, trunk: h && s ? L.rysVert(h, s) : null };
+  };
+  /** cała seria: frames [{t, p}] → [{t, knee, trunk, fix}] (fix = klatka poprawiona rysikiem); fixes {indeks klatki → {h: [x, y]}} */
+  L.poseSeries = (frames, side, W, H, fixes) => (frames || []).map((f, i) => {
+    const fx = fixes && fixes[i], a = f && f.p ? L.poseAngles(L.poseJoints(f.p, side, fx), W, H) : { knee: null, trunk: null };
+    return { t: f ? f.t : 0, knee: a.knee, trunk: a.trunk, fix: !!fx };
+  });
+  /** wygładzenie drgań modelu: mediana z 5 sąsiednich klatek (bez pustych); klatka poprawiona rysikiem zostaje, jak jest */
+  L.poseSmooth = (series, key) => series.map((r, i) => {
+    if (r[key] === null || r.fix) return r[key];
+    const w = series.slice(Math.max(0, i - 2), i + 3).map(x => x[key]).filter(v => v !== null).sort((a, b) => a - b);
+    return w.length ? w[Math.floor(w.length / 2)] : null;
+  });
+  /** najniższe pozycje (minima kąta kolana) z histerezą: zejście i powrót o co najmniej `drop` stopni = jedno powtórzenie */
+  L.poseLows = (vals, times, drop) => {
+    drop = drop || 25; const out = []; let hi = -Infinity, lo = null, down = false;
+    vals.forEach((v, i) => { if (v === null) return;
+      if (!down) { if (v > hi) hi = v; if (hi - v >= drop) { down = true; lo = { i, v }; } }
+      else { if (v < lo.v) lo = { i, v }; if (v - lo.v >= drop) { out.push({ i: lo.i, t: times[lo.i], v: lo.v }); down = false; hi = v; } } });
+    return out;
+  };
+  /** indeks klatki najbliżej chwili t (najwyżej pół odstępu między klatkami + mały zapas), inaczej -1 */
+  L.poseAt = (frames, t) => {
+    if (!frames || !frames.length) return -1;
+    let lo = 0, hi = frames.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (frames[m].t < t) lo = m + 1; else hi = m; }
+    const i = lo > 0 && Math.abs(frames[lo - 1].t - t) <= Math.abs(frames[lo].t - t) ? lo - 1 : lo;
+    const gap = frames.length > 1 ? (frames[frames.length - 1].t - frames[0].t) / (frames.length - 1) : 0.05;
+    return Math.abs(frames[i].t - t) <= gap / 2 + 0.02 ? i : -1;
+  };
+  /** linia do komentarza: „0:03,2 kolano 78°, tułów 41° od pionu (szkielet)”, z porównaniem do innej serii, gdy jest */
+  L.poseLine = (t, knee, trunk, ref) => {
+    const n = v => String(Math.round(v)), parts = [];
+    if (knee !== null && knee !== undefined) parts.push('kolano ' + n(knee) + '°');
+    if (trunk !== null && trunk !== undefined) parts.push('tułów ' + n(trunk) + '° od pionu');
+    if (!parts.length) return '';
+    const cmp = ref && ref.knee !== null && ref.knee !== undefined ? '; seria ' + ref.set + ' najniżej: kolano ' + n(ref.knee) + '°' : '';
+    return L.rysTxt(t) + ' ' + parts.join(', ') + ' (szkielet' + cmp + ')';
+  };
   /** chwila filmu w zapisie komentarza: 12,34 → „0:12,3” */
   L.rysTxt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') + ',' + Math.floor(Math.round(s * 10) % 10);
   L.coachNotes = (logs, sessions) => {
@@ -1456,11 +1552,18 @@
     const lines = txt => txt.split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => { const m = /^(\d{1,3}:[0-5]\d(?:[,.]\d)?)\s+(.*)$/.exec(x); return m ? { t: m[1], s: L.filmSec(m[1]), txt: m[2] } : { t: '', s: -1, txt: x }; });
     const add = (kind, r, title, txt, ord) => { if (txt) out.push({ key: kind + '|' + r.id + '|' + hash(txt), date: String(r.data || '').slice(0, 10), title, lines: lines(txt),
       week: t(r.tydzien), unit: t(r.jednostka), ord, kind, id: t(r.id), ex: kind === 'L' ? t(r.cwiczenie) : '', set: kind === 'L' ? t(r.seria) : '', rep: t(r.odpowiedz_klienta), repAt: t(r.odpowiedz_at).slice(0, 10), video: kind === 'L' && /^https:\/\/drive\.google\.com\//.test(t(r.film_link)) }); };
-    (logs || []).forEach(l => { const rys = L.rysNorm(l.rysunki).items, txt = [t(l.komentarz_trenera), t(l.komentarz_dysk)].filter(Boolean).join('\n');
+    (logs || []).forEach(l => { const rys = L.rysNorm(l.rysunki).items, om = /^https:\/\/drive\.google\.com\//.test(t(l.film_link)) ? L.omParse(t(l.omowienie)) : null;
+      let txt = [t(l.komentarz_trenera), t(l.komentarz_dysk)].filter(Boolean).join('\n');
+      // omówienie głosem (9.12): linia „🎙 Omówienie m:ss” nie idzie do tekstu (zamiast niej przycisk), bez niej (trener odznaczył
+      // „Też jako komentarz”) komentarz i tak powstaje, ale cichy: bez znacznika NOWE (quiet)
+      const quiet = !!om && !txt.trim();
+      if (om) txt = txt || L.OM_KOM + ' ' + L.omTime(om.dur);
       // rysunek trenera bez linii tekstu w tej chwili = osobna linia „✎ rysunek” (klient przewija do niej film)
       const have = new Set(lines(txt).filter(x => x.s >= 0).map(x => Math.round(x.s * 10))), extra = L.rysTimes(rys).filter(s => !have.has(Math.round(s * 10))).map(s => L.rysTxt(s) + ' ✎ rysunek trenera');
       add('L', l, t(l.cwiczenie) + ' · seria ' + t(l.seria), [txt].concat(extra).filter(Boolean).join('\n'), [nf(l.nr_cw) || 0, t(l.seria)]);
-      if (rys.length && out.length && out[out.length - 1].id === t(l.id)) out[out.length - 1].rys = rys; });
+      const last = out.length && out[out.length - 1].id === t(l.id) ? out[out.length - 1] : null;
+      if (last && rys.length) last.rys = rys;
+      if (last && om) { last.om = om; last.lines = last.lines.filter(x => !L.omIs(x.txt)); if (quiet) last.quiet = true; } });
     (sessions || []).forEach(s => add('S', s, 'Trening ' + t(s.jednostka), t(s.komentarz_trenera), [-1, '']));
     return out.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, 'pl'));
   };
@@ -1504,7 +1607,7 @@
     const us = (d.units || []).filter(u => inW(u.date || (u.win && !u.done ? u.win : ''))), plan = us.filter(u => !u.own && !u.led && !(u.skip && !u.done));   // pominięta przez trenera: poza wykonaniem
     const pk = {}; plan.forEach(u => { pk[u.week + '|' + u.day] = 1; });
     const planSets = (d.plan || []).reduce((n, r) => n + (pk[r.week + '|' + r.day] ? Number(r.sets) || 0 : 0), 0);
-    const sets = (d.sets || []).filter(x => inW(x.date)), tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed ? x.kg * (x.tr || x.reps) : 0), 0));
+    const sets = (d.sets || []).filter(x => inW(x.date)), tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed && !x.fail ? x.kg * (x.tr || x.reps) : 0), 0));
     const prev = [1, 2, 3, 4].map(i => { const m = L.addDays(mon, -7 * i), e = L.addDays(m, 6); return tonOf((d.sets || []).filter(x => x.date >= m && x.date <= e)); }).filter(t => t > 0);
     // rekordy: najlepszy wynik w tym tygodniu lepszy od wszystkiego wcześniej (pierwszy wynik w historii to jeszcze nie rekord)
     const names = [...new Set((d.sets || []).filter(x => x.prio === 'A').map(x => x.name))], recs = [];
@@ -1616,7 +1719,7 @@
     const shift = k => { const t = new Date(Date.UTC(y, m - 1 + k, 1)); return t.toISOString().slice(0, 7); };
     const kind = L.trainKind, done = L.trainings(d);
     const inM = (x, mm) => !!x && x.slice(0, 7) === mm;
-    const tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed ? x.kg * (x.tr || x.reps) : 0), 0));
+    const tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed && !x.fail ? x.kg * (x.tr || x.reps) : 0), 0));
     const sum = mm => {
       const us = done.filter(u => inM(u.date, mm)), withMin = us.filter(u => u.min);
       const sets = (d.sets || []).filter(x => inM(x.date, mm));
@@ -2594,6 +2697,10 @@
     if (e.k === 'clear') return ['trash', 'usunięte rysunki z tej chwili'];
     return ['', e.k];
   };
+  /** linia omówienia w komentarzu (OM_KOM w Omowienie.gs) i długość nagrania „m:ss” jak omCzas_ */
+  L.OM_KOM = '🎙 Omówienie';
+  L.omIs = x => String(x || '').trim().indexOf(L.OM_KOM) === 0;
+  L.omTime = s => { s = Math.round(+s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   /** omówienie z Log.omowienie (tekst JSON) → obiekt {f, dur, mime, at, ev} albo null */
   L.omParse = txt => { if (!txt) return null; let o = txt; if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return null; } }
     return o && o.f && o.dur > 0 ? { f: String(o.f), dur: +o.dur, mime: String(o.mime || 'audio/mp4'), at: String(o.at || ''), ev: Array.isArray(o.ev) ? o.ev : [] } : null; };

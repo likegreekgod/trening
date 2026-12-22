@@ -583,9 +583,14 @@ test('Przerwa: start po ✓ (A 2:00, K 1:00), ±15 s, Pomiń, koniec z wibracją
   await p.click('.set[data-o="3"][data-s="1"] .ok');                             // K → 1:00
   assert.equal(await p.textContent('#rtime'), '1:00');
   await p.clock.runFor(61000);
-  assert.equal(await p.isHidden('#rest'), true);
+  assert.equal(await p.$eval('#rest', e => !e.hidden && e.classList.contains('done')), true);           // koniec: pasek zostaje 3 s z następną serią (18.12)
+  assert.equal(await p.textContent('#rlbl'), 'Koniec przerwy');
+  assert.match(await p.textContent('#rtime'), /^Seria 2\b/);
+  assert.notEqual(await p.$eval('#toast', e => e.style.display), 'block');                               // bez osobnego powiadomienia
   assert.deepEqual(await p.evaluate(() => window.__vib.filter(v => Array.isArray(v) && v.join() === '300,150,300,150,600').length), 1);   // koniec: mocny wzór wibracji
-  assert.ok(await p.evaluate(() => document.body.classList.contains('flash')));                          // i mignięcie ekranu
+  assert.ok(await p.evaluate(() => document.body.classList.contains('flash')));                          // i jedno łagodne rozjaśnienie
+  await p.clock.runFor(3100);
+  assert.equal(await p.isHidden('#rest'), true);
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
@@ -2175,6 +2180,55 @@ test('Film z komentarza trenera: ▶ Film i chwile otwierają odtwarzacz (filmPa
   await p.evaluate(() => { FVC.clear(); });
   await p.click('#trener .cn-fb'); await p.waitForSelector('#fv-lt');
   assert.match(await p.textContent('#fv-lt'), /po połączeniu z internetem/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('Omówienie filmu głosem u klienta (9.12): przycisk przy komentarzu, glosPart, głos prowadzi film i rysunki, koniec, cichy bez linii', async () => {
+  const FILMB = fs.readFileSync(path.join(__dirname, 'fixtures', 'film.webm'));
+  const wav = sec => { const sr = 8000, n = sr * sec, b = Buffer.alloc(44 + n * 2);           // syntetyczny głos: ton 440 Hz
+    b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+    b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+    for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(3000 * Math.sin(2 * Math.PI * 440 * i / sr)), 44 + i * 2); return b; };
+  const GLOS = wav(2.5), line = { k: 'line', c: 0, w: 4, t: 0.4, d: 0, p: [[0.1, 0.1], [0.9, 0.9]] };
+  const om = { v: 1, f: 'glosabcdefghijklmnopq', dur: 2.5, mime: 'audio/wav', at: '2026-12-08T20:00:00.000Z',
+    ev: [{ t: 0, k: 'play', at: 0, r: 1 }, { t: 0.4, k: 'pause', at: 0.4 }, { t: 0.5, k: 'draw', i: line }] };
+  const FL = 'https://drive.google.com/file/d/abcdefghijklmnopqrstuv/view';
+  const data = Object.assign({}, PROG, { logs: PROG.logs.map((l, i) => i === 0 ? Object.assign({}, l, { komentarz_trenera: '🎙 Omówienie 0:03\nKolano do środka', film_link: FL, omowienie: JSON.stringify(om) })
+    : i === 1 ? Object.assign({}, l, { film_link: FL, omowienie: JSON.stringify(om), komentarz_trenera: '' }) : l) });
+  const part = (buf, st, type) => ({ b64: buf.subarray(st).toString('base64'), start: st, size: buf.length, type });
+  const calls = [], api = b => b.fn === 'filmPart' ? part(FILMB, b.args[0].start, 'video/webm') : b.fn === 'glosPart' ? part(GLOS, b.args[0].start, 'audio/wav') : null;
+  const { ctx, p } = await page(calls, false, { data, api });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.cnote'); await notesOpen(p);
+  // jeden nowy komentarz (drugi, bez linii w komentarzu, jest cichy), przycisk omówienia zamiast linii „🎙”
+  assert.equal(await p.$$eval('.cnote .cn-l > li', a => a.length), 1);
+  assert.equal((await p.textContent('.cnote .cn-ob')).trim(), 'Omówienie · 0:03');
+  assert.deepEqual(await p.$$eval('.cnote .cn-l li > p', a => a.map(e => e.textContent.trim())), ['Kolano do środka']);
+  await p.click('.cnote .cn-ob'); await p.waitForSelector('#fv-om');
+  await callsOf(calls, 'glosPart', 1);
+  assert.deepEqual(calls.find(c => c.fn === 'glosPart').args[0], { id: data.logs[0].id, start: 0 });
+  // głos gra: film bez własnych przycisków i tempa, po 0,4 s pauza na 0,4 i rysunek na płótnie
+  await p.waitForFunction(() => /Pauza/.test(document.querySelector('#fv-op').textContent));
+  assert.equal(await p.$eval('#fv-v', v => v.controls), false);
+  assert.equal(await p.$eval('[data-rate="0.5"]', b => b.disabled), true);
+  await p.waitForFunction(() => document.querySelector('#fv-or').value > 0.8);
+  assert.ok(Math.abs(await p.$eval('#fv-v', v => v.currentTime) - 0.4) < 0.1);
+  assert.equal(await p.$eval('#fv-v', v => v.paused), true);
+  assert.equal(await p.$eval('#fv-c', c => c.hidden), false);
+  assert.ok(await p.$eval('#fv-c', c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return true; return false; }));
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true });
+    await p.screenshot({ path: path.join(SCREENS, 'film-omowienie.png') });
+    await p.emulateMedia({ colorScheme: 'dark' }); await p.screenshot({ path: path.join(SCREENS, 'film-omowienie-ciemny.png') }); await p.emulateMedia({ colorScheme: 'light' }); }
+  // pauza i dalej, potem koniec: przyciski filmu wracają
+  await p.click('#fv-op'); await p.waitForFunction(() => /Dalej/.test(document.querySelector('#fv-op').textContent));
+  await p.click('#fv-op'); await p.waitForFunction(() => /Koniec omówienia/.test(document.querySelector('#fv-os').textContent), null, { timeout: 8000 });
+  assert.equal(await p.$eval('#fv-v', v => v.controls), true);
+  assert.equal(await p.$eval('[data-rate="0.5"]', b => b.disabled), false);
+  await p.click('#sheet [data-close]');
+  // cichy komentarz (samo omówienie, bez linii w komentarzu) nie zapala kropki przy „Trener”, a przycisk ma
+  assert.equal(await p.$('#nav [data-tab="trener"] .nd'), null);
+  assert.deepEqual(await p.evaluate(() => cnAll().filter(n => n.quiet).map(n => [n.om.dur, cnList([n]).includes('cn-ob')])), [[2.5, true]]);
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
@@ -5553,7 +5607,7 @@ test('warstwy i pliki stylów: bez <style> w stronach aplikacji, z-index tylko z
 // Czasy ruchu (8.12, docs/wyglad.md „Ruch”): przejścia i animacje tylko przez --t-1…--t-4 i krzywe --e-* z tokens.css,
 // najdłuższy ruch 500 ms. Własny czas mają tylko sygnały (SYGNALY: drgnięcie, mignięcie, pulsowanie) i animacja otwarcia.
 test('czasy ruchu: przejścia tylko przez --t-* z tokens.css, nic ponad 500 ms', () => {
-  const SYGNALY = ['busy', 'due', 'flash', 'intro-safe', 'need', 'nudge', 'pop'];
+  const SYGNALY = ['busy', 'due', 'flash', 'intro-safe', 'ladowanie', 'need', 'nudge', 'pop'];   // ladowanie = pas po szkicu ładowania panelu (pętla jak busy)
   const tok = fs.readFileSync(path.join(WEB, 'tokens.css'), 'utf8');
   const T = Object.fromEntries([...tok.matchAll(/(--t-\d):(\d+)ms;/g)].map(m => [m[1], +m[2]]));
   assert.deepEqual(Object.keys(T), ['--t-1', '--t-2', '--t-3', '--t-4']);
@@ -5778,4 +5832,45 @@ test('Czytnik ekranu: komunikat w #say, fokus wraca na „⋯” po zamknięciu 
   assert.equal(await p.$('.wl-dots:not([role])'), null);
   assert.deepEqual(p.errors, []);
   await ctx.close();
+});
+
+test('Popraw albo usuń serie (15.12): kosz przy serii z planu, ostatnia = skrócenie „skrócone do 4 z 5 serii”, wcześniejsza = sam zapis', async () => {
+  const day = dayRel(0);
+  for (const [simple, scheme] of [[false, 'light'], [true, 'dark']]) {
+    const LD = { cfg: { name: 'Ola', pain: true, simple, extra: 1, scale: 'RPE' },
+      plan: [{ week: 15, day: 'S1', title: 'Siła', date: day, order: 1, name: 'Front Squat', prio: 'A', sets: 5, reps: '3', pct: null, kg: 140, rpe: 8, note: '', extra: 0, drop: 0, block: 'B3' },
+        { week: 15, day: 'S1', title: 'Siła', date: day, order: 2, name: 'Wykroki', prio: 'B', sets: 3, reps: '8', pct: null, kg: 20, rpe: '', note: '', extra: 1, drop: 0, block: 'B3' }],
+      logs: [1, 2, 3, 4, 5].map(s => ({ id: 'ola|15|S1|1|' + s, tydzien: 15, jednostka: 'S1', data: day, nr_cw: 1, cwiczenie: 'Front Squat', seria: s,
+        kg: s === 5 ? 157.5 : 140, powt: 3, rpe: s === 5 ? '' : 8, wykonane: 'TAK', typ: s === 5 ? 'FAIL' : '', zapisano: day + 'T07:0' + s + ':00.000Z' })),
+      sessions: [] };
+    const calls = []; const { ctx, p } = await page(calls, false, { data: LD, scheme });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"][data-s="5"]', { state: 'attached' });
+    if (await p.$('#fx')) await p.click('#fx-list');
+    await p.click('[data-more="1"]');
+    assert.match(await p.textContent('#sheet [data-mfix]'), /Popraw albo usuń serie/);
+    await p.click('[data-mfix]'); await p.waitForSelector('.card.fix[data-card="1"] .del.fdel');
+    assert.equal(await p.$$eval('.card.fix .set[data-k="p"] .del.fdel', a => a.length), 5);   // każda zapisana seria z planu
+    const shot = n => { if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); return p.screenshot({ path: path.join(SCREENS, 'usun-serie-' + n + '-' + (simple ? 'prosty' : 'pro') + '-' + scheme + '.png') }); } };
+    await p.$eval('.card.fix .fixb', e => e.scrollIntoView({ block: 'start' })); await p.evaluate(() => scrollBy(0, -70));
+    await shot('1-tryb');
+    await p.click('.set[data-o="1"][data-s="5"] .del'); assert.equal(await p.textContent('.set[data-o="1"][data-s="5"] .del'), 'usuń?');
+    await shot('2-usun');
+    await p.click('.set[data-o="1"][data-s="5"] .del');
+    const del = (await callsOf(calls, 'deleteSet', 1))[0], sk = (await callsOf(calls, 'logSet', 1)).find(x => String(x.set) === '0');
+    assert.deepEqual([del.order, String(del.set)], [1, '5']);
+    assert.deepEqual([sk.typ, sk.note, sk.done], ['SKIP', 'skrócone do 4 z 5 serii', false]);
+    await p.waitForSelector('.card.fix[data-card="1"]');                                     // tryb poprawek zostaje po przerysowaniu
+    assert.equal(await p.$('.set[data-o="1"][data-s="5"]'), null);
+    assert.equal(await p.$$eval('.set[data-o="1"][data-k="p"]', a => a.length), 4);
+    await p.$eval('.card.fix .fixb', e => e.scrollIntoView({ block: 'start' })); await p.evaluate(() => scrollBy(0, -70));
+    await shot('3-po');
+    // wcześniejsza seria: tylko zapis znika, wiersz zostaje pusty
+    await p.click('.set[data-o="1"][data-s="2"] .del'); await p.click('.set[data-o="1"][data-s="2"] .del');
+    const d2 = (await callsOf(calls, 'deleteSet', 2))[1];
+    assert.equal(String(d2.set), '2');
+    assert.equal(await p.$eval('.set[data-o="1"][data-s="2"]', r => r.dataset.st), '');
+    assert.equal(calls.filter(c => c.fn === 'logSet' && String(c.args[0].set) === '0').length, 1);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
 });

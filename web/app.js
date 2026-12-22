@@ -414,13 +414,33 @@ function startRest(ex, sec, label){
   if (REST) clearTimeout(REST.to);
   // ćwiczenie zrobione → w napisie następne niezrobione („Dalej: Farmer Carry”) zamiast zrobionego, żeby przerwa po poprzednim nie myliła
   const nx = !label && cardDone(ex.order) ? curExs().find(e => e.order !== ex.order && !cardDone(e.order)) : null;
-  REST = { end: Date.now() + total * 1000, total, pre: false, name: label || ex.name, round: label && / · (przed rundą \d+)$/.test(label) ? label.match(/ · (przed rundą \d+)$/)[1] : '', next: nx ? swName(nx) : '', last: null };
+  REST = { end: Date.now() + total * 1000, total, pre: false, name: label || ex.name, round: label && / · (przed rundą \d+)$/.test(label) ? label.match(/ · (przed rundą \d+)$/)[1] : '', next: nx ? swName(nx) : '', o: ex.order, last: null };
   REST.to = setTimeout(restTick, total * 1000 + 30);                  // pojedynczy budzik: w tle mniej przycinany niż interwał
+  clearTimeout(restDone.t); $("#rest").classList.remove("done");
   $("#rest").hidden = false; document.body.classList.add("resting");
   wake(true);
   restTick(); embRest();
 }
-function stopRest(){ if (REST) clearTimeout(REST.to); REST = null; $("#rest").hidden = true; $("#rest").classList.remove("end"); document.body.classList.remove("resting"); embRest(); }
+function stopRest(){ if (REST) clearTimeout(REST.to); clearTimeout(restDone.t); REST = null; $("#rest").hidden = true; $("#rest").classList.remove("end", "done"); document.body.classList.remove("resting"); embRest(); }
+/** co teraz (18.12): następna niezapisana seria ćwiczenia („Seria 3 · 110 kg × 5”), po ostatniej „Dalej: …”, w obwodzie runda */
+function restNow(r){
+  if (r.round) return 'Runda ' + r.round.replace(/\D+/g, '');
+  const row = [...document.querySelectorAll(`.set[data-o="${r.o}"]`)].find(x => /^[px]$/.test(x.dataset.k || '') && !x.dataset.st);
+  if (row) {
+    const v = c => { const i = row.querySelector(c); return i ? fv(i) || i.dataset.ph || '' : ''; }, kg = v('.kg'), reps = v('.reps');
+    const w = kg && reps ? (/^\d/.test(kg) ? kg + ' kg' : kg) + ' × ' + reps : '';
+    return 'Seria ' + row.dataset.s + (w ? ' · ' + w : '');
+  }
+  return r.next ? 'Dalej: ' + r.next : 'Czas na serię';
+}
+/** koniec przerwy (18.12): pasek przerwy zostaje 3 s z napisem „Koniec przerwy” i następną serią, zamiast osobnego powiadomienia */
+function restDone(r){
+  stopRest(); const el = $("#rest"), t = restNow(r);
+  el.hidden = false; el.classList.add("done"); document.body.classList.add("resting");
+  $("#rlbl").textContent = 'Koniec przerwy'; $("#rtime").textContent = t; $("#rfill").style.width = '100%';
+  const s = $('#say'); if (s) { s.textContent = ''; setTimeout(() => { s.textContent = 'Koniec przerwy. ' + t + '.'; }, 50); }
+  restDone.t = setTimeout(() => { if (!REST) { el.hidden = true; el.classList.remove("done"); document.body.classList.remove("resting"); } }, 3000);
+}
 /** napis nad zegarem przerwy (5.12): bez nazwy ćwiczenia (widać ją na ekranie); po ostatniej serii „Dalej: …”, w obwodzie numer rundy */
 function restLabel(r, last){
   if (r.next) return (last ? 'Zaraz koniec · dalej: ' : 'Dalej: ') + r.next;
@@ -429,7 +449,7 @@ function restLabel(r, last){
 function restTick(){
   if (!REST) return;
   const left = (REST.end - Date.now()) / 1000;
-  if (left <= 0) { stopRest(); embRest(true); restSignal(); toast("Koniec przerwy."); return; }
+  if (left <= 0) { const r = REST; restDone(r); embRest(true); restSignal(); return; }
   if (SG.pre && !REST.pre && left <= 10 && REST.total > 15) { REST.pre = true; vib(150); beep(1, 660, 0.12); }
   const last = left <= REST_END;                                       // ostatnie 10 s: czerwone cyfry i pasek, „Zaraz koniec”
   if (REST.last !== last) { REST.last = last; $("#rest").classList.toggle("end", last); $("#rlbl").textContent = restLabel(REST, last); }
@@ -2649,8 +2669,10 @@ const cnTime = (n, l) => { const sl = l.set ? 's.' + l.set + ' · ' : '';
   return !l.t ? '' : (l.rk ? l.video : n.video) && l.s >= 0 ? `<button type="button" class="cn-t cn-tb" data-fv="${esc(l.rk || rkOf(n))}" data-ft="${l.s}" aria-label="Film${l.set ? ' serii ' + esc(l.set) : ''} od ${esc(l.t)}">${ik('play')} ${esc(sl + l.t)}</button> ` : `<b class="cn-t">${esc(sl + l.t)}</b> `; };
 /** przycisk filmu: jeden film = „▶ Film”, uwaga scalona z kilku serii (notesMerge) = „▶ 1”, „▶ 2”… */
 const cnFilms = n => LIVE || !n.video ? '' : n.films && n.films.length > 1
-  ? `<span class="cn-fs">${n.films.map(f => `<button type="button" class="btn sm cn-fb" data-fv="${esc(f.rk)}" aria-label="Obejrzyj film serii ${esc(f.set)}">${ik('play')} ${esc(f.set)}</button>`).join('')}</span>`
-  : `<button type="button" class="btn sm cn-fb" data-fv="${esc(n.films && n.films[0] ? n.films[0].rk : rkOf(n))}" aria-label="Obejrzyj film: ${esc(n.title)}">${ik('play')} Film</button>`;
+  ? `<span class="cn-fs">${n.films.map(f => `<button type="button" class="btn sm cn-fb" data-fv="${esc(f.rk)}" aria-label="Obejrzyj film serii ${esc(f.set)}">${ik('play')} ${esc(f.set)}</button>` + (f.om ? cnOm(f.rk, f.om, f.set) : '')).join('')}</span>`
+  : (n.om ? '<span class="cn-fs">' + cnOm(rkOf(n), n.om.dur) : '') + `<button type="button" class="btn sm cn-fb" data-fv="${esc(n.films && n.films[0] ? n.films[0].rk : rkOf(n))}" aria-label="Obejrzyj film: ${esc(n.title)}">${ik('play')} Film</button>` + (n.om ? '</span>' : '');
+/** omówienie głosem (9.12): „🎙 Omówienie · 1:23” otwiera film i od razu odtwarza głos trenera z ruchami filmu (openFilm z om) */
+const cnOm = (rk, dur, set) => `<button type="button" class="btn sm cn-fb cn-ob" data-fv="${esc(rk)}" data-fo aria-label="Posłuchaj omówienia trenera${set ? ' do serii ' + esc(set) : ''}, ${TL.omTime(dur)}">${ik('mic')} ${set ? esc(set) : 'Omówienie'} · ${TL.omTime(dur)}</button>`;
 const cnNew = (n, isNew) => !!isNew && (n.keys || [n.key]).some(k => isNew({ key: k }));
 const cnList = (notes, isNew, withDate = true) => '<ul class="cn-l">' + notesMerge(notes).map(n => `<li class="${cnNew(n, isNew) ? 'new' : ''}"><div class="cn-hr"><span class="cn-h">${esc(n.title)}${withDate && n.date ? ' · ' + ddmm(n.date) : ''}${cnNew(n, isNew) ? '<span class="cw-new">NOWE</span>' : ''}</span>` +
   cnFilms(n) + '</div>' +
@@ -2703,10 +2725,10 @@ document.addEventListener('input', e => {
 const FVC = new Map();                              // seria (kind|id) → adres pobranego filmu w pamięci strony, najwyżej 3
 function fvKeep(rk, url){ FVC.set(rk, url); while (FVC.size > 3) { const [k, u] = FVC.entries().next().value; URL.revokeObjectURL(u); FVC.delete(k); } }
 const fvMB = b => (b / 1048576).toLocaleString('pl-PL', { maximumFractionDigits: b < 10485760 ? 1 : 0 });
-async function fvLoad(n, st, prog){
-  const parts = []; let at = 0, size = 0, type = 'video/mp4';
+async function fvLoad(n, st, prog, fn = 'filmPart'){
+  const parts = []; let at = 0, size = 0, type = fn === 'glosPart' ? 'audio/mp4' : 'video/mp4';
   do {
-    const r = await call('filmPart', { id: n.id, start: at });
+    const r = await call(fn, { id: n.id, start: at });
     if (st.stop) return '';
     const bin = atob(r.b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
     parts.push(u); at += u.length; size = r.size || at; type = r.type || type; prog(at, size);
@@ -2714,14 +2736,14 @@ async function fvLoad(n, st, prog){
   } while (at < size);
   return URL.createObjectURL(new Blob(parts, { type }));
 }
-function openFilm(rk, sec){
+function openFilm(rk, sec, om){
   const n = cnAll().find(x => rkOf(x) === rk); if (!n || !n.video) return;
   cnRead(rk);
-  const times = n.lines.filter(l => l.t && l.s >= 0), st = { stop: false };
+  const times = n.lines.filter(l => l.t && l.s >= 0), st = { stop: false, om: false };
   const line = l => l.t && l.s >= 0 ? `<button type="button" class="fv-m" data-fs="${l.s}"><b class="cn-t">${esc(l.t)}</b><span>${esc(l.txt)}</span></button>` : `<p class="fv-p">${esc(l.txt)}</p>`;
-  openSheet(`<h2 id="sheet-t" data-free>${esc(n.title)}</h2><p class="sub">${n.date ? weekday(n.date) + ' ' + ddmm(n.date) + ' · ' : ''}${times.length ? 'dotknij chwili, żeby przewinąć film' : 'Twój film z tej serii'}</p>
+  openSheet(`<h2 id="sheet-t" data-free>${esc(n.title)}</h2><p class="sub">${n.date ? weekday(n.date) + ' ' + ddmm(n.date) + ' · ' : ''}${times.length ? 'dotknij chwili, żeby przewinąć film' : n.om ? 'trener omówił ten film głosem' : 'Twój film z tej serii'}</p>
     <div class="fv-box"><video id="fv-v" playsinline controls preload="auto" hidden></video><canvas class="fv-c" id="fv-c" aria-hidden="true" hidden></canvas><div class="fv-ld" id="fv-ld" role="status"><span id="fv-lt">Wczytuję film…</span><i><b id="fv-lb"></b></i></div></div>
-    <div class="fv-sp" role="group" aria-label="Tempo"><span>Tempo</span>${[0.25, 0.5, 1].map(v => `<button type="button" class="btn sm${v === 1 ? ' on' : ''}" data-rate="${v}" aria-pressed="${v === 1}">${v === 1 ? '1×' : v === 0.5 ? '½×' : '¼×'}</button>`).join('')}</div>
+    ${n.om ? fvOmHtml(n.om) : ''}<div class="fv-sp" role="group" aria-label="Tempo"><span>Tempo</span>${[0.25, 0.5, 1].map(v => `<button type="button" class="btn sm${v === 1 ? ' on' : ''}" data-rate="${v}" aria-pressed="${v === 1}">${v === 1 ? '1×' : v === 0.5 ? '½×' : '¼×'}</button>`).join('')}</div>
     <div class="fv-l">${n.lines.map(line).join('')}</div><button type="button" class="btn" data-close>Zamknij</button>`);
   const v = $('#fv-v'), box = $('#sheet-in'), cur = { t: sec >= 0 ? sec : -1 };
   const mark = () => box.querySelectorAll('.fv-m').forEach(b => b.classList.toggle('on', +b.dataset.fs === cur.t));
@@ -2729,9 +2751,12 @@ function openFilm(rk, sec){
   box.querySelectorAll('.fv-m').forEach(b => b.onclick = () => go(+b.dataset.fs));
   box.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => { v.playbackRate = +b.dataset.rate; box.querySelectorAll('[data-rate]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); });
   mark();
-  SHEET_ON_CLOSE = () => { st.stop = true; v.pause(); };
+  let ready; const vReady = new Promise(r => { ready = r; });
+  const omc = n.om ? fvOm(n, rk, v, st, vReady, om) : null;
+  SHEET_ON_CLOSE = () => { st.stop = true; if (omc) omc.end(); v.pause(); };
   fvRys(n, v, st);
   const show = url => { if (st.stop) return; $('#fv-ld').hidden = true; v.hidden = false; v.src = url;
+    v.addEventListener('loadedmetadata', ready, { once: true });
     v.addEventListener('loadedmetadata', () => { if (cur.t >= 0) go(cur.t); }, { once: true });
     v.addEventListener('error', () => { $('#fv-ld').hidden = false; v.hidden = true; $('#fv-lt').textContent = 'Telefon nie umie odtworzyć tego pliku. Poproś trenera o film w innym formacie.'; }, { once: true }); };
   if (FVC.has(rk)) return show(FVC.get(rk));
@@ -2740,23 +2765,68 @@ function openFilm(rk, sec){
     .then(url => { if (!url) return; fvKeep(rk, url); show(url); })
     .catch(e => { if (!st.stop) { $('#fv-lt').textContent = /Filmu nie ma/.test(e.message) ? 'Filmu nie ma już na Dysku trenera.' : 'Nie udało się wczytać filmu (' + e.message + '). Spróbuj za chwilę.'; $('#fv-lb').style.width = '0'; } });
 }
+/* Omówienie filmu głosem u klienta (9.12.2026, docs/zmiany/2026-12-09-omowienie-klient.md): głos trenera z Dysku (glosPart,
+ * kawałkami jak film) jest zegarem, film i rysunki idą za scenariuszem ruchów (RYS.omPlay, lib omState). Na czas odsłuchu film
+ * bez własnych przycisków i tempa (prowadzi trener), suwak przewija nagranie. Plik głosu w pamięci strony jak film (FVC). */
+const fvOmHtml = o => `<div class="fv-om" id="fv-om"><button type="button" class="btn go" id="fv-op">${ik('mic')}<span>Posłuchaj omówienia</span></button>
+  <div class="fv-ob"><input type="range" id="fv-or" min="0" max="${o.dur}" step="0.1" value="0" aria-label="Chwila omówienia" disabled><span id="fv-ot">0:00 / ${TL.omTime(o.dur)}</span></div>
+  <p class="fv-os" id="fv-os" role="status">Trener omawia film głosem: przewija go, zatrzymuje i rysuje, a Ty słuchasz.</p></div>`;
+function fvOm(n, rk, v, st, vReady, auto){
+  const O = n.om, ok = 'om|' + rk, au = new Audio();               // element utworzony w dotknięciu: iPhone pozwoli potem odtworzyć głos
+  au.preload = 'auto'; let play = null, busy = false;
+  if (auto) au.play().catch(() => {});
+  const btn = $('#fv-op'), rng = $('#fv-or'), tx = $('#fv-ot'), msg = $('#fv-os');
+  const say = t => { msg.textContent = t; };
+  const draw = () => { if (st.stop) return;
+    const on = !!play && !au.paused, lab = busy ? 'Wczytuję nagranie…' : on ? 'Pauza' : play ? 'Dalej' : 'Posłuchaj omówienia';
+    btn.innerHTML = ik(on ? 'pause' : busy ? 'mic' : play ? 'play' : 'mic') + '<span>' + lab + '</span>'; btn.disabled = busy; btn.setAttribute('aria-pressed', on);
+    rng.disabled = !play; document.querySelectorAll('#sheet-in [data-rate]').forEach(b => { b.disabled = !!play; }); };
+  const tick = t => { rng.value = t; tx.textContent = TL.omTime(t) + ' / ' + TL.omTime(O.dur); };
+  const end = () => { if (!play) return; play.stop(); play = null; st.om = false; au.pause(); v.controls = true; tick(0); au.currentTime = 0; if (st.paint) st.paint(); draw(); };
+  const start = () => { if (st.stop) return;
+    if (!play) { st.om = true; v.pause(); v.controls = false; play = RYS.omPlay(v, au, $('#fv-c'), O.ev, { onTick: tick }); }
+    au.play().then(() => { say('Słuchasz omówienia. Suwak przewija nagranie, film idzie za nim.'); draw(); })
+      .catch(e => { if (e && e.name === 'NotAllowedError') { end(); say('Nagranie gotowe: dotknij „Posłuchaj omówienia”.'); } else { end(); say('Telefon nie umie odtworzyć tego nagrania.'); } });
+    draw(); };
+  const load = () => {
+    if (au.src) return Promise.all([Promise.resolve(), vReady]);
+    if (FVC.has(ok)) { au.src = FVC.get(ok); return vReady; }
+    if (!navigator.onLine) { say('Nagranie jest na Dysku trenera: posłuchasz go po połączeniu z internetem.'); return Promise.reject(new Error('')); }
+    busy = true; draw();
+    return fvLoad(n, st, (a, b) => say('Wczytuję nagranie · ' + Math.round(100 * a / Math.max(b, 1)) + '%'), 'glosPart')
+      .then(url => { busy = false; if (!url) throw new Error(''); fvKeep(ok, url); au.src = url; draw(); return vReady; })
+      .catch(e => { busy = false; draw(); if (e.message && !st.stop) say(/Nagrania nie ma/.test(e.message) ? 'Nagrania nie ma już na Dysku trenera.' : 'Nie udało się wczytać nagrania (' + e.message + '). Spróbuj za chwilę.'); throw e; });
+  };
+  au.onended = () => { end(); say('Koniec omówienia. Możesz posłuchać jeszcze raz.'); };
+  au.onpause = au.onplay = draw;
+  au.onerror = () => { if (au.src) { end(); say('Telefon nie umie odtworzyć tego nagrania.'); } };
+  btn.onclick = () => { if (busy) return;
+    if (play) { if (au.paused) au.play().catch(() => {}); else au.pause(); return; }
+    au.play().catch(() => {});                                     // odblokowanie dźwięku w dotknięciu (iPhone), właściwy start po wczytaniu
+    load().then(start, () => {}); };
+  rng.oninput = () => { if (play) { au.currentTime = Math.min(+rng.value, O.dur); tick(au.currentTime); } };
+  if (auto) load().then(start, () => {});
+  draw();
+  return { end };
+}
 /* Rysunki trenera na filmie (30.11.2026, docs/zmiany/2026-11-30-rysowanie-film.md): płótno na obrazie filmu (bez dotyku,
  * sterowanie filmem zostaje), rysunek widać od swojej chwili przez d sekund, a film zatrzymuje się na chwili rysunku (RYS.stopper). */
 function fvRys(n, v, st){
-  const cv = $('#fv-c'), items = n.rys || []; if (!cv || !items.length || !window.RYS) return;
-  const paint = () => { if (!cv.hidden) RYS.render(cv, items, v.currentTime); };
+  const cv = $('#fv-c'), items = n.rys || []; if (!cv || (!items.length && !n.om) || !window.RYS) return;
+  const paint = () => { if (!cv.hidden && !st.om) RYS.render(cv, items, v.currentTime); };   // w trakcie omówienia rysuje RYS.omPlay
+  st.paint = paint;
   const place = () => { if (st.stop || v.hidden || !v.videoWidth) return;
     const bw = v.clientWidth, bh = v.clientHeight; let w = bw, h = bw * v.videoHeight / v.videoWidth; if (h > bh) { h = bh; w = bh * v.videoWidth / v.videoHeight; }
     RYS.size(cv, w, h); cv.style.left = Math.round(v.offsetLeft + (bw - w) / 2) + 'px'; cv.style.top = Math.round(v.offsetTop + (bh - h) / 2) + 'px'; cv.hidden = false; paint(); };
   const stop = RYS.stopper(v, () => items); let raf = 0;
-  const loop = () => { stop(); paint(); raf = v.paused || st.stop ? 0 : requestAnimationFrame(loop); };
+  const loop = () => { if (!st.om) stop(); paint(); raf = v.paused || st.stop ? 0 : requestAnimationFrame(loop); };
   v.addEventListener('loadedmetadata', place); v.addEventListener('resize', place);
   if (window.ResizeObserver) new ResizeObserver(place).observe(v);
   v.addEventListener('play', () => { if (!raf) raf = requestAnimationFrame(loop); });
   ['seeked', 'pause', 'timeupdate'].forEach(e => v.addEventListener(e, paint));
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-fv]'); if (b) openFilm(b.dataset.fv, b.dataset.ft !== undefined ? +b.dataset.ft : -1); });
-const cnFresh = () => { const seen = cnSeen(); return cnAll().filter(n => seen.indexOf(n.key) < 0); };
+document.addEventListener('click', e => { const b = e.target.closest('[data-fv]'); if (b) openFilm(b.dataset.fv, b.dataset.ft !== undefined ? +b.dataset.ft : -1, b.hasAttribute('data-fo')); });
+const cnFresh = () => { const seen = cnSeen(); return cnAll().filter(n => !n.quiet && seen.indexOf(n.key) < 0); };   // cichy = samo omówienie bez linii w komentarzu
 /** kropka na „Trener” w dolnym menu, gdy są nieprzeczytane komentarze */
 function navDot(){
   const b = document.querySelector('#nav [data-tab="trener"]'); if (!b) return;
@@ -2803,7 +2873,7 @@ function pkgClient(){
 }
 function renderTrener(){
   const all = cnAll(), seen = cnSeen();
-  all.forEach(n => { if (seen.indexOf(n.key) < 0) CNEW.add(n.key); });
+  all.forEach(n => { if (!n.quiet && seen.indexOf(n.key) < 0) CNEW.add(n.key); });
   const isNew = n => CNEW.has(n.key), dates = unitDays(), today = localDate();
   // archiwum (5.12.2026): przeczytane z odpowiedzią albo starsze niż 2 tyg. (lib noteArch) w zwiniętej karcie na dole;
   // uwaga scalona z serii 1–3 (notesMerge) idzie do archiwum w całości
@@ -3937,7 +4007,7 @@ function openMore(ex){
   const sk = ex.skip, gone = sk && !ex.sets;
   openSheet(`<h2 id="sheet-t">${esc(ex.name)}</h2><p class="sub">Więcej akcji</p>
     <div class="opts act">
-      ${fixRows(ex).length ? `<button type="button" class="opt" data-mfix="${ex.order}"><i aria-hidden="true">${ik('edit')}</i>Popraw zapisane serie<small>kg, powtórzenia, ocena</small></button>` : ''}
+      ${fixRows(ex).length ? `<button type="button" class="opt" data-mfix="${ex.order}"><i aria-hidden="true">${ik('edit')}</i>Popraw albo usuń serie<small>kg, powtórzenia, ocena, zbędna seria</small></button>` : ''}
       ${bwOpt(ex) ? `<button type="button" class="opt" data-mbw="${bwOpt(ex)}"><i aria-hidden="true">${ik('swap')}</i>${bwOpt(ex) === 'on' ? 'Masa ciała (BW)<small>bez ciężaru, np. dipy, podciąganie</small>' : 'Z ciężarem (kg)<small>wpiszesz kg w seriach</small>'}</button>` : ''}
       ${LIVE ? `<button type="button" class="opt" data-mplan="${ex.order}"><i aria-hidden="true">${ik('cal')}</i>Zmień plan…<small>serie, powt., kg, RPE, tempo</small></button>` : ''}
       <button type="button" class="opt" data-mnote="${ex.order}"><i aria-hidden="true">${ik('reply')}</i>Komentarz do ćwiczenia</button>
@@ -3971,11 +4041,37 @@ function fixOn(ex){
   if (c.classList.contains('fold')) setFold(ex.order, false, false);
   document.querySelectorAll('.card.fix').forEach(x => fixOff(x));
   c.classList.add('fix');
-  c.querySelector('.sets').insertAdjacentHTML('beforebegin', `<div class="fixb" role="status"><span>Dotknij liczby, zmiana zapisze się od razu.</span><button type="button" class="btn sm" data-fixok>Gotowe</button></div>`);
+  c.querySelector('.sets').insertAdjacentHTML('beforebegin', `<div class="fixb" role="status"><span>Dotknij liczby, zmiana zapisze się od razu. ${ik('trash')} usuwa serię.</span><button type="button" class="btn sm" data-fixok>Gotowe</button></div>`);
   c.querySelector('[data-fixok]').onclick = () => fixOff(c);
+  fixDel(ex);
   c.querySelector('.fixb').scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
 }
-function fixOff(c){ c.classList.remove('fix'); const b = c.querySelector('.fixb'); if (b) b.remove(); }
+function fixOff(c){ c.classList.remove('fix'); const b = c.querySelector('.fixb'); if (b) b.remove(); c.querySelectorAll('.del.fdel').forEach(x => x.remove()); }
+/**
+ * „Popraw albo usuń serie” (15.12): kosz przy zapisanych seriach roboczych z planu i przy ostatniej serii z planu (też niezapisanej).
+ * Ostatnia seria = usunięcie wpisu i skrócenie ćwiczenia o jedną serię (Log seria 0 SKIP „skrócone do n z m serii”, format pominięcia);
+ * wcześniejsza zapisana = tylko usunięcie wpisu (wiersz wraca pusty). Dodatkowe, rozgrzewki i dropy mają kosz jak dotąd (refreshDel).
+ */
+const fixCut = ex => !isEmom(ex) && ex.sets > 1;
+function fixDel(ex){
+  const c = document.querySelector(`.card.fix[data-card="${ex.order}"]`); if (!c) return;
+  const ps = [...c.querySelectorAll(`.set[data-o="${ex.order}"][data-k="p"]:not(.lk)`)], last = ps[ps.length - 1];
+  ps.forEach(r => { if (r.querySelector('.del') || !(r.dataset.st || (r === last && fixCut(ex)))) return;
+    r.querySelector('.n').insertAdjacentHTML('beforeend', `<button class="del fdel" aria-label="${r === last && fixCut(ex) ? 'usuń serię ' + r.dataset.s + ' z dzisiejszego treningu' : 'usuń zapis serii ' + r.dataset.s}">${ik('trash')}</button>`); });
+}
+/** kosz przy serii z planu w trybie poprawek: ex = ćwiczenie z curExs (sets po skróceniu), row = wiersz serii */
+function fixDrop(ex, row){
+  const set = row.dataset.s, cut = +set === ex.sets && fixCut(ex);
+  if (getLog(ex, set)) {
+    Object.keys(LOGS).forEach(k => { if (k.endsWith(lid(ex, set))) delete LOGS[k]; });
+    send('deleteSet', { week: cur.week, day: cur.day, order: ex.order, set }).catch(() => {});
+  }
+  if (cut) saveSkip(ex, ex.sets - 1, ex.skip ? ex.skip.why : '');
+  renderTrening();
+  const e2 = curExs().find(x => x.order === ex.order);
+  if (e2 && fixRows(e2).length) fixOn(e2);
+  toast(cut ? `Seria ${set} usunięta: dziś ${ex.sets - 1} z ${ex.planSets || ex.sets} serii.` : `Usunięto zapis serii ${set}. Zapisz ją jeszcze raz albo usuń.`);
+}
 /* ---------- łączenie po fakcie we własnym treningu (28.11.2026): „⋯ → Połącz z poprzednim / Rozłącz z poprzednim” ----------
  * Tylko własny trening klienta (row.own), niezakończony (bez Sesji), także w trakcie; zmienia tylko obwód (lib circuitLink) → setObwod. */
 const circPrev = ex => { const a = curExs(), i = a.findIndex(x => x.order === ex.order); return i > 0 ? a[i - 1] : null; };
@@ -4804,6 +4900,7 @@ function bind(exs, s0){
       if (last.classList.contains('lk')) return;                    // seria trenera w treningu z trenerem
       last.querySelector('.n').insertAdjacentHTML('beforeend', '<button class="del" aria-label="usuń serię">' + ik('trash') + '</button>');
     });
+    fixDel(ex);                                                     // tryb „Popraw albo usuń serie”: kosze przy seriach z planu
     recDraw(ex);                                                    // pasek rekordu zostaje pod swoją serią po dodaniu / usunięciu wiersza
     const b = document.querySelector(`[data-extra="${o}"]`);
     if (b) { const left = allowedExtra(ex) - rowsOf(o, 'x').length; b.disabled = left <= 0; b.textContent = '+ seria (' + Math.max(0, left) + ')'; }
@@ -4896,6 +4993,7 @@ function bind(exs, s0){
     const del = e.target.closest('.del'); if (!del) return;
     if (!del.classList.contains('arm')) { del.classList.add('arm'); del.textContent = 'usuń?'; setTimeout(() => { if (del.isConnected) { del.classList.remove('arm'); del.innerHTML = ik('trash'); } }, 3000); return; }
     const row = del.closest('.set'), o = row.dataset.o, ex = exOf(o), set = setKey(row.dataset.s);
+    if (del.classList.contains('fdel')) { fixDrop(curExs().find(x => x.order === +o) || ex, row); return; }
     const saved = !!getLog(ex, set), suffix = lid(ex, set);
     Object.keys(LOGS).forEach(k => { if (k.endsWith(suffix)) delete LOGS[k]; });
     row.remove(); refreshDel(o); refreshStats(); placeStep(o);
