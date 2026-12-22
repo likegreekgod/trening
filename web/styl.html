@@ -152,6 +152,14 @@
   .ldx i::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent 10%,var(--sk-hi) 50%,transparent 90%);animation:ladowanie 2.4s ease-in-out infinite}
   @keyframes ladowanie{to{transform:translateX(100%)}}
   @media (prefers-reduced-motion:reduce){.ldx i::after{display:none}}
+  .step{display:grid;grid-template-columns:1fr 1fr 1.3fr 1fr 1fr;gap:6px;align-items:center;margin:2px 0 6px;padding:6px;border-radius:var(--r);background:var(--surface-2)}
+  .step button{min-height:44px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);font:600 15px/1 var(--f-mono);touch-action:manipulation;-webkit-user-select:none;user-select:none}
+  .step b{text-align:center;font:700 22px/1 var(--f-display);color:var(--ink)}
+  .step .skb{display:grid;gap:3px;place-items:center;padding:0;border:0;background:none}
+  .skb small{display:block;font:600 var(--fs-1)/1.3 var(--f-body);color:var(--muted);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+  .skg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .skg button{min-height:60px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);font:800 var(--fs-6)/1 var(--f-display);touch-action:manipulation}
+  .skg [aria-pressed=true]{background:var(--ink);color:var(--surface)}
 </style>
 </head>
 <body>
@@ -287,6 +295,15 @@
     <p class="lbl">Taśma dni · dziś na środku, większe, w ramce akcentu · dzień z treningiem na tle · kreska przed poniedziałkiem</p>
     <div class="wk-s"><span class="wk-d has"><span class="wk-wd">So</span><span class="wk-dd">28</span><span class="wk-u st-done">T2✓</span></span><span class="wk-d free"><span class="wk-wd">Nd</span><span class="wk-dd">29</span></span><span class="wk-d mon free"><span class="wk-wd">Pn</span><span class="wk-dd">30</span></span><span class="wk-d now has"><span class="wk-wd">Dziś</span><span class="wk-dd">01</span><span class="wk-u st-today">S1●</span></span><span class="wk-d has"><span class="wk-wd">Śr</span><span class="wk-dd">02</span><span class="wk-u">T1</span></span><span class="wk-d free"><span class="wk-wd">Cz</span><span class="wk-dd">03</span></span><span class="wk-d has"><span class="wk-wd">Pt</span><span class="wk-dd">04</span><span class="wk-u st-late">S2!</span></span></div>
     <p class="tip">Przewija się palcem (<code>scroll-snap</code>), strzałki = tydzień, „Dziś” wraca. Zasady: <code>docs/wyglad.md</code>, „Pasek dni”.</p>
+  </section>
+
+  <section>
+    <h2>Skok ciężaru</h2>
+    <p class="lbl">Pasek pod serią: przyciski bliżej ciężaru = jeden skok, skrajne = dwa · dotknięcie ciężaru zmienia skok</p>
+    <div class="step"><button type="button">−2</button><button type="button">−1</button><button type="button" class="skb"><b>81 kg</b><small>skok 1 kg ▾</small></button><button type="button">+1</button><button type="button">+2</button></div>
+    <p class="lbl">Okno „Skok ciężaru”</p>
+    <div class="skg"><button type="button" aria-pressed="false">0,25 kg</button><button type="button" aria-pressed="false">0,5 kg</button><button type="button" aria-pressed="true">1 kg</button><button type="button" aria-pressed="false">1,25 kg</button><button type="button" aria-pressed="false">2,5 kg</button><button type="button" aria-pressed="false">5 kg</button></div>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Skok ciężaru”.</p>
   </section>
 
   <section>

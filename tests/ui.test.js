@@ -2371,7 +2371,7 @@ test('Karta ćwiczenia: wiersze „+”, kg → talerze, zmiana na kolejne serie
   await ctx.close();
 });
 
-test('Pasek skoku ciężaru i „jak poprzednia”: +2,5 / +5 / przytrzymanie +1, ✓ przenosi na kolejne, ręczne wartości zostają', async () => {
+test('Pasek skoku ciężaru i „jak poprzednia”: +2,5 / +5, wybór skoku, ✓ przenosi na kolejne, ręczne wartości zostają', async () => {
   const calls = [];
   const { ctx, p } = await page(calls);
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.step[data-o="1"]');
@@ -2386,9 +2386,28 @@ test('Pasek skoku ciężaru i „jak poprzednia”: +2,5 / +5 / przytrzymanie +1
   assert.equal(await p.textContent('.step[data-o="1"] b'), '52,5 kg');
   await p.click('.step[data-o="1"] [data-d="5"]');
   assert.deepEqual(await kgs(), ['52,5', '57,5', '57,5*']);
-  const b = await p.$('.step[data-o="1"] [data-d="-2.5"]'), r = await b.boundingBox();
-  await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(650); await p.mouse.up();
-  assert.deepEqual(await kgs(), ['52,5', '56,5', '56,5*']);                       // przytrzymanie = −1 kg
+  await p.click('.step[data-o="1"] .skb'); await p.waitForSelector('#sheet [data-skok]');   // skok do wyboru, zapamiętany dla ćwiczenia
+  assert.equal(await p.textContent('#sheet [data-skok][aria-pressed="true"]'), '2,5 kg');
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'skok-wybor.png') }); }
+  await p.click('#sheet [data-skok="1"]');
+  assert.ok(await p.$eval('#sheet', s => s.hidden));
+  assert.deepEqual(await p.$$eval('.step[data-o="1"] [data-d]', b => b.map(x => x.textContent)), ['−2', '−1', '+1', '+2']);
+  assert.match(await p.textContent('.step[data-o="1"] .skb'), /57,5 kg.*skok 1 kg/);
+  await p.click('.step[data-o="1"] [data-d="-1"]');
+  assert.deepEqual(await kgs(), ['52,5', '56,5', '56,5*']);
+  assert.deepEqual(await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('skok_kabc')))), [1]);
+  // skok domyślny dla wszystkich ćwiczeń: wyjątek zostaje, reszta idzie za domyślnym
+  const lab = o => p.$$eval(`.step[data-o="${o}"] [data-d]`, b => b.map(x => x.textContent)), two = await p.$$eval('.step', s => s.map(x => x.dataset.o).find(o => o !== '1'));
+  await p.click('#umore'); await p.click('#u-step'); assert.equal(await p.$('#sheet [data-skw]'), null);
+  await p.click('#sheet [data-skok="5"]');
+  assert.deepEqual([await lab(1), await lab(two)], [['−2', '−1', '+1', '+2'], ['−10', '−5', '+5', '+10']]);
+  await p.click('.step[data-o="1"] .skb'); await p.click('#sheet #sk-def');         // powrót do domyślnego
+  assert.deepEqual(await lab(1), ['−10', '−5', '+5', '+10']);
+  await p.click('.step[data-o="1"] .skb'); await p.click('#sheet [data-skw="1"]');
+  if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, 'skok-wszystkie.png') });
+  await p.click('#sheet [data-skok="1.25"]');
+  assert.deepEqual([await lab(1), await lab(two)], [['−2,5', '−1,25', '+1,25', '+2,5'], ['−2,5', '−1,25', '+1,25', '+2,5']]);
   await p.fill('.set[data-o="1"][data-s="3"] .kg', '40'); await p.dispatchEvent('.set[data-o="1"][data-s="3"] .kg', 'change');
   await p.fill('.set[data-o="1"][data-s="2"] .reps', '6'); await p.dispatchEvent('.set[data-o="1"][data-s="2"] .reps', 'change');
   await p.click('.set[data-o="1"][data-s="2"] .ok'); await p.waitForTimeout(80);
@@ -2691,6 +2710,9 @@ test('EMOM: odliczanie, pauza, start od rundy, cooldown, poprawka rundy w trakci
   assert.equal(await p.isDisabled(F + '[data-emfx="-1"]'), true);
   assert.equal(await p.getAttribute(F + '[data-emrate="S"]', 'aria-pressed'), 'true');
   assert.deepEqual(await a11y(p), []); await shot('poprawka');
+  await p.click(F + '.skb'); await p.click('#sheet [data-skok="0.25"]');          // skok 0,25 kg działa też na pełnym ekranie, zegar idzie dalej
+  assert.equal(await p.textContent(F + '[data-emkg="0.25"]'), '+0,25');
+  await p.click(F + '.skb'); await p.click('#sheet [data-skok="2.5"]');
   await p.click(F + '[data-emkg="-2.5"]'); await p.click(F + '[data-emrate="W"]'); await p.waitForTimeout(80);
   assert.deepEqual((({ set, kg, ocena, rpe }) => ({ set: +set, kg, ocena, rpe }))(lastSet(calls)), { set: 1, kg: 62.5, ocena: 'W', rpe: 9 });
   assert.deepEqual(await kgs(), ['62,5', '(65)', '67,5']);

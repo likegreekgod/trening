@@ -121,7 +121,12 @@ test('plates: talerze na stronę, gryf i zamki', () => {
   assert.deepEqual(L.plates(60, 15).side, [20]);
   assert.deepEqual(L.plates('142,5').side, [25, 25, 5, 2.5, 1.25]);                       // 58,75 na stronę
   assert.deepEqual(L.plates(21), { side: [], rest: 0, under: true });
-  assert.deepEqual(L.plates(26), { side: [], rest: 1, under: false });                    // 0,5 na stronę – nie ma takiego talerza
+  assert.deepEqual(L.plates(26), { side: [0.5], rest: 0, under: false });                 // małe talerzyki (skok 1 kg = po 0,5 na stronę)
+  assert.deepEqual(L.plates(101).side, [25, 10, 2.5, 0.5]);
+
+  assert.deepEqual([L.stepOf(1), L.stepOf('0.25'), L.stepOf(3), L.stepOf(undefined)], [1, 0.25, 2.5, 2.5]);
+  assert.deepEqual([L.stepPick({}, 'a'), L.stepPick({ '*': 1 }, 'a'), L.stepPick({ '*': 1, a: 5 }, 'a'), L.stepPick({ '*': 1, a: 5 }, null)], [2.5, 1, 5, 1]);
+  assert.deepEqual([L.stepKg(100, 0.25), L.stepKg(0.1, 0.2), L.stepKg(1, -2.5)], [100.25, 0.3, 0]);
   assert.deepEqual(L.plates(20, 20, 0), { side: [], rest: 0, under: false });
   assert.deepEqual(L.plates(''), { side: [], rest: 0, under: false });
 });
