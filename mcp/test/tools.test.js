@@ -114,6 +114,8 @@ test('run: zapisy przekładają się na funkcje panelu', async () => {
   await assert.rejects(run('decyzja_asystent', { pid: 'x', decyzja: 'nie' }, api), /powód/);
   await assert.rejects(run('zmien_plan', { id: 'ania', tydzien: 3, jednostka: 'B' }, api), /Nie ma czego zmienić/);
   await run('zmien_plan', { id: 'ania', tydzien: 15, jednostka: 'S1', zmiany: [{ nr: 1, serie: 4, kg: '140' }], w_trakcie: true }, api);   // zaczęta jednostka (15.12)
+  await run('zmien_plan', { id: 'ania', tydzien: 3, jednostka: 'B', zmiany: [{ nr: 1, emom: true }, { nr: 2, emom: false }] }, api);
+  assert.deepEqual(calls.pop()[2].ex, [{ order: 1, mode: 'EMOM' }, { order: 2, mode: '' }]);
   assert.deepEqual(calls.pop(), ['trPlan', 'ania', { week: 15, day: 'S1', ex: [{ order: 1, sets: '4', kg: '140' }], started: true }]);
   await assert.rejects(run('przesun', { id: 'ania', tydzien: 3, jednostka: 'B' }, api), /data/);
   // każde narzędzie zapisujące woła funkcję z listy ZAPIS (serwer wpisuje ją do zakładki API)

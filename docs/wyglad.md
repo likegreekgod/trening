@@ -306,3 +306,14 @@ Skala `--z-*` w `web/tokens.css` (od 2.12, PR 8 przeglądu), od dołu: `--z-tres
 ## Czytelność (testy)
 
 Kontrast WCAG 2.2, 1.4.3 (tekst ≥ 4,5:1, duży ≥ 3:1), litery ≥ 12 px, cele ≥ 44 px, bez poziomego przewijania, rogi w ciasnej ramce (od 5.12): `tests/a11y.js`, testy „Czytelność aplikacji” i „panel: czytelność” (panel na telefonie i iPadzie jako ekran dotykowy). Listy wyjątków `A11Y_KNOWN_APP` / `A11Y_KNOWN_PANEL` są od 1.12 puste. Mail (`MAIL_C` w `apps-script/Mail.gs`) i karty w Claude (`mcp/src/ui.js`) mają wpisane wartości tokenów; test „kolory maila i kart w Claude” pilnuje, żeby były takie jak w `tokens.css`.
+
+## Skok ciężaru (22.12)
+
+- Pasek `.step`: cztery przyciski − / + i w środku przycisk `.skb` (ciężar, pod nim podkreślone „skok n kg ▾”, cel ≥ 44 px). Ten sam `.skb` w wierszu `.ef-r` na pełnym ekranie EMOM.
+- Panel → Biblioteka → Ćwiczenia, karta `#cw-step`: wiersz `.cwsr` (nazwa, skok, „Wróć do 2,5”) i formularz `.cwsf` (ćwiczenie, skok, „Zapisz”; zwykły przycisk, bo główny jest jeden na ekranie).
+- Okno wyboru: siatka `.skg` 3 × 2, zaznaczony = `--ink`; wybór zapisuje się od razu i zamyka okno.
+
+## EMOM jako tryb ćwiczenia (22.12)
+
+- EMOM to cecha ćwiczenia, nie jego nazwa. Znacznik `.badge.emb` „EMOM” na początku recepty, w kreatorze przełącznik `[data-em]` (jak „na czas”), w „⋯” pozycja „Zrób z tego EMOM” / „Zwykłe serie”.
+- Przy EMOM mówimy „rundy”, nie „serie”. W obwodzie EMOM nie ma.

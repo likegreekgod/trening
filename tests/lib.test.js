@@ -121,7 +121,12 @@ test('plates: talerze na stronę, gryf i zamki', () => {
   assert.deepEqual(L.plates(60, 15).side, [20]);
   assert.deepEqual(L.plates('142,5').side, [25, 25, 5, 2.5, 1.25]);                       // 58,75 na stronę
   assert.deepEqual(L.plates(21), { side: [], rest: 0, under: true });
-  assert.deepEqual(L.plates(26), { side: [], rest: 1, under: false });                    // 0,5 na stronę – nie ma takiego talerza
+  assert.deepEqual(L.plates(26), { side: [0.5], rest: 0, under: false });                 // małe talerzyki (skok 1 kg = po 0,5 na stronę)
+  assert.deepEqual(L.plates(101).side, [25, 10, 2.5, 0.5]);
+
+  assert.deepEqual([L.stepOf(1), L.stepOf('0.25'), L.stepOf(3), L.stepOf(undefined)], [1, 0.25, 2.5, 2.5]);
+  assert.deepEqual([L.stepPick({}, 'a'), L.stepPick({ '*': 1 }, 'a'), L.stepPick({ '*': 1, a: 5 }, 'a'), L.stepPick({ '*': 1, a: 5 }, null), L.stepPick({ '*': 1 }, 'a', 0.5), L.stepPick({ a: 5 }, 'a', 0.5)], [2.5, 1, 5, 1, 0.5, 5]);   // trzeci argument = skok z Biblioteki
+  assert.deepEqual([L.stepKg(100, 0.25), L.stepKg(0.1, 0.2), L.stepKg(1, -2.5)], [100.25, 0.3, 0]);
   assert.deepEqual(L.plates(20, 20, 0), { side: [], rest: 0, under: false });
   assert.deepEqual(L.plates(''), { side: [], rest: 0, under: false });
 });
@@ -1234,6 +1239,19 @@ test('Prowadź trening: liveNoteRow, liveNextDay, planEdit trenera', () => {
   assert.equal(L.planEdit(r.plan, [], {}, { op: 'add', week: 1, day: 'T1', name: 'wykrok', sets: 3, reps: 10, trainer: true }).n, 0);
 });
 
+test('emomStart / emomAt: odliczanie, minuty, start od rundy, pauza, cooldown', () => {
+  const at = (e, now) => { const v = L.emomAt(e, now); return [v.phase, v.m, v.left]; }, e = L.emomStart(1000, 1, 10);
+  assert.deepEqual(at(e, 1000), ['prep', 1, 10]);
+  assert.deepEqual(at(e, 11000), ['run', 1, 60]);
+  assert.deepEqual(at(e, 11000 + 61000), ['run', 2, 59]);
+  assert.deepEqual(at(L.emomStart(0, 8, 0), 0), ['run', 8, 60]);
+  assert.deepEqual(at(L.emomStart(0, 8, 5), 2000), ['prep', 8, 3]);
+  assert.deepEqual(at(Object.assign({}, e, { pause: 97000 }), 9e9), ['pause', 2, 23]);
+  assert.deepEqual(at({ start: 0, m: 1 }, 5000), ['run', 1, 55]);                 // zegar zapisany przez starszą wersję
+  assert.deepEqual(at({ cool: { end: 60000, total: 60000 } }, 15000), ['cool', 0, 45]);
+  assert.equal(L.emomAt({ cool: { end: 60000, total: 60000 } }, 60000).phase, 'done');
+});
+
 test('emomSegs / emomKg: pasek rund EMOM i zakres ciężarów', () => {
   assert.deepEqual(Array.from(L.emomSegs([{ st: 'ok', rate: 'L' }, { st: 'ok', rpe: 8 }, { st: 'ok', rpe: '' }, { st: 'x' }, { st: 'ok', rate: 'W' }, { st: '' }, { st: '' }])),
     ['g', 'y', 'd', 'x', 'r', 'now', '']);
@@ -1892,4 +1910,26 @@ test('omówienie u klienta (9.12): coachNotes z om (linia „🎙 Omówienie” 
   // ta sama uwaga przy kilku seriach: omówienie przy filmie swojej serii
   const m = L.notesMerge(L.coachNotes([lg(1, { komentarz_trenera: '🎙 Omówienie 1:23\nŁokcie wysoko.', omowienie: OM }), lg(2, { komentarz_trenera: 'Łokcie wysoko.' })], []));
   assert.equal(m.length, 1); assert.deepEqual(m[0].films.map(f => [f.set, f.om]), [[1, 83], [2, 0]]); assert.ok(!m[0].quiet);
+});
+
+test('skok z Biblioteki w podpowiedziach (22.12): sugOly, rpeCalc, nextUnit; bez skoku dalej 2,5 kg', () => {
+  const rows = [{ kg: 50, rate: 'L', done: true, rpe: 6 }, { kg: 50, rate: '', done: false }];
+  assert.equal(L.sugOly(rows, 0, { step: 1 }).kg, 51);
+  assert.match(L.sugOly(rows, 0, { step: 1 }).txt, /dołożyć 1 kg/);
+  assert.equal(L.sugOly(rows, 0, {}).kg, 52.5);
+  assert.deepEqual([L.floorTo(51.9, 1), L.floorTo(51.9, 0.25), L.floorTo(51.9), L.floorTo(52.4, 1.25)], [51, 51.75, 50, 51.25]);
+  const src = s => [{ order: 1, name: 'Curl', sets: 3, reps: '10', kg: 12, prio: 'B', ...(s ? { step: s } : {}) }], done = { 1: [{ kg: 12, reps: 10, rpe: 7 }] };
+  assert.equal(L.nextUnit(src(1), done, null)[0].kg, 13);
+  assert.equal(L.nextUnit(src(), done, null)[0].kg, 12.5);
+  const c = L.rpeCalc(20, 8, 6, 8, 8, 20, 30, 1); assert.ok(c.kg > 20 && c.kg % 1 === 0 && c.kg % 2.5 !== 0, String(c.kg));
+});
+
+test('emomLogs (22.12): „Ostatnio” i historia nie mieszają EMOM ze zwykłymi seriami', () => {
+  const plan = [{ week: 1, day: 'A', order: 1, name: 'Push Jerk', mode: 'EMOM' }, { week: 1, day: 'B', order: 1, name: 'Push Jerk', mode: '' }];
+  const l = (d, kg) => ({ tydzien: 1, jednostka: d, nr_cw: 1, cwiczenie: 'Push Jerk', seria: 1, kg, powt: 1, wykonane: 'TAK', zapisano: '2026-12-2' + (d === 'A' ? 1 : 0) + 'T10:00:00Z' });
+  const logs = [l('A', 50), l('B', 70)];
+  assert.equal(L.lastTop(L.emomLogs(logs, plan, false), 'Push Jerk', 2, 'A').kg, 70);
+  assert.equal(L.lastTop(L.emomLogs(logs, plan, true), 'Push Jerk', 2, 'A').kg, 50);
+  assert.equal(L.emomLogs(logs, [], false), logs);
+  assert.deepEqual(L.emomLogs(null, [], true), []);
 });

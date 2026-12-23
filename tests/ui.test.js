@@ -2371,7 +2371,7 @@ test('Karta ćwiczenia: wiersze „+”, kg → talerze, zmiana na kolejne serie
   await ctx.close();
 });
 
-test('Pasek skoku ciężaru i „jak poprzednia”: +2,5 / +5 / przytrzymanie +1, ✓ przenosi na kolejne, ręczne wartości zostają', async () => {
+test('Pasek skoku ciężaru i „jak poprzednia”: +2,5 / +5, wybór skoku, ✓ przenosi na kolejne, ręczne wartości zostają', async () => {
   const calls = [];
   const { ctx, p } = await page(calls);
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.step[data-o="1"]');
@@ -2386,9 +2386,28 @@ test('Pasek skoku ciężaru i „jak poprzednia”: +2,5 / +5 / przytrzymanie +1
   assert.equal(await p.textContent('.step[data-o="1"] b'), '52,5 kg');
   await p.click('.step[data-o="1"] [data-d="5"]');
   assert.deepEqual(await kgs(), ['52,5', '57,5', '57,5*']);
-  const b = await p.$('.step[data-o="1"] [data-d="-2.5"]'), r = await b.boundingBox();
-  await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(650); await p.mouse.up();
-  assert.deepEqual(await kgs(), ['52,5', '56,5', '56,5*']);                       // przytrzymanie = −1 kg
+  await p.click('.step[data-o="1"] .skb'); await p.waitForSelector('#sheet [data-skok]');   // skok do wyboru, zapamiętany dla ćwiczenia
+  assert.equal(await p.textContent('#sheet [data-skok][aria-pressed="true"]'), '2,5 kg');
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'skok-wybor.png') }); }
+  await p.click('#sheet [data-skok="1"]');
+  assert.ok(await p.$eval('#sheet', s => s.hidden));
+  assert.deepEqual(await p.$$eval('.step[data-o="1"] [data-d]', b => b.map(x => x.textContent)), ['−2', '−1', '+1', '+2']);
+  assert.match(await p.textContent('.step[data-o="1"] .skb'), /57,5 kg.*skok 1 kg/);
+  await p.click('.step[data-o="1"] [data-d="-1"]');
+  assert.deepEqual(await kgs(), ['52,5', '56,5', '56,5*']);
+  assert.deepEqual(await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('skok_kabc')))), [1]);
+  // skok domyślny dla wszystkich ćwiczeń: wyjątek zostaje, reszta idzie za domyślnym
+  const lab = o => p.$$eval(`.step[data-o="${o}"] [data-d]`, b => b.map(x => x.textContent)), two = await p.$$eval('.step', s => s.map(x => x.dataset.o).find(o => o !== '1'));
+  await p.click('#umore'); await p.click('#u-step'); assert.equal(await p.$('#sheet [data-skw]'), null);
+  await p.click('#sheet [data-skok="5"]');
+  assert.deepEqual([await lab(1), await lab(two)], [['−2', '−1', '+1', '+2'], ['−10', '−5', '+5', '+10']]);
+  await p.click('.step[data-o="1"] .skb'); await p.click('#sheet #sk-def');         // powrót do domyślnego
+  assert.deepEqual(await lab(1), ['−10', '−5', '+5', '+10']);
+  await p.click('.step[data-o="1"] .skb'); await p.click('#sheet [data-skw="1"]');
+  if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, 'skok-wszystkie.png') });
+  await p.click('#sheet [data-skok="1.25"]');
+  assert.deepEqual([await lab(1), await lab(two)], [['−2,5', '−1,25', '+1,25', '+2,5'], ['−2,5', '−1,25', '+1,25', '+2,5']]);
   await p.fill('.set[data-o="1"][data-s="3"] .kg', '40'); await p.dispatchEvent('.set[data-o="1"][data-s="3"] .kg', 'change');
   await p.fill('.set[data-o="1"][data-s="2"] .reps', '6'); await p.dispatchEvent('.set[data-o="1"][data-s="2"] .reps', 'change');
   await p.click('.set[data-o="1"][data-s="2"] .ok'); await p.waitForTimeout(80);
@@ -2597,7 +2616,7 @@ test('EMOM: liczba rund = serie robocze (− / +), pełny ekran po starcie, ocen
   const calls = [];
   const { ctx, p } = await page(calls, false, { data: D17 });
   await p.clock.install({ time: new Date('2026-10-06T16:00:00') });
-  await p.addInitScript(() => { window.__vib = []; navigator.vibrate = v => { window.__vib.push(v); return true; }; });
+  await p.addInitScript(() => { localStorage.setItem('emo_kabc', '{"prep":0,"cool":0}'); window.__vib = []; navigator.vibrate = v => { window.__vib.push(v); return true; }; });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.emom[data-emom="3"]');
   const box = '.emom[data-emom="3"]';
   assert.equal(await p.textContent(box + ' .em-of'), '/ 3');
@@ -2625,7 +2644,7 @@ test('EMOM: liczba rund = serie robocze (− / +), pełny ekran po starcie, ocen
   assert.equal(await p.textContent(box + ' .em-n'), '3');
   assert.equal(await p.isHidden('#rest'), true);                                 // EMOM ma zegar minut zamiast przerwy
   const sets = calls.filter(c => c.fn === 'logSet' && c.args[0].order === 3 && /^\d+$/.test(String(c.args[0].set))).map(c => c.args[0]);
-  assert.deepEqual(sets.map(s => s.set + ':' + s.kg + '×' + s.reps + ':' + (s.done ? '✓' : '') + s.rpe + s.ocena + s.typ), ['1:60×1:✓7L', '2:62.5×1:✓8S', '3:60×1:✓XFAIL']);   // 🟡 nad planem → wracasz do planu (zejście po ocenie)
+  assert.deepEqual(sets.map(s => s.set + ':' + s.kg + '×' + s.reps + ':' + (s.done ? '✓' : '') + s.rpe + s.ocena + s.typ), ['1:60×1:✓7L', '2:62.5×1:✓8S', '3:62.5×1:✓XFAIL']);   // EMOM: 🟡 nad planem nie cofa ciężaru do planu (22.12)
   assert.ok(await p.evaluate(() => window.__vib.filter(v => Array.isArray(v) && v[0] === 250).length >= 3));   // sygnał co minutę
   // czwarta minuta mija → koniec zegara (4 rundy), widok końca z „+ 1 runda”
   await p.clock.runFor(60000);
@@ -2641,8 +2660,109 @@ test('EMOM: liczba rund = serie robocze (− / +), pełny ekran po starcie, ocen
   assert.equal(await p.textContent(box + ' .em-n'), '5');
   await p.click('#emfs .ef-x');                                                  // zmniejsz
   assert.equal(await p.$('#emfs'), null);
-  await p.click(box + ' .em-go');                                                // stop
-  assert.equal(await p.textContent(box + ' .em-t'), '–');
+  await p.click(box + ' .em-go');                                                // pauza w karcie
+  assert.match(await p.textContent(box + ' .em-t'), /^pauza/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('EMOM: odliczanie, pauza, start od rundy, cooldown, poprawka rundy w trakcie; ciężar z ostatniej rundy po przerysowaniu', async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls, false, { data: D17 });
+  await p.clock.install({ time: new Date('2026-10-06T16:00:00') });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.emom[data-emom="3"]');
+  const box = '.emom[data-emom="3"]', F = '#emfs ', kgs = () => p.$$eval('.set[data-o="3"][data-k="p"] .kg, .set[data-o="3"][data-k="x"] .kg', l => l.map(i => i.value || '(' + i.dataset.ph + ')'));
+  const shot = async n => { if (process.env.SCREENS === '0') return; fs.mkdirSync(SCREENS, { recursive: true }); for (const c of ['light', 'dark']) { await p.emulateMedia({ colorScheme: c }); await p.screenshot({ path: path.join(SCREENS, `emom-${n}-${c}.png`) }); } await p.emulateMedia({ colorScheme: 'light' }); };
+  assert.equal(await p.getAttribute(box + ' [data-emo="prep"][data-v="10"]', 'aria-pressed'), 'true');   // domyślnie 10 s, bez cooldownu
+  assert.equal(await p.getAttribute(box + ' [data-emo="cool"][data-v="0"]', 'aria-pressed'), 'true');
+  await p.click(box + ' [data-emo="cool"][data-v="1"]');
+  await p.$eval(box, b => b.scrollIntoView({ block: 'center' })); assert.deepEqual(await a11y(p), []); await shot('karta');
+  await p.click(box + ' .em-go'); await p.waitForSelector(F + '[data-emgo="now"]');
+  assert.match(await p.textContent(F + '.ef-clk'), /^(9|10)$/);
+  assert.equal(await p.isHidden(box + ' .em-set'), true);
+  await p.clock.runFor(4000); assert.match(await p.textContent(F + '.ef-clk'), /^[5-7]$/);
+  assert.deepEqual(await a11y(p), []); await shot('start');
+  await p.clock.runFor(6300); await p.waitForSelector(F + '[data-emgo="pause"]');
+  assert.equal(await p.textContent(F + '.ef-m'), '1');
+  await p.click(F + '[data-emkg="2.5"]'); await p.click(F + '[data-emkg="2.5"]');
+  await p.click(F + '[data-emrate="S"]');                                        // 65 kg 🟡 nad planem 60
+  assert.deepEqual(await kgs(), ['65', '(65)', '(65)']);
+  assert.match(await p.textContent(F + '.ef-r .t'), /Runda 2 · jak runda 165 kg × 1/);
+  // pauza: zegar stoi, „Wznów” od tej samej sekundy
+  await p.clock.runFor(20000); await p.click(F + '[data-emgo="pause"]');
+  const at = await p.textContent(F + '.ef-clk'); await p.clock.runFor(90000);
+  assert.equal(await p.textContent(F + '.ef-clk'), at);
+  assert.match(await p.textContent(F + '.ef-r .t'), /1 z 3/); assert.deepEqual(await a11y(p), []); await shot('pauza');
+  await p.click(F + '[data-emgo="resume"]');
+  const secs = t => t.split(':').reduce((a, x) => a * 60 + +x, 0), gone = secs(at) - secs(await p.textContent(F + '.ef-clk'));
+  assert.ok(gone >= 0 && gone <= 2, 'po wznowieniu od ' + at + ' ubyło ' + gone + ' s');   // zegar już biegnie, sekunda może przeskoczyć
+  // przerysowanie treningu (odświeżenie danych) nie cofa ciężaru do planu
+  await p.click(F + '.ef-x'); await p.evaluate(() => render());
+  assert.deepEqual(await kgs(), ['65', '(65)', '(65)']);
+  await p.click(box + ' .em-fs');
+  // start od rundy 3: pełna minuta po odliczaniu, runda 2 zostaje pusta
+  await p.click(F + '[data-emgo="pause"]'); await p.click(F + '[data-emr="1"]'); await p.click(F + '[data-emr="1"]');
+  assert.equal(await p.isDisabled(F + '[data-emr="1"]'), true);
+  await p.click(F + '[data-emgo="resume"]'); await p.click(F + '[data-emgo="now"]');
+  assert.equal(await p.textContent(F + '.ef-m'), '3');
+  await p.click(F + '[data-emkg="2.5"]'); await p.click(F + '[data-emrate="L"]');
+  assert.deepEqual(await kgs(), ['65', '(65)', '67,5']);
+  // poprawka rundy 1 w trakcie: zapis od razu, propozycja rundy 2 bez zmian
+  await p.click(F + '[data-emfx="-1"]'); assert.match(await p.textContent(F + '.ef-r .t'), /Poprawiasz rundę 1/);
+  assert.equal(await p.isDisabled(F + '[data-emfx="-1"]'), true);
+  assert.equal(await p.getAttribute(F + '[data-emrate="S"]', 'aria-pressed'), 'true');
+  assert.deepEqual(await a11y(p), []); await shot('poprawka');
+  await p.click(F + '.skb'); await p.click('#sheet [data-skok="0.25"]');          // skok 0,25 kg działa też na pełnym ekranie, zegar idzie dalej
+  assert.equal(await p.textContent(F + '[data-emkg="0.25"]'), '+0,25');
+  await p.click(F + '.skb'); await p.click('#sheet [data-skok="2.5"]');
+  await p.click(F + '[data-emkg="-2.5"]'); await p.click(F + '[data-emrate="W"]'); await p.waitForTimeout(80);
+  assert.deepEqual((({ set, kg, ocena, rpe }) => ({ set: +set, kg, ocena, rpe }))(lastSet(calls)), { set: 1, kg: 62.5, ocena: 'W', rpe: 9 });
+  assert.deepEqual(await kgs(), ['62,5', '(65)', '67,5']);
+  assert.match(await p.textContent(F + '.ef-r .t'), /^Runda 2/);                 // po ocenie wraca bieżąca
+  const sb = await p.locator(F + '.ef-seg').boundingBox();                       // dotknięcie kratki rundy 3
+  await p.mouse.click(sb.x + sb.width * 0.85, sb.y + 20); assert.match(await p.textContent(F + '.ef-r .t'), /Poprawiasz rundę 3/);
+  await p.click(F + '[data-emfx="-1"]');
+  // koniec rund → cooldown 1 min, runda bez oceny do dopisania, potem koniec
+  // 65 s, nie 60,5: zegar testu płynie też sam, a przy samym progu szybki komputer widział jeszcze (poprawne) 2:00 zamiast 1:5x
+  await p.clock.runFor(65000); await p.waitForSelector('#emfs.cool');
+  assert.match(await p.textContent('#emfs'), /Runda 2 bez oceny/);
+  await p.click(F + '[data-emrate="L"]'); await p.click(F + '[data-emgo="cool1"]');
+  assert.match(await p.textContent(F + '.ef-clk'), /^1:5\d$/); assert.deepEqual(await a11y(p), []); await shot('cooldown');
+  await p.clock.runFor(121000); await p.waitForSelector('#emfs.end');
+  assert.equal(await p.evaluate(() => localStorage.getItem('em_kabc')), 'null');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('Własny trening: „+ seria” bez limitu trenera i bez liczby; ćwiczenie z planu dalej wg limitu', async () => {
+  const data = Object.assign({}, D17, { plan: [R17(1, 'Push Jerk', 'A', 3, '10', '', { day: 'W1', title: 'Własny', own: true, extra: null, group: 'P' })] });
+  const { ctx, p } = await page([], false, { data });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('[data-extra="1"]');
+  assert.equal((await p.textContent('[data-extra="1"]')).trim(), '+ seria');
+  await p.click('[data-extra="1"]'); await p.click('[data-extra="1"]');
+  assert.equal((await p.$$('.set[data-o="1"][data-k="x"]')).length, 2);
+  assert.equal((await p.textContent('[data-extra="1"]')).trim(), '+ seria');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+  const b = await page([], false, { data: D17 });
+  await b.p.goto(base + '?k=kabc'); await b.p.waitForSelector('.set[data-o="1"]');
+  assert.equal(await b.p.$('[data-extra="1"]'), null);                            // dod_serie 0 w planie trenera
+  await b.ctx.close();
+});
+
+test('Wibracje: osobny wyłącznik dotknięć, wejście z „⋯” treningu', async () => {
+  const { ctx, p } = await page([], false, { data: D17 });
+  await p.addInitScript(() => { window.__vib = []; navigator.vibrate = v => { window.__vib.push(v); return true; }; });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="2"]');
+  await p.click('.set[data-o="2"][data-s="1"] .ok');
+  assert.equal(await p.evaluate(() => window.__vib.includes(30)), true);
+  await p.click('#umore'); await p.click('#u-sig'); await p.click('#sheet [data-sg="tap"]');
+  assert.deepEqual(await a11y(p), []);
+  await p.click('#sheet [data-close]'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  await p.evaluate(() => { window.__vib = []; });
+  await p.click('.set[data-o="2"][data-s="2"] .ok');
+  assert.equal(await p.evaluate(() => window.__vib.includes(30)), false);
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('sg_kabc')).vib), true);   // sygnały zostają
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
@@ -2712,7 +2832,7 @@ for (const w of [360, 412]) test(`Pasek tygodnia przy ${w} px: taśma dni, dziś
   assert.equal(await p.getAttribute('#main [data-wkd="0"]', 'aria-pressed'), 'true');
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.evaluate(() => { WK = null; render(); }); await p.screenshot({ path: path.join(SCREENS, `tydzien-${w}.png`) }); }
   await p.click('.set[data-o="1"][data-s="1"] .ok'); await p.click('#r-set');
-  assert.equal(await p.textContent('#sheet-t'), 'Sygnał przerwy');
+  assert.equal(await p.textContent('#sheet-t'), 'Dźwięk i wibracje');
   assert.equal(await p.getAttribute('#sheet [data-sg="sound"]', 'aria-pressed'), 'true');
   await p.click('#sheet [data-sg="pre"]');
   assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('sg_kabc')).pre), true);
@@ -2950,6 +3070,55 @@ test('Superserie (28.11): „⛓ Połącz z poprzednim” od razu przy jednej mo
   await p.click('.card[data-card="1"] [data-more]');                         // pierwsze ćwiczenie: nie ma z czym łączyć
   assert.equal(await p.$('#sheet [data-mcirc]'), null);
   await p.click('#sheet [data-close]');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('Skok z Biblioteki (22.12): przyciski biorą go bez ustawień w telefonie, wyjątek w telefonie ma pierwszeństwo', async () => {
+  const { ctx, p } = await page([], false, { data: Object.assign({}, PRO, { plan: PRO.plan.map(r => r.order === 1 ? Object.assign({}, r, { step: 1 }) : r) }) });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.step[data-o="1"]');
+  const t = () => p.$$eval('.step[data-o="1"] [data-d]', b => b.map(x => x.textContent));
+  assert.deepEqual(await t(), ['−2', '−1', '+1', '+2']);
+  await p.click('.step[data-o="1"] .skb'); await p.click('#sheet [data-skok="0.5"]');
+  assert.deepEqual(await t(), ['−1', '−0,5', '+0,5', '+1']);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('EMOM jako tryb (22.12): przełącznik w kreatorze, „⋯ → Zrób z tego EMOM” z zapisaną serią, nazwa „EMOM …” do poprawy, plan trenera bez opcji', async () => {
+  const calls = [], api = b => b.fn === 'getExNames' ? [['Push Jerk', '', 'nogi'], ['Power Snatch from blocks', '', 'nogi']] : null;
+  const { ctx, p } = await page(calls, false, { data: Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { own: true }) }), api });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+  await p.click('.card[data-card="1"] [data-more]'); assert.equal(await p.$('#sheet [data-memom]'), null, 'ćwiczenie z planu trenera'); await p.click('#sheet [data-close]');
+  await p.click('#nav [data-tab="plan"]'); await p.click('#own-new'); await p.waitForFunction(() => EXN.list.length > 0);
+  const add = async n => { await p.fill('#ow-q', n); await p.dispatchEvent('#ow-q', 'input'); await p.click(`#ow-res .ow-add[data-n="${n}"]`); };
+  await add('Push Jerk'); await p.fill('#ow-q', 'EMOM Power Snatch from blocks'); await p.dispatchEvent('#ow-q', 'input'); await p.click('#ow-res .ow-new'); await add('Power Snatch from blocks');
+  assert.equal(await p.$('#ow-list [data-em="1"]'), null, 'nazwa już z EMOM');
+  await p.click('#ow-list [data-em="2"]');
+  assert.equal(await p.getAttribute('#ow-list [data-em="2"]', 'aria-pressed'), 'true');
+  assert.match(await p.textContent('#ow-list .ow-it:nth-child(3)'), /rundy/);
+  assert.equal(await p.$('#ow-list [data-link="2"] >> text=Obwód'), null);
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.locator('#ow-list').screenshot({ path: path.join(SCREENS, 'emom-kreator.png') }); }
+  await p.click('#ow-save'); await p.waitForSelector('#sheet', { state: 'hidden' });
+  assert.deepEqual((await callsOf(calls, 'addOwnUnit', 1))[0].exercises.map(e => e.mode || ''), ['', '', 'EMOM']);
+  assert.ok(await p.$('.card[data-card="3"] .emom')); assert.equal(await p.textContent('.card[data-card="3"] .rx .emb'), 'EMOM');
+  assert.equal(await p.$('.card[data-card="1"] .emom'), null);
+  // w trakcie: zapisana seria zostaje, karta dostaje zegar
+  await p.fill('.set[data-o="1"][data-s="1"] .kg', '60'); await p.click('.set[data-o="1"][data-s="1"] .lt'); await p.click('.rate [data-q="L"]'); await callsOf(calls, 'logSet', 1);
+  await p.click('.card[data-card="1"] [data-more]'); assert.match(await p.textContent('#sheet [data-memom]'), /Zrób z tego EMOM/);
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, 'emom-wiecej.png') });
+  await p.click('#sheet [data-memom]'); await p.waitForSelector('.card[data-card="1"] .emom');
+  const a = (await callsOf(calls, 'setEmom', 1))[0]; assert.deepEqual([a.order, a.on], [1, true]); assert.match(a.day, /^W\d+$/);
+  assert.equal(await p.getAttribute('.set[data-o="1"][data-s="1"]', 'data-st'), 'ok'); assert.equal(await p.inputValue('.set[data-o="1"][data-s="1"] .kg'), '60');
+  if (process.env.SCREENS !== '0') await p.locator('.card[data-card="1"]').screenshot({ path: path.join(SCREENS, 'emom-karta.png') });
+  await p.click('.card[data-card="1"] [data-more]'); assert.match(await p.textContent('#sheet [data-memom]'), /Zwykłe serie/);
+  await p.click('#sheet [data-memom]'); await p.waitForSelector('.card[data-card="1"] .emom', { state: 'detached' });
+  assert.equal((await callsOf(calls, 'setEmom', 2))[1].on, false);
+  // dawny sposób: nazwa „EMOM …” → nazwa z bazy, EMOM zostaje
+  await p.click('.card[data-card="2"] [data-more]'); assert.match(await p.textContent('#sheet [data-memom]'), /Popraw nazwę: Power Snatch from blocks/);
+  await p.click('#sheet [data-memom]'); await callsOf(calls, 'setEmom', 3);
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
