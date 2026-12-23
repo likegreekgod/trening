@@ -4263,7 +4263,8 @@ test(`Stan ciała (${mode}, ${scheme}): ból / napięcie poza sesją, lista 14 d
   assert.equal(await p.$$eval('#dysp .stan .st-r', r => r.length), 1);                         // starsze niż 14 dni nie pokazujemy
   assert.match(await p.textContent('#dysp .stan .st-r'), /Biodro P 2\/10 · po treningu/);
   assert.equal(await p.$('#st-save'), null);
-  await p.click('#dysp [data-st="Kolano L"]'); await p.click('#dysp [data-st="Bark P"]');
+  assert.equal(await p.$('#dysp [data-st]'), null);                                             // lista miejsc zwinięta, dopóki klient jej nie otworzy
+  await p.click('#st-add'); await p.click('#dysp [data-st="Kolano L"]'); await p.click('#dysp [data-st="Bark P"]');
   assert.equal(await p.isDisabled('#st-save'), true);
   const E = k => `#dysp .st-e[data-k="${k}"]`;
   await p.click(E('Kolano L') + ' .pv[data-v="3"]'); await p.click(E('Kolano L') + ' [data-ctx="w ćwiczeniu"]');
@@ -4280,8 +4281,25 @@ test(`Stan ciała (${mode}, ${scheme}): ból / napięcie poza sesją, lista 14 d
   assert.equal(await p.$('#dysp .st-e'), null);                                                 // formularz wyczyszczony
   assert.equal(await p.$$eval('#dysp .stan .st-r', r => r.length), 3);
   assert.match(await p.textContent('#dysp .stan .st-list'), /Kolano L 3\/10 · w ćwiczeniu: Przysiad tylny · kłuje przy zejściu/);
+  assert.equal(await p.$('#dysp [data-st]'), null);                                             // po zapisie lista znów zwinięta
+  // „Jak dziś?”: Biodro P sprzed 5 dni; „Zmień” podstawia poprzednie wartości, „Tak samo” zapisuje od razu, kosz cofa
+  const A = '#dysp [data-ask="Biodro P"] ';
+  assert.equal(await p.$$eval('#dysp [data-ask]', a => a.length), 1);
+  assert.match(await p.textContent(A), /Biodro P 2\/10.*5 dni temu/);
+  await p.click(A + '[data-sa="chg"]');
+  assert.deepEqual(await p.$$eval(E('Biodro P') + ' .on', a => a.map(x => x.textContent)), ['2', 'po treningu']);
+  if (process.env.SCREENS !== '0') { await p.$eval('#dysp .stan', e => e.scrollIntoView()); await p.screenshot({ path: path.join(SCREENS, `stan-jak-dzis-${mode}-${scheme}.png`) }); }
+  assert.deepEqual(await a11y(p), []);
+  await p.click(A + '[data-sa="chg"]'); assert.equal(await p.$('#dysp .st-e'), null);
+  await p.click(A + '[data-sa="="]');
+  assert.deepEqual((await callsOf(calls, 'saveStan', 2))[1], [{ date: today, place: 'Biodro', side: 'P', score: 2, context: 'po treningu', exercise: '', note: '' }]);
+  assert.equal(await p.$('#dysp [data-ask]'), null);
+  const undo = '#dysp [data-del="' + today + '|Biodro P"]'; await p.click(undo); await p.click(undo);
+  await p.waitForSelector(A); await p.click(A + '[data-sa="0"]');
+  assert.deepEqual((await callsOf(calls, 'saveStan', 3))[2], [{ date: today, place: 'Biodro', side: 'P', score: 0, context: '', exercise: '', note: '' }]);
+  await p.click(undo); await p.click(undo); await p.waitForSelector(A);
   // „Inne” z własną nazwą: bez nazwy nie da się zapisać
-  await p.click('#dysp [data-st="inne"]'); await p.click(E('inne') + ' .pv[data-v="4"]');
+  await p.click('#st-add'); await p.click('#dysp [data-st="inne"]'); await p.click(E('inne') + ' .pv[data-v="4"]');
   assert.equal(await p.isDisabled('#st-save'), true);
   await p.fill(E('inne') + ' .st-place', 'stopa'); await p.click(E('inne') + ' [data-side="L"]');
   assert.equal(await p.isDisabled('#st-save'), false);
@@ -4289,6 +4307,7 @@ test(`Stan ciała (${mode}, ${scheme}): ból / napięcie poza sesją, lista 14 d
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.click('#st-save'); await p.waitForTimeout(200);
   const del = '#dysp [data-del="' + week + '|Biodro P"]';
+  await p.click('#dysp .st-old summary');
   await p.click(del); assert.match(await p.textContent(del), /usuń\?/); await p.click(del); await p.waitForTimeout(200);
   assert.deepEqual((await p.evaluate(() => JSON.parse(localStorage.getItem('q_kabc')))).map(x => x.fn + ':' + JSON.stringify(x.payload)),
     ['saveStan:' + JSON.stringify([{ date: today, place: 'stopa', side: 'L', score: 4, context: '', exercise: '', note: '' }]),

@@ -270,6 +270,16 @@ test('stan ciała: klucz, ostatnie 14 dni, nadpisanie tego samego miejsca, usuni
   assert.equal(L.stanDrop(upd, { date: '2026-11-18', place: 'Kolano', side: 'L' }).length, 5);
 });
 
+test('stanAsk: „Jak dziś?” tylko dla miejsc, które ostatnio bolały i nie mają dziś wpisu', () => {
+  const row = (data, miejsce, strona, ocena, kontekst = '') => ({ data, miejsce, strona, ocena, kontekst, zapisano: data + 'T10:00:00Z' });
+  const ask = rows => L.stanAsk(L.stanRecent(rows, '2026-12-23'), '2026-12-23').map(a => [a.place, a.side, a.score, a.ago]);
+  assert.deepEqual(ask([row('2026-12-21', 'Kolano', 'L', 3), row('2026-12-18', 'Kolano', 'L', 6), row('2026-12-22', 'stopa', '', 2)]), [['stopa', '', 2, 1], ['Kolano', 'L', 3, 2]]);
+  assert.deepEqual(ask([row('2026-12-21', 'Bark', 'P', 0), row('2026-12-18', 'Bark', 'P', 6)]), []);              // ostatnio już nie bolało
+  assert.deepEqual(ask([row('2026-12-23', 'Bark', 'P', 4), row('2026-12-18', 'Bark', 'P', 6)]), []);              // dziś już zapisane
+  assert.deepEqual(ask([row('2026-12-21', 'Kolano', 'L', 3), row('2026-12-21', 'Kolano', 'P', 5)]).length, 2);   // strony osobno
+  assert.deepEqual(L.stanAsk([], '2026-12-23'), []);
+});
+
 test('swapOptions, swapText, parseSwap: zamiana ćwiczenia', () => {
   assert.deepEqual(L.swapOptions({ name: 'Przysiad tylny', swaps: ['Leg press', ' Hack ', 'Leg press', ''] }), ['Leg press', 'Hack']);
   assert.deepEqual(L.swapOptions({ name: 'Przysiad tylny' }).slice(0, 2), ['Goblet squat', 'Wypychanie nogami (leg press)']);
