@@ -198,6 +198,21 @@ Wariant C z trzech (szkic `/mnt/project-files/powiadomienia-szkic/`, decyzja Dam
 - Panel: bez okienek przeglądarki (`prompt`, `alert`, `confirm`); napis na filmie wpisuje się w polu paska narzędzi rysowania (`#pvrx`, Enter = wstaw, Esc = anuluj; `RYS.editor` z `ask`).
 - Powiadomienie systemowe w tle (`notifyBg`) wygląda jak w telefonie, tego nie zmieniamy.
 
+## Ryś (23.12)
+
+Postać klienta w oknie „Trening zrobiony” i przy pierwszym ładowaniu planu. Styl wybrany przez Damiana 22.12: tusz i akwarela w jasnym motywie, kreda na tablicy w ciemnym; postać pod kątem.
+- Pliki `web/img/rys-<ruch>-<motyw>.webp` (rysunek, w `SHELL`) i `.mp4` (pętla 2 s, 60 kl./s, bez dźwięku), ruch: `dol`, `gora`, `taniec`. Odtwarza tylko `web/rysiek.js` (`RYSIEK.html(ruchy)`, `RYSIEK.play(root)`): najpierw rysunek, potem w jego miejscu film. Bez sieci, przy `prefers-reduced-motion` i gdy telefon blokuje odtwarzanie zostaje rysunek.
+- Rysunek ma białe (jasny) albo czarne (ciemny) tło, które znika przez `mix-blend-mode` (`multiply` / `screen`), więc stoi wprost na kartce, bez ramki. Szerokość 154 px w oknie, `aspect-ratio` 41/48.
+- Ruch jest mały (stawy o kilka stopni). Proporcje, kolory i cień stałe; żadnego mieszania kilku rysunków w jednym ruchu.
+- Ruch wybiera lib `petMoves` z zapisanych serii; po nim taniec, gdy jest rekord albo cały tydzień planu. Obok same fakty („Cały plan tygodnia zrobiony”, „8. tydzień z rzędu z treningiem”), bez haseł.
+- Rysunek jest ozdobą: `aria-hidden`, treść niosą napisy obok.
+
+## Stan zapisu i stare dane (23.12)
+
+- „Zakończ i zapisz” u klienta otwiera okno od razu. Linia `#dn-st`: „Wysyłam do trenera…” → „✓ Trener ma Twój trening · 17:31” (`--ok`) albo „Trening czeka w telefonie…” (ikona `--warn`). „Trener ma” tylko po odpowiedzi serwera.
+- Porównanie z poprzednim razem słowami, bez strzałek: „7 min krócej”, „podobnie” (do 5%), „19% mniej”; różnica czasu ponad 30 min = bez porównania.
+- Wczytywanie: pasek 3 px `--flag-a` na dolnej krawędzi nagłówka (`body.loading`, 2,4 s, przy ograniczeniu ruchu stoi). Dane starsze niż 3 h: fiszka `#stl` przy menu (wygląd jak `#toast`, dotyk przechodzi) „Pokazuję dane z wczoraj, 21:40 · Pobieram nowe…” → „Dane są już aktualne” (2,5 s) albo „Nadal dane z …” (6 s; potem mówi o tym pigułka `#sync`). W czasie przerwy schowana.
+
 ## Poprawki i bezpieczne zakończenie
 
 - Poprawka zapisanych serii ma jedno wejście: „⋯” karty → „Popraw albo usuń serie” (pierwsza pozycja, tylko gdy są zapisane serie). Tryb `.card.fix` = przerywana ramka akcentu na polach zapisanych serii i pasek `.fixb` (przerywany obrys akcentu, tło `--surface-2`) „Dotknij liczby, zmiana zapisze się od razu. Kosz usuwa serię.” ze zwykłym przyciskiem „Gotowe”. Kosz (`.del.fdel`, ten sam wygląd co `.del` przy seriach dodatkowych, dwa dotknięcia: „usuń?”) stoi w komórce numeru każdej zapisanej serii z planu i ostatniej serii z planu; ostatnia = skrócenie ćwiczenia o serię, wcześniejsza = sam zapis znika (od 15.12). Zapis bez zmian (od razu). W „Prowadź” druga pozycja „Zmień plan…” = to samo okno co „✎ zmień plan”.

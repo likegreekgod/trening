@@ -3,8 +3,10 @@
 // więc każda publikacja ma nową pamięć i telefony pobierają nową wersję. Nie zmieniaj ręcznie.
 const VERSION = 'dev';
 const CACHE = 'trening-' + VERSION;
-const SHELL = ['./', 'index.html', 'tokens.css', 'app.css', 'zeszyt.css', 'pomoc.json', 'config.js', 'lib.js', 'vbt.js', 'rys.js', 'okno.js', 'ikony.js', 'app.js', 'intro.js', 'para.html', 'para.css', 'para.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon.svg', 'icons/favicon-32.png',
+const SHELL = ['./', 'index.html', 'tokens.css', 'app.css', 'zeszyt.css', 'pomoc.json', 'config.js', 'lib.js', 'vbt.js', 'rys.js', 'okno.js', 'ikony.js', 'rysiek.js', 'app.js', 'intro.js', 'para.html', 'para.css', 'para.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon.svg', 'icons/favicon-32.png',
   'icons/apple-touch-icon.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png', 'icons/icon-mono.svg',
+  // ryś: rysunki od razu, filmy mp4 dochodzą do pamięci przy pierwszym odtworzeniu
+  'img/rys-dol-jasny.webp', 'img/rys-dol-ciemny.webp', 'img/rys-gora-jasny.webp', 'img/rys-gora-ciemny.webp', 'img/rys-taniec-jasny.webp', 'img/rys-taniec-ciemny.webp',
   'cw/opisy.json',   // opisy ćwiczeń bez filmu (zdjęcia w cw/<id>/ dochodzą do pamięci przy pierwszym otwarciu)
   // czcionki lokalne (OFL) – bez nich offline wróciłyby systemowe
   'fonts/big-shoulders-display-latin-ext-wght-normal.woff2',

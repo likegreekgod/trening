@@ -1686,6 +1686,26 @@
       dTon: prev && prev.ton > 0 && ton > 0 ? Math.round(100 * (ton / prev.ton - 1)) : null,
       records: recs.sort((a, b) => a.name.localeCompare(b.name, 'pl')) };
   };
+  /**
+   * Ruch rysia po treningu z zapisanych serii: [{name, prio, group, section, parts, sets}] → ['dol'], ['gora'] albo oba, gdy żadna strona
+   * nie ma 60% pracy (ćwiczenie A liczy się 1,5×; rozgrzewka R i korekcyjne K nie). Boje i nic pewnego = 'dol'.
+   */
+  const PET_UP = ['klatka', 'barki', 'triceps', 'plecy', 'biceps', 'przedramiona', 'kapturowe'];
+  const PET_LOW = ['czworogłowe', 'dwugłowe uda', 'pośladki', 'łydki', 'przywodziciele', 'odwodziciele', 'prostowniki grzbietu'];
+  L.petMoves = list => {
+    const w = { dol: 0, gora: 0 };
+    (list || []).forEach(e => {
+      const pr = String(e.prio || '').toUpperCase(), n = (pr === 'A' ? 1.5 : 1) * (Number(e.sets) || 0); if (pr === 'K' || /^[RK]$/.test(e.section || '')) return;
+      const g = L.groupOf(e.group, e.name), p = String((e.parts || [])[0] || '');
+      if (/^(R|P|CR|CP)$/.test(g) || PET_LOW.includes(p)) w.dol += n; else if (PET_UP.includes(p)) w.gora += n;
+    });
+    const all = w.dol + w.gora; if (!all) return ['dol'];
+    const [a, b] = w.gora > w.dol ? ['gora', 'dol'] : ['dol', 'gora'];
+    return w[a] / all >= .6 ? [a] : [a, b];
+  };
+  /** porównanie z poprzednim takim samym treningiem słowami: czas (ponad 30 min różnicy = inny trening, bez porównania) i tonaż (do 5% = podobnie) */
+  L.cmpMin = d => d === null || d === undefined || Math.abs(d) > 30 ? '' : d === 0 ? 'tyle samo' : Math.abs(d) + ' min ' + (d < 0 ? 'krócej' : 'dłużej');
+  L.cmpTon = d => d === null || d === undefined ? '' : Math.abs(d) <= 5 ? 'podobnie' : Math.abs(d) + '% ' + (d < 0 ? 'mniej' : 'więcej');
   /** pomiary dyspozycji w czasie: [{date, v}] dla klucza (cmj_sr, vbt_test) */
   /**
    * Raport po bloku (Postęp → Blok), liczony w telefonie jak zakładka Bloki w arkuszu (computeBlocks_). d:

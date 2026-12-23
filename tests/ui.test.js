@@ -4,7 +4,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 
 const WEB = path.join(__dirname, '..', 'web');
-const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp', '.mp4': 'video/mp4' };
 const SCREENS = path.join(__dirname, 'screens');   // zrzuty 390×844 do przejrzenia (poza repo, .gitignore)
 const DATA = {
   cfg: { name: 'Robert', pain: false, simple: true, extra: 1 },
@@ -1521,7 +1521,7 @@ for (const scheme of ['light', 'dark']) test(`Ekran Dziś ${scheme}: po zapisie 
   await light(p, '.set[data-o="1"][data-s="1"]', 'S');
   await p.evaluate(() => stopRest());
   await endSess(p); await p.waitForSelector('#sheet .dn-t');
-  assert.match(await p.textContent('#sheet'), /Nic więcej nie musisz robić/);
+  await p.waitForSelector('#dn-st[data-st="ok"]');
   assert.equal((await p.textContent('#sheet [data-close]')).trim(), 'Gotowe');
   await p.click('#sheet [data-close]'); await p.waitForSelector('#main .dz-ok');
   assert.equal(await p.textContent('#title'), 'Dziś');
@@ -1567,9 +1567,9 @@ for (const scheme of ['light', 'dark']) test(`Trening zrobiony ${scheme}: okno p
   assert.equal(calls.filter(c => c.fn === 'logSession').length, 1);
   assert.match(await p.textContent('#sheet-t'), /Trening zrobiony/);
   const tiles = await p.$$eval('#sheet .dn-t div', d => d.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
-  assert.match(tiles[0], /^Czas1 min▼ 59 min$/);                                    // poprzednio 60 min
+  assert.match(tiles[0], /^Czas1 min$/);                                             // poprzednio 60 min: ponad 30 min różnicy = bez porównania
   assert.match(tiles[1], /^Serie3 \/ 6$/);
-  assert.match(tiles[2], /^Tonaż1\s?800 kg▼ 19%$/);                                  // 3 × 120 × 5 wobec 2 228 kg tydzień wcześniej
+  assert.match(tiles[2], /^Tonaż1\s?800 kg19% mniej$/);                                  // 3 × 120 × 5 wobec 2 228 kg tydzień wcześniej
   assert.match(await p.textContent('#sheet .dn-cmp'), /Porównanie z poprzednim razem: T1, /);
   assert.match((await p.textContent('#sheet .kv')).replace(/\s+/g, ' '), /Przysiad tylny · e1RM, \+3,1 kg ?148 kg/);   // 120 × (1 + 7/30) wobec 144,9
   assert.equal((await p.$$('#sheet .kv')).length, 1);                               // rwanie bez podejść: bez rekordu
@@ -1642,6 +1642,65 @@ test('kolejka offline: zapis w trakcie wysyłania zostaje, jedna wysyłka naraz,
   await ctx.close();
 });
 
+// 23.12: okno otwiera się przed odpowiedzią serwera, linia #dn-st mówi, czy trener już ma trening; ryś z ruchem wg treningu
+for (const scheme of ['light', 'dark']) for (const simple of [true, false]) test(`Trening zrobiony od razu (${simple ? 'PROSTY' : 'PRO'}, ${scheme}): „Wysyłam…” → „Trener ma…”, ryś w ruchu, jedno zapytanie`, async () => {
+  const calls = [], { ctx, p } = await page(calls, false, { scheme, motion: true, data: Object.assign({}, PROG, { cfg: Object.assign({}, PROG.cfg, { simple }) }) });
+  try {
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+    for (const n of [1, 2, 3]) await light(p, `.set[data-o="1"][data-s="${n}"]`, 'S');
+    await callsOf(calls, 'logSet', 3); await p.evaluate(() => stopRest());
+    let go; const gate = new Promise(z => { go = z; });                             // serwer „myśli”, dopóki test go nie puści
+    await ctx.route('**/macros/**', async r => { if (/logSession/.test(r.request().postData() || '')) await gate; return r.fallback(); });
+    await p.evaluate(() => { const b = document.querySelector('#saveSess'); b.click(); if (document.querySelector('.s-warn')) b.click(); b.click(); });
+    await p.waitForSelector('#sheet #dn-st[data-st="go"]');
+    assert.match(await p.textContent('#dn-st'), /Wysyłam do trenera…/);
+    assert.equal(await p.getAttribute('#sheet .rys', 'data-rys'), 'dol taniec');     // przysiad, potem taniec, bo jest rekord
+    await p.waitForSelector('#sheet .rys.on video');
+    assert.deepEqual(await a11y(p), []);
+    go(); await p.waitForSelector('#dn-st[data-st="ok"]');
+    assert.match(await p.textContent('#dn-st'), /Trener ma Twój trening · \d\d:\d\d/);
+    assert.equal(calls.filter(c => c.fn === 'logSession').length, 1);
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true });
+      await p.screenshot({ path: path.join(SCREENS, `zrobiony-rys-${simple ? 'prosty' : 'pro'}-${scheme}.png`) }); }
+    assert.deepEqual(p.errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('ryś: telefon nie odtwarza filmu albo ograniczony ruch = zostaje rysunek', async () => {
+  for (const motion of [true, false]) {
+    const { ctx, p } = await page([], false, { data: PROG, motion });
+    await ctx.addInitScript(() => { HTMLMediaElement.prototype.play = () => Promise.reject(new Error('NotAllowedError')); });   // np. iPhone w oszczędzaniu baterii
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]'); await p.evaluate(() => stopRest());
+    await light(p, '.set[data-o="1"][data-s="1"]', 'S'); await endSess(p); await p.waitForSelector('#sheet .rys img');
+    await p.waitForTimeout(600);
+    assert.equal(await p.$('#sheet .rys video'), null); assert.equal(await p.$('#sheet .rys.on'), null);
+    assert.ok(await p.$eval('#sheet .rys img', i => i.complete && i.naturalWidth > 0));
+    assert.deepEqual(p.errors, []); await ctx.close();
+  }
+});
+
+for (const scheme of ['light', 'dark']) test(`stare dane (${scheme}): fiszka „Pokazuję dane z …” i pasek ruchu, potem „aktualne”; bez sieci „Nadal dane z …”; świeże dane bez fiszki`, async () => {
+  let gate = Promise.resolve(), down = false;
+  const { ctx, p } = await page([], false, { data: PROG, scheme });
+  await ctx.route('**/macros/**', async r => { await gate; return down ? r.abort() : r.fallback(); });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#sync[data-st="ok"]');
+  assert.equal(await p.$('#stl'), null);                                            // pierwsze wejście: nie ma starych danych
+  const old = h => p.evaluate(h => localStorage.setItem('sa_kabc', String(Date.now() - h * 36e5)), h);
+  let go; gate = new Promise(z => { go = z; });
+  await old(1); await p.reload(); await p.waitForSelector('#sync[data-st="load"]');
+  assert.equal(await p.$('#stl'), null); assert.ok(await p.$('body.loading'));      // godzinę stare: tylko pasek
+  go(); await p.waitForSelector('#sync[data-st="ok"]'); assert.equal(await p.$('body.loading'), null);
+  gate = new Promise(z => { go = z; }); await old(50); await p.reload(); await p.waitForSelector('#stl[data-st="load"]');
+  assert.match(await p.textContent('#stl'), /Pokazuję dane z \d+\.\d+, \d\d:\d\dPobieram nowe…/);
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `stare-dane-${scheme}.png`) }); }
+  go(); await p.waitForSelector('#stl[data-st="ok"]'); assert.equal(await p.textContent('#stl'), 'Dane są już aktualne');
+  await p.waitForSelector('#stl', { state: 'hidden' });
+  gate = Promise.resolve(); down = true; await old(50); await p.reload(); await p.waitForSelector('#stl[data-st="net"]');
+  assert.match(await p.textContent('#stl'), /^Nadal dane z /);
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
 test('Trening zrobiony bez sieci: okno z dopiskiem, zapis w kolejce; pierwsza jednostka bez porównania i rekordów', async () => {
   const { ctx, p } = await page([]);
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
@@ -1649,7 +1708,8 @@ test('Trening zrobiony bez sieci: okno z dopiskiem, zapis w kolejce; pierwsza je
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.evaluate(() => stopRest());
   await endSess(p); await p.waitForSelector('#sheet .dn-t');
-  assert.match(await p.textContent('#sheet'), /Brak sieci: zapiszę, gdy wróci połączenie\./);
+  await p.waitForSelector('#dn-st[data-st="q"]');
+  assert.match(await p.textContent('#dn-st'), /czeka w telefonie/);
   assert.equal(await p.$('#sheet .kv'), null);
   assert.equal(await p.$$eval('#sheet .dn-t small', x => x.length), 0);
   assert.deepEqual((await p.evaluate(() => JSON.parse(localStorage.getItem('q_kabc')))).map(x => x.fn), ['logSession']);

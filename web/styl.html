@@ -160,6 +160,19 @@
   .skg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
   .skg button{min-height:60px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);font:800 var(--fs-6)/1 var(--f-display);touch-action:manipulation}
   .skg [aria-pressed=true]{background:var(--ink);color:var(--surface)}
+/* kopia z app.css („ryś”) */
+.rys{position:relative;display:block;flex:none;width:154px;aspect-ratio:41/48;mix-blend-mode:multiply}
+.rys img,.rys video{position:absolute;inset:0;width:100%;height:100%;display:block;filter:brightness(1.03)}   /* 1.03: biel po kompresji filmu bywa 250, bez tego widać prostokąt */
+.rys.on picture{visibility:hidden}
+@media (prefers-color-scheme:dark){.rys{mix-blend-mode:screen}.rys img,.rys video{filter:none}}
+.dn-r{display:flex;align-items:center;gap:var(--s3)}
+.dn-r > div{min-width:0}
+.dn-big{margin:0;font:800 var(--fs-6)/1.08 var(--f-display);color:var(--ink)}
+.dn-sm{margin:6px 0 0;font:600 var(--fs-3)/1.3 var(--f-body);color:var(--ink-2)}
+.dn-st{margin:0;display:flex;align-items:center;gap:8px;min-height:24px;font:600 var(--fs-3)/1.35 var(--f-body);color:var(--ink-2)}
+.dn-st .ik{flex:none;width:18px;height:18px}
+.dn-st[data-st="ok"]{color:var(--ok)}
+.dn-st[data-st="q"] .ik{color:var(--warn)}
 </style>
 </head>
 <body>
@@ -255,6 +268,14 @@
     <p class="lbl">Pasek nowej wersji nad dolnym menu (nie przy otwartej klawiaturze)</p>
     <div class="nvd"><span>Jest nowa wersja aplikacji</span><button class="btn p">Odśwież</button><button class="ghost" aria-label="Później">✕</button></div><div class="menu-d"></div>
     <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Napis stanu i nowa wersja”.</p>
+  </section>
+
+  <section>
+    <h2>Ryś i stan wysyłki (koniec treningu)</h2>
+    <p class="lbl">Ryś (<code>web/rysiek.js</code>): rysunek wtapia się w kartkę (<code>multiply</code> / <code>screen</code>), obok fakty z treningu i stan wysyłki</p>
+    <div class="dn-r"><span class="rys" aria-hidden="true"><picture><source media="(prefers-color-scheme: dark)" srcset="img/rys-dol-ciemny.webp"><img src="img/rys-dol-jasny.webp" alt="" width="205" height="240"></picture></span><div><p class="dn-big">Cały plan tygodnia zrobiony</p><p class="dn-sm">8. tydzień z rzędu z treningiem</p></div></div>
+    <p class="dn-st" data-st="ok"><b aria-hidden="true">✓</b> Trener ma Twój trening · 17:31</p>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Ryś” i „Stan zapisu i stare dane”.</p>
   </section>
 
   <section>

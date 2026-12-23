@@ -1241,6 +1241,30 @@ body.resting #toast{bottom:calc(58px + env(safe-area-inset-bottom,0px) + 86px)} 
 .dn-t b{font:800 30px/1 var(--f-display);color:var(--ink);white-space:nowrap}
 .dn-t b i{font:600 13px var(--f-body);font-style:normal;color:var(--muted)}
 .dn-t small{font-size:12px;color:var(--ink-2)}
+/* ryś (23.12, web/rysiek.js, docs/wyglad.md „Ryś”): rysunek na białym (jasny) albo czarnym (ciemny) tle wtapia się w kartkę mieszaniem barw */
+.rys{position:relative;display:block;flex:none;width:154px;aspect-ratio:41/48;mix-blend-mode:multiply}
+.rys img,.rys video{position:absolute;inset:0;width:100%;height:100%;display:block;filter:brightness(1.03)}   /* 1.03: biel po kompresji filmu bywa 250, bez tego widać prostokąt */
+.rys.on picture{visibility:hidden}
+@media (prefers-color-scheme:dark){.rys{mix-blend-mode:screen}.rys img,.rys video{filter:none}}
+.dn-r{display:flex;align-items:center;gap:var(--s3)}
+.dn-r > div{min-width:0}
+.dn-big{margin:0;font:800 var(--fs-6)/1.08 var(--f-display);color:var(--ink)}
+.dn-sm{margin:6px 0 0;font:600 var(--fs-3)/1.3 var(--f-body);color:var(--ink-2)}
+.dn-st{margin:0;display:flex;align-items:center;gap:8px;min-height:24px;font:600 var(--fs-3)/1.35 var(--f-body);color:var(--ink-2)}
+.dn-st .ik{flex:none;width:18px;height:18px}
+.dn-st[data-st="ok"]{color:var(--ok)}
+.dn-st[data-st="q"] .ik{color:var(--warn)}
+.ldr{display:grid;justify-items:center;padding:32px 0;color:var(--ink-2);font:600 var(--fs-4)/1.3 var(--f-body)}
+.ldr p{margin:12px 0 0}
+/* stare dane (23.12): pasek ruchu na dolnej krawędzi nagłówka i fiszka przy menu, ta sama co #toast */
+body.loading header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(var(--flag-a),var(--flag-a)) no-repeat -60% 0/36% 100%;animation:ladowanie 2.4s linear infinite}
+@keyframes ladowanie{to{background-position:160% 0}}
+@media (prefers-reduced-motion:reduce){body.loading header::after{animation:none;background-size:100% 100%;background-position:0 0}}
+#stl{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom,0px));margin:0 auto;width:fit-content;max-width:calc(100% - 32px);z-index:var(--z-przerwa);pointer-events:none;
+  background:var(--flag-a);color:var(--flag-ink);border-radius:10px 10px 0 0;box-shadow:0 -2px 3px rgba(0,0,0,.25);padding:10px 20px 14px;font:700 var(--fs-4)/1.3 var(--f-body);text-align:center}
+#stl small{display:block;font:500 var(--fs-2)/1.3 var(--f-body)}
+@media (prefers-color-scheme:dark){#stl{filter:brightness(.92)}}
+#stl[hidden],body.resting #stl{display:none}
 .dn-b{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .fl{display:grid;gap:6px;font:600 12px/1.2 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .fl input{font:700 26px/1 var(--f-display);min-height:48px;text-transform:none;letter-spacing:.01em}

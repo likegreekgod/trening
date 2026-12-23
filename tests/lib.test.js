@@ -1738,7 +1738,8 @@ test('grafiki w web/img: format, rozmiar ≤ 200 KB, SVG bez skryptów, animacja
   for (const f of fs.readdirSync(dir, { recursive: true })) {
     const p = path.join(dir, String(f));
     if (fs.statSync(p).isDirectory()) continue;
-    assert.match(String(f), /^[a-z0-9\-/]+\.(svg|webp)$/, f + ': tylko .svg / .webp, małe litery bez polskich znaków');
+    assert.match(String(f), /^[a-z0-9\-/]+\.(svg|webp|mp4)$/, f + ': tylko .svg / .webp / .mp4, małe litery bez polskich znaków');
+    if (/\.mp4$/.test(f)) assert.ok(fs.existsSync(p.replace(/mp4$/, 'webp')), f + ': film bez nieruchomego rysunku .webp o tej samej nazwie');
     assert.ok(fs.statSync(p).size <= 200 * 1024, f + ': więcej niż 200 KB');
     if (!/\.svg$/.test(f)) continue;
     const s = fs.readFileSync(p, 'utf8');
@@ -1932,4 +1933,17 @@ test('emomLogs (22.12): „Ostatnio” i historia nie mieszają EMOM ze zwykłym
   assert.equal(L.lastTop(L.emomLogs(logs, plan, true), 'Push Jerk', 2, 'A').kg, 50);
   assert.equal(L.emomLogs(logs, [], false), logs);
   assert.deepEqual(L.emomLogs(null, [], true), []);
+});
+
+test('petMoves: ruch rysia z zapisanych serii (dół / góra / oba), bez rozgrzewki i korekcji', () => {
+  const e = (parts, sets, o) => Object.assign({ name: 'x', prio: 'B', parts: [parts], sets }, o);
+  assert.deepEqual(L.petMoves([]), ['dol']);
+  assert.deepEqual(L.petMoves([e('klatka', 4), e('plecy', 4), e('czworogłowe', 3)]), ['gora']);
+  assert.deepEqual(L.petMoves([e('klatka', 3, { prio: 'A' }), e('pośladki', 4)]), ['gora', 'dol']);        // 4,5 : 4
+  assert.deepEqual(L.petMoves([e('czworogłowe', 3), e('barki', 9, { prio: 'K' }), e('barki', 9, { section: 'R' })]), ['dol']);
+  assert.deepEqual(L.petMoves([e('', 4, { name: 'Rwanie', group: 'R' }), e('biceps', 2)]), ['dol']);
+});
+test('cmpMin / cmpTon: porównanie z poprzednim treningiem słowami', () => {
+  assert.deepEqual([null, 0, -7, 12, -53].map(L.cmpMin), ['', 'tyle samo', '7 min krócej', '12 min dłużej', '']);
+  assert.deepEqual([null, 3, -5, -19, 8].map(L.cmpTon), ['', 'podobnie', 'podobnie', '19% mniej', '8% więcej']);
 });
