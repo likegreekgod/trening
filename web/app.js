@@ -70,7 +70,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
   doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, noteArch, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, perSide, sidesOf, sidesTxt, sidesShow, tonReps, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
-  isEmom, emomName, emomLogs, SETS_MAX, emomSegs, emomKg, EMOM_PREP, EMOM_COOL, emomStart, emomAt, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, stripWeeks, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
+  isEmom, emomName, emomLogs, SETS_MAX, emomSegs, emomKg, EMOM_PREP, EMOM_COOL, emomStart, emomAt, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, stripWeeks, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanAsk, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
 /** słowo dla jednostki planu: klient widzi „trening”, trener w „Prowadź” „jednostkę” (jak panel i arkusz; przegląd po #195, T1). `t` = tekst dla klienta, `j` = dla trenera */
 const unitWord = (t, j) => LIVE ? j : t;
 
@@ -1653,7 +1653,7 @@ function renderDysp(){
   };
 }
 /* ---------- stan ciała: ból / napięcie w dowolny dzień (zakładka Stan; kilka miejsc naraz; zapis przez kolejkę jak reszta) ---------- */
-let SD = { sel: [], e: {} };               // szkic: wybrane miejsca (klucze „Kolano L” / „inne”) i wpisy {score, ctx, ex, note, place, side}
+let SD = { sel: [], chg: [], e: {}, open: false, hist: false };   // szkic: wybrane miejsca (klucze „Kolano L” / „inne”), chg = z „Zmień”, wpisy {score, ctx, ex, note, place, side}; rozwinięta lista miejsc i historia
 const STAN_DAYS = 14;
 const stanOpts = () => STAN_PLACES.flatMap(p => ['L', 'P'].map(sd => ({ k: p + ' ' + sd, place: p, side: sd }))).concat([{ k: 'inne', place: '', side: '' }]);
 const ctxTxt = (c, ex) => c === 'w ćwiczeniu' ? 'w ćwiczeniu' + (ex ? ': ' + ex : '') : c;
@@ -1673,11 +1673,14 @@ const stanExNames = () => [...new Set((PLAN || []).map(r => String(r.name || '')
 function renderStan(){
   const box = $('#stanbox'); if (!box) return;
   const today = localDate(), opts = stanOpts(), list = stanRecent((DATA && DATA.stan) || [], today, STAN_DAYS);
+  const ask = stanAsk(list, today).map(a => Object.assign(a, { k: a.place + ' ' + a.side }));
+  ask.forEach(a => { if (!opts.some(o => o.k === a.k)) opts.push({ k: a.k, place: a.place, side: a.side }); });   // własne miejsce z ostatnich dni
+  SD.sel = SD.sel.filter(k => opts.some(o => o.k === k)); SD.chg = SD.chg.filter(k => SD.sel.includes(k) && ask.some(a => a.k === k));
   const readyOf = () => SD.sel.filter(k => { const e = SD.e[k] || {}; return isNum(e.score) && (k !== 'inne' || String(e.place || '').trim()); });
   const saveTxt = n => n ? 'Zapisz ' + (n === 1 ? '1 miejsce' : n + ' ' + plural(n, 'miejsce', 'miejsca', 'miejsc')) : 'Oceń miejsce, żeby zapisać';
   const ready = readyOf();
   const ent = k => {
-    const e = SD.e[k] || (SD.e[k] = { score: null, ctx: '', ex: '', note: '', place: '', side: '' }), lbl = k === 'inne' ? 'Inne' : k, id = k.replace(/\W+/g, '_');
+    const e = SD.e[k] || (SD.e[k] = { score: null, ctx: '', ex: '', note: '', place: '', side: '' }), lbl = k === 'inne' ? 'Inne' : k.trim(), id = k.replace(/\W+/g, '_');
     return `<div class="st-e" data-k="${esc(k)}"><div class="plbl">${esc(lbl)}</div>
       ${k === 'inne' ? `<label class="fl">Miejsce<input class="st-place" maxlength="40" value="${esc(e.place)}" placeholder="np. stopa, kark"></label>
         <div class="st-ch st-side" role="group" aria-label="Strona">${[['L', 'Lewa'], ['P', 'Prawa'], ['', 'Bez strony']].map(([v, t]) => `<button type="button" class="pl ${e.side === v ? 'on' : ''}" data-side="${v}" aria-pressed="${e.side === v}">${t}</button>`).join('')}</div>` : ''}
@@ -1688,21 +1691,49 @@ function renderStan(){
       ${e.ctx === 'w ćwiczeniu' ? `<label class="fl">Które ćwiczenie?<input class="st-ex" list="st-exl" maxlength="80" value="${esc(e.ex)}" placeholder="np. przysiad"></label>` : ''}
       <label class="fl" for="st-n-${id}">Notatka (opcjonalnie)</label><input class="st-note" id="st-n-${id}" maxlength="300" value="${esc(e.note)}" placeholder="np. kłuje przy zejściu w dół"></div>`;
   };
-  const rows = list.map(r => `<div class="kv st-r"><span><b>${weekday(r.day)} ${ddmm(r.day)}</b> · ${esc(r.miejsce)}${r.strona ? ' ' + esc(r.strona) : ''} <b class="st-o ${painSev(+r.ocena)}">${esc(String(r.ocena))}/10</b>${r.kontekst ? '<small> · ' + esc(ctxTxt(r.kontekst, r.cwiczenie)) + '</small>' : ''}${r.notatka ? '<small> · ' + esc(r.notatka) + '</small>' : ''}</span>
-      <button type="button" class="st-del" data-del="${esc(stanKey(r.day, r.miejsce, r.strona))}" aria-label="Usuń wpis: ${esc(r.miejsce)}${r.strona ? ' ' + esc(r.strona) : ''}, ${ddmm(r.day)}">${ik('trash')}</button></div>`).join('');
+  const hrow = r => `<div class="kv st-r"><span><b>${weekday(r.day)} ${ddmm(r.day)}</b> · ${esc(r.miejsce)}${r.strona ? ' ' + esc(r.strona) : ''} <b class="st-o ${painSev(+r.ocena)}">${esc(String(r.ocena))}/10</b>${r.kontekst ? '<small> · ' + esc(ctxTxt(r.kontekst, r.cwiczenie)) + '</small>' : ''}${r.notatka ? '<small> · ' + esc(r.notatka) + '</small>' : ''}</span>
+      <button type="button" class="st-del" data-del="${esc(stanKey(r.day, r.miejsce, r.strona))}" aria-label="Usuń wpis: ${esc(r.miejsce)}${r.strona ? ' ' + esc(r.strona) : ''}, ${ddmm(r.day)}">${ik('trash')}</button></div>`;
+  const now = list.filter(r => r.day === today), old = list.filter(r => r.day < today);
   // wiersz = miejsce, w nim strony (L / P); ocena otwiera się od razu pod swoim wierszem
-  const pick = o => { const on = SD.sel.includes(o.k); return `<button type="button" class="pl ${on ? 'on' : ''}" data-st="${esc(o.k)}" aria-pressed="${on}" aria-label="${o.k === 'inne' ? 'Inne miejsce' : esc(o.k)}">${o.side || 'Wpisz'}</button>`; };
-  const row = (name, os) => `<div class="st-w"><span>${esc(name)}</span>${os.map(pick).join('')}</div>` + os.filter(o => SD.sel.includes(o.k)).map(o => ent(o.k)).join('');
+  const picked = SD.sel.filter(k => !SD.chg.includes(k)), open = SD.open || picked.length > 0;
+  const pick = o => { const on = picked.includes(o.k); return `<button type="button" class="pl ${on ? 'on' : ''}" data-st="${esc(o.k)}" aria-pressed="${on}" aria-label="${o.k === 'inne' ? 'Inne miejsce' : esc(o.k)}">${o.side || 'Wpisz'}</button>`; };
+  const row = (name, os) => `<div class="st-w"><span>${esc(name)}</span>${os.map(pick).join('')}</div>` + os.filter(o => picked.includes(o.k)).map(o => ent(o.k)).join('');
+  const askRow = a => { const on = SD.chg.includes(a.k), nm = esc(a.k.trim());
+    return `<div class="st-a" data-ask="${esc(a.k)}"><p><span>${nm} <b class="st-o ${painSev(a.score)}">${a.score}/10</b></span><small>${a.ago === 1 ? 'wczoraj' : a.ago + ' dni temu'}</small></p>
+      <div role="group" aria-label="${nm}: jak dziś?"><button type="button" class="pl" data-sa="0">Nie boli</button><button type="button" class="pl" data-sa="=">Tak samo</button><button type="button" class="pl ${on ? 'on' : ''}" data-sa="chg" aria-pressed="${on}">Zmień</button></div></div>` + (on ? ent(a.k) : ''); };
   box.innerHTML = `<section class="card stan"><div class="cn">Ból / napięcie</div>
-      <div class="sub">Zaznacz stronę, oceń i zapisz, także w dniu bez treningu. Trener zobaczy historię.</div>
-      <div class="st-h" aria-hidden="true"><span>Lewa</span><span>Prawa</span></div>
-      ${STAN_PLACES.map(pl => row(pl, opts.filter(o => o.place === pl))).join('')}${row('Inne miejsce', opts.filter(o => o.k === 'inne'))}
+      <div class="sub">Zapisz ból w dowolny dzień, także bez treningu. Trener zobaczy historię.</div>
+      ${ask.length ? `<div class="lbl st-q">Jak dziś?</div>${ask.map(askRow).join('')}` : ''}
+      ${picked.length ? '' : `<button type="button" class="btn st-add" id="st-add" aria-expanded="${open}">${open ? 'Zwiń listę' : '+ Dodaj miejsce'}</button>`}
+      ${open ? `<div class="st-h" aria-hidden="true"><span>Lewa</span><span>Prawa</span></div>
+      ${STAN_PLACES.map(pl => row(pl, opts.filter(o => o.place === pl))).join('')}${row('Inne miejsce', opts.filter(o => o.k === 'inne'))}` : ''}
       <datalist id="st-exl">${stanExNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       ${SD.sel.length ? `<button type="button" class="btn p" id="st-save" ${ready.length ? '' : 'disabled'}>${saveTxt(ready.length)}</button>` : ''}
-      <div class="st-list"><div class="lbl">Ostatnie ${STAN_DAYS} dni</div>${rows || '<p class="sub">Brak wpisów.</p>'}</div></section>`;
+      ${now.length ? `<div class="st-list"><div class="lbl">Zapisane dziś</div>${now.map(hrow).join('')}</div>` : ''}
+      ${old.length ? `<details class="st-old" ${SD.hist ? 'open' : ''}><summary>Ostatnie ${STAN_DAYS} dni · ${old.length} ${plural(old.length, 'wpis', 'wpisy', 'wpisów')}</summary>${old.map(hrow).join('')}</details>` : ''}</section>`;
   const keep = () => { const y = window.scrollY; renderStan(); window.scrollTo(0, y); };
   box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => {
-    const k = b.dataset.st; SD.sel = SD.sel.includes(k) ? SD.sel.filter(x => x !== k) : SD.sel.concat([k]); keep();
+    const k = b.dataset.st, on = picked.includes(k);
+    SD.open = true; SD.chg = SD.chg.filter(x => x !== k); SD.sel = SD.sel.filter(x => x !== k).concat(on ? [] : [k]); keep();
+  });
+  const add = $('#st-add'); if (add) add.onclick = () => { SD.open = !SD.open; keep(); };
+  const hist = box.querySelector('.st-old'); if (hist) hist.ontoggle = () => { SD.hist = hist.open; };
+  const store = out => {
+    applyStan(out, true);
+    send('saveStan', out).then(() => toast('Zapisano.')).catch(() => toast('Brak sieci – zapiszę, gdy wróci połączenie.'));
+    keep();
+  };
+  // „Nie boli” / „Tak samo” zapisują od razu (cofnięcie: kosz w „Zapisane dziś”), „Zmień” otwiera ocenę z poprzednimi wartościami
+  box.querySelectorAll('[data-ask] [data-sa]').forEach(b => b.onclick = () => {
+    const a = ask.find(x => x.k === b.closest('[data-ask]').dataset.ask), m = b.dataset.sa;
+    if (m === 'chg') {
+      const on = SD.chg.includes(a.k); SD.chg = SD.chg.filter(x => x !== a.k); SD.sel = SD.sel.filter(x => x !== a.k);
+      if (!on) { SD.sel.push(a.k); SD.chg.push(a.k); SD.e[a.k] = { score: a.score, ctx: a.ctx, ex: a.ex, note: '', place: '', side: '' }; }
+      keep(); return;
+    }
+    SD.sel = SD.sel.filter(x => x !== a.k); delete SD.e[a.k];
+    const same = m === '=';
+    store([{ date: today, place: a.place, side: a.side, score: same ? a.score : 0, context: same ? a.ctx : '', exercise: same ? a.ex : '', note: '' }]);
   });
   box.querySelectorAll('.st-e').forEach(el => {
     const e = SD.e[el.dataset.k];
@@ -1720,10 +1751,9 @@ function renderStan(){
     const ready = readyOf(), out = ready.map(k => { const e = SD.e[k], o = opts.find(x => x.k === k);
       return { date: today, place: k === 'inne' ? String(e.place).replace(/\s+/g, ' ').trim() : o.place, side: k === 'inne' ? e.side : o.side,
         score: e.score, context: e.ctx, exercise: e.ctx === 'w ćwiczeniu' ? String(e.ex || '').trim() : '', note: String(e.note || '').trim() }; });
-    applyStan(out, true);
-    SD = { sel: SD.sel.filter(k => !ready.includes(k)), e: {} };
-    send('saveStan', out).then(() => toast('Zapisano.')).catch(() => toast('Brak sieci – zapiszę, gdy wróci połączenie.'));
-    keep();
+    ready.forEach(k => delete SD.e[k]);
+    SD.sel = SD.sel.filter(k => !ready.includes(k)); SD.open = false;
+    store(out);
   };
   // ✕ przy wpisie: 1. dotknięcie = „usuń?”, 2. = usunięcie (też bez sieci, przez kolejkę)
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {

@@ -876,6 +876,15 @@ details.tbl summary{min-height:44px;display:flex;align-items:center;cursor:point
 .card.dsum{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:18px}
 .card.dsum b{font:500 15px var(--f-mono);color:var(--ink)}
 .card.dsum .btn{margin:0!important}
+.stan .st-q{margin-top:var(--s4);text-align:left}
+.stan .st-a{padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+.stan .st-a p{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s2);margin:0 0 var(--s2);font-size:var(--fs-4);color:var(--ink)}
+.stan .st-a small{flex:none;font-size:var(--fs-2);color:var(--muted)}
+.stan .st-a div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s2)}
+.stan .st-a .pl{padding:0 var(--s1)}
+.stan .btn.st-add{width:100%;margin-top:var(--s4)}
+.stan .st-old{margin-top:var(--s3)}
+.stan .st-old summary{min-height:var(--h);padding:12px 0;font-size:var(--fs-3);color:var(--ink-2);cursor:pointer}
 .stan .st-h,.stan .st-w{display:grid;grid-template-columns:minmax(0,1fr) 60px 60px;column-gap:var(--s2);align-items:center}
 .stan .st-h{margin-top:var(--s3);font-size:var(--fs-2);color:var(--muted);text-align:center}
 .stan .st-h span:first-child{grid-column:2}

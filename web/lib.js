@@ -235,6 +235,13 @@
     return (rows || []).map(r => Object.assign({}, r, { day: L.stanDay(r.data) })).filter(r => r.day && r.day >= from && r.day <= today)
       .sort((a, b) => (b.day > a.day ? 1 : b.day < a.day ? -1 : t(b.zapisano) - t(a.zapisano)));
   };
+  /** „Jak dziś?”: miejsca, które ostatnio bolały i nie mają dziś wpisu (najnowszy wpis miejsca > 0), z `recent` = stanRecent; ago = ile dni temu */
+  L.stanAsk = (recent, today, max = 4) => {
+    const seen = {};
+    return (recent || []).filter(r => { const k = L.stanKey('', r.miejsce, r.strona); return seen[k] ? false : (seen[k] = true); })
+      .filter(r => r.day < today && Number(r.ocena) > 0).slice(0, max)
+      .map(r => ({ place: r.miejsce, side: r.strona || '', score: Number(r.ocena), ctx: r.kontekst || '', ex: r.cwiczenie || '', ago: L.dayDiff(r.day, today) }));
+  };
   /** zapisane wpisy (z aplikacji, także czekające w kolejce) nadpisują te same dzień + miejsce + stronę */
   L.stanApply = (rows, list, at) => {
     const add = [].concat(list || []).map(e => ({ id: 'local|' + L.stanKey(e.date, e.place, e.side), zapisano: at || '', data: e.date, miejsce: String(e.place || '').replace(/\s+/g, ' ').trim(),
