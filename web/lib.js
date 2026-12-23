@@ -224,6 +224,9 @@
 
   /* ---------- stan ciała: ból / napięcie w dowolny dzień (zakładka Stan; id = klient|data|miejsce ze stroną) ---------- */
   L.STAN_PLACES = ['Kolano', 'Biodro', 'Czworoboczny lędźwi', 'Bark', 'Łokieć', 'Nadgarstek'];
+  /** nazwa miejsca dla klienta; w arkuszu (i w id wpisu) zostaje nazwa z STAN_PLACES */
+  const STAN_NAMES = { 'Czworoboczny lędźwi': 'Dół pleców (czworoboczny)' };
+  L.stanName = place => STAN_NAMES[place] || String(place || '');
   L.STAN_CTX = ['spoczynek', 'przy rozciąganiu', 'w ćwiczeniu', 'po treningu'];
   /** klucz wpisu jak w arkuszu (bez klienta): „2026-11-18|Kolano L” */
   L.stanKey = (date, place, side) => [date, String(place || '').replace(/\s+/g, ' ').trim() + (side ? ' ' + side : '')].join('|');
