@@ -363,7 +363,7 @@ TOOLS.push(
 
 /** nazwa wspólna ćwiczenia (trKlient.names z serwera): „Rwanie” i „EMOM Snatch” liczą się razem ze „Snatch” */
 const wspolna = (d, n) => s((d.names || {})[s(n).toLowerCase()] || n);
-const OLY_RE = /rwani|podrzut|zarzut|snatch|clean|jerk|ciąg rwan|ciąg podrz/i;
+const OLY_RE = /rwani|podrzut|zarzut|snatch|clean|jerk|(^|[^a-ząćęłńóśźż])bicie|ciąg rwan|ciąg podrz/i;
 /** Czysta: Log klienta (trKlient) → postęp prędkości i toru ćwiczenia. Tory (cm, co 2 klatki) tylko w _ui dla karty, Claude dostaje liczby. */
 export function tor(d, nazwa) {
   const logs = (d.logs || []).filter(l => num(l.vbt_ms) > 0 && s(l.seria) !== '0');

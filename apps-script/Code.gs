@@ -1640,7 +1640,7 @@ function groupOf_(g, name) {
   if (/(ciąg|pull).*(podrzut|zarzut|clean)|(zarzut|clean).*(ciąg|pull)/.test(n)) return 'CP';
   if (/martwy|rdl|rumuń|romanian|good ?morning|wyciskan|bench|sots|dip/.test(n)) return 'I';
   if (/rwan|snatch/.test(n)) return 'R';
-  if (/podrzut|zarzut|jerk|clean|wybicie|push press/.test(n)) return 'P';
+  if (/podrzut|zarzut|jerk|clean|wybicie|(^|[^a-ząćęłńóśźż])bicie|push press/.test(n)) return 'P';
   if (/przysiad|squat/.test(n)) return 'PS';
   return 'I';
 }

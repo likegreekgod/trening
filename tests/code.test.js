@@ -13,7 +13,8 @@ test('groupOf_: rozpoznanie grup po nazwie', () => {
   const g = {
     'Rwanie': 'R', 'Power snatch + OHS': 'R', 'Ciąg rwaniowy': 'CR', 'Snatch pull': 'CR',
     'Zarzut i podrzut': 'P', 'Ciąg zarzutowy': 'CP', 'Clean pull': 'CP', 'Przysiad przedni': 'PS',
-    'Martwy ciąg rumuński': 'I', 'Wyciskanie żołnierskie': 'I', 'Hip thrust': 'I'
+    'Bicie góry': 'P', 'Bicie na nożyce': 'P', 'Bicie na unik': 'P', 'Bicie na unik bez rozbicia nóg': 'P', 'bicie do siadu': 'P', 'Zarzut + Bicie góry': 'P',
+    'Wejście pod sztangę z podbiciem': 'I', 'Martwy ciąg rumuński': 'I', 'Wyciskanie żołnierskie': 'I', 'Hip thrust': 'I'
   };
   for (const [n, exp] of Object.entries(g)) assert.equal(C.groupOf_('', n), exp, n);
   assert.equal(C.groupOf_('cp', 'Cokolwiek'), 'CP');
@@ -601,10 +602,10 @@ test('CW_BAZA, CW_ALIASY, CW_DODATKI: baza ćwiczeń do wczytania', () => {
   assert.deepEqual(['Przysiad tylny', 'Ciąg rwaniowy (z podłogi, do pełnego wyprostu)', 'Wykroki bułgarskie (hantle), tempo 3-1-X', 'Sotts Press', 'Wypychanie na suwnicy', 'Power jerk z rack — 2 s pauza w dipie + 3 s fiksacja'].map(f),
     ['Back Squat', 'Snatch Pull', 'Bulgarian Split Squat', 'Press In Snatch (Sots Press)', 'Leg Press', 'Pause Power Jerk']);
   // polskie nazwy (punkt 5 przeglądu v80): plan po polsku trafia w ćwiczenie z bazy
-  assert.deepEqual(['Martwy ciąg', 'Rwanie siłowe z zawisu', 'Zarzut z bloków', 'Wybicie nożycowe', 'Podciąganie podchwytem', 'Wyciskanie francuskie leżąc', 'Spacer farmera', 'Martwy robak', 'Deska', 'Przysiad z hantlą przy klatce', 'Szrugsy z hantlami'].map(f),
+  assert.deepEqual(['Martwy ciąg', 'Rwanie siłowe z zawisu', 'Zarzut z bloków', 'Bicie na nożyce', 'Podciąganie podchwytem', 'Wyciskanie francuskie leżąc', 'Spacer farmera', 'Martwy robak', 'Deska', 'Przysiad z hantlą przy klatce', 'Szrugsy z hantlami'].map(f),
     ['Deadlift', 'Hang Power Snatch', 'Block Clean', 'Split Jerk', 'Chin-up', 'Skullcrusher', 'Farmer Carry', 'Dead Bug', 'Plank', 'Goblet Squat', 'Dumbbell Shrug']);
   assert.deepEqual(['Ring Dips', 'Hanging Knee Raise', 'Pin OHS', 'Pushup Hold (jak najgłębiej)', 'Pause Clean (2 s pod kolanem)'].map(f), ['Ring Dip', 'Hanging Knee Raise', 'Pin Overhead Squat', 'Push-Up Hold', 'Segment Clean']);   // regresja i inny sprzęt to osobne ćwiczenia
-  Object.keys(C.CW_WYCOFANE).forEach(k => { assert.ok(names.includes(k)); C.CW_WYCOFANE[k].split(';').forEach(a => assert.ok(!((C.CW_ALIASY[k] || '').split(';').map(C.exKey_).includes(C.exKey_(a))), a)); });
+  Object.keys(C.CW_WYCOFANE).forEach(k => { const x = D.find(d => d[0] === k); assert.ok(x || names.includes(k), k); C.CW_WYCOFANE[k].split(';').forEach(a => assert.ok(!((x ? x[1] : C.CW_ALIASY[k] || '').split(';').map(C.exKey_).includes(C.exKey_(a))), a)); });
   const old = rows.map(r => r.cwiczenie === 'Dip' ? Object.assign({}, r, { aliasy: 'Ring Dips; Dipy' }) : r);
   assert.deepEqual(plain(C.cwSync_(all, old, C.CW_WYCOFANE)), { add: [], aliases: [{ i: old.findIndex(r => r.cwiczenie === 'Dip'), value: 'Dipy; Pompki na poręczach; Parallel Bar Dip' }], drop: [], merged: 0, kept: [] });
   const own = names.concat(D.map(x => x[0]), F.map(x => x[0])).map(C.exKey_);                       // scalone duplikaty: zostaje nazwa z bazy, dawna jest tylko aliasem
@@ -615,6 +616,9 @@ test('CW_BAZA, CW_ALIASY, CW_DODATKI: baza ćwiczeń do wczytania', () => {
   assert.deepEqual(['Slow Snatch', 'Single Arm Cable Pull (fixed on bench)', 'Barbell Squat', 'Jerk from blocks (cluster)', 'Dumbbell Bench Press'].map(f), ['Slow-Motion Snatch', 'Single-Arm Pulldown', 'Back Squat', 'Jerk From Blocks', 'Dumbbell Bench Press']);
   assert.deepEqual(['Snatch Pull z haka', 'Rot. wewn. biodra z gumą (siad na skrzyni)'].map(f), Array(2).fill(null));   // bez zgadywania: alias albo własny wiersz
   assert.deepEqual(C.exInfo_(ix, 'Hang Clean (nad kolanem) + Jerk').infos.map(i => i.n), ['Hang Clean', 'Split Jerk']);   // „Jerk” to alias Split Jerk
+  // nazwy bojów wg Damiana (25.12.2026): jerk = bicie góry, podrzut = cały bój; dawne „Wybicie…” wycofane
+  assert.deepEqual(['Bicie góry', 'Bicie na nożyce', 'Bicie na unik', 'Bicie na unik bez rozbicia nóg', 'Bicie do siadu', 'Bicie góry z bloków', 'Podrzut', 'Bicie na unik zza karku', 'Wybicie nożycowe', 'Podrzut nożycowy'].map(f),
+    ['Split Jerk', 'Split Jerk', 'Power Jerk', 'Push Jerk', 'Squat Jerk', 'Jerk From Blocks', 'Clean & Jerk', 'Power Jerk Behind The Neck', null, null]);
   assert.deepEqual([C.exInfo_(ix, 'Snatch').parts.length, C.exInfo_(ix, 'Back Squat').parts.length > 0, C.exInfo_(ix, 'Suwnica').infos.length], [0, true, 0]);   // boje bez partii, dodatki bez filmu
 });
 
