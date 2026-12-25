@@ -1198,6 +1198,112 @@
       `<text class="axis" x="${(X(0) + 4).toFixed(1)}" y="${H - 6}">pion startu · poziom ×2</text></svg>`;
   };
 
+  /* ---------- fazy boju z toru sztangi (25.12.2026, docs/zmiany/2026-12-25-fazy-boju.md): tylko z toru talerza (m), model z grupy planu
+   * (R = rwanie, P = zarzut i bicie góry, bez rozpoznawania ćwiczenia z filmu). Nazwy: zarzut = clean, bicie góry = jerk, podrzut = całość.
+   * Odchylenia od pionu X1 / X2 / pętla jak w badaniach toru rwania (Garhammer; przegląd: PMC7552656). Czas fiksacji = od najwyższego
+   * punktu do zatrzymania sztangi w dole. 1. i 2. ciągnięcie (kolano) dopiero ze szkieletu. */
+  L.LIFT = { pause: 0.6, still: 0.05, up: 0.1, pull: 1.0, lo: 0.8, top: 0.6, max: 4 };
+  L.LIFT_PH = {
+    pull: [['ciag', 'Ciągnięcie'], ['wyprost', 'Wyprost i unoszenie'], ['pod', 'Wejście pod sztangę'], ['dol', 'Łapanie w przysiadzie'], ['wstan', 'Wstawanie']],
+    jerk: [['dip', 'Ugięcie (dip)'], ['ciag', 'Wybicie'], ['wyprost', 'Unoszenie'], ['pod', 'Wejście w nożyce'], ['dol', 'Ustalenie'], ['wstan', 'Powrót z nożyc']]
+  };
+  /** jeden ruch od indeksu s (start ruchu w górę) do end: {pk, top, lo, back, fin} albo null (bez szybkiego ciągu) */
+  const liftOne = (t, y, v, s, end) => {
+    const Z = L.LIFT; let pk = s; while (pk < end && v[pk] < Z.up) pk++;
+    if (pk >= end) return null;
+    for (let k = pk; k < end && v[k] > 0; k++) if (v[k] > v[pk]) pk = k;
+    if (v[pk] < Z.pull) return null;
+    let top = pk; for (let k = pk; k < end && t[k] - t[pk] < Z.top; k++) if (y[k] > y[top]) top = k;
+    let lo = top, fell = false;
+    for (let k = top; k < end && t[k] - t[top] < Z.lo; k++) { if (v[k] < -Z.up) fell = true; if (y[k] < y[lo]) lo = k; if (fell && v[k] > -0.03) break; }
+    let up = lo; while (up < end && v[up] < Z.up) up++;
+    let back = up; while (back > lo && v[back - 1] > 0.03) back--;
+    let fin = up; while (fin < end && !(Math.abs(v[fin]) < 0.03 && y[fin] > y[lo] + 0.1)) fin++;
+    return { pk, top, lo, back, fin };
+  };
+  /** res z L.analyse, grp R/P → {title, moves: [{kind, name, base, phases: [{k, n, a, b, dur, h1, vmax}], m: {x1, x2, loop, hmax, hcat, drop, fix, i1, i2, top, lo}}]} albo null */
+  L.liftPhases = (res, grp) => {
+    if (!res || res.kind !== 'oly' || !res.reps.length || (grp !== 'R' && grp !== 'P')) return null;
+    const { t, y, v, x } = res, n = y.length, Z = L.LIFT, moves = [];
+    let s = res.reps[0].s, kind = 'pull';
+    { let k = 0; while (k < s && Math.abs(y[k] - y[0]) < 0.05) k++; if (k < s && y[k] < y[0]) { kind = 'jerk'; s = 0; } }   // start z barków: najpierw w dół
+    while (moves.length < Z.max && s < n - 2) {
+      let base = s, a = s, bot = s;
+      if (kind === 'jerk') { while (a < n - 1 && v[a] > -Z.still) a++; bot = a; while (bot < n - 1 && v[bot + 1] < 0) bot++; }
+      else { while (a > 0 && v[a - 1] > Z.still) a--; base = a; bot = a; }
+      const p = liftOne(t, y, v, bot, n - 1); if (!p) break;
+      const keys = L.LIFT_PH[kind], cuts = kind === 'jerk' ? [a, bot, p.pk, p.top, p.lo, p.back, p.fin] : [bot, p.pk, p.top, p.lo, p.back, p.fin];
+      const xr = k => (x[k] - x[base]) * 100, hr = k => (y[k] - y[base]) * 100;
+      let i1 = base; for (let k = base; k <= p.pk; k++) if (xr(k) < xr(i1)) i1 = k;
+      let i2 = i1; for (let k = i1; k <= p.top; k++) if (xr(k) > xr(i2)) i2 = k;
+      const phases = keys.map(([k, nm], i) => { let vm = 0; for (let j = cuts[i]; j <= cuts[i + 1]; j++) vm = Math.max(vm, Math.abs(v[j]));
+        return { k, n: nm, a: cuts[i], b: cuts[i + 1], dur: t[cuts[i + 1]] - t[cuts[i]], h1: hr(cuts[i + 1]), vmax: vm }; });
+      const hmax = hr(p.top), hcat = hr(p.lo);
+      moves.push({ kind, name: kind === 'jerk' ? 'Bicie góry' : grp === 'R' ? 'Rwanie' : 'Zarzut', base, phases,
+        m: { x1: xr(i1), x2: xr(i2) - xr(i1), loop: xr(p.lo) - xr(i2), hmax, hcat, drop: hmax - hcat, fix: t[p.lo] - t[p.top], i1, i2, top: p.top, lo: p.lo } });
+      // następny ruch: po bezruchu ≥ 0,6 s; wysoko (na barkach) = bicie góry, przy starcie = kolejny ciąg
+      let k = p.fin; while (k < n - 1 && Math.abs(v[k]) < Z.still) k++;
+      if (k >= n - 2 || t[k] - t[p.fin] < Z.pause) break;
+      if (grp === 'P' && y[k] - y[base] > 0.5 && v[k] < 0) { kind = 'jerk'; s = p.fin; }
+      else if (y[k] - y[moves[0].base] < 0.2 && v[k] > 0) { kind = 'pull'; s = k; }
+      else break;
+    }
+    if (!moves.length) return null;
+    const title = grp === 'P' && moves.some(m => m.kind === 'jerk') && moves.some(m => m.kind === 'pull') ? 'Podrzut' : moves[0].name;
+    return { title, moves };
+  };
+  /** opis fazy do tekstu (raport, komentarz): „Zarzut: fiksacja 0,27 s · wyniesienie 104 cm · zejście 26 cm · X1 −1,3 · X2 +6,9 · pętla −7,0 cm” */
+  const lf1 = v => (v > 0.05 ? '+' : v < -0.05 ? '−' : '') + Math.abs(v).toFixed(1).replace('.', ',');
+  L.liftTxt = lf => !lf ? '' : lf.moves.map(m => `${m.name}: fiksacja ${m.m.fix.toFixed(2).replace('.', ',')} s · wyniesienie ${Math.round(m.m.hmax)} cm · zejście ${Math.round(m.m.drop)} cm · X1 ${lf1(m.m.x1)} · X2 ${lf1(m.m.x2)} · pętla ${lf1(m.m.loop)} cm`).join('\n');
+  /** tor jednego ruchu w kolorach faz: SVG (cm od startu ruchu, poziom ×2 jak L.pathSVG), linie „najwyżej” / „łapanie”, kreski X1 / X2 */
+  L.liftSVG = (res, mv) => {
+    const a = mv.phases[0].a, b = mv.phases[mv.phases.length - 1].b, base = mv.base;
+    const xs = res.x.map(q => (q - res.x[base]) * 200), ys = res.y.map(q => (q - res.y[base]) * 100);
+    const yl = ys.slice(a, b + 1), miny = Math.min(...yl, 0), maxy = Math.max(...yl, miny + 20);
+    const H = 300, pad = 26, W = 260, sc = (H - 2 * pad) / (maxy - miny), F = q => q.toFixed(1), X = q => W / 2 - 10 + q * sc, Y = q => H - pad - (q - miny) * sc;
+    let g = '', segs = '', dots = '', last = null;
+    for (let q = Math.ceil(miny / 20) * 20; q <= maxy + 1; q += 20) g += `<line class="grid" x1="34" x2="${W}" y1="${F(Y(q))}" y2="${F(Y(q))}"/><text class="axis" x="0" y="${F(Y(q) + 4)}">${q}</text>`;
+    mv.phases.forEach((p, i) => {
+      let d = ''; for (let k = p.a; k <= p.b; k++) d += (k === p.a ? 'M' : 'L') + F(X(xs[k])) + ',' + F(Y(ys[k]));
+      segs += `<path class="ph lf-${p.k}" d="${d}"/>`;
+      const px = X(xs[p.a]), py = Y(ys[p.a]);
+      if (last && Math.hypot(px - last[0], py - last[1]) < 12) dots = dots.replace(new RegExp('>' + i + '</text>$'), '>' + i + '·' + (i + 1) + '</text>');
+      else { dots += `<circle class="lf-${p.k}" cx="${F(px)}" cy="${F(py)}" r="5.5"/><text class="num" x="${F(px + 9)}" y="${F(py + 5)}">${i + 1}</text>`; last = [px, py]; }
+    });
+    const m = mv.m, ht = (k, txt, dy) => `<line class="hl" x1="34" x2="${W}" y1="${F(Y(ys[k]))}" y2="${F(Y(ys[k]))}"/><text class="hlt" x="${W}" y="${F(Y(ys[k]) + dy)}" text-anchor="end">${txt}</text>`;
+    const dx = (k, txt, left) => `<line class="dx" x1="${F(X(0))}" x2="${F(X(xs[k]))}" y1="${F(Y(ys[k]))}" y2="${F(Y(ys[k]))}"/><text class="dxt" x="${F(X(xs[k]) + (left ? -6 : 7))}" y="${F(Y(ys[k]) + (left ? 4 : 16))}"${left ? ' text-anchor="end"' : ''}>${txt}</text>`;
+    const mk = ht(m.top, 'najwyżej ' + Math.round(m.hmax), -6) + ht(m.lo, 'łapanie ' + Math.round(m.hcat), 17) + (Math.abs(m.x1) >= 0.5 ? dx(m.i1, 'X1', true) : '') + (Math.abs(m.x2) >= 0.5 ? dx(m.i2, 'X2', false) : '');
+    return `<svg class="path lfp" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tor sztangi w fazach: ${mv.name}"><text class="axis" x="0" y="12">cm</text>${g}` +
+      `<line class="plumb" x1="${F(X(0))}" x2="${F(X(0))}" y1="${pad - 8}" y2="${H - pad + 6}"/>${mk}${segs}${dots}</svg>`;
+  };
+  /** cały widok faz (panel i aplikacja): pasek ruchów, przy każdym ruchu tor, trzy karteczki, oś czasu i lista faz */
+  L.liftHTML = (res, lf) => {
+    if (!lf) return '';
+    const f = (q, k = 2) => q.toFixed(k).replace('.', ','), A = q => q.toFixed(1), t = res.t, ms = lf.moves;
+    const span = (i, j) => t[j] - t[i], T = span(ms[0].phases[0].a, ms[ms.length - 1].phases[ms[ms.length - 1].phases.length - 1].b);
+    let strip = '';
+    if (ms.length > 1) {
+      let x = 0, leg = []; const W = 1000, box = (d, cls, txt) => { const w = d / T * W; strip += `<rect class="${cls}" x="${A(x)}" y="0" width="${A(Math.max(w - 6, 4))}" height="12" rx="4"/>`; x += w; leg.push(`<span class="${cls}t">${txt} ${f(d, 1)} s</span>`); };
+      ms.forEach((m, i) => { const e = m.phases[m.phases.length - 1].b;
+        box(span(m.phases[0].a, e), 'lfm', (i + 1) + '. ' + m.name);
+        if (i < ms.length - 1) box(span(e, ms[i + 1].phases[0].a), 'lfw', 'pauza'); });
+      strip = `<svg class="lfs" viewBox="0 0 1000 12" preserveAspectRatio="none" role="img" aria-label="Ruchy w czasie">${strip}</svg><p class="lfsl">${leg.join(' · ')}</p>`;
+    }
+    const card = (m, i) => {
+      const a = m.phases[0].a, D = span(a, m.phases[m.phases.length - 1].b);
+      let x = 0; const bar = m.phases.map(p => { const w = p.dur / D * 1000, r = `<rect class="lf-${p.k}" x="${A(x)}" y="0" width="${A(Math.max(w - 4, 2))}" height="10"/>`; x += w; return r; }).join('');
+      const post = (b, s) => `<div class="lfpost"><b>${b}</b><span>${s}</span></div>`;
+      return `<section class="lfmv"><h3><em>${i + 1}</em>${m.name}</h3><div class="lfb">${L.liftSVG(res, m)}<div class="lfi">` +
+        `<div class="lfposts">${post(f(m.m.fix) + ' s', 'czas fiksacji')}${post(Math.round(m.m.hmax) + ' cm', 'wyniesienie')}${post(Math.round(m.m.drop) + ' cm', 'zejście · ' + Math.round(m.m.drop / Math.max(1, m.m.hmax) * 100) + '%')}</div>` +
+        `<svg class="lft" viewBox="0 0 1000 10" preserveAspectRatio="none" role="img" aria-label="Fazy w czasie">${bar}</svg><div class="lftl"><span>0 s</span><span>${f(D, 1)} s</span></div>` +
+        `<p class="lfd">od pionu: <b>X1 ${lf1(m.m.x1)}</b> · <b>X2 ${lf1(m.m.x2)}</b> · <b>pętla ${lf1(m.m.loop)} cm</b></p></div></div>` +
+        `<table class="lfl"><thead><tr><th>Faza</th><th>czas s</th><th>do cm</th><th>v max m/s</th></tr></thead><tbody>` +
+        m.phases.map((p, k) => `<tr><td><i class="lf-${p.k}"></i>${k + 1}. ${p.n}</td><td>${f(p.dur)}</td><td>${Math.round(p.h1)}</td><td>${f(p.vmax)}</td></tr>`).join('') + '</tbody></table></section>';
+    };
+    return `<div class="lift"><h3 class="lfh">${lf.title} · fazy</h3>${strip}<div class="lfw2">${ms.map(card).join('')}</div>` +
+      `<p class="lfn">Z samego toru talerza. Wysokości od startu ruchu${ms.some(m => m.kind === 'jerk') ? ' (bicie góry od barków)' : ''}, pion = linia startu, poziom na rysunku ×2. X1 do siebie, X2 od siebie, pętla = cofnięcie przy łapaniu. Czas fiksacji: od najwyższego punktu do zatrzymania w dole.</p></div>`;
+  };
+
   /* ---------- dyspozycja dnia: ankieta Hoopera, CMJ, prędkość na rozgrzewce ---------- */
   const nf = v => parseFloat(String(v === null || v === undefined ? '' : v).replace(',', '.'));
   L.mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN;
