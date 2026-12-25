@@ -161,6 +161,8 @@ Sekcja „Szkielet: kąt kolana i tułowia” pod odtwarzaczem, jak „Tor sztan
 - Podrzut = dwa ruchy (Zarzut, Bicie góry): nad nimi pasek `.lfs` ruchów i pauzy w czasie z podpisem `.lfsl`. Każdy ruch: kółko z numerem i nazwa (krój wyświetlacza), tor `svg.lfp` w kolorach faz (punkty z numerem fazy, linie „najwyżej” / „łapanie”, kreski X1 / X2 w `--bad`), trzy karteczki `.lfpost` (`--note`, lekko przekrzywione: czas fiksacji, wyniesienie, zejście), oś czasu faz `.lft`, „od pionu” i tabela faz `.lfl`.
 - Kolory faz tylko z tokenów: ugięcie `--k5`, ciągnięcie / wybicie `--k1`, wyprost / unoszenie `--accent`, wejście pod sztangę / w nożyce `--k4`, łapanie / ustalenie `--k6`, wstawanie / powrót `--k2`. Ten sam kolor = ta sama rola fazy w każdym boju.
 - Nazwy: zarzut = clean, bicie góry = jerk, podrzut = całość. Bez oceny w punktach.
+- Nazwy faz (26.12, za programem AWF Poznań, wybrał Damian): rwanie / zarzut = Ciąg, Poderwanie i przejście pod sztangę, Przyjęcie sztangi, Wstanie; bicie góry = Zamach, Wybicie, Unoszenie, Pozycja w nożycach, Pozycja końcowa, Powrót z nożyc.
+- Kolano ze szkieletu (panel, gdy szkielet filmu jest policzony): „Ciąg” dzieli się na Pierwszy ciąg `--k1`, Minięcie kolan `--k5`, Drugi ciąg `--k0`; pod osią czasu wykres `.kn` „Kąt kolana ze szkieletu” w tej samej skali czasu (linia `--ink`, kreski podziału `--k5` przerywane, 180° kropkami `--line`), podpisy w HTML pod wykresem (SVG jest rozciągnięte). Bez szkieletu albo bez ponownego ugięcia kolan = sam „Ciąg”.
 
 ## Raport z filmu (panel)
 

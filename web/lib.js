@@ -1201,11 +1201,29 @@
   /* ---------- fazy boju z toru sztangi (25.12.2026, docs/zmiany/2026-12-25-fazy-boju.md): tylko z toru talerza (m), model z grupy planu
    * (R = rwanie, P = zarzut i bicie góry, bez rozpoznawania ćwiczenia z filmu). Nazwy: zarzut = clean, bicie góry = jerk, podrzut = całość.
    * Odchylenia od pionu X1 / X2 / pętla jak w badaniach toru rwania (Garhammer; przegląd: PMC7552656). Czas fiksacji = od najwyższego
-   * punktu do zatrzymania sztangi w dole. 1. i 2. ciągnięcie (kolano) dopiero ze szkieletu. */
+   * punktu do zatrzymania sztangi w dole. Pierwszy i drugi ciąg tylko z kolanem ze szkieletu (kn, niżej). */
   L.LIFT = { pause: 0.6, still: 0.05, up: 0.1, pull: 1.0, lo: 0.8, top: 0.6, max: 4 };
   L.LIFT_PH = {
-    pull: [['ciag', 'Ciągnięcie'], ['wyprost', 'Wyprost i unoszenie'], ['pod', 'Wejście pod sztangę'], ['dol', 'Łapanie w przysiadzie'], ['wstan', 'Wstawanie']],
-    jerk: [['dip', 'Ugięcie (dip)'], ['ciag', 'Wybicie'], ['wyprost', 'Unoszenie'], ['pod', 'Wejście w nożyce'], ['dol', 'Ustalenie'], ['wstan', 'Powrót z nożyc']]
+    pull: [['ciag', 'Ciąg'], ['pod', 'Poderwanie i przejście pod sztangę'], ['dol', 'Przyjęcie sztangi'], ['wstan', 'Wstanie']],
+    jerk: [['dip', 'Zamach'], ['ciag', 'Wybicie'], ['wyprost', 'Unoszenie'], ['pod', 'Pozycja w nożycach'], ['dol', 'Pozycja końcowa'], ['wstan', 'Powrót z nożyc']],
+    knee: [['c1', 'Pierwszy ciąg'], ['tr', 'Minięcie kolan'], ['c2', 'Drugi ciąg']]
+  };
+  /* ciąg dzielony kątem kolana ze szkieletu (26.12, docs/zmiany/2026-12-25-fazy-kolano-nazwy.md): pierwszy wyprost kolan (wzrost ≥ rise° od startu),
+   * ponowne ugięcie (spadek ≥ dip°) = minięcie kolan, potem drugi ciąg do v max. Nazwy faz jak w programie AWF Poznań (podnoszenie ciężarów). */
+  L.LIFT_KNEE = { rise: 15, dip: 5, gap: 0.1, cover: 0.6 };
+  /** kąt kolana (°) w chwili filmu T z serii {t, v} (null = brak w ±gap s) */
+  const kneeAt = (kn, T) => { let b = -1; for (let i = 0; i < kn.t.length; i++) if (kn.v[i] !== null && kn.v[i] !== undefined && Math.abs(kn.t[i] - T) <= L.LIFT_KNEE.gap && (b < 0 || Math.abs(kn.t[i] - T) < Math.abs(kn.t[b] - T))) b = i; return b < 0 ? null : kn.v[b]; };
+  /** podział ciągu [a, b] (indeksy toru) wg kolana: {k1, k2, a1, a2} albo null (za mało punktów, bez wyprostu albo bez ugięcia) */
+  const kneeSplit = (res, kn, a, b) => {
+    const Z = L.LIFT_KNEE, t0 = +res.t0 || 0, ang = []; let ok = 0;
+    for (let k = a; k <= b; k++) { const q = kneeAt(kn, t0 + res.t[k]); ang.push(q); if (q !== null) ok++; }
+    if (b - a < 4 || ok < (b - a + 1) * Z.cover) return null;
+    let s0 = null, k1 = -1, k2 = -1;
+    for (let i = 0; i < ang.length; i++) { const q = ang[i]; if (q === null) continue; if (s0 === null) s0 = q;
+      if (k2 < 0) { if (k1 < 0 || q >= ang[k1]) k1 = i; else if (ang[k1] - q >= Z.dip && ang[k1] - s0 >= Z.rise) k2 = i; }
+      else if (q < ang[k2]) k2 = i; else if (q - ang[k2] >= Z.dip) break; }
+    if (k1 < 1 || k2 < 0 || k2 >= ang.length - 1) return null;
+    return { k1: a + k1, k2: a + k2, a1: ang[k1], a2: ang[k2] };
   };
   /** jeden ruch od indeksu s (start ruchu w górę) do end: {pk, top, lo, back, fin} albo null (bez szybkiego ciągu) */
   const liftOne = (t, y, v, s, end) => {
@@ -1221,8 +1239,9 @@
     let fin = up; while (fin < end && !(Math.abs(v[fin]) < 0.03 && y[fin] > y[lo] + 0.1)) fin++;
     return { pk, top, lo, back, fin };
   };
-  /** res z L.analyse, grp R/P → {title, moves: [{kind, name, base, phases: [{k, n, a, b, dur, h1, vmax}], m: {x1, x2, loop, hmax, hcat, drop, fix, i1, i2, top, lo}}]} albo null */
-  L.liftPhases = (res, grp) => {
+  /** res z L.analyse, grp R/P, kn (opcjonalnie) = kąt kolana ze szkieletu {t: [s filmu], v: [° albo null]}, res.t0 = start toru w filmie →
+   *  {title, moves: [{kind, name, base, phases: [{k, n, a, b, dur, h1, vmax}], m: {x1, x2, loop, hmax, hcat, drop, fix, i1, i2, top, lo}, knee?}]} albo null */
+  L.liftPhases = (res, grp, kn) => {
     if (!res || res.kind !== 'oly' || !res.reps.length || (grp !== 'R' && grp !== 'P')) return null;
     const { t, y, v, x } = res, n = y.length, Z = L.LIFT, moves = [];
     let s = res.reps[0].s, kind = 'pull';
@@ -1232,15 +1251,19 @@
       if (kind === 'jerk') { while (a < n - 1 && v[a] > -Z.still) a++; bot = a; while (bot < n - 1 && v[bot + 1] < 0) bot++; }
       else { while (a > 0 && v[a - 1] > Z.still) a--; base = a; bot = a; }
       const p = liftOne(t, y, v, bot, n - 1); if (!p) break;
-      const keys = L.LIFT_PH[kind], cuts = kind === 'jerk' ? [a, bot, p.pk, p.top, p.lo, p.back, p.fin] : [bot, p.pk, p.top, p.lo, p.back, p.fin];
+      const keys = L.LIFT_PH[kind], cuts = kind === 'jerk' ? [a, bot, p.pk, p.top, p.lo, p.back, p.fin] : [bot, p.pk, p.lo, p.back, p.fin];
       const xr = k => (x[k] - x[base]) * 100, hr = k => (y[k] - y[base]) * 100;
       let i1 = base; for (let k = base; k <= p.pk; k++) if (xr(k) < xr(i1)) i1 = k;
       let i2 = i1; for (let k = i1; k <= p.top; k++) if (xr(k) > xr(i2)) i2 = k;
-      const phases = keys.map(([k, nm], i) => { let vm = 0; for (let j = cuts[i]; j <= cuts[i + 1]; j++) vm = Math.max(vm, Math.abs(v[j]));
-        return { k, n: nm, a: cuts[i], b: cuts[i + 1], dur: t[cuts[i + 1]] - t[cuts[i]], h1: hr(cuts[i + 1]), vmax: vm }; });
+      const ph = (k, nm, a1, b1) => { let vm = 0; for (let j = a1; j <= b1; j++) vm = Math.max(vm, Math.abs(v[j]));
+        return { k, n: nm, a: a1, b: b1, dur: t[b1] - t[a1], h1: hr(b1), vmax: vm }; };
+      let phases = keys.map(([k, nm], i) => ph(k, nm, cuts[i], cuts[i + 1]));
+      const ks = kind === 'pull' && kn && kn.t && kn.v ? kneeSplit(res, kn, cuts[0], cuts[1]) : null;
+      if (ks) { const K = L.LIFT_PH.knee; phases = [ph(K[0][0], K[0][1], cuts[0], ks.k1), ph(K[1][0], K[1][1], ks.k1, ks.k2), ph(K[2][0], K[2][1], ks.k2, cuts[1])].concat(phases.slice(1)); }
       const hmax = hr(p.top), hcat = hr(p.lo);
       moves.push({ kind, name: kind === 'jerk' ? 'Bicie góry' : grp === 'R' ? 'Rwanie' : 'Zarzut', base, phases,
-        m: { x1: xr(i1), x2: xr(i2) - xr(i1), loop: xr(p.lo) - xr(i2), hmax, hcat, drop: hmax - hcat, fix: t[p.lo] - t[p.top], i1, i2, top: p.top, lo: p.lo } });
+        m: { x1: xr(i1), x2: xr(i2) - xr(i1), loop: xr(p.lo) - xr(i2), hmax, hcat, drop: hmax - hcat, fix: t[p.lo] - t[p.top], i1, i2, top: p.top, lo: p.lo },
+        knee: ks ? Object.assign(ks, { pts: Array.from({ length: cuts[cuts.length - 1] - cuts[0] + 1 }, (_, j) => [cuts[0] + j, kneeAt(kn, (+res.t0 || 0) + t[cuts[0] + j])]) }) : null });
       // następny ruch: po bezruchu ≥ 0,6 s; wysoko (na barkach) = bicie góry, przy starcie = kolejny ciąg
       let k = p.fin; while (k < n - 1 && Math.abs(v[k]) < Z.still) k++;
       if (k >= n - 2 || t[k] - t[p.fin] < Z.pause) break;
@@ -1280,6 +1303,14 @@
   L.liftHTML = (res, lf) => {
     if (!lf) return '';
     const f = (q, k = 2) => q.toFixed(k).replace('.', ','), A = q => q.toFixed(1), t = res.t, ms = lf.moves;
+    // kąt kolana pod osią czasu (ta sama skala czasu); podpisy w HTML, bo SVG jest rozciągnięte (preserveAspectRatio none)
+    const kneeHTML = (m, a, D) => { const K = m.knee; if (!K) return '';
+      const X = k => (t[k] - t[a]) / D * 1000, Y = q => 70 - (Math.max(40, Math.min(190, q)) - 40) / 150 * 64; let d = '', pen = false;
+      K.pts.forEach(([k, q]) => { if (q === null) { pen = false; return; } d += (pen ? 'L' : 'M') + A(X(k)) + ',' + A(Y(q)); pen = true; });
+      const mk = k => `<line class="kn-m" x1="${A(X(k))}" x2="${A(X(k))}" y1="2" y2="72"/>`;
+      return `<div class="kn"><p class="kn-h">Kąt kolana ze szkieletu</p><svg class="kn-s" viewBox="0 0 1000 74" preserveAspectRatio="none" role="img" aria-label="Kąt kolana w czasie">` +
+        `<line class="kn-g" x1="0" x2="1000" y1="${A(Y(180))}" y2="${A(Y(180))}"/>${mk(K.k1)}${mk(K.k2)}<path class="kn-l" d="${d}"/></svg>` +
+        `<div class="lftl"><span>wyprost ${Math.round(K.a1)}° → ugięcie ${Math.round(K.a2)}°</span><span>minięcie kolan ${f(t[K.k2] - t[K.k1])} s</span></div></div>`; };
     const span = (i, j) => t[j] - t[i], T = span(ms[0].phases[0].a, ms[ms.length - 1].phases[ms[ms.length - 1].phases.length - 1].b);
     let strip = '';
     if (ms.length > 1) {
@@ -1295,13 +1326,13 @@
       const post = (b, s) => `<div class="lfpost"><b>${b}</b><span>${s}</span></div>`;
       return `<section class="lfmv"><h3><em>${i + 1}</em>${m.name}</h3><div class="lfb">${L.liftSVG(res, m)}<div class="lfi">` +
         `<div class="lfposts">${post(f(m.m.fix) + ' s', 'czas fiksacji')}${post(Math.round(m.m.hmax) + ' cm', 'wyniesienie')}${post(Math.round(m.m.drop) + ' cm', 'zejście · ' + Math.round(m.m.drop / Math.max(1, m.m.hmax) * 100) + '%')}</div>` +
-        `<svg class="lft" viewBox="0 0 1000 10" preserveAspectRatio="none" role="img" aria-label="Fazy w czasie">${bar}</svg><div class="lftl"><span>0 s</span><span>${f(D, 1)} s</span></div>` +
+        `<svg class="lft" viewBox="0 0 1000 10" preserveAspectRatio="none" role="img" aria-label="Fazy w czasie">${bar}</svg><div class="lftl"><span>0 s</span><span>${f(D, 1)} s</span></div>` + kneeHTML(m, a, D) +
         `<p class="lfd">od pionu: <b>X1 ${lf1(m.m.x1)}</b> · <b>X2 ${lf1(m.m.x2)}</b> · <b>pętla ${lf1(m.m.loop)} cm</b></p></div></div>` +
         `<table class="lfl"><thead><tr><th>Faza</th><th>czas s</th><th>do cm</th><th>v max m/s</th></tr></thead><tbody>` +
         m.phases.map((p, k) => `<tr><td><i class="lf-${p.k}"></i>${k + 1}. ${p.n}</td><td>${f(p.dur)}</td><td>${Math.round(p.h1)}</td><td>${f(p.vmax)}</td></tr>`).join('') + '</tbody></table></section>';
     };
     return `<div class="lift"><h3 class="lfh">${lf.title} · fazy</h3>${strip}<div class="lfw2">${ms.map(card).join('')}</div>` +
-      `<p class="lfn">Z samego toru talerza. Wysokości od startu ruchu${ms.some(m => m.kind === 'jerk') ? ' (bicie góry od barków)' : ''}, pion = linia startu, poziom na rysunku ×2. X1 do siebie, X2 od siebie, pętla = cofnięcie przy łapaniu. Czas fiksacji: od najwyższego punktu do zatrzymania w dole.</p></div>`;
+      `<p class="lfn">${ms.some(m => m.knee) ? 'Tor talerza i kąt kolana ze szkieletu (film z boku, przybliżenie).' : 'Z samego toru talerza.'} Wysokości od startu ruchu${ms.some(m => m.kind === 'jerk') ? ' (bicie góry od barków)' : ''}, pion = linia startu, poziom na rysunku ×2. X1 do siebie, X2 od siebie, pętla = cofnięcie przy łapaniu. Czas fiksacji: od najwyższego punktu do zatrzymania w dole.</p></div>`;
   };
 
   /* ---------- dyspozycja dnia: ankieta Hoopera, CMJ, prędkość na rozgrzewce ---------- */
