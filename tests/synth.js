@@ -43,7 +43,23 @@ function squatAt(T) {
   }
   return { x: 0, y: 0 };
 }
-module.exports = { squat: () => sample(squatAt, 9.5), SQ_DOWN, SQ_DRIFT, SQ_ROM,
+/** dowolny punkt w px filmu (17.12.2026): ściąganie drążka wyciągu, 6 powtórzeń; uchwyt w dół o 200 px (y obrazu rośnie w dół),
+ *  ruch w dół (koncentryka) coraz wolniej, pauza 0,4 s, powrót 2,5 s, pauza 0,6 s; ang = kierunek ruchu (90° = pion, 0° = poziom) */
+const PD_CON = [0.9, 1.0, 1.0, 1.1, 1.3, 1.5], PD_HOLD = 0.4, PD_ECC = 2.5, PD_REST = 0.6;
+function pulldownAt(T, ang = 90) {
+  const c = Math.cos(ang * Math.PI / 180), s = Math.sin(ang * Math.PI / 180), at = d => ({ x: 640 + 200 * d * c, y: 300 + 200 * d * s });
+  let t = T - 0.5; if (t < 0) return at(0);
+  for (const con of PD_CON) {
+    if (t < con) return at(ss(t / con)); t -= con;
+    if (t < PD_HOLD) return at(1); t -= PD_HOLD;
+    if (t < PD_ECC) return at(1 - ss(t / PD_ECC)); t -= PD_ECC;
+    if (t < PD_REST) return at(0); t -= PD_REST;
+  }
+  return at(0);
+}
+const pxNoise = k => Math.sin(k * 1.7) * 0.8;
+const pulldown = (ang = 90) => Array.from({ length: 30 * 30 + 1 }, (_, k) => { const p = pulldownAt(k / 30, ang); return { t: k / 30, x: p.x + pxNoise(k), y: p.y + pxNoise(k + 5) }; });
+module.exports = { pulldown, pulldownAt, PD_CON, PD_HOLD, PD_ECC, PD_REST, squat: () => sample(squatAt, 9.5), SQ_DOWN, SQ_DRIFT, SQ_ROM,
   snatchAt, strengthAt, sample, trueVmax, UP, ROM,
   snatch: () => sample(snatchAt, 3.1), strength: () => sample(strengthAt, 0.3 + UP.reduce((s, u) => s + u + HOLD + DOWN + HOLD, 0))
 };

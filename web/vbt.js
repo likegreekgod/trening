@@ -6,6 +6,7 @@
  * src: { w, h, t0, t1, draw(ctx, t, W, H) → Promise } – klatka z chwili t narysowana na ctx (film albo obraz testowy)
  * c0: środek talerza, r0: promień [px filmu] (przy elipsie krótsza półoś); talerz 450 mm kalibruje skalę.
  * o (opcjonalnie, z TL.plateView): {mpp: metry na piksel z dłuższej osi, fix: mnożnik przód–tył przy kamerze z ukosa}.
+ * o.rel (dowolny punkt zamiast talerza, 17.12.2026): bez skali, wynik w px filmu, bez TL.trackEnd (progi w metrach); koniec: zgubiony, kadr, czas.
  * Wynik: [{t, x, y}] w metrach, y w górę, względem pierwszej klatki; pts.raw = [[x, y]] w px filmu (rysunek toru),
  * pts.end = powód końca: 'drop' (upuszczenie, odcięte, TL.trackEnd), 'still' (sztanga stoi), 'lost' (talerz zgubiony),
  * 'edge' (wyszedł z kadru), 'time' (koniec filmu albo 20 s), 'stop' (przerwane).
@@ -17,8 +18,8 @@ async function track(src, c0, r0, onProg, abort, o){
   const th = Math.max(8, Math.round(rw * 0.75)), sr = Math.max(8, Math.round(rw * 0.7)), side = 2 * th + 1;
   const grey = img => { const d = img.data, g = new Float32Array(img.width * img.height); for (let i = 0, j = 0; i < d.length; i += 4, j++) g[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; return g; };
   let cx = c0.x * k, cy = c0.y * k, tpl = null, end = 'time', ref = 0, nref = 0, bad = 0;
-  const pts = [], dt = 1 / 30, mpp = (o && o.mpp) || TL.PLATE_M / (2 * r0), fix = (o && o.fix) || 1, nsmp = Math.pow(Math.ceil(side / 2), 2);
-  const metres = q => ({ t: q.t - pts[0].t, x: (q.x - pts[0].x) * mpp * fix, y: -(q.y - pts[0].y) * mpp });
+  const pts = [], dt = 1 / 30, mpp = (o && o.mpp) || TL.PLATE_M / (2 * r0), fix = (o && o.fix) || 1, rel = !!(o && o.rel), nsmp = Math.pow(Math.ceil(side / 2), 2);
+  const metres = q => rel ? { t: q.t - pts[0].t, x: q.x - pts[0].x, y: -(q.y - pts[0].y) } : ({ t: q.t - pts[0].t, x: (q.x - pts[0].x) * mpp * fix, y: -(q.y - pts[0].y) * mpp });
   for (let t = src.t0; t <= src.t1 + 1e-6; t += dt) {
     if (abort && abort.stop) { end = 'stop'; break; }
     await src.draw(wx, t, W, H);
@@ -57,14 +58,14 @@ async function track(src, c0, r0, onProg, abort, o){
       for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) { const z = j * side + i; tpl[z] = 0.85 * tpl[z] + 0.15 * g[(oy + j) * rg + ox + i]; }
     pts.push({ t, x: cx / k, y: cy / k });
     if (onProg) onProg((t - src.t0) / (src.t1 - src.t0), cx / k, cy / k);
-    const fin = TL.trackEnd(pts.map(metres));                                    // upuszczenie albo koniec serii: dalej nie śledzimy
+    const fin = rel ? null : TL.trackEnd(pts.map(metres));                                    // upuszczenie albo koniec serii: dalej nie śledzimy
     if (fin) { pts.splice(fin.at); end = fin.why; break; }
   }
   if (!pts.length) return Object.assign([], { end, raw: [] });
   return Object.assign(pts.map(metres), { end, raw: pts.map(q => [q.x, q.y]) });
 }
-/** film jako źródło klatek: przewinięcie do t i rysunek; analiza najwyżej 20 s od wybranego startu */
-const videoSource = v => ({ w: v.videoWidth, h: v.videoHeight, t0: v.currentTime, t1: Math.min(v.duration, v.currentTime + 20),
+/** film jako źródło klatek: przewinięcie do t i rysunek; analiza najwyżej 20 s od wybranego startu (dowolny punkt: maxS = 60, cała seria) */
+const videoSource = (v, maxS) => ({ w: v.videoWidth, h: v.videoHeight, t0: v.currentTime, t1: Math.min(v.duration, v.currentTime + (maxS || 20)),
   draw: (ctx, t, W, H) => new Promise(res => {
     let ok = false;
     const done = () => { if (ok) return; ok = true; v.removeEventListener('seeked', done); ctx.drawImage(v, 0, 0, W, H); res(); };
@@ -154,4 +155,25 @@ function trackEndTxt(pts){
   const why = { drop: 'koniec przy upuszczeniu sztangi (spadanie odcięte)', still: 'koniec, gdy sztanga stanęła', lost: 'talerz zgubiony po ' + s(t) + ' s, tor do tej chwili',
     edge: 'talerz wyszedł z kadru', time: 'do końca filmu', stop: 'przerwane' }[pts.end] || '';
   return 'Gotowe: ' + pts.length + ' klatek' + (pts.skip ? ', start ruchu po ' + s(pts.skip) + ' s' : '') + (why ? ', ' + why : '') + '.';
+}
+/* ---------- dowolny punkt zamiast talerza (17.12.2026, szkic): uchwyt, hantla, dłoń; bez skali, liczy TL.pointReps ----------
+ * Wspólne dla aplikacji (vbtStage) i panelu. Punkt w px filmu {x, y, r}: r = połowa śledzonego kwadratu (3,5% krótszego boku kadru). */
+const POINT_R = (w, h) => Math.max(12, Math.round(0.035 * Math.min(w, h)));
+/** rysunek punktu: kwadrat śledzonego fragmentu i krzyżyk w środku */
+function pointDraw(cx, p, ds, col){
+  if (!p) return;
+  const X = p.x * ds, Y = p.y * ds, R = p.r * ds;
+  cx.save(); cx.strokeStyle = col; cx.lineWidth = 2; cx.strokeRect(X - R, Y - R, 2 * R, 2 * R);
+  cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(X - R * 0.5, Y); cx.lineTo(X + R * 0.5, Y); cx.moveTo(X, Y - R * 0.5); cx.lineTo(X, Y + R * 0.5); cx.stroke();
+  cx.restore();
+}
+/** dotknięcie = punkt, przeciągnięcie = przesunięcie; o = {video, ds, busy, on: () => czy tryb punktu, get, set(p)} */
+function pointBind(cv, o){
+  let drag = null;
+  const at = ev => { const b = cv.getBoundingClientRect(), d = o.ds(); return { x: (ev.clientX - b.left) * cv.width / b.width / d, y: (ev.clientY - b.top) * cv.height / b.height / d }; };
+  cv.addEventListener('pointerdown', ev => { if (!o.on() || o.busy() || !o.video.videoWidth) return; drag = at(ev); try { cv.setPointerCapture(ev.pointerId); } catch (err) {} });
+  cv.addEventListener('pointermove', ev => { if (!drag || !o.on()) return; const p = at(ev); o.set({ x: p.x, y: p.y, r: POINT_R(o.video.videoWidth, o.video.videoHeight) }); });
+  const up = ev => { if (!drag || !o.on()) return; drag = null; const p = at(ev); o.set({ x: p.x, y: p.y, r: POINT_R(o.video.videoWidth, o.video.videoHeight) }); };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', () => { drag = null; });
 }
