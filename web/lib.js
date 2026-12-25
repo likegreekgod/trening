@@ -975,6 +975,143 @@
   };
   /** raport jako tekst (szkic AI, wnioski trenera): „Zejście (s): 1,9 · 1,7 → Za szybko (plan 3 s…)” */
   L.filmReportTxt = rep => !rep ? '' : rep.checks.filter(c => c.k !== 'szk').map(c => c.name + ': ' + c.vals.map(v => v === null ? '–' : String(v).replace('.', ',')).join(' · ') + ' → ' + c.word + ' (' + c.why + ')').join('\n');
+  /* ---------- talerz z jednego dotknięcia i koniec toru (15.12.2026, docs/zmiany/2026-12-15-tor-talerz-elipsa.md) ----------
+   * Talerz na filmie z ukosa to elipsa: dłuższa oś = 450 mm (skala), krótsza ÷ dłuższa = cos kąta kamery.
+   * Elipsa: promienie z dotkniętego punktu, krawędzie na każdym promieniu, RANSAC + dopasowanie stożkowej najmniejszymi
+   * kwadratami z warunkiem A + C = 1 (bez bibliotek; ta sama idea co Fitzgibbon i in. 1999, „Direct least square fitting of ellipses”). */
+  /** stożkowa A x² + B xy + C y² + D x + E y + F = 0 z punktów [[x, y], …] (A + C = 1) → elipsa {cx, cy, a, b, ang} (a ≥ b, ang w rad) albo null */
+  L.ellipseFit = P => {
+    if (!P || P.length < 5) return null;
+    const mx = P.reduce((s, p) => s + p[0], 0) / P.length, my = P.reduce((s, p) => s + p[1], 0) / P.length;
+    const N = Array.from({ length: 5 }, () => new Array(6).fill(0));
+    P.forEach(p => { const x = p[0] - mx, y = p[1] - my, r = [x * x - y * y, x * y, x, y, 1], z = -y * y;
+      for (let i = 0; i < 5; i++) { for (let j = 0; j < 5; j++) N[i][j] += r[i] * r[j]; N[i][5] += r[i] * z; } });
+    for (let c = 0; c < 5; c++) {                                                  // eliminacja Gaussa z wyborem elementu
+      let m = c; for (let r = c + 1; r < 5; r++) if (Math.abs(N[r][c]) > Math.abs(N[m][c])) m = r;
+      if (Math.abs(N[m][c]) < 1e-12) return null;
+      [N[c], N[m]] = [N[m], N[c]];
+      for (let r = 0; r < 5; r++) if (r !== c) { const f = N[r][c] / N[c][c]; for (let k = c; k < 6; k++) N[r][k] -= f * N[c][k]; }
+    }
+    const [A, B, D, E, F] = N.map((r, i) => r[5] / r[i]), C = 1 - A, det = 4 * A * C - B * B;
+    if (!(det > 0)) return null;
+    const x0 = (B * E - 2 * C * D) / det, y0 = (B * D - 2 * A * E) / det;
+    const F0 = A * x0 * x0 + B * x0 * y0 + C * y0 * y0 + D * x0 + E * y0 + F;
+    const s = Math.sqrt((A - C) * (A - C) + B * B), l1 = (A + C - s) / 2, l2 = (A + C + s) / 2;   // l1 ≤ l2
+    if (!(-F0 / l1 > 0 && -F0 / l2 > 0)) return null;
+    const a = Math.sqrt(-F0 / l1), b = Math.sqrt(-F0 / l2);
+    const ang = Math.abs(B) < 1e-12 ? (A <= C ? 0 : Math.PI / 2) : Math.atan2(l1 - A, B / 2);   // kierunek dłuższej osi
+    return { cx: x0 + mx, cy: y0 + my, a, b, ang };
+  };
+  /** odległość punktu od elipsy (w przybliżeniu, px): promień punktu wobec promienia elipsy w tym kierunku */
+  L.ellipseDist = (e, x, y) => {
+    const dx = x - e.cx, dy = y - e.cy, c = Math.cos(e.ang), s = Math.sin(e.ang), u = dx * c + dy * s, v = -dx * s + dy * c, r = Math.hypot(u, v);
+    if (!r) return Math.min(e.a, e.b);
+    const re = 1 / Math.sqrt((u / r) * (u / r) / (e.a * e.a) + (v / r) * (v / r) / (e.b * e.b));
+    return Math.abs(r - re);
+  };
+  /** punkty na elipsie (do rysowania i testów) */
+  L.ellipsePts = (e, n) => Array.from({ length: n }, (_, i) => { const t = 2 * Math.PI * i / n, c = Math.cos(e.ang), s = Math.sin(e.ang), u = e.a * Math.cos(t), v = e.b * Math.sin(t);
+    return [e.cx + u * c - v * s, e.cy + u * s + v * c]; });
+  L.PLATE_RAYS = 48;
+  /**
+   * talerz z jednego dotknięcia: g = jasność (Float32Array w × h), (px, py) = dotknięty środek talerza (z zapasem 40% krótszej półosi), rmax = największy promień [px].
+   * Wynik {cx, cy, a, b, ang, fit: udział promieni zgodnych z elipsą} albo null. Ten sam wynik przy tym samym obrazie (stałe losowanie).
+   */
+  L.plateFind = (g, w, h, px, py, rmax) => {
+    const at = (x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= w || y >= h ? null : g[y * w + x]; };
+    const rays = [], NR = L.PLATE_RAYS, rmin = Math.max(4, Math.round(0.04 * Math.min(w, h)));   // talerz mniejszy niż 4% kadru = piasta albo napis
+    for (let k = 0; k < NR; k++) {
+      const an = 2 * Math.PI * k / NR, c = Math.cos(an), s = Math.sin(an), I = [];
+      for (let r = 0; r <= rmax; r++) { const v = at(px + c * r, py + s * r); if (v === null) break; I.push(v); }
+      const S = I.map((_, i) => (I[Math.max(0, i - 1)] + 2 * I[i] + I[Math.min(I.length - 1, i + 1)]) / 4), cand = [];
+      for (let r = Math.max(2, rmin); r < S.length - 2; r++) {
+        const d = Math.abs(S[r + 2] - S[r - 2]), dl = r >= 3 ? Math.abs(S[r + 1] - S[r - 3]) : 0, dr = r + 3 < S.length ? Math.abs(S[r + 3] - S[r - 1]) : 0;
+        if (d >= 14 && d >= dl && d >= dr) cand.push({ x: px + c * r, y: py + s * r, d, r });
+      }
+      cand.sort((p, q) => q.d - p.d); const keep = []; cand.forEach(q => { if (keep.length < 3 && keep.every(z => Math.abs(z.r - q.r) > 3)) keep.push(q); }); rays.push(keep);
+    }
+    const live = rays.map((c, i) => i).filter(i => rays[i].length);
+    if (live.length < 8) return null;
+    let seed = 12345; const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    const ok = e => !!e && e.b >= rmin && e.a <= rmax * 1.1 && e.b / e.a >= 0.3 && Math.hypot(px - e.cx, py - e.cy) <= 0.4 * e.b + 6;   // dotknięcie blisko środka
+    const support = e => { const tol = 1.5 + 0.04 * e.a, ins = []; rays.forEach(c => { const p = c.find(q => L.ellipseDist(e, q.x, q.y) <= tol); if (p) ins.push([p.x, p.y]); }); return ins; };
+    const hyps = [];
+    for (let it = 0; it < 3000; it++) {
+      const pick = new Set(); while (pick.size < 5) pick.add(live[rnd(live.length)]);
+      const P = [...pick].map(i => { const c = rays[i][rnd(rays[i].length)]; return [c.x, c.y]; });
+      const e = L.ellipseFit(P); if (!ok(e)) continue;
+      const ins = support(e); if (ins.length >= 8) hyps.push({ e, ins });
+    }
+    // kontrast na obwodzie (0–1): talerz odcina się od tła dookoła, przypadkowa elipsa z krawędzi tła tylko miejscami
+    const edge = (e, wq) => { let n = 0; const c = Math.cos(e.ang), s = Math.sin(e.ang), q = Math.max(2, (wq || 0.08) * e.b);
+      for (let i = 0; i < 72; i++) { const t = 2 * Math.PI * i / 72, u = Math.cos(t), v = Math.sin(t);
+        const rr = 1 / Math.sqrt(u * u / (e.a * e.a) + v * v / (e.b * e.b)), pt = k => [e.cx + (u * c - v * s) * k, e.cy + (u * s + v * c) * k];
+        const [xi, yi] = pt(rr - q), [xo, yo] = pt(rr + q), a = at(xi, yi), b = at(xo, yo);
+        if (a !== null && b !== null) n += Math.min(60, Math.abs(a - b)); }
+      return n / 72 / 60; };
+    // ziarna: okręgi wokół dotknięcia z najczęstszych odległości krawędzi + najlepsze elipsy z losowania, potem wspinaczka po kontraście
+    const bins = {}; rays.forEach(c => c.forEach(q => { const k = Math.round(q.r / 4); bins[k] = (bins[k] || 0) + 1; }));
+    const seeds = Object.keys(bins).sort((p, q) => bins[q] - bins[p]).slice(0, 5).map(k => ({ cx: px, cy: py, a: k * 4, b: k * 4 * 0.98, ang: 0 }))
+      .concat(hyps.sort((p, q) => q.ins.length - p.ins.length).slice(0, 10).map(q => q.e)).filter(ok);
+    const climb = (e0, wq) => { let e = Object.assign({}, e0), f = edge(e, wq), st = [0.15 * e.b, 0.15 * e.b, 0.15 * e.b, 0.15 * e.b, 0.2];
+      const keys = ['cx', 'cy', 'a', 'b', 'ang'];
+      for (let it = 0; it < 60 && st[0] > 0.4; it++) {
+        let moved = false;
+        keys.forEach((k, i) => [1, -1].forEach(sg => { const n = Object.assign({}, e); n[k] += sg * st[i];
+          if (n.a < n.b) { const z = n.a; n.a = n.b; n.b = z; n.ang += Math.PI / 2; }
+          if (!ok(n)) return; const fn = edge(n, wq); if (fn > f + 1e-4) { e = n; f = fn; moved = true; } }));
+        if (!moved) st = st.map(v => v / 2);
+      }
+      return { e, c: f }; };
+    const sol = seeds.map(e => climb(climb(e, 0.25).e)).map(q => ({ e: q.e, c: edge(q.e) }));
+    if (!sol.length) return null;
+    const best = Math.max(...sol.map(q => q.c));
+    if (best < 0.3) return null;
+    // brzeg talerza = największa elipsa z prawie najlepszym kontrastem (piasta i napisy dają mniejsze elipsy w środku)
+    const e = sol.filter(q => q.c >= best - 0.08).sort((p, q) => q.e.a * q.e.b - p.e.a * p.e.b)[0];
+    e.e.ang = ((e.e.ang % Math.PI) + Math.PI) % Math.PI;
+    return Object.assign({}, e.e, { fit: Math.round(e.c * 100) / 100 });
+  };
+  L.inEllipse = (e, x, y) => { const dx = x - e.cx, dy = y - e.cy, c = Math.cos(e.ang), s = Math.sin(e.ang), u = dx * c + dy * s, v = -dx * s + dy * c;
+    return u * u / (e.a * e.a) + v * v / (e.b * e.b) <= 1; };
+  /** skala i kąt kamery z elipsy talerza: mpp = metry na piksel (dłuższa oś = 450 mm), cos = b / a, deg = kąt od widoku z boku;
+   *  przód–tył dzielimy przez cos od 20° do 60°: poniżej błąd dopasowania (±1 px) daje pozorne 10–15°, powyżej szum ×2 i więcej (ostrzeżenie) */
+  L.plateView = e => {
+    const cos = Math.min(1, e.b / e.a), deg = Math.round(Math.acos(cos) * 180 / Math.PI);
+    return { mpp: L.PLATE_M / (2 * e.a), cos, deg, fix: deg >= 20 && deg <= 60 ? 1 / cos : 1, warn: deg > 60 };
+  };
+  /**
+   * koniec toru w trakcie śledzenia: pts jak z track (t, x, y w m, y w górę), sprawdzane co klatkę.
+   * 'drop' = sztanga leci w dół szybciej niż 2 m/s z przyspieszeniem bliskim swobodnego spadku po ruchu w górę ≥ 30 cm
+   * (upuszczenie; wejście pod sztangę w rwaniu jest wolniejsze); wynik {why, at: indeks pierwszej klatki do odcięcia} albo null.
+   * 'still' = po ruchu ≥ 15 cm sztanga stoi 1,5 s (koniec serii).
+   */
+  L.TRACK_END = { drop: -2, acc: -6, up: 0.3, still: 1.5, band: 0.015 };
+  L.trackEnd = pts => {
+    const n = pts.length, T = L.TRACK_END; if (n < 8) return null;
+    const ys = pts.map(p => p.y), lo0 = Math.min(...ys), y = L.smooth(ys, 3);
+    const v = i => (y[i] - y[i - 2]) / (pts[i].t - pts[i - 2].t), k = n - 1, q = k - 1;   // ostatnia klatka bez pełnego wygładzenia
+    const hiBefore = Math.max(...y.slice(0, k - 4));
+    if (hiBefore - lo0 >= T.up && v(q) <= T.drop && v(q - 1) <= T.drop * 0.6 && (v(q) - v(q - 3)) / (pts[q].t - pts[q - 3].t) <= T.acc) {
+      let s = q - 2; while (s > 2 && v(s) < -0.3) s--;
+      return { why: 'drop', at: s + 1 };
+    }
+    if (hiBefore - lo0 >= 0.15) {
+      let j = k; while (j > 0 && pts[k].t - pts[j].t < T.still) j--;
+      if (pts[k].t - pts[j].t >= T.still) { const w = ys.slice(j), xs = pts.slice(j).map(p => p.x);
+        if (Math.max(...w) - Math.min(...w) <= T.band && Math.max(...xs) - Math.min(...xs) <= T.band) return { why: 'still', at: j + Math.round((k - j) / 3) }; }
+    }
+    return null;
+  };
+  /** początek toru: pierwsza klatka ruchu (≥ 2 cm od startu) minus 0,2 s; wynik = punkty od tej chwili, x i y od nowa od zera */
+  L.trackTrim = pts => {
+    if (!pts || pts.length < 3) return pts || [];
+    const i = pts.findIndex(p => Math.hypot(p.x - pts[0].x, p.y - pts[0].y) >= 0.02);
+    if (i <= 0) { pts.skip = 0; return pts; }
+    let s = i; while (s > 0 && pts[i].t - pts[s - 1].t <= 0.2) s--;
+    const p0 = pts[s], out = pts.slice(s).map(p => ({ t: p.t - p0.t, x: p.x - p0.x, y: p.y - p0.y }));
+    out.end = pts.end; out.raw = pts.raw ? pts.raw.slice(s) : undefined; out.skip = Math.round(p0.t * 10) / 10; return out;
+  };
   /** rysunek ścieżki z punktów w cm (poziom ×2, żeby było widać odchylenie od pionu startu) */
   L.pathSVG = pts => {
     if (!pts || pts.length < 2) return '';

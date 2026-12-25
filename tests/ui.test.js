@@ -991,18 +991,23 @@ test('Okno kamery: „Film + ścieżka + VBT” na nagranym pliku → wynik, zap
     const dt = new DataTransfer(); dt.items.add(new File([new Blob(parts, { type: 'video/webm' })], 'rwanie.webm', { type: 'video/webm' }));
     const inp = document.querySelector('#cam-file'); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true }));
   }, { draw: DRAW_PLATE, pos: Array.from({ length: 61 }, (_, k) => { const q = SY.snatchAt(Math.max(0, k / 30 - 0.5)); return [180 + q.x * 133.3, 520 - q.y * 133.3]; }) });
-  await p.waitForFunction(() => /dotknij środka talerza/.test(document.querySelector('#vhint').textContent), null, { timeout: 15000 });
+  await p.waitForFunction(() => /dotknij talerza/.test(document.querySelector('#vhint').textContent), null, { timeout: 15000 });
   const box = await p.$eval('#vc', c => ({ k: c.getBoundingClientRect().width / c.width }));
-  await p.click('#vc', { position: { x: 180 * box.k, y: 520 * box.k } });
-  assert.match(await p.textContent('#vhint'), /krawędzi talerza/);
-  await p.click('#vc', { position: { x: 210 * box.k, y: 520 * box.k } });
-  assert.match(await p.textContent('#vhint'), /(59|60|61) px = 450 mm/);
+  // jedno dotknięcie blisko środka (nie w punkt): brzeg talerza (r = 30 px) znajduje się sam (15.12.2026)
+  await p.click('#vc', { position: { x: 188 * box.k, y: 514 * box.k } });
+  assert.match(await p.textContent('#vhint'), /Talerz (5[8-9]|6[0-3]) px = 450 mm · kamera z boku\. Nie pasuje\? Przeciągnij/);
+  // przeciągnięcie „+” przesuwa talerz (i z powrotem na miejsce)
+  const rc = await p.$eval('#vc', c => { const b = c.getBoundingClientRect(); return { x: b.left, y: b.top }; }), at = (x, y) => [rc.x + x * box.k, rc.y + y * box.k];
+  await p.mouse.move(...at(180, 520)); await p.mouse.down(); await p.mouse.move(...at(200, 520), { steps: 4 }); await p.mouse.up();
+  assert.match(await p.textContent('#vhint'), /Talerz \d+ px = 450 mm · kamera z boku\. Dotknij „Analizuj”/);
+  await p.mouse.move(...at(200, 520)); await p.mouse.down(); await p.mouse.move(...at(180, 520), { steps: 4 }); await p.mouse.up();
   await p.click('#vgo');
   await p.waitForSelector('#vsave', { timeout: 60000 });
   const m = await p.$$eval('.metric b', b => b.map(x => parseFloat(x.textContent.replace(',', '.'))));
   assert.ok(m[0] > 1.2 && m[0] < 3.2, 'v max ' + m[0]);                          // nagranie w czasie rzeczywistym: tylko rząd wielkości
   assert.ok(m[1] > 80 && m[1] < 112, 'uniesienie ' + m[1]);
   assert.ok(await p.$('#vres svg.path .trace'));
+  assert.match(await p.textContent('#vhint'), /^Gotowe: \d+ klatek, start ruchu po 0,\d s, /);   // 0,5 s bezruchu przycięte
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'vbt.png'), fullPage: false }); }
   await p.click('#vsave'); await p.waitForSelector('#sheet', { state: 'hidden', timeout: 15000 });
