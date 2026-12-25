@@ -288,6 +288,9 @@ test('tor: postęp prędkości i toru ćwiczenia (liczby dla Claude, tory tylko 
   assert.equal(b._ui.tory.length, 3); assert.equal(b._ui.oly, false);
   assert.match(tor(d, 'Rwanie').miara, /^v max/);
   assert.match(tor(d, 'Martwy ciąg').uwaga, /Brak analizy/);
+  // names z serwera (25.12): kilka zapisów nazwy = jedno ćwiczenie
+  const j = tor(Object.assign({}, d, { logs: d.logs.concat(Object.assign(L('2026-11-17', 1, 85, 0.5, 2), { cwiczenie: 'Back Squat' })), names: { 'back squat': 'Back Squat', 'przysiad tylny': 'Back Squat' } }), 'przysiad tylny');
+  assert.equal(j.cwiczenie, 'Back Squat'); assert.equal(j.serie.length, 4);
   const out = await run('tor', { id: 'Ania', cwiczenie: 'Przysiad tylny' }, async (fn, id) => { assert.equal(fn, 'trKlient'); assert.equal(id, 'ania'); return d; });
   assert.equal(out.serie.length, 3);
   assert.equal(TOOLS.find(t => t.name === 'tor')._meta.ui.resourceUri, UI_TOR);

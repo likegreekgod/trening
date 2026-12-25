@@ -65,7 +65,7 @@ const ms = (v, d) => { const x = parseFloat(tok(v)); return isFinite(x) ? x : d;
 // czyste funkcje z lib.js (testy: tests/lib.test.js)
 const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, filmBig, filmSize, filmTime, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, localDate,
   addDays, dayDiff, ddmm, weekday, monthShort, units, lightWeeks, blockInfo, unitStats,
-  RIR_OPTS, rirOfRpe, rpeOfRir, rirMin, plateZone, lastTop, exHistory, histBars, planEdit, restSec, fmtClock, plates, STEPS, stepPick, stepKg,
+  RIR_OPTS, rirOfRpe, rpeOfRir, rirMin, plateZone, lastTop, setNames, exHistory, histBars, planEdit, restSec, fmtClock, plates, STEPS, stepPick, stepKg,
   isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, loadKind, bandOf, loadKg, bwPlan, bwDefault, bwSwitch, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
@@ -952,6 +952,7 @@ function openPlates(ex){
 const DK = 'd_' + KEY;
 function useData(d){
   applyCfg(d.cfg);
+  setNames(d.names);                                              // wspólne nazwy ćwiczeń do historii i statystyk
   LN = {};
   DATA = d; PLAN = d.plan; LOGS = {}; SESS = {};
   if (!FXM) FXI = null;                                           // tryb skupienia: świeże dane (start z pamięci telefonu, potem serwer) wybierają krok od nowa, dopóki klient sam nie przeszedł dalej
@@ -3614,11 +3615,10 @@ function effTxt(ex, t){
 function openHist(ex){
   const logs = emomLogs(DATA && DATA.logs, PLAN, isEmom(ex)), dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 5, dates);
   if (!hist.length) return;
-  const nm = String(ex.name).trim().toLowerCase(), oly = isOly(ex), unit = timeUnit(ex.reps), kgT = v => typeof v === 'number' ? fmtKg(v) : esc(v);
+  const oly = isOly(ex), unit = timeUnit(ex.reps), kgT = v => typeof v === 'number' ? fmtKg(v) : esc(v);
   // punkty wykresu z całej wcześniejszej historii (rekord = lepszy od wszystkiego przed nim), pokazane ostatnie 5
-  const sets = doneSets(logs.filter(l => !(String(l.tydzien) === String(cur.week) && String(l.jednostka) === String(cur.day))), PLAN, dates)
-    .filter(s => s.name.trim().toLowerCase() === nm).map(s => Object.assign({}, s, { name: nm }));
-  const all = unit ? [] : strengthSeries(sets, nm, SIMPLE), ser = all.slice(-5), pr = {}; all.forEach(p => { if (p.pr) pr[p.date] = 1; });
+  const sets = doneSets(logs.filter(l => !(String(l.tydzien) === String(cur.week) && String(l.jednostka) === String(cur.day))), PLAN, dates);
+  const all = unit ? [] : strengthSeries(sets, ex.name, SIMPLE), ser = all.slice(-5), pr = {}; all.forEach(p => { if (p.pr) pr[p.date] = 1; });
   const rows = hist.map(u => `<div class="hx-r"><div><span>${pr[u.date] ? '<i class="key pr"></i> ' : ''}${u.date ? weekday(u.date) + ' ' + ddmm(u.date) : esc(u.day)}</span>
       <small>${u.runs.map(r => kgT(r.kg) + ' × ' + r.reps.map(esc).join(' · ')).join(' &nbsp; ')}${unit ? ' ' + unit : ''}</small></div>
       ${u.top ? `<b>${kgT(u.top.kg)}${typeof u.top.kg === 'number' ? ' kg' : ''} × ${esc(u.top.reps)}${unit ? ' ' + unit : ''}<br><i>${esc(effTxt(ex, u.top))}</i></b>` : '<b>–</b>'}</div>`).join('');
@@ -4835,9 +4835,8 @@ function tlDraw(steps, exs, done){
   const st = steps[FXI], ex = st ? byO(st.orders[0]) : null;
   let hx = '';
   if (ex && ex.name) {
-    const logs = emomLogs(DATA && DATA.logs, PLAN, isEmom(ex)), dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 3, dates), unit = timeUnit(ex.reps), nm = String(ex.name).trim().toLowerCase();
-    const all = unit ? [] : strengthSeries(doneSets(logs.filter(x => !(String(x.tydzien) === String(cur.week) && String(x.jednostka) === String(cur.day))), PLAN, dates)
-      .filter(x => x.name.trim().toLowerCase() === nm).map(x => Object.assign({}, x, { name: nm })), nm, SIMPLE);
+    const logs = emomLogs(DATA && DATA.logs, PLAN, isEmom(ex)), dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 3, dates), unit = timeUnit(ex.reps);
+    const all = unit ? [] : strengthSeries(doneSets(logs.filter(x => !(String(x.tydzien) === String(cur.week) && String(x.jednostka) === String(cur.day))), PLAN, dates), ex.name, SIMPLE);
     const best = all.reduce((m, x) => Math.max(m, x.v), 0);
     hx = `<section class="tr-c"><div class="tr-h">${esc(ex.name)} · ostatnio</div>` + (hist.length ? hist.map(u => `<div class="tr-r"><span>${u.date ? weekday(u.date) + ' ' + ddmm(u.date) : esc(u.day)}</span>
         <b>${u.runs.map(x => (typeof x.kg === 'number' ? fmtKg(x.kg) : esc(x.kg)) + ' × ' + x.reps.map(esc).join(' · ')).join(' · ')}${unit ? ' ' + unit : ''}</b>${u.top && effTxt(ex, u.top) ? `<small>najlepsza: ${esc(effTxt(ex, u.top))}</small>` : ''}</div>`).join('')

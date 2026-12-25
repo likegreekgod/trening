@@ -173,13 +173,13 @@ function agCiezar_(d, o) {
   const u = o.week !== undefined && o.day !== undefined ? units.find(x => Number(x.week) === Number(o.week) && String(x.day) === String(o.day)) : agNext_(units, done, o.today);
   if (!u) return agErr_('Nie ma takiej jednostki w planie.');
   const prevOf = (name, ex) => {
-    const key = exKey_(name), before = (d.logs || []).filter(l => exKey_(l.cwiczenie) === key && !(Number(l.tydzien) === Number(u.week) && String(l.jednostka) === String(u.day)) &&
+    const kn = n => exKey_(sameName_(d.names, n)), key = kn(name), before = (d.logs || []).filter(l => kn(l.cwiczenie) === key && !(Number(l.tydzien) === Number(u.week) && String(l.jednostka) === String(u.day)) &&
       /^\d+$/.test(String(l.seria)) && String(l.seria) !== '0' && (String(l.wykonane || '').toUpperCase() === 'TAK' || /FAIL/i.test(String(l.typ || ''))) &&
       (Number(l.tydzien) < Number(u.week) || String(l.data || '') < String(u.date || o.today)));
     if (!before.length) return null;
     const last = before.reduce((a, l) => (String(l.data) + '|' + String(l.tydzien).padStart(3, '0')) > a ? String(l.data) + '|' + String(l.tydzien).padStart(3, '0') : a, '');
     const sets = before.filter(l => String(l.data) + '|' + String(l.tydzien).padStart(3, '0') === last);
-    const pr = (d.plan || []).find(r => Number(r.week) === Number(sets[0].tydzien) && String(r.day) === String(sets[0].jednostka) && exKey_(r.name) === key) || ex;
+    const pr = (d.plan || []).find(r => Number(r.week) === Number(sets[0].tydzien) && String(r.day) === String(sets[0].jednostka) && kn(r.name) === key) || ex;
     return { sets: sets, rpeMax: pr.rpe === '' ? null : agNum_(pr.rpe), date: String(sets[0].data).slice(0, 10) };
   };
   const tired = /uwaga|zmęcz|zmecz/i.test(String(o.verdict || ''));

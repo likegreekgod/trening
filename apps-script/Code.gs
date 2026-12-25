@@ -250,13 +250,14 @@ function clientData_(client, t0) {
   const sessions = readRows_('Sesje', SES_HEADERS, client.id), logs = readRows_('Log', LOG_HEADERS, client.id); lap('log');
   logs.forEach(l => dxOf(l.cwiczenie));
   rows.forEach(r => r.swaps.forEach(dxOf));
+  const names = namesMap_(cwIx, logs, rows.map(r => r.name)); lap('nazwy');
   fillDates_(rows, sessions);
   return { cfg: { name: client.name, pain: client.pain, simple: client.simple, extra: client.extra,
       swap: client.swap, scale: client.scale, olyCeil: client.olyCeil, ceilKg: client.ceilKg === undefined ? null : client.ceilKg, own: client.own, edit: client.edit, body: !!client.body, cnRead: client.read || [] },
     plan: rows, removed: removed, logs: logs, sessions: sessions,
     readiness: readRows_('Dyspozycja', DYS_HEADERS, client.id), stan: readRows_('Stan', STAN_HEADERS, client.id), blockNotes: blockNotes_(tableOf_('Bloki'), client.id),
     cialo: client.body ? readRows_('Ciało', CIALO_HEADERS, client.id) : [],
-    parts: pm, ms: Object.assign(ms, { razem: Date.now() - t0 }) };
+    parts: pm, names: names, ms: Object.assign(ms, { razem: Date.now() - t0 }) };
 }
 
 /** Notatki trenera dla klienta z zakładki Bloki (kolumna „dla_klienta”; „wnioski” zostają u trenera): {blok → tekst}. */
@@ -1528,7 +1529,7 @@ function instalujWyzwalacze() {
 /** e: zdarzenie wyzwalacza czasowego (wtedy idzie też alert mailowy); z menu bez argumentu. */
 function podsumowanie(e) {
   const localDay = t => Utilities.formatDate(new Date(t), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-  const plan = tableOf_('Plan'), log = tableOf_('Log'), ses = tableOf_('Sesje');
+  const plan = tableOf_('Plan'), cw = tableOf_('Ćwiczenia'), log = canonLog_(tableOf_('Log'), cw), ses = tableOf_('Sesje');   // jedno ćwiczenie = jedna nazwa
   try { klSheet_(); } catch (err) { Logger.log('Klienci: ' + err); }   // nagłówki max_rwanie, max_podrzut, start
   const klienci = tableOf_('Klienci'), dys = tableOf_('Dyspozycja');
   const res = computeSummary_(plan, log, ses, klienci, { localDay, today: today_() });
@@ -1548,7 +1549,7 @@ function podsumowanie(e) {
   });
   writeTable_('Podsumowanie_cw', SUMX_HEADERS, res.exRows);
   writeTable_('Podsumowanie_OLY', OLY_HEADERS, res.olyRows);
-  writeTable_('Podsumowanie_partie', PART_HEADERS, computeParts_(plan, log, ses, tableOf_('Ćwiczenia'), { localDay }));
+  writeTable_('Podsumowanie_partie', PART_HEADERS, computeParts_(plan, log, ses, cw, { localDay }));
   PropertiesService.getScriptProperties().setProperty('PODSUM_AT', new Date().toISOString());   // panel trenera: „przeliczone o …”
   Logger.log('Podsumowanie: ' + res.rows.length + ' tygodni, ' + res.exRows.length + ' wierszy ćwiczeń.');
 }
@@ -2112,9 +2113,13 @@ const exStr_ = v => String(v === undefined || v === null ? '' : v);
 const exKey_ = v => exStr_(v).trim().replace(/\s+/g, ' ').toLowerCase();
 /** nazwa podstawowa: bez nawiasów i dopisków z planu */
 const exBase_ = v => exKey_(exStr_(v).replace(/\(.*?\)/g, ' ').replace(/\s[–-]\s*test\b.*$/i, '').replace(/\sz pauzą.*$/i, '').replace(/\s*,?\s*tempo\s.*$/i, '').replace(/1\s?¼/g, ' 1-1/4 '));
-/** słowa nazwy podstawowej: skróty rozwinięte, liczba pojedyncza, kolejność bez znaczenia */
+/** słowa nazwy podstawowej: skróty rozwinięte, liczba pojedyncza, kolejność bez znaczenia; w połączeniu „A + B” / „A & B” tylko w obrębie części
+ *  („Clean + Power Jerk” to nie „Power Clean & Jerk”) */
 function exTok_(v) {
-  return exBase_(v).replace(/(push|pull|chin|sit|step)-?up/g, '$1 up').replace(/[^a-z0-9ąćęłńóśźż ]/g, ' ').split(' ')
+  return exBase_(v).split(/\s(?:\+|&|and)\s/).map(exTokPart_).filter(Boolean).join(' + ');
+}
+function exTokPart_(v) {
+  return v.replace(/(push|pull|chin|sit|step)-?up/g, '$1 up').replace(/[^a-z0-9ąćęłńóśźż ]/g, ' ').split(' ')
     .map(w => EX_ABBR[w] || w).join(' ').split(' ').filter(w => w && EX_STOP.indexOf(w) < 0)
     .map(w => w.replace(/ies$/, 'y').replace(/s$/, '')).sort().join(' ');
 }
@@ -2184,6 +2189,45 @@ function exComplex_(ix, name) {
   const parts = raw.split(/\s\+\s/).map(p => p.trim()).filter(Boolean).map(p => ({ n: p, e: exFind_(ix, p) }));
   return { whole: null, complex: true, parts: parts, missing: parts.filter(p => !p.e).map(p => p.n) };
 }
+
+/* ---------- jedna historia mimo różnych nazw (25.12.2026) ----------
+ * „Rwanie”, „EMOM Snatch” i „Snatch” to w statystykach jedno ćwiczenie. Log zostaje bez zmian: nazwy łączy dopiero odczyt
+ * (getData.names w aplikacji i panelu, canonLog_ w podsumowaniach). Pokazywana jest nazwa z ostatniego treningu klienta.
+ */
+/** dopisek w nazwie, który zmienia ćwiczenie (pauza, deficyt, z kolan…): bez dokładnego aliasu taki wariant ma własną historię */
+const EX_VAR = /pauz|pause|podwyższ|deficyt|deficit|kolan|izometr|1\s?¼/i;
+const exExtra_ = n => (n.match(/\(.*?\)|\sz pauzą.*$|1\s?¼/gi) || []).join(' ');
+/** Czysta: klucz ćwiczenia do statystyk: pozycja z bazy, kompleks z części, a spoza bazy sama nazwa (bez „EMOM” z przodu). */
+function exSame_(ix, name) {
+  const n = emomName_(exStr_(name).trim().replace(/\s+/g, ' ')), k = exKey_(n), e = ix.k[k] || (EX_VAR.test(exExtra_(n)) ? null : exFind_(ix, n));
+  if (e) return exKey_(e.name);
+  return /\s\+\s/.test(n) && !/\([^)]*\s\+\s/.test(n) ? n.split(/\s\+\s/).map(p => exSame_(ix, p)).join(' + ') : k;
+}
+/**
+ * Czysta: {nazwa małymi literami → nazwa wspólna} tylko dla ćwiczeń zapisanych pod kilkoma nazwami. logs = wiersze Logu jednego klienta,
+ * names = nazwy z planu (gdy ćwiczenia nie ma jeszcze w Logu). Nazwa wspólna = z najnowszego treningu, bez „EMOM” z przodu.
+ */
+function namesMap_(ix, logs, names) {
+  const G = {}, seen = {}, out = {};
+  const add = (v, at) => {
+    const raw = exStr_(v).trim(); if (!raw) return;
+    const s = seen[raw] = seen[raw] || { g: exSame_(ix, raw) }, g = G[s.g] = G[s.g] || { at: '', name: '', raw: {} };
+    g.raw[raw] = 1; if (!g.name || at > g.at) { g.at = at; g.name = emomName_(raw); }
+  };
+  (logs || []).forEach(l => add(l.cwiczenie, dayStr_(l.data) || ''));
+  (names || []).forEach(n => add(n, ''));
+  Object.keys(G).forEach(k => { const g = G[k], r = Object.keys(g.raw); if (r.length > 1 || r[0] !== g.name) r.forEach(x => { out[x.toLowerCase()] = g.name; }); });
+  return out;
+}
+/** Czysta: kopia Logu wszystkich klientów z nazwami wspólnymi (podsumowania); wiersze bez zmian zostają te same. */
+function canonLog_(log, cwRows) {
+  const ix = exIndex_(cwRows), by = {}, id = l => String(l.klient).trim().toLowerCase();
+  (log || []).forEach(l => { (by[id(l)] = by[id(l)] || []).push(l); });
+  const M = {}; Object.keys(by).forEach(c => { M[c] = namesMap_(ix, by[c]); });
+  return (log || []).map(l => { const n = sameName_(M[id(l)], l.cwiczenie); return n === l.cwiczenie ? l : Object.assign({}, l, { cwiczenie: n }); });
+}
+/** nazwa wspólna wg mapy z namesMap_ (bez wpisu = ta sama nazwa) */
+const sameName_ = (map, n) => (map || {})[exStr_(n).trim().toLowerCase()] || n;
 
 /** Czysta funkcja: {found, infos: [{n, u}], parts, swaps, group, fx: [nazwy bez filmu]} dla nazwy z planu; kompleks „A + B” składa się z części (exComplex_), grupa z pierwszej składowej. */
 function exInfo_(ix, name) {

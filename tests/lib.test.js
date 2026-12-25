@@ -990,6 +990,19 @@ test('unitRecord: rekord w chwili zapisu – która seria i o ile, tylko ćwicze
   assert.deepEqual(L.unitRecord(d([S(1, 'Rwanie', 72, 1, { group: 'R', rpe: '' }), S(2, 'Rwanie', 75, 1, { group: 'R', fail: true })]), 'Rwanie'), { set: '1', v: 72, kg: 72, reps: 1, was: 70, oly: true });
 });
 
+test('setNames: „Ostatnio”, historia, siła, rekordy i kg do szablonu łączą nazwy z mapy serwera', () => {
+  const g = (tydzien, cwiczenie, kg) => ({ tydzien, jednostka: 'T1', nr_cw: 1, cwiczenie, seria: 1, kg, powt: 1, rpe: 8, wykonane: 'TAK', data: '2026-10-0' + tydzien, zapisano: '2026-10-0' + tydzien + 'T10:00:00Z' });
+  const logs = [g(1, 'Rwanie', 100), g(2, 'EMOM Snatch', 90), g(3, 'Snatch', 95)], plan = [1, 2, 3].map(week => ({ week, day: 'T1', order: 1, name: logs[week - 1].cwiczenie, prio: 'A', reps: '1', group: 'R' }));
+  const all = () => [L.records(L.doneSets(logs, plan)).map(r => [r.name, r.best, r.n]), L.exHistory(logs, 'Snatch', 9, 'T1').length, (L.lastTop(logs.slice(0, 2), 'Snatch', 9, 'T1') || {}).kg, L.histKg(logs.slice(0, 2), 'Snatch')];
+  try {
+    assert.deepEqual(all(), [[['EMOM Snatch', 90, 1], ['Rwanie', 100, 1], ['Snatch', 95, 1]], 1, undefined, '']);
+    L.setNames({ rwanie: 'Snatch', 'emom snatch': 'Snatch', snatch: 'Snatch' });
+    assert.deepEqual(all(), [[['Snatch', 100, 3]], 3, 90, 90]);
+    const now = { week: 9, day: 'T1', plan, logs, sets: [{ set: '1', name: 'Snatch', prio: 'A', group: 'R', kg: 98, reps: 1, rpe: 8 }] };
+    assert.equal(L.unitRecord(now, 'Snatch'), null, '98 kg to nie rekord, bo było „Rwanie” 100 kg');
+  } finally { L.setNames(null); }
+});
+
 test('exHistory: ostatnie jednostki z ćwiczeniem do okna „Historia”', () => {
   const G = (week, seria, kg, powt, x) => Object.assign({ tydzien: week, jednostka: 'T1', data: '2026-10-0' + week, zapisano: '2026-10-0' + week + 'T17:00:00Z', cwiczenie: 'Przysiad', seria, kg, powt, rpe: 8, wykonane: 'TAK', typ: '' }, x || {});
   const logs = [G(1, 'R1', 60, 5), G(1, 2, 100, 5), G(1, 1, 100, 5), G(1, 3, 105, 3, { rpe: 9 }), G(1, 4, 110, 1, { typ: 'FAIL' }), G(1, 'D1', 80, 8, { typ: 'DROP' }),

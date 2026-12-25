@@ -2668,6 +2668,7 @@ async function renderKlient(id, tab){
   }
   CUR = CK[id];
   const d = CUR, today = PUL.today, dates = sesDates(d);
+  TL.setNames(d.names);
   const sets = TL.doneSets(d.logs || [], d.plan || [], dates);
   const rd = (d.readiness || []).slice().sort((a, b) => String(a.data).localeCompare(String(b.data))).pop();
   let body = '';
@@ -3742,8 +3743,9 @@ function torBind(box, video, ex, res0, onRes){
 }
 /* ---------- postęp prędkości i toru ćwiczenia (Log: vbt_ms, wysokosc_cm, sciezka) ---------- */
 function wgProgress(d, e, x){
-  const name = e.name.toLowerCase(), oly = wgOly(e);
-  const rows = (d.logs || []).filter(l => sv(l.cwiczenie).toLowerCase() === name && nf(l.vbt_ms) > 0)
+  TL.setNames(d.names);
+  const name = TL.exKey(e.name), oly = wgOly(e);
+  const rows = (d.logs || []).filter(l => TL.exKey(l.cwiczenie) === name && nf(l.vbt_ms) > 0)
     .map(l => ({ l, date: sv(l.data).slice(0, 10) || sv(l.zapisano).slice(0, 10), kg: nf(l.kg) > 0 ? nf(l.kg) : null }))
     .sort((a, b) => a.date.localeCompare(b.date) || String(a.l.seria).localeCompare(String(b.l.seria)));
   const what = oly ? 'v max' : 'MCV';

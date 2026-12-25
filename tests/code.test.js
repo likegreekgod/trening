@@ -500,6 +500,27 @@ test('exFind_: dokładna nazwa, alias, nazwa podstawowa, te same słowa', () => 
   assert.deepEqual(['Clean', 'Jerk Dip', 'Power Jerk', 'Incline DB Press', '', null].map(f), Array(6).fill(null));   // podobne słowa to za mało
 });
 
+test('exFind_: „Clean + Power Jerk” to nie „Power Clean & Jerk” (te same słowa, inne ćwiczenie)', () => {
+  const ix = C.exIndex_([{ cwiczenie: 'Power Clean & Jerk', grupa: 'P' }, { cwiczenie: 'Clean', grupa: 'P' }, { cwiczenie: 'Power Jerk', grupa: 'P' }]), f = n => (C.exFind_(ix, n) || {}).name || null;
+  assert.equal(f('Clean + Power Jerk'), null);
+  assert.deepEqual(plain(C.exComplex_(ix, 'Clean + Power Jerk').parts.map(p => p.e.name)), ['Clean', 'Power Jerk']);
+  assert.deepEqual(['Power Clean + Jerk', 'power clean and jerk'].map(f), Array(2).fill('Power Clean & Jerk'));
+});
+
+test('namesMap_: jedna historia mimo różnych nazw, nazwa z ostatniego treningu, warianty osobno', () => {
+  const ix = C.exIndex_(CW), l = (cwiczenie, data, klient = 'anna') => ({ cwiczenie, data, klient });
+  const m = plain(C.namesMap_(ix, [l('Back Squat', '2026-10-01'), l('Przysiad tylny', '2026-11-01'), l('EMOM siad', '2026-10-05'), l('SL RDL', '2026-10-01'), l('Hang Clean + Jerk', '2026-10-01')], ['Back Squat (do skrzyni)']));
+  assert.deepEqual(m, { 'back squat': 'Przysiad tylny', 'przysiad tylny': 'Przysiad tylny', 'emom siad': 'Przysiad tylny', 'back squat (do skrzyni)': 'Przysiad tylny' });
+  // sam „EMOM …” traci przedrostek; nazwa spoza bazy różniąca się tylko wielkością liter to też jedno ćwiczenie
+  assert.deepEqual(plain(C.namesMap_(ix, [l('EMOM Front Squat', '2026-10-01'), l('Lu raises', '2026-10-01'), l('Lu Raises', '2026-10-02')])), { 'emom front squat': 'Front Squat', 'lu raises': 'Lu Raises' });
+  // pauza, z kolan, 1¼ bez aliasu = osobna historia
+  assert.deepEqual(plain(C.namesMap_(ix, ['Front Squat', 'Front Squat (pauza 2 s)', 'Front Squat z pauzą 3 s', 'Front Squat 1¼', 'Front Squat (z kolan)'].map(n => l(n, '2026-10-01')))), {});
+  // podsumowania: każdy klient ma własną mapę, a Log się nie zmienia
+  const log = [l('Back Squat', '2026-10-01'), l('siad', '2026-10-02'), l('Back Squat', '2026-10-02', 'bartek')];
+  assert.deepEqual(plain(C.canonLog_(log, CW).map(x => x.cwiczenie)), ['siad', 'siad', 'Back Squat']);
+  assert.deepEqual(log.map(x => x.cwiczenie), ['Back Squat', 'siad', 'Back Squat']);
+});
+
 test('exInfo_ i missingExercises_: kompleksy składają się z części', () => {
   const ix = C.exIndex_(CW);
   assert.deepEqual(plain(C.exInfo_(ix, 'Hang Clean (nad kolanem) + Jerk')), { found: true, infos: [{ n: 'Hang Clean', u: 'https://example.test/hc' }, { n: 'Jerk', u: 'https://example.test/jerk' }], parts: [], swaps: [], group: '', fx: [] });
