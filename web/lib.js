@@ -677,7 +677,7 @@
     if (/(ciąg|pull).*(podrzut|zarzut|clean)|(zarzut|clean).*(ciąg|pull)/.test(n)) return 'CP';
     if (/martwy|rdl|rumuń|romanian|good ?morning|wyciskan|bench|sots|dip/.test(n)) return 'I';
     if (/rwan|snatch/.test(n)) return 'R';
-    if (/podrzut|zarzut|jerk|clean|wybicie|push press/.test(n)) return 'P';
+    if (/podrzut|zarzut|jerk|clean|wybicie|(^|[^a-ząćęłńóśźż])bicie|push press/.test(n)) return 'P';
     if (/przysiad|squat/.test(n)) return 'PS';
     return 'I';
   };
@@ -806,7 +806,7 @@
   const SWAP_BY = [
     [/ciąg.*(rwan|zarzut)|(snatch|clean) pull/, ['Ciąg z zawisu', 'Ciąg z bloków', 'Wysokie przyciąganie (high pull)']],
     [/rwan|snatch/, ['Rwanie z zawisu', 'Rwanie siłowe (power snatch)', 'Rwanie z bloków']],
-    [/zarzut|podrzut|clean|jerk/, ['Zarzut z zawisu', 'Zarzut siłowy (power clean)', 'Podrzut ze stojaków']],
+    [/zarzut|podrzut|clean|jerk|(^|[^a-ząćęłńóśźż])bicie/, ['Zarzut z zawisu', 'Zarzut siłowy (power clean)', 'Bicie góry z bloków']],
     [/martwy|rdl|rumuń|good ?morning|hip thrust/, ['Martwy ciąg rumuński z hantlami', 'Hip thrust', 'Przyciąganie linki między nogami']],
     [/przysiad|squat|wykrok|split/, ['Goblet squat', 'Wypychanie nogami (leg press)', 'Bułgarski przysiad', 'Przysiad na suwnicy (hack)']],
     // wiosłowania przed wyciskaniem: „Dumbbell Incline Bench Row” to wiosłowanie, nie wyciskanie (22.11.2026)

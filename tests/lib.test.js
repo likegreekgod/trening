@@ -134,6 +134,8 @@ test('plates: talerze na stronę, gryf i zamki', () => {
 test('groupOf / isOly: boje rozpoznane po nazwie albo z kolumny grupa', () => {
   assert.deepEqual(['Rwanie', 'Zarzut i podrzut', 'Squat jerk zza karku', 'Ciąg rwaniowy', 'Przysiad przedni', 'Martwy ciąg'].map(n => L.groupOf('', n)),
     ['R', 'P', 'P', 'CR', 'PS', 'I']);
+  assert.deepEqual(['Bicie góry', 'Bicie na nożyce', 'Bicie na unik bez rozbicia nóg', 'Bicie do siadu'].map(n => L.isOly({ name: n })), Array(4).fill(true));   // jerk po polsku (25.12.2026)
+  assert.equal(L.groupOf('', 'Wejście pod sztangę z podbiciem'), 'I');
   assert.equal(L.groupOf('i', 'Rwanie z zawisu'), 'I');                       // kolumna planu wygrywa
   assert.deepEqual([{ name: 'Rwanie' }, { name: 'Przysiad' }, { name: 'X', group: 'P' }].map(L.isOly), [true, false, true]);
 });
