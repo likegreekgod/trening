@@ -149,6 +149,20 @@ test('arkusz: logSet → getData oddaje serię tak, jak nakłada ją kolejka tel
   assert.deepEqual(TL.doneUnits(d.plan, d.sessions, d.logs), { '1|A': 1, '2|A': 1 });
 });
 
+test('arkusz: getData łączy nazwy jednego ćwiczenia (names, 25.12), a Log zostaje bez zmian', () => {
+  const { S, F, LH } = setup();
+  assert.deepEqual(plain(S.getData(KA)).names, {}, 'jedna nazwa = nie ma czego łączyć');
+  const p = { week: 2, day: 'A', order: 1, set: 1, name: 'Back Squat', kg: 105, reps: '5', rpe: 8, done: true, date: dayRel(0) };
+  const id = S.logSet(KA, p).id, d = plain(S.getData(KA));
+  assert.deepEqual(d.names, { 'przysiad': 'Back Squat', 'back squat': 'Back Squat' }, 'wspólna nazwa = pisownia z ostatniego treningu');
+  assert.equal(logRow(F, LH, id).cwiczenie, 'Back Squat');
+  assert.equal(logRow(F, LH, 'anna|1|A|1|1').cwiczenie, 'Przysiad', 'dawna seria w arkuszu nietknięta');
+  assert.deepEqual(plain(S.getData(KB)).names, {}, 'drugi klient bez zmian');
+  // aplikacja widzi jedną historię
+  TL.setNames(d.names);
+  try { assert.equal(TL.exHistory(d.logs, 'Przysiad').length, 2); } finally { TL.setNames({}); }
+});
+
 test('arkusz: kolejka offline wysyła drugi raz tę samą serię = jeden wiersz, komentarz trenera zostaje', () => {
   const { S, F, LH } = setup();
   const p = { week: 1, day: 'A', order: 1, set: 1, name: 'Przysiad', kg: 100, reps: '5', rpe: 8, done: true, date: dayRel(-7) };

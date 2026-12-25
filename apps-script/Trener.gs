@@ -1168,9 +1168,10 @@ function trBlokCtx_(d, blok) {
   }
   const setTxt = l => num(l.kg) + (isFinite(Number(str(l.kg).replace(',', '.'))) ? ' kg' : '') + '×' + str(l.powt) + (str(l.rpe) ? ' @' + num(l.rpe) : '');
   const e1 = l => { const kg = Number(str(l.kg).replace(',', '.')), r = Number(str(l.powt).replace(',', '.')), rp = Number(str(l.rpe).replace(',', '.')) || 10; return kg > 0 && r > 0 ? e1rm_(kg, r, rp) : 0; };
-  const A = {}; plan.filter(r => str(r.prio) === 'A').forEach(r => { A[str(r.name)] = 1; });
+  const kn = n => str(sameName_(d.names, n));
+  const A = {}; plan.filter(r => str(r.prio) === 'A').forEach(r => { A[kn(r.name)] = 1; });
   const aLines = Object.keys(A).map(n => {
-    const ls = logs.filter(l => work(l) && !/FAIL/.test(str(l.typ)) && str(l.cwiczenie) === n), ws = ls.map(l => Number(l.tydzien)).filter((w, i, a) => a.indexOf(w) === i).sort((x, y) => x - y);
+    const ls = logs.filter(l => work(l) && !/FAIL/.test(str(l.typ)) && kn(l.cwiczenie) === n), ws = ls.map(l => Number(l.tydzien)).filter((w, i, a) => a.indexOf(w) === i).sort((x, y) => x - y);
     if (!ws.length) return '';
     const top = w => ls.filter(l => Number(l.tydzien) === w).sort((x, y) => e1(y) - e1(x))[0];
     const f = top(ws[0]), t = top(ws[ws.length - 1]);
@@ -2589,11 +2590,11 @@ function trKopiuj(id, e) {
  * (import pliku jej nie usunie, unitChanged_). kg = najcięższa zaliczona seria robocza z ostatniego treningu klienta z tym ćwiczeniem
  * (bez rozgrzewki, dropów i nieudanych), bez historii puste. Log i Sesje bez zmian. */
 
-/** Czysta: kg z historii klienta dla ćwiczenia → {kg, date} albo null (logs = wiersze Logu klienta) */
-function tplHistKg_(logs, name) {
-  const nm = String(name || '').trim().toLowerCase(), by = {};
+/** Czysta: kg z historii klienta dla ćwiczenia → {kg, date} albo null (logs = wiersze Logu klienta, names = mapa namesMap_) */
+function tplHistKg_(logs, name, names) {
+  const kn = n => String(sameName_(names, n) || '').trim().toLowerCase(), nm = kn(name), by = {};
   (logs || []).forEach(l => {
-    if (String(l.cwiczenie || '').trim().toLowerCase() !== nm || String(l.wykonane || '').trim().toUpperCase() !== 'TAK') return;
+    if (kn(l.cwiczenie) !== nm || String(l.wykonane || '').trim().toUpperCase() !== 'TAK') return;
     if (!/^\d+$/.test(String(l.seria).trim()) || Number(l.seria) < 1 || /DROP|FAIL/i.test(String(l.typ || ''))) return;
     const kg = n_(l.kg); if (!(kg > 0)) return;
     const u = Number(l.tydzien) + '|' + String(l.jednostka).trim(), at = String(l.zapisano instanceof Date ? l.zapisano.toISOString() : l.zapisano || '');
@@ -2606,7 +2607,7 @@ function tplHistKg_(logs, name) {
 }
 
 /** Czysta: tpl = {name, ex} (z tplList_), e = {date: RRRR-MM-DD} → {error} albo {week, day, block, date, title, ex: [{name, sets, reps, kg, kgDate, prio}], rows} */
-function tplPlan_(plan, logs, clientId, tpl, e) {
+function tplPlan_(plan, logs, clientId, tpl, e, names) {
   e = e || {};
   const date = String(e.date || '').trim();
   if (!tpl || !tpl.name || !(tpl.ex || []).length) return { error: 'Nie ma takiego szablonu.' };
@@ -2621,7 +2622,7 @@ function tplPlan_(plan, logs, clientId, tpl, e) {
   const block = String((mine.filter(x => Number(x.tydzien) === week && !offPlan_(x))[0] || mine.filter(x => !offPlan_(x) && Number(x.tydzien) > 0).pop() || {}).blok || '');
   const ex = [], rows = [];
   tpl.ex.forEach((x, i) => {
-    const h = tplHistKg_(logs, x.name), prio = x.prio || (x.section === 'K' ? 'K' : 'B');
+    const h = tplHistKg_(logs, x.name, names), prio = x.prio || (x.section === 'K' ? 'K' : 'B');
     ex.push({ name: x.name, sets: x.sets, reps: x.reps, kg: h ? h.kg : '', kgDate: h ? h.date : '', prio });
     rows.push({ klient: clientId, tydzien: week, jednostka: day, tytul: String(tpl.name).slice(0, TR_TITLE_MAX), data: date, nr: i + 1, cwiczenie: x.name, prio,
       serie: x.sets, powt: x.reps, kg: h ? h.kg : '', rpe_max: x.rpe === undefined ? '' : x.rpe, uwagi: x.note || '', blok: block, zrodlo: 'trener',
@@ -2636,7 +2637,7 @@ function trSzablonWstaw(id, e) {
   trRow_(id);
   e = e || {};
   const nm = String(e.name || '').trim().toLowerCase(), tpl = templates_().find(t => t.name.toLowerCase() === nm);
-  const run = () => tplPlan_(tableOf_('Plan'), readRows_('Log', LOG_HEADERS, id), id, tpl, e);
+  const run = () => { const logs = readRows_('Log', LOG_HEADERS, id); return tplPlan_(tableOf_('Plan'), logs, id, tpl, e, namesMap_(exIndex_(cwRowsCached_()), logs, ((tpl || {}).ex || []).map(x => x.name))); };
   if (e.preview) { const r = run(); if (r.error) throw new Error(r.error); delete r.rows; return r; }
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);

@@ -448,13 +448,20 @@
 
   /** następna wolna nazwa własnej jednostki w tygodniu: W1, W2… */
   /** nowa jednostka trenera z prowadzonego treningu: T<n> po najwyższym numerze jednostki w tym tygodniu (dowolny przedrostek) */
+  /* ---------- jedna historia mimo różnych nazw (25.12.2026): „Rwanie”, „EMOM Snatch” i „Snatch” to jedno ćwiczenie ----------
+   * Mapę {nazwa małymi literami → nazwa wspólna} liczy serwer z bazy ćwiczeń (namesMap_, getData.names); tu tylko do porównań i statystyk,
+   * karta ćwiczenia, plan i zapis serii zostają przy swojej nazwie. Ustawiana przy każdych nowych danych (jeden klient naraz). */
+  let NAMES = {};
+  L.setNames = map => { NAMES = map || {}; };
+  L.exName = n => { const t = String(n === undefined || n === null ? '' : n); return NAMES[t.trim().toLowerCase()] || t; };
+  L.exKey = n => L.exName(n).trim().toLowerCase();
   /* ---------- trening bez planu (prowadzony trening, punkt 17 przeglądu v80, 23.11.2026): „Jak ostatnio” i szablony ---------- */
   const workDone_ = l => l.wykonane === 'TAK' && /^\d+$/.test(String(l.seria)) && +l.seria > 0 && !/FAIL/.test(l.typ || '');
   const logAt_ = l => String(l.data || '').slice(0, 10) + String(l.zapisano || '');
   /** najcięższa zaliczona seria robocza ćwiczenia z ostatniego treningu, w którym było (po nazwie) → liczba albo '' */
   L.histKg = (logs, name) => {
-    const nm = String(name || '').trim().toLowerCase(), U = {};
-    (logs || []).forEach(l => { if (!workDone_(l) || String(l.cwiczenie || '').trim().toLowerCase() !== nm) return; const k = l.tydzien + '|' + l.jednostka;
+    const nm = L.exKey(name), U = {};
+    (logs || []).forEach(l => { if (!workDone_(l) || L.exKey(l.cwiczenie) !== nm) return; const k = l.tydzien + '|' + l.jednostka;
       const u = U[k] = U[k] || { at: '', kg: [] }; if (logAt_(l) > u.at) u.at = logAt_(l); const kg = parseFloat(String(l.kg).replace(',', '.')); if (kg > 0) u.kg.push(kg); });
     const u = Object.keys(U).map(k => U[k]).filter(x => x.kg.length).sort((a, b) => b.at < a.at ? -1 : 1)[0];
     return u ? Math.max(...u.kg) : '';
@@ -620,9 +627,9 @@
    * logs = wpisy Logu z serwera (cwiczenie, tydzien, jednostka, seria, kg, powt, rpe, typ, wykonane, zapisano).
    */
   L.lastTop = (logs, name, week, day) => {
-    const nm = String(name).trim().toLowerCase(), by = {};
+    const nm = L.exKey(name), by = {};
     logs.forEach(l => {
-      if (String(l.cwiczenie || '').trim().toLowerCase() !== nm || l.wykonane !== 'TAK') return;
+      if (L.exKey(l.cwiczenie) !== nm || l.wykonane !== 'TAK') return;
       if (String(l.tydzien) === String(week) && String(l.jednostka) === String(day)) return;
       if (/^R/i.test(String(l.seria)) || /FAIL/.test(l.typ || '')) return;
       const k = l.tydzien + '|' + l.jednostka, t = Date.parse(l.zapisano) || 0;
@@ -1327,9 +1334,9 @@
    * ciężarem zebrane razem; nieudana seria ma reps „✕” }. Bez rozgrzewki. dates: {tydzień|jednostka → faktyczny dzień}.
    */
   L.exHistory = (logs, name, week, day, n = 5, dates = {}) => {
-    const nm = String(name).trim().toLowerCase(), by = {};
+    const nm = L.exKey(name), by = {};
     (logs || []).forEach(l => {
-      if (String(l.cwiczenie || '').trim().toLowerCase() !== nm || l.wykonane !== 'TAK' || /^R/i.test(String(l.seria))) return;
+      if (L.exKey(l.cwiczenie) !== nm || l.wykonane !== 'TAK' || /^R/i.test(String(l.seria))) return;
       if (String(l.tydzien) === String(week) && String(l.jednostka) === String(day)) return;
       const k = l.tydzien + '|' + l.jednostka;
       const u = by[k] = by[k] || { week: l.tydzien, day: String(l.jednostka), date: dates[k] || String(l.data || '').slice(0, 10), t: 0, rows: [] };
@@ -1396,7 +1403,7 @@
     const P = {}; plan.forEach(r => { P[r.week + '|' + r.day + '|' + r.order] = r; });
     return logs.filter(l => l.wykonane === 'TAK' && !/^R/i.test(String(l.seria))).map(l => {
       const p = P[l.tydzien + '|' + l.jednostka + '|' + l.nr_cw] || {}, kg = nf(l.kg), reps = nf(l.powt), rpe = nf(l.rpe);
-      const name = String(l.cwiczenie || p.name || ''), date = dates[l.tydzien + '|' + l.jednostka] || String(l.data || '').slice(0, 10);
+      const name = L.exName(l.cwiczenie || p.name || ''), date = dates[l.tydzien + '|' + l.jednostka] || String(l.data || '').slice(0, 10);
       const one = p.pct > 0 && typeof p.kg === 'number' && p.kg > 0 ? p.kg / p.pct : NaN;
       return { name, date, week: +l.tydzien, block: p.block || '', prio: p.prio || '', grp: L.groupOf(p.group, name), kg, reps, rpe, tr: L.tonReps(l, p.reps), timed: !!L.timeUnit(p.reps),
         fail: /FAIL/.test(l.typ || ''), drop: /DROP/.test(l.typ || '') || /^D/i.test(String(l.seria)), plan: String(p.name || ''),
@@ -1405,8 +1412,8 @@
   };
   /** siła w czasie dla ćwiczenia: boje (R/P) = najlepsze zaliczone kg dnia, pozostałe = najlepsze e1RM dnia; pr = rekord do tego dnia */
   L.strengthSeries = (sets, name, kgOnly) => {   // kgOnly: najcięższy zaliczony ciężar dnia (tryb PROSTY, jak w bojach)
-    const by = {};
-    sets.filter(s => s.name === name && !s.fail && !s.timed).forEach(s => {   // na czas / dystans: bez siły
+    const by = {}, nm = L.exKey(name);
+    sets.filter(s => L.exKey(s.name) === nm && !s.fail && !s.timed).forEach(s => {   // na czas / dystans: bez siły
       const v = kgOnly || s.grp === 'R' || s.grp === 'P' ? s.kg : L.e1rm(s.kg, s.reps, s.rpe);
       if (!(v > 0)) return;
       if (!by[s.date] || v > by[s.date].v || (v === by[s.date].v && s.reps > by[s.date].reps)) by[s.date] = { date: s.date, v, block: s.block, kg: s.kg, reps: s.reps };
@@ -1925,7 +1932,7 @@
       if (!r.own && !r.added && !(String(r.prio).toUpperCase() === 'B' && SK[u + '|' + l.nr_cw]) && /^\d+$/.test(s) && +s >= 1 && +s <= (Number(r.sets) || 0)) b.sets.done++;
       if (kg > 0 && reps > 0) b.ton += kg * L.tonReps(l, r.reps);
       if (fail || String(r.prio).toUpperCase() !== 'A' || !(kg > 0)) return;
-      const name = String(l.cwiczenie || r.name || ''), g = L.groupOf(r.group, name);
+      const name = L.exName(l.cwiczenie || r.name || ''), g = L.groupOf(r.group, name);
       if (g === 'R' || g === 'P') { b.oly[name] = Math.max(b.oly[name] || 0, kg); return; }
       const e = L.e1rm(kg, reps, rpe); if (!(e > 0)) return;
       const m = b.e1[name] || (b.e1[name] = {}); m[l.tydzien] = Math.max(m[l.tydzien] || 0, e);
