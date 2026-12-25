@@ -13,6 +13,7 @@
 - Pod osią czasu jest wykres „Kąt kolana ze szkieletu” w tej samej skali czasu.
 - Szkielet policzony po analizie toru przerysowuje fazy sam (`rapRe` → `box._re`).
 - Bez szkieletu, z dziurami w szkielecie (poniżej 60% klatek) albo bez ponownego ugięcia kolan zostaje sam „Ciąg”.
+- Poprawka po przeglądzie: „Analizuj” w panelu kończył się „Analiza przerwana: kn is not defined”, bo pomocnik `kn` w `torBind` nie trafił do kodu. Na main był też błąd `r.t0 = t0` poza zasięgiem `t0` w Filmach, przez który nie pokazywał się Raport z filmu. Teraz `torBind` sam ustawia `res.t0`. Nowy test UI klika „Analizuj” z podstawionym `track`; wcześniejsze testy wołały `rapDraw` wprost albo przyjmowały „przerwana” jako wynik.
 - Aplikacja klienta szkieletu nie liczy, więc ma tylko nowe nazwy.
 
 ## Ustalenia

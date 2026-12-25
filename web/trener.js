@@ -593,7 +593,7 @@ function renderFilmy(who){
         (hevc ? '<li>Film jest w HEVC (H.265). W Edge pomaga rozszerzenie „HEVC Video Extensions” ze Sklepu Microsoft.</li>' : '') + '<li>' + esc(VSRTIP) + '</li><li>' + esc(HWTIP) + '</li><li>„Otwórz na Dysku” zawsze pokaże film.</li></ul>'; };
     draw(null); draw(await filmFmt(cur.file, (FB[cur.file] || {}).size || 0)); };
   const pt = $('#pv-tor'); if (pt) pt.ontoggle = () => { if (!pt.open || pt.dataset.on) return; pt.dataset.on = '1'; let res = null;
-    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '', knee: () => szkKnee(cur) }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; if (r) r.t0 = t0; rapDraw(cur, who, r); });
+    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '', knee: () => szkKnee(cur) }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; rapDraw(cur, who, r); });
     $('#pv-torsave').onclick = async () => { const o = res && TL.vbtOut(res); if (!o) return; const b = $('#pv-torsave'); b.disabled = true; $('#pv-torm').textContent = 'Zapisuję…';
       try { await guard(api('trFilmSeria', cur.id, { week: cur.week, day: cur.day, order: cur.order, set: cur.set, name: cur.ex, vbt: o.vbt, vbtPeak: o.vbtPeak, height: o.height, path: JSON.stringify(o.path) }));
         delete CK[cur.id]; $('#pv-torm').textContent = 'Zapisano: ' + torHead(res) + '. '; }
@@ -3712,6 +3712,8 @@ function torBind(box, video, ex, res0, onRes){
     '<canvas class="torc" width="480" height="270" role="img" aria-label="Klatka filmu: kliknij talerz"></canvas>' +
     '<p class="hint tor-h" aria-live="polite"></p><span class="ld tor-pg" hidden><b style="width:0"></b></span>' +
     '<p class="row2"><button class="b" type="button" data-tor="reset">Od nowa</button><button class="b p" type="button" data-tor="go" disabled>Analizuj</button></p><div class="tor-res">' + (res0 ? torResHtml(res0, grp) : '') + '</div>';
+  const kn = () => ex.knee ? ex.knee() : null;
+  box._re = () => { if (st.res && !st.busy) box.querySelector('.tor-res').innerHTML = torResHtml(st.res, grp, kn()); };   // szkielet policzony po analizie
   const cv = box.querySelector('.torc'), cx = cv.getContext('2d'), hint = box.querySelector('.tor-h'), go = box.querySelector('[data-tor="go"]');
   const paint = () => { if (!video.videoWidth) return; st.ds = cv.width / video.videoWidth; const h = Math.round(video.videoHeight * st.ds); if (cv.height !== h) cv.height = h;
     cx.drawImage(video, 0, 0, cv.width, cv.height);
