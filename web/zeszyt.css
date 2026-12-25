@@ -141,6 +141,11 @@ body.zs .pd-k div:first-child{border-left:0;padding-left:2px}
 body.zs .bd{background:transparent;box-shadow:inset 0 0 0 1px var(--line);border-radius:14px}
 body.zs #postep .btn:not(.p):not(.go),body.zs #dysp .btn:not(.p):not(.go){border-radius:22px}
 /* Dyspozycja: werdykt jako pasek w kolorze poziomu z lewej, „Brak pomiaru” mniejszy i szary (to nie błąd, tylko brak wpisu) */
+body.zs #dysp .cn + .sub{margin:var(--s2) 0}   /* opis nie klei się do tytułu sekcji */
+body.zs #dysp .rd-col > .btn.p + .sub{margin:var(--s3) 0 0}
+body.zs #dysp .rhist .cn{margin-bottom:var(--s2)}
+body.zs #dysp .stan .st-e .scale + .sub{margin-top:var(--s3)}
+body.zs #dysp .card .scale.s7{margin-left:0;margin-right:0}   /* karta bez bocznych odstępów: skala równo z tekstem, nadal ≥ 44 px */
 body.zs #dysp .verdict{padding-left:16px;box-shadow:inset 4px 0 0 var(--muted)}
 body.zs #dysp .verdict.lv-ok{box-shadow:inset 4px 0 0 var(--ok)}
 body.zs #dysp .verdict.lv-warn{box-shadow:inset 4px 0 0 var(--warn)}
@@ -217,7 +222,8 @@ body.zs .nav button[aria-current="page"],.nav button[aria-current="page"]{paddin
    czerwonego marginesu z lewej i linii przez całą szerokość, docs/zmiany/2026-12-15-karta-w-ruchu.md);
    uwaga trenera z planu (.note) = żółta karteczka „Od trenera” nad „Ostatnio” (zasada 4). */
 body.zs :is(#main,.fx-gl) .card[data-card]:not(.fold) > .ch{padding-bottom:var(--s2)}
-body.zs :is(#main,.fx-gl) .card[data-card]:not(.fold) > .ch .cn{text-decoration:underline 3px var(--accent);text-underline-offset:7px;text-decoration-skip-ink:none}
+/* 16.12: przy dwóch liniach kreska pod pierwszą wchodziła na drugą (linie co 1,02): luźniej (1,32) i kreska bliżej swojej linii */
+body.zs :is(#main,.fx-gl) .card[data-card]:not(.fold) > .ch .cn{line-height:1.32;text-decoration:underline 3px var(--accent);text-underline-offset:5px;text-decoration-skip-ink:none}
 @media (prefers-color-scheme:dark){body.zs :is(#main,.fx-gl) .card[data-card]:not(.fold) > .ch .cn{text-decoration-color:var(--chalk-title)}}
 body.zs .card .note{background:var(--note);color:var(--note-ink);font-style:normal;font-weight:600;font-size:var(--fs-3);border:0;border-radius:2px;padding:10px 12px;margin:var(--s3) 0 var(--s1);
   transform:rotate(-.6deg);box-shadow:0 10px 18px -12px rgba(0,0,0,.55)}

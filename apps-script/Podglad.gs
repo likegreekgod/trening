@@ -115,6 +115,7 @@ function podglad_(plan, log, ses, klienci, opts) {
       if (s_(p.uwagi)) notes.push('plan: ' + s_(p.uwagi));
       // tempo: wyjątki z Logu (puste = jak w planie)
       const ptempo = tempoOf_(p.tempo);
+      if (emomRow_({ mode: p.tryb })) notes.push('EMOM');
       if (sets.some(l => s_(l.tempo) === '-')) notes.push('tempo nie wyszło');
       sets.forEach(l => { const t = s_(l.tempo) === '-' ? '' : tempoOf_(l.tempo); if (t && t !== ptempo) notes.push('seria ' + s_(l.seria) + ' tempo ' + t); });
       out.push(head.concat([ex, pkg, pser, prpe, wkg, wser, wrpe, det, notes.join(' · '), ptempo]));

@@ -1,7 +1,7 @@
 // Testy pośrednika MCP (czyste funkcje, dane syntetyczne): node --test mcp/test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TOOLS, run, d10, dzis, klient, jednostka, tutS, kalendarz, kalZakres, kalWidok, planBloku, cwLine, setTxt, light, ZAPIS, klientNowy, karta, e1rm, filmy, filmRef, refParse, tor, przesunTxt, wnioski } from '../src/tools.js';
+import { TOOLS, run, d10, dzis, klient, jednostka, tutS, kalendarz, kalZakres, kalWidok, planBloku, cwLine, setTxt, light, ZAPIS, klientNowy, karta, e1rm, filmy, filmRef, refParse, tor, przesunTxt, wnioski, cwSzukajTxt } from '../src/tools.js';
 import { handle, handleBody, VERSIONS, rec } from '../src/mcp.js';
 import { powrotOk, POWROT_HOSTY } from '../src/powrot.js';
 import { UI_DZIS, UI_KLIENT, UI_FILM, UI_TOR, UI_KAL, UI_PLAN, KLIENT_HTML, FILM_HTML, TOR_HTML, KAL_HTML, PLAN_HTML } from '../src/ui.js';
@@ -113,6 +113,10 @@ test('run: zapisy przekładają się na funkcje panelu', async () => {
   ]);
   await assert.rejects(run('decyzja_asystent', { pid: 'x', decyzja: 'nie' }, api), /powód/);
   await assert.rejects(run('zmien_plan', { id: 'ania', tydzien: 3, jednostka: 'B' }, api), /Nie ma czego zmienić/);
+  await run('zmien_plan', { id: 'ania', tydzien: 15, jednostka: 'S1', zmiany: [{ nr: 1, serie: 4, kg: '140' }], w_trakcie: true }, api);   // zaczęta jednostka (15.12)
+  await run('zmien_plan', { id: 'ania', tydzien: 3, jednostka: 'B', zmiany: [{ nr: 1, emom: true }, { nr: 2, emom: false }] }, api);
+  assert.deepEqual(calls.pop()[2].ex, [{ order: 1, mode: 'EMOM' }, { order: 2, mode: '' }]);
+  assert.deepEqual(calls.pop(), ['trPlan', 'ania', { week: 15, day: 'S1', ex: [{ order: 1, sets: '4', kg: '140' }], started: true }]);
   await assert.rejects(run('przesun', { id: 'ania', tydzien: 3, jednostka: 'B' }, api), /data/);
   // każde narzędzie zapisujące woła funkcję z listy ZAPIS (serwer wpisuje ją do zakładki API)
   calls.forEach(c => assert.ok(ZAPIS.includes(c[0]), c[0]));
@@ -352,6 +356,8 @@ test('trening prowadzony: start, ćwiczenie (drabinka), serie w planie, zakończ
   await assert.rejects(run('zapisz_serie', { id: 'maciek', tydzien: 3, jednostka: 'S1' }, api), /serie/);
   const zs = await run('zapisz_serie', { id: 'maciek', tydzien: 3, jednostka: 'S1', wszystkie_wg_planu: true, serie: [{ nr: 1, seria: '2', swiatlo: 'ciezko' }] }, api);
   assert.deepEqual(calls[3], ['trSerie', 'maciek', { week: 3, day: 'S1', sets: [{ nr: 1, seria: '2', swiatlo: 'ciezko' }], all: true }]); assert.equal(zs.serii, 4);
+  const zd = await run('zapisz_serie', { id: 'maciek', tydzien: 3, jednostka: 'S1', serie: [{ nr: 1, seria: '5', usun: true, kg: '157.5' }] }, api);   // usun: tylko nr i seria
+  assert.deepEqual(calls.pop(), ['trSerie', 'maciek', { week: 3, day: 'S1', sets: [{ nr: 1, seria: '5', usun: true }], all: false }]); assert.equal(zd.zapisano, true);
   const z = await run('zakoncz_jednostke', { id: 'maciek', tydzien: 3, jednostka: 'P2', samopoczucie: 4, rpe_sesji: 9 }, api);
   assert.deepEqual(calls[4], ['trZakoncz', 'maciek', { week: 3, day: 'P2', samopoczucie: 4, rpe_sesji: 9 }], 'bez zdejmij_z_pakietu: serwer bierze domyślne (tak)');
   assert.equal(z.pakiet, 'było 1 → zostało 0'); assert.match(z.rodzaj, /prowadzony/);
@@ -473,6 +479,10 @@ test('cwiczenia: szukanie (odczyt), alias i nowe ćwiczenie (zapisy), propozycje
   assert.deepEqual(calls[0], ['trCwSzukaj', 'OHP', { limit: 5 }]);
   assert.deepEqual(r.cwiczenia[0], { nazwa: 'Press', aliasy: ['OHP'], grupa: 'I', grupa_z_nazwy: true, film: 'tak', wynik: 1, trafienie: 'OHP' });
   assert.equal(r.cwiczenia[1].film, 'nie');
+  assert.deepEqual(cwSzukajTxt({ q: 'Clean + X', razem: 0, cwiczenia: [], kompleks: true, rozpoznany: false, partie: ['czworogłowe'],
+    skladowe: [{ czesc: 'Clean', nazwa: 'Clean', wynik: 1, film: true, partie: [], grupa: 'P' }, { czesc: 'X', w_bazie: false, propozycje: [{ nazwa: 'Press' }] }] }),
+  { q: 'Clean + X', razem: 0, cwiczenia: [], kompleks: 'tak', rozpoznany: 'nie', partie: ['czworogłowe'],
+    skladowe: [{ czesc: 'Clean', nazwa: 'Clean', wynik: 1, film: 'tak', grupa: 'P' }, { czesc: 'X', w_bazie: 'nie', propozycje: [{ nazwa: 'Press' }] }] });
   await run('cwiczenia', { strona: 2 }, api);
   assert.deepEqual(calls[1], ['trCwSzukaj', '', { strona: 2 }]);
   assert.deepEqual(await run('cwiczenie_alias', { nazwa: 'Press', alias: 'Wyciskanie stojąc' }, api),

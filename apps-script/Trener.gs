@@ -852,7 +852,7 @@ function trSzkicCtx_(d, week, day) {
       if (!full) return work.length ? name + ': ' + work.map(setTxt).join(', ') : '';
       const plan = r.name ? 'plan ' + r.sets + '×' + str(r.reps) + (r.kg !== '' && r.kg !== null && r.kg !== undefined && str(r.kg) !== '' ? ' ' + numTxt(r.kg) + (typeof r.kg === 'number' ? ' kg' : '') : '') +
         (r.pct ? ' (' + Math.round(r.pct * 100) + '% max)' : '') + (r.rpe !== '' && r.rpe !== null && r.rpe !== undefined && str(r.rpe) !== '' ? ', RPE do ' + numTxt(r.rpe) : '') +
-        (str(r.tempo) ? ', tempo ' + str(r.tempo).split('').join('-') : '') : 'poza planem';
+        (str(r.tempo) ? ', tempo ' + str(r.tempo).split('').join('-') : '') + (emomRow_(r) ? ', EMOM (seria co minutę)' : '') : 'poza planem';
       const tmiss = ls.some(l => str(l.tempo) === '-'), tother = ls.filter(l => /^[0-9X]{4}$/.test(str(l.tempo)) && str(l.tempo) !== str(r.tempo)).map(l => 'seria ' + str(l.seria) + ' tempo ' + str(l.tempo).split('').join('-'));
       return '- ' + name + (r.prio ? ' (' + r.prio + ')' : '') + ' · ' + plan + ' · ' +
         (work.length ? 'zrobione: ' + work.map(setTxt).join('; ') : skip ? 'pominięte' : 'brak zapisanych serii') +
@@ -1159,7 +1159,7 @@ function trBlokCtx_(d, blok) {
     weeks.forEach(w => {
       const days = plan.filter(r => Number(r.week) === w).map(r => r.day).filter((x, i, a) => a.indexOf(x) === i);
       const sw = ses.filter(s => Number(s.tydzien) === w), lw = logs.filter(l => Number(l.tydzien) === w && work(l));
-      const ton = lw.reduce((a, l) => { const kg = Number(str(l.kg).replace(',', '.')), sd = sidesOf_(l.strony), r = sd ? sd.l + sd.p : Number(str(l.powt).replace(',', '.')); return a + (kg > 0 && r > 0 && !/s$/.test(str(l.powt)) ? kg * r : 0); }, 0);
+      const ton = lw.reduce((a, l) => { const kg = Number(str(l.kg).replace(',', '.')), sd = sidesOf_(l.strony), r = sd ? sd.l + sd.p : Number(str(l.powt).replace(',', '.')); return a + (kg > 0 && r > 0 && !/s$/.test(str(l.powt)) && !/FAIL/.test(str(l.typ)) ? kg * r : 0); }, 0);
       const rp = sw.map(s => Number(s.rpe_sesji)).filter(x => x >= 0 && str(x) !== ''), fe = sw.map(s => Number(s.samopoczucie)).filter(x => x > 0), pm = sw.map(s => Number(s.bol_max)).filter(x => x >= 0);
       const avg = a => num(Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10);
       out.push('- tydzień ' + w + ': jednostki ' + sw.filter(s => days.indexOf(s.jednostka) >= 0).length + '/' + days.length + (ton ? ', tonaż ' + Math.round(ton) + ' kg' : '') +
@@ -1517,6 +1517,7 @@ function trPlanPodglad(rows) {
   const m = mergePlan_(tableOf_('Plan'), p.rows, tableOf_('Sesje'), pgTable_('Log', DONE_LOG_COLS));
   try { m.warnings = taperImport_(p.rows, tableOf_('Klienci'), today_()).concat(m.warnings); } catch (e) { Logger.log('taper: ' + e); }
   try { m.warnings = m.warnings.concat(planWarnings_(p.rows, cwRowsCached_())); } catch (e) { Logger.log('pseudo-ćwiczenia: ' + e); }
+  try { m.warnings = m.warnings.concat(planUnknown_(p.rows, cwRowsCached_())); } catch (e) { Logger.log('spoza bazy: ' + e); }   // nazwy i składowe kompleksów spoza bazy (15.12)
   return Object.assign({ ok: !m.errors.length }, trImportReport_(p.rows, m));
 }
 /** Wczytanie planu: plik JSON w „_plany” i import od razu (jak plik z Dysku). */
@@ -1821,7 +1822,7 @@ function trMailProba(id) {
  * next = także kolejne tygodnie tej jednostki w tym samym bloku, niezrobione (ćwiczenie po nazwie):
  * kg i % o tę samą różnicę (gdy obie wartości są liczbami), pozostałe pola tak samo. Notatka do jednostki tylko w tym tygodniu.
  */
-const TR_PLAN_F = { name: 'cwiczenie', sets: 'serie', reps: 'powt', kg: 'kg', pct: 'procent', rpe: 'rpe_max', note: 'uwagi', prio: 'prio', circuit: 'obwod', section: 'sekcja', tempo: 'tempo', ceil: 'sufit', easy: 'latwiej' };
+const TR_PLAN_F = { name: 'cwiczenie', sets: 'serie', reps: 'powt', kg: 'kg', pct: 'procent', rpe: 'rpe_max', note: 'uwagi', prio: 'prio', circuit: 'obwod', section: 'sekcja', tempo: 'tempo', ceil: 'sufit', easy: 'latwiej', mode: 'tryb' };
 const TR_UNOTE_MAX = 500;
 
 /** Czysta funkcja: wartość z panelu → {v: do arkusza, c: do wiersza planu w panelu} albo {error}. */
@@ -1841,6 +1842,7 @@ function trPlanVal_(f, raw) {
   if (f === 'tempo') { if (!t || t === '-') return { v: '', c: '' }; const x = tempoNorm_(t); return x.err ? { error: x.err } : { v: x.t, c: x.t }; }
   if (f === 'ceil') { const x = sufitPlan_(t); return x.err ? { error: 'Sufit: „plan” (bez dokładania) albo kg ponad plan 0–' + SUFIT_MAX + ', puste = jak u klienta.' } : { v: x.v, c: x.v }; }
   if (f === 'easy') { const er = latwiejErr_(t); return er ? { error: er } : { v: latwiej_(t), c: latwiej_(t) }; }
+  if (f === 'mode') return !t || /^EMOM$/i.test(t) ? { v: t.toUpperCase(), c: t.toUpperCase() } : { error: 'Tryb: EMOM albo pusty.' };
   if (f === 'circuit') return !t || /^[A-Z]$/i.test(t) ? { v: t.toUpperCase(), c: t.toUpperCase() } : { error: 'Obwód: jedna litera A–Z albo puste.' };
   return { error: 'Nieznane pole: ' + f };
 }
@@ -1859,12 +1861,15 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
   if (!(week >= 1) || !day || !cur.length) return { error: 'Nie ma takiej jednostki w planie.' };
   // live (3.12.2026) = trener w „Prowadź” zmienia też własny trening klienta (W…)
   // soft = same obwody i uwagi ćwiczeń (28.11.2026, Claude: superserie po fakcie): także we własnym treningu klienta i w jednostce zrobionej / w trakcie
-  const soft = [].concat(e.ex || []).length > 0 && e.unote === undefined && [].concat(e.ex || []).every(ch => Object.keys(ch || {}).every(k => k === 'order' || k === 'circuit' || k === 'note'));
-  if (cur.some(x => own_(x.r)) && !soft && !e.live) return { error: 'To własny trening klienta – trener zmienia w nim tylko obwód i uwagi.' };
+  const soft = [].concat(e.ex || []).length > 0 && e.unote === undefined && [].concat(e.ex || []).every(ch => Object.keys(ch || {}).every(k => k === 'order' || k === 'circuit' || k === 'note' || k === 'mode'));
+  if (cur.some(x => own_(x.r)) && !soft && !e.live) return { error: 'To własny trening klienta – trener zmienia w nim tylko obwód, EMOM i uwagi.' };
   const done = {}, dk = unitsDone_(plan, ses, log);                                   // zrobiona: Sesje albo seria A/B (unitsDone_)
   Object.keys(dk).forEach(k => { const p = k.split('|'); if (p[0] === clientId) done[Number(p[1]) + '|' + p.slice(2).join('|')] = 1; });
   // live = zmiana z prowadzonego treningu (aplikacja w trybie trenera): bieżąca jednostka może być zaczęta
-  if (done[week + '|' + day] && !e.live && !soft) return { error: 'Ta jednostka jest już zrobiona (albo klient zaczął ją zapisywać) – zmienić można tylko obwód i uwagi; serie, powt., kg, % i ćwiczenie tylko w niezrobionych.' };
+  // started (15.12.2026, Claude „zmien_plan” z w_trakcie) = jednostka zaczęta, ale jeszcze bez Sesji (przed „Zakończ i zapisz”)
+  if (e.started && (ses || []).some(s => lc(s.klient) === clientId && Number(s.tydzien) === week && String(s.jednostka).trim() === day))
+    return { error: 'Ta jednostka jest już zakończona (zapisana sesja) – w trakcie zmienia się tylko jednostkę przed „Zakończ i zapisz”.' };
+  if (done[week + '|' + day] && !e.live && !e.started && !soft) return { error: 'Ta jednostka jest już zrobiona (albo klient zaczął ją zapisywać) – zmienić można tylko obwód, EMOM i uwagi; serie, powt., kg, % i ćwiczenie tylko w niezrobionych.' };
   const blok = lc(cur[0].r.blok);
   const later = !e.next ? [] : [...new Set(mine.filter(x => Number(x.r.tydzien) > week && String(x.r.jednostka).trim() === day && lc(x.r.blok) === blok && !own_(x.r) && !skip_(x.r) && !done[Number(x.r.tydzien) + '|' + day])
     .map(x => Number(x.r.tydzien)))].sort((a, b) => a - b);
@@ -1882,9 +1887,15 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
   for (const ch of [].concat(e.ex || [])) {
     const hit = cur.find(x => Number(x.r.nr) === Number(ch.order));
     if (!hit) return { error: 'Nie ma takiego ćwiczenia w jednostce (nr ' + ch.order + ').' };
+    if (emomRow_({ mode: 'mode' in ch ? ch.mode : hit.r.tryb }) && circuit_('circuit' in ch ? ch.circuit : hit.r.obwod)) return { error: hit.r.cwiczenie + ': EMOM nie łączy się w obwód.' };
     for (const f of Object.keys(TR_PLAN_F)) {
       if (!(f in ch)) continue;
       const val = trPlanVal_(f, ch[f]); if (val.error) return { error: hit.r.cwiczenie + ': ' + val.error };
+      if (f === 'sets' && (e.live || e.started)) {                                // w trakcie: nie mniej serii niż zapisane serie robocze (15.12.2026)
+        const top = Math.max(0, ...(log || []).filter(l => lc(l.klient) === clientId && Number(l.tydzien) === week && String(l.jednostka).trim() === day &&
+          Number(l.nr_cw) === Number(hit.r.nr) && /^\d+$/.test(String(l.seria).trim()) && (String(l.wykonane).toUpperCase() === 'TAK' || /FAIL/.test(String(l.typ || '')))).map(l => Number(l.seria)));
+        if (typeof val.v === 'number' && val.v < top) return { error: hit.r.cwiczenie + ': zapisana jest seria ' + top + ' – najpierw usuń zbędne serie („zapisz_serie” z usun), potem zmniejsz liczbę serii.' };
+      }
       const col = TR_PLAN_F[f], oldN = n_(hit.r[col]);
       if (f === 'name') {                                                         // inne ćwiczenie: grupa i zamienniki z planu dotyczyły starego
         const ren = x => { if (put(x, 'cwiczenie', val.v, 'name', val.c)) { put(x, 'grupa', '', 'group', ''); put(x, 'zamienniki', '', 'swaps', []); return true; } return false; };
@@ -1938,8 +1949,7 @@ function trPlanNames_(e, cwRows) {
   const names = [].concat((e && e.ex) || []).filter(x => x && x.name !== undefined && String(x.name).trim()).map(x => String(x.name).trim().replace(/\s+/g, ' '));
   if (!names.length) return {};
   const cw = cwRows(), ix = exIndex_(cw), warn = [], unknown = [];
-  names.forEach(n => { if (exInfo_(ix, n).found) return; const p = cwPropozycje_(cw, n, 3);
-    warn.push(n + ': nie ma w bazie ćwiczeń, więc brak filmu i partii' + (p.length ? '; najbliższe w bazie: ' + cwPropTxt_(p) : '')); unknown.push({ cwiczenie: n, propozycje: p }); });
+  names.forEach(n => exWarn_(ix, n, m => cwPropozycje_(cw, m, 3), warn, unknown));
   return { warn: warn, unknown: unknown };
 }
 /** Claude („polacz”): połącz sąsiednie ćwiczenia w obwód / superserię albo rozłącz. o = {week, day, nrs: [..], off}; każda jednostka (też zrobiona, własna, P). */
@@ -2041,7 +2051,7 @@ function trNastepna(id, u) {
  * trPrzesun: nowa data niezrobionej jednostki (przeciągnięcie w kalendarzu albo „zmień dzień” w oknie).
  */
 const TR_UNIT_MAX = 30;
-const TR_UNIT_F = ['prio', 'sets', 'reps', 'kg', 'pct', 'rpe', 'note', 'tempo'];
+const TR_UNIT_F = ['prio', 'sets', 'reps', 'kg', 'pct', 'rpe', 'note', 'tempo', 'mode'];
 
 /**
  * Czysta funkcja: e = {week, day, items: [{order?, name, prio, sets, reps, kg, pct, rpe, note, circuit}], unote?, date?, next?};
@@ -2081,6 +2091,7 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
     }
     const c = trPlanVal_('circuit', it.circuit);
     if (c.error) return { error: name + ': ' + c.error };
+    if (c.v && emomRow_({ mode: 'mode' in v ? v.mode : x && x.r.tryb })) return { error: name + ': EMOM nie łączy się w obwód.' };
     its.push({ x, name, v, c: c.v });
   }
   // obwód: ta sama litera tylko u sąsiadów, pojedyncza litera = zwykłe ćwiczenie
@@ -2115,7 +2126,7 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
   const newRow = (o, w, nr, base) => {
     const r = {}; PLAN_HEADERS.forEach(k => { r[k] = ''; });
     Object.assign(r, { klient: clientId, tydzien: w, jednostka: day, tytul: base.tytul, data: base.data instanceof Date ? fmtDate_(base.data) : norm(base.data), nr: nr, cwiczenie: o.name,
-      prio: o.v.prio, serie: o.v.sets, powt: o.v.reps, procent: o.v.pct, kg: o.v.kg, rpe_max: o.v.rpe, uwagi: o.v.note, tempo: o.v.tempo || '', blok: led_(base) ? '' : norm(base.blok), zrodlo: led_(base) ? 'prowadzony' : 'trener', obwod: o.c });
+      prio: o.v.prio, serie: o.v.sets, powt: o.v.reps, procent: o.v.pct, kg: o.v.kg, rpe_max: o.v.rpe, uwagi: o.v.note, tempo: o.v.tempo || '', tryb: o.v.mode || '', blok: led_(base) ? '' : norm(base.blok), zrodlo: led_(base) ? 'prowadzony' : 'trener', obwod: o.c });
     return r;
   };
   // ta jednostka
@@ -2423,6 +2434,7 @@ function trExOps_(plan, done, logged, clientId, e) {
     if (a.tempo !== undefined && a.tempo !== null) { const t = tempoNorm_(a.tempo); if (t.err) return { error: name + ': ' + t.err + '.' }; it.ext.tempo = t.t; }
     if (a.ceil !== undefined && a.ceil !== null) { const c = sufitPlan_(a.ceil); if (c.err) return { error: name + ': ' + c.err + '.' }; it.ext.sufit = c.v; }   // 1.12.2026: sufit też przy dodawaniu
     if (a.easy !== undefined && a.easy !== null) { const er = latwiejErr_(a.easy); if (er) return { error: name + ': ' + er }; it.ext.latwiej = latwiej_(a.easy); }   // 2.12.2026: błąd zamiast cichego ucięcia
+    if (a.mode !== undefined && a.mode !== null) { const m = trPlanVal_('mode', a.mode); if (m.error) return { error: name + ': ' + m.error }; it.ext.tryb = m.v; }   // 22.12.2026
     if (it.after !== null && it.after !== 0 && !list.some(x => !x.isNew && x.order === it.after)) return { error: 'po_nr ' + it.after + ': nie ma takiego ćwiczenia w jednostce (albo je usuwasz).' };
     let j;
     if (it.after === null) j = list.length;
@@ -2613,7 +2625,7 @@ function tplPlan_(plan, logs, clientId, tpl, e) {
     ex.push({ name: x.name, sets: x.sets, reps: x.reps, kg: h ? h.kg : '', kgDate: h ? h.date : '', prio });
     rows.push({ klient: clientId, tydzien: week, jednostka: day, tytul: String(tpl.name).slice(0, TR_TITLE_MAX), data: date, nr: i + 1, cwiczenie: x.name, prio,
       serie: x.sets, powt: x.reps, kg: h ? h.kg : '', rpe_max: x.rpe === undefined ? '' : x.rpe, uwagi: x.note || '', blok: block, zrodlo: 'trener',
-      obwod: x.circuit || '', sekcja: x.section || '', tempo: x.tempo || '' });
+      obwod: x.circuit || '', sekcja: x.section || '', tempo: x.tempo || '', tryb: x.mode || '' });
   });
   return { week, day, block, date, title: rows[0].tytul, ex, rows };
 }

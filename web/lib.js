@@ -12,6 +12,8 @@
   L.plural = (n, one, few, many) => n === 1 ? one : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? few : many;
   /** kg w dół do 2,5 kg */
   L.floor25 = v => Math.floor(v / 2.5) * 2.5;
+  /** w dół do skoku ćwiczenia (Ćwiczenia „skok”, 22.12.2026); bez skoku 2,5 kg */
+  L.floorTo = (v, step) => !step || step === 2.5 ? L.floor25(v) : Math.round(Math.floor(v / step + 1e-9) * step * 100) / 100;
   /** numer serii: „3” → 3, „R1” / „D2” bez zmian */
   L.setKey = s => /^\d+$/.test(String(s)) ? +s : String(s);
   /** kompleks „2+1” = 3 podniesienia; „8/str”, „10 m”, „6-8” → pierwsza liczba */
@@ -62,7 +64,8 @@
   /** widok „L10 / P8” albo '' */
   L.sidesShow = v => { const s = L.sidesOf(v); return s ? 'L' + String(s.l).replace('.', ',') + ' / P' + String(s.p).replace('.', ',') : ''; };
   /** powtórzenia do tonażu: strony z Logu = L + P; plan „/str” bez stron (stare wpisy) = 2 × powt; inaczej powt (= tonReps_ w Code.gs) */
-  L.tonReps = (l, planReps) => { const s = L.sidesOf(l && l.strony); if (s) return s.l + s.p;
+  // seria nieudana (FAIL) = 0: ✖ poza tonażem (15.12.2026, = tonReps_ w Code.gs)
+  L.tonReps = (l, planReps) => { if (/FAIL/.test(String(l && l.typ || ''))) return 0; const s = L.sidesOf(l && l.strony); if (s) return s.l + s.p;
     const r = sideNum(l && l.powt); return isNaN(r) ? NaN : L.perSide(planReps) ? 2 * r : r; };
   /* ---------- stoper serii na czas (29.11): cel z planu, przygotowanie, odliczanie, dalej na plusie, strony L/P ---------- */
   L.STW_PREP = 5;                                                       // s na przygotowanie przed startem (pomijalne)
@@ -164,7 +167,7 @@
    * „Zaplanuj następną” (prowadzony trening, punkt 3c przeglądu v80, 23.11.2026): ta sama jednostka w następnym tygodniu.
    * src = ćwiczenia dzisiejszej jednostki z planu [{order, name, sets, reps, kg, rpe, prio}], done = {order: [{kg, rpe, fail}]} (serie robocze
    * i dodatkowe zapisane dziś, bez rozgrzewki i drop setów), target = ta jednostka w tyg. + 1, jeśli już jest w planie (te same pola) albo null.
-   * Same 🟢 (każda seria ≤ RPE 7,5, bez nieudanej) w A i B z liczbą kg → najcięższa dzisiejsza + 2,5 kg (w dół do 2,5); inaczej kg z planu.
+   * Same 🟢 (każda seria ≤ RPE 7,5, bez nieudanej) w A i B z liczbą kg → najcięższa dzisiejsza + skok ćwiczenia (src[].step, domyślnie 2,5 kg, w dół do skoku); inaczej kg z planu.
    * Plan z wyższym ciężarem niż propozycja zostaje. K, ćwiczenia na czas i kg słowem (BW, guma) bez zmian.
    * → [{order, torder, name, sets, reps, rpe, kg, was, today, lights, up}]
    */
@@ -179,7 +182,7 @@
       const rr = L.repRange(base.reps), top = rr && sets.length > 0 && sets.every(x => !x.fail && +x.reps >= rr.hi);
       const up = /^[AB]$/.test(e.prio || '') && (rr ? top : lights.length > 0 && lights.every(q => q === 'L')) && !sets.some(x => x.easy) && isFinite(today) && !L.timeUnit(e.reps)
         && (typeof planKg === 'number' || planKg === '' || planKg === null || planKg === undefined);
-      const prop = up ? L.floor25(today + 2.5) : NaN;
+      const prop = up ? L.floorTo(today + (e.step || 2.5), e.step) : NaN;
       const kg = up && !(num(planKg) >= prop) ? prop : planKg;
       return { order: e.order, torder: t ? t.order : null, name: e.name, sets: base.sets, reps: base.reps, rpe: base.rpe === undefined ? null : base.rpe,
         kg: kg === undefined ? '' : kg, was: planKg === undefined ? '' : planKg, today, lights, up: up && kg === prop && kg !== planKg };
@@ -221,6 +224,9 @@
 
   /* ---------- stan ciała: ból / napięcie w dowolny dzień (zakładka Stan; id = klient|data|miejsce ze stroną) ---------- */
   L.STAN_PLACES = ['Kolano', 'Biodro', 'Czworoboczny lędźwi', 'Bark', 'Łokieć', 'Nadgarstek'];
+  /** nazwa miejsca dla klienta; w arkuszu (i w id wpisu) zostaje nazwa z STAN_PLACES */
+  const STAN_NAMES = { 'Czworoboczny lędźwi': 'Dół pleców (czworoboczny)' };
+  L.stanName = place => STAN_NAMES[place] || String(place || '');
   L.STAN_CTX = ['spoczynek', 'przy rozciąganiu', 'w ćwiczeniu', 'po treningu'];
   /** klucz wpisu jak w arkuszu (bez klienta): „2026-11-18|Kolano L” */
   L.stanKey = (date, place, side) => [date, String(place || '').replace(/\s+/g, ' ').trim() + (side ? ' ' + side : '')].join('|');
@@ -231,6 +237,13 @@
     const from = new Date(utc(today) - (days - 1) * 864e5).toISOString().slice(0, 10), t = v => Date.parse(String(v || '')) || 0;
     return (rows || []).map(r => Object.assign({}, r, { day: L.stanDay(r.data) })).filter(r => r.day && r.day >= from && r.day <= today)
       .sort((a, b) => (b.day > a.day ? 1 : b.day < a.day ? -1 : t(b.zapisano) - t(a.zapisano)));
+  };
+  /** „Jak dziś?”: miejsca, które ostatnio bolały i nie mają dziś wpisu (najnowszy wpis miejsca > 0), z `recent` = stanRecent; ago = ile dni temu */
+  L.stanAsk = (recent, today, max = 4) => {
+    const seen = {};
+    return (recent || []).filter(r => { const k = L.stanKey('', r.miejsce, r.strona); return seen[k] ? false : (seen[k] = true); })
+      .filter(r => r.day < today && Number(r.ocena) > 0).slice(0, max)
+      .map(r => ({ place: r.miejsce, side: r.strona || '', score: Number(r.ocena), ctx: r.kontekst || '', ex: r.cwiczenie || '', ago: L.dayDiff(r.day, today) }));
   };
   /** zapisane wpisy (z aplikacji, także czekające w kolejce) nadpisują te same dzień + miejsce + stronę */
   L.stanApply = (rows, list, at) => {
@@ -456,11 +469,11 @@
     const ls = (logs || []).filter(l => +l.tydzien === week && l.jednostka === day && workDone_(l));
     return { week, day, title: rows[0].title || day, date: U[k].slice(0, 10), list: rows.map(r => {
       const mine = ls.filter(l => +l.nr_cw === r.order), kgs = mine.map(l => parseFloat(String(l.kg).replace(',', '.'))).filter(x => x > 0);
-      return { name: r.name, sets: mine.length || r.sets, reps: String(r.reps), kg: kgs.length ? Math.max(...kgs) : r.kg === null || r.kg === undefined ? '' : r.kg, c: r.circuit || '' };
+      return { name: r.name, sets: mine.length || r.sets, reps: String(r.reps), kg: kgs.length ? Math.max(...kgs) : r.kg === null || r.kg === undefined ? '' : r.kg, c: r.circuit || '', ...(r.mode ? { mode: r.mode } : {}) };
     }) };
   };
   /** szablon trenera {name, ex: [{name, sets, reps, circuit}]} → lista do kreatora z kg z historii klienta */
-  L.tplUnit = (tpl, logs) => ({ title: tpl.name, list: (tpl.ex || []).map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), kg: L.histKg(logs, e.name), c: e.circuit || '', tempo: e.tempo || '' })) });
+  L.tplUnit = (tpl, logs) => ({ title: tpl.name, list: (tpl.ex || []).map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), kg: L.histKg(logs, e.name), c: e.circuit || '', tempo: e.tempo || '', ...(e.mode ? { mode: e.mode } : {}) })) });
   /** nowa jednostka w „Prowadź” = trening prowadzony P<n> (poza planem, numeracja ciągła u klienta, jak ledNextDay_ w Prowadzony.gs) */
   L.liveNextDay = plan => {
     const n = plan.map(r => (/^P(\d{1,3})$/.exec(String(r.day)) || [])[1]).filter(Boolean).map(Number);
@@ -629,7 +642,14 @@
   /** 95 → „1:35”, ujemne → „0:00” */
   L.fmtClock = sec => { const s = Math.max(0, Math.ceil(sec)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   /** talerze na stronę (zachłannie): gryf 20/15 kg, zamki 2 × 2,5 kg; reszta = czego nie da się ułożyć */
-  L.PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
+  L.PLATES = [25, 20, 15, 10, 5, 2.5, 1.25, 1, 0.5, 0.25];
+  /** skoki ciężaru do wyboru przy ćwiczeniu (kg łącznie na sztandze); domyślny 2,5 */
+  L.STEPS = [0.25, 0.5, 1, 1.25, 2.5, 5];
+  L.stepOf = v => L.STEPS.indexOf(+v) >= 0 ? +v : 2.5;
+  /** skok z zapisanych wyborów: własny ćwiczenia (po nazwie) → domyślny („*”) → 2,5 */
+  L.stepPick = (all, name, base) => L.stepOf(name && all[name] !== undefined ? all[name] : base || all['*']);
+  /** ciężar po skoku: bez ułamków z dodawania, nigdy poniżej 0 */
+  L.stepKg = (kg, d) => Math.max(0, Math.round((+kg + +d) * 100) / 100);
   L.plates = (total, bar = 20, collars = 5) => {
     const t = parseFloat(String(total).replace(',', '.'));
     if (!(t > 0)) return { side: [], rest: 0, under: false };
@@ -718,7 +738,7 @@
    * (poniżej planu dalej działają zejścia po drugiej walce i dwóch spalonych). 🔴 / ✖ na ostatniej serii → „+ drop set” −10%.
    */
   L.sugOly = (rows, i, o = {}) => {
-    const r = rows[i];
+    const r = rows[i], S = o.step || 2.5;                                        // skok ćwiczenia z Biblioteki (22.12.2026)
     if (!r || !r.done || !r.rate) return null;
     if (rows.some((x, j) => j > i && x.done)) return null;                       // tylko ostatnie ocenione
     const kg = r.kg, f = v => L.fmtKg(v) + ' kg', cap = o.cap, plan = o.plan > 0 ? o.plan : null;
@@ -735,18 +755,18 @@
         // wariant b (22.11.2026): w PRO „max dziś” otwiera tylko Łatwo z RPE ≤ 6,5 (Dokładniej); zwykłe Łatwo (7) dokłada do planu.
         // Sufit w kg (Klienci „sufit_kg” albo liczba w Planie „sufit”, 29.11.2026): każde Łatwo dokłada do sufitu.
         const easy = o.simple || o.kgMode || !plan || L.isNum(r.rpe) && r.rpe <= L.EASY_RPE;
-        if (!easy && cap > plan && kg + 2.5 > plan && kg + 2.5 <= cap && !L.olyLocked(rows.slice(0, i + 1)))     // po blokadzie: niżej
+        if (!easy && cap > plan && kg + S > plan && kg + S <= cap && !L.olyLocked(rows.slice(0, i + 1)))     // po blokadzie: niżej
           return kg < plan ? { lvl: 'up', kg: plan, txt: `Łatwo: możesz wrócić do planu (${f(plan)}). Wyżej (do ${f(cap)}) tylko po bardzo łatwym: Dokładniej, RPE ≤ 6,5.` }
             : { lvl: 'stay', kg, txt: `Łatwo: zostań przy ${f(kg)}. Do ${f(cap)} dokładasz tylko po bardzo łatwym: Dokładniej, RPE ≤ 6,5.` };
-        if (!has || kg + 2.5 <= cap)
-          return { lvl: 'up', kg: kg + 2.5, txt: 'Łatwo: możesz dołożyć 2,5 kg.' + (cap ? ' Sufit dziś ' + f(cap) + '.' : '') };
+        if (!has || kg + S <= cap)
+          return { lvl: 'up', kg: kg + S, txt: 'Łatwo: możesz dołożyć ' + f(S) + '.' + (cap ? ' Sufit dziś ' + f(cap) + '.' : '') };
         if (kg < cap) return { lvl: 'up', kg: cap, txt: `Łatwo: możesz dojść do ${f(cap)}. To sufit dnia.` };
         return { lvl: 'stay', kg, txt: o.weak ? `Łatwo, ale dyspozycja dnia: ${o.why || 'uwaga'}. Zostań przy ${f(kg)}.`
           : o.noUp ? `Łatwo, ale dziś bez dokładania: zostań przy ${f(kg)}.` : `Łatwo, ale to sufit dnia (${f(cap)}). Zostań.` };
       }
       if (r.rate === 'S') return { lvl: 'stay', kg, txt: `Średnio: zostań przy ${f(kg)}.` };
       if (r.rate === 'W') {
-        if (prev && prev.rate === 'W') { const k = Math.max(2.5, kg - 2.5); return { lvl: 'down', kg: k, txt: `Druga walka z rzędu: zejdź do ${f(k)}.` }; }
+        if (prev && prev.rate === 'W') { const k = Math.max(S, kg - S); return { lvl: 'down', kg: k, txt: `Druga walka z rzędu: zejdź do ${f(k)}.` }; }
         return { lvl: 'stay', kg, txt: `Walka: nie dokładaj, zostań przy ${f(kg)}.` };
       }
       if (r.rate === 'X') {
@@ -865,7 +885,7 @@
    * powtórzeń w tym samym filmie. Progi uzgodnione z Damianem 8.12 (szkic raport-filmu), poprawione po badaniu 8.12: zakres 5 cm
    * (błąd zakresu z jednej kamery ok. ±5 cm, Trowell i in. 2024, doi 10.7717/peerj.17789), zapas zejścia 1 s, wyciskanie leżąc bez
    * reguły pionu (tor „J” 8,6–13 cm, Król i Gołaś 2017, doi 10.1519/JSC.0000000000001816). */
-  L.RAP = { loss: 20, depth: 5, path: 5, slack: 1, downMin: 0.1 };
+  L.RAP = { loss: 20, depth: 5, path: 5, slack: 1, downMin: 0.1, pose: 8, poseWin: 0.3 };
   /** wyciskanie leżąc i pokrewne: tor po łuku „J” od klatki nad barki jest normą, więc bez progu „od pionu” */
   L.rapArc = ex => /wyciskani[ea].*(le[żz]|ław|law|skos|podłog|podlog)|bench|floor press|larsen|spoto/i.test(String(ex || ''));
   /** czas zejścia każdego powtórzenia [s] albo null: odcinki w dół ≥ 10 cm; ruch zaczęty od zejścia (przysiad) = zejście przed
@@ -956,6 +976,37 @@
   };
   /** czasy z planu: „3010” → {ecc: 3, p1: 0, con: 1, p2: 0} (X = 1 s); puste / błędne = null */
   L.tempoParts = t => /^[0-9X]{4}$/.test(String(t || '')) ? (a => ({ ecc: a[0], p1: a[1], con: a[2], p2: a[3] }))(String(t).split('').map(c => c === 'X' ? 1 : +c)) : null;
+  /** kolano i tułów ze szkieletu w dole każdego powtórzenia (17.12, docs/zmiany/2026-12-17-raport-katy-szkielet.md): dół = początek ruchu w górę
+   *  z toru talerza (res.t liczone od t0 = chwila filmu, od której śledzono talerz); w oknie ±RAP.poseWin s najmniejszy wygładzony kąt kolana,
+   *  tułów w tej samej klatce. ser = {raw: [{t, fix}], knee, trunk} z poseSeries + poseSmooth. → {knee: [], trunk: [], fix: n poprawionych klatek w dołach} */
+  L.repPose = (res, ser, t0) => {
+    const out = { knee: [], trunk: [], fix: 0 };
+    if (!res || !res.reps || !ser || !ser.raw) return out;
+    res.reps.forEach(r => {
+      const tb = (+t0 || 0) + res.t[r.s]; let b = -1;
+      ser.raw.forEach((x, i) => { if (Math.abs(x.t - tb) > L.RAP.poseWin || ser.knee[i] === null) return; if (b < 0 || ser.knee[i] < ser.knee[b]) b = i; });
+      const tr = b >= 0 ? ser.trunk[b] : null;
+      out.knee.push(b >= 0 ? Math.round(ser.knee[b]) : null); out.trunk.push(tr === null || tr === undefined ? null : Math.round(tr));
+      if (b >= 0 && ser.raw[b].fix) out.fix++;
+    });
+    return out;
+  };
+  /** dwa wiersze raportu z kątów (repPose): więcej stopni niż P1 o RAP.pose = płycej (kolano) / bardziej pochylony (tułów); same porównania w tym filmie */
+  L.rapPose = pose => {
+    const R = L.RAP, P = i => 'P' + (i + 1), out = [];
+    const row = (k, name, vals, bad, ok, why) => {
+      const i0 = vals.findIndex(v => v !== null), n = vals.filter(v => v !== null).length;
+      const hi = i0 < 0 ? [] : vals.map((v, i) => i > i0 && v !== null && v - vals[i0] >= R.pose ? i : -1).filter(i => i >= 0);
+      const most = hi.length ? Math.max(...hi.map(i => vals[i] - vals[i0])) : 0;
+      out.push({ k, name, vals, hi, st: n < 2 ? 'info' : hi.length ? 'warn' : 'ok',
+        word: !n ? 'Brak pewnych punktów' : n < 2 ? 'Jedno powtórzenie' : hi.length ? bad + ': ' + hi.map(P).join(', ') : ok,
+        why: (hi.length ? 'o ' + most + '° więcej niż ' + P(i0) + ' (zwróć uwagę od ' + R.pose + '°); ' : n < 2 ? '' : 'porównanie z ' + P(i0) + ', zwróć uwagę od ' + R.pose + '°; ') + why });
+    };
+    row('knee', 'Kolano najniżej (°, szkielet)', pose.knee, 'Płycej', 'Równo', '180° = prosta noga. Jedna kamera myli się o 10–20°, więc tylko porównanie powtórzeń w tym filmie');
+    row('trunk', 'Tułów od pionu najniżej (°, szkielet)', pose.trunk, 'Pochyla się', 'Równo',
+      (pose.fix ? pose.fix + (pose.fix === 1 ? ' klatka poprawiona' : ' klatki poprawione') + ' rysikiem. ' : '') + 'Talerz zasłania bark? Przesuń bark na filmie');
+    return out;
+  };
   /** raport: res z L.analyse (tylko siłowe, nie boje), o = {tempo: „3010”, ex: nazwa ćwiczenia} → null albo {n, kpi, checks: [{k, name, vals, hi, st, word, why}]};
    *  st: ok | warn | bad | info; hi = indeksy powtórzeń do wyróżnienia */
   L.filmReport = (res, o) => {
@@ -980,10 +1031,12 @@
     checks.push({ k: 'path', name: 'Tor od pionu startu (cm)', vals: dr, hi: hiP, st: arc ? 'info' : hiP.length ? 'warn' : 'ok',
       word: arc ? 'Łuk „J”' : hiP.length ? 'Ucieka od pionu' : 'W porządku',
       why: arc ? 'najwięcej ' + mx + ' cm; w wyciskaniu leżąc sztanga idzie po łuku od klatki nad barki, porównaj powtórzenia między sobą' : 'najwięcej ' + mx + ' cm; w porządku do ' + R.path + ' cm' });
+    if (o.pose) checks.push(...L.rapPose(o.pose));
+    else if (o.pose === null) checks.push({ k: 'szk', name: 'Kolano i tułów (szkielet)', vals: [], hi: [], st: 'info', word: 'Nie policzone', why: 'kąt kolana i tułowia w dole każdego powtórzenia, liczony w tej przeglądarce' });
     return { n, checks, kpi: { mcv: Math.max(...mcv), best: bi, loss: n > 1 ? loss : null, down: dv.length ? [Math.min(...dv), Math.max(...dv)] : null, tempoDown: eDown || null, path: mx } };
   };
   /** raport jako tekst (szkic AI, wnioski trenera): „Zejście (s): 1,9 · 1,7 → Za szybko (plan 3 s…)” */
-  L.filmReportTxt = rep => !rep ? '' : rep.checks.map(c => c.name + ': ' + c.vals.map(v => v === null ? '–' : String(v).replace('.', ',')).join(' · ') + ' → ' + c.word + ' (' + c.why + ')').join('\n');
+  L.filmReportTxt = rep => !rep ? '' : rep.checks.filter(c => c.k !== 'szk').map(c => c.name + ': ' + c.vals.map(v => v === null ? '–' : String(v).replace('.', ',')).join(' · ') + ' → ' + c.word + ' (' + c.why + ')').join('\n');
   /* ---------- talerz z jednego dotknięcia i koniec toru (15.12.2026, docs/zmiany/2026-12-15-tor-talerz-elipsa.md) ----------
    * Talerz na filmie z ukosa to elipsa: dłuższa oś = 450 mm (skala), krótsza ÷ dłuższa = cos kąta kamery.
    * Elipsa: promienie z dotkniętego punktu, krawędzie na każdym promieniu, RANSAC + dopasowanie stożkowej najmniejszymi
@@ -1318,15 +1371,15 @@
    * Zwraca {kg, up} (up: true = ciężej niż dziś, false = lżej) albo null, gdy różnica < 2,5 kg albo brak danych.
    */
   L.RPE_CALC_UP = 0.05;
-  L.rpeCalc = (kg, reps, rpe, target, planReps, planKg, cap) => {
+  L.rpeCalc = (kg, reps, rpe, target, planReps, planKg, cap, step) => {
     const r = Number(rpe), t = Number(target), n = Number(planReps) || Number(reps);
     if (rpe === '' || rpe === null || !(r >= 6 && r <= 10) || !(t >= 6 && t <= 10) || !(kg > 0 && reps > 0 && n > 0)) return null;
     const e = L.e1rm(kg, reps, r);
     if (!(e > 0)) return null;
-    let next = L.floor25(e / (1 + (n + 10 - t) / 30));
+    let next = L.floorTo(e / (1 + (n + 10 - t) / 30), step);
     if (L.isNum(cap) && cap > 0) next = Math.min(next, cap);                    // sufit dnia (L.ceilOf, 29.11.2026)
-    else if (planKg > 0) next = Math.min(next, L.floor25(planKg * (1 + L.RPE_CALC_UP)));
-    if (!(next > 0) || Math.abs(next - kg) < 2.5) return null;
+    else if (planKg > 0) next = Math.min(next, L.floorTo(planKg * (1 + L.RPE_CALC_UP), step));
+    if (!(next > 0) || Math.abs(next - kg) < (step || 2.5)) return null;
     return { kg: next, up: next > kg };
   };
   L.e1rm = (kg, reps, rpe) => {
@@ -1371,7 +1424,7 @@
   };
   /** tonaż tygodniowy (pon–niedz), ostatnie n tygodni do tygodnia z dziś włącznie, tygodnie bez treningu = 0 */
   L.weeklyTonnage = (sets, today, n = 12) => {
-    const t = {}; sets.forEach(s => { if (s.kg > 0 && s.reps > 0 && !s.timed) { const w = mondayOf(s.date); t[w] = (t[w] || 0) + s.kg * (s.tr || s.reps); } });
+    const t = {}; sets.forEach(s => { if (s.kg > 0 && s.reps > 0 && !s.timed && !s.fail) { const w = mondayOf(s.date); t[w] = (t[w] || 0) + s.kg * (s.tr || s.reps); } });
     const end = mondayOf(today), out = [];
     for (let i = n - 1; i >= 0; i--) { const w = L.addDays(end, -7 * i); out.push({ week: w, ton: Math.round(t[w] || 0) }); }
     return out;
@@ -1389,7 +1442,7 @@
    */
   L.loadCalendar = (sessions, sets, today, weeks = 12) => {
     const load = {}, ton = {};
-    sets.forEach(s => { if (s.kg > 0 && s.reps > 0 && !s.timed) ton[s.date] = (ton[s.date] || 0) + s.kg * (s.tr || s.reps); });
+    sets.forEach(s => { if (s.kg > 0 && s.reps > 0 && !s.timed && !s.fail) ton[s.date] = (ton[s.date] || 0) + s.kg * (s.tr || s.reps); });
     sessions.forEach(s => { const r = nf(s.rpe), m = nf(s.min); if (s.date && r >= 0 && m > 0) load[s.date] = (load[s.date] || 0) + r * m; });
     Object.keys(ton).forEach(d => { if (!(load[d] > 0)) load[d] = ton[d] / 100; });
     const start = L.addDays(mondayOf(today), -7 * (weeks - 1)), days = [];
@@ -1450,7 +1503,7 @@
       const f = x[0], sets = x.map(n => n.set);
       return Object.assign({}, f, { title: f.ex + ' · serie ' + L.setsRange(sets), merged: true, keys: x.map(n => n.key),
         lines: x.flatMap(n => n.lines.filter(l => l.t).map(l => Object.assign({ set: n.set, rk: n.kind + '|' + n.id, video: n.video }, l))).concat(f.lines.filter(l => !l.t)),
-        films: x.filter(n => n.video).map(n => ({ set: n.set, rk: n.kind + '|' + n.id })), video: x.some(n => n.video) });
+        films: x.filter(n => n.video).map(n => ({ set: n.set, rk: n.kind + '|' + n.id, om: n.om ? n.om.dur : 0 })), video: x.some(n => n.video), om: null, quiet: x.every(n => n.quiet) });
     });
   };
 
@@ -1510,6 +1563,68 @@
   };
   /** n chwil miniatur na pasku pod filmem (środki równych odcinków) */
   L.rysThumbs = (dur, n) => !(dur > 0) || !(n > 0) ? [] : Array.from({ length: n }, (_, i) => Math.round((i + 0.5) * dur / n * 100) / 100);
+  /* ---------- szkielet ruchu z filmu (panel, PR 4a; docs/zmiany/2026-12-03-szkielet-prototyp.md) ----------
+   * Punkty MediaPipe Pose (33, x i y w ułamku obrazu, visibility 0–1). Trzymamy tylko 10 potrzebnych: bark, biodro, kolano, kostka, palce stopy,
+   * lewa i prawa strona. Kąty liczone w pikselach filmu (W × H), bo ułamki szerokości i wysokości mają różną skalę. Liczby z jednej kamery
+   * mają błąd rzędu 10–20° (raport szkielet-badanie): służą do porównania seria vs seria z tego samego kadru, nie do ocen bezwzględnych. */
+  L.POSE_IDX = [11, 12, 23, 24, 25, 26, 27, 28, 31, 32];               // kolejność w klatce: bark L, bark P, biodro L, P, kolano L, P, kostka L, P, palce L, P
+  L.POSE_J = ['s', 'h', 'k', 'a', 'f'];                                  // bark (shoulder), biodro, kolano, kostka (ankle), stopa (foot)
+  L.POSE_NAME = { s: 'bark', h: 'biodro', k: 'kolano', a: 'kostka', f: 'stopa' };
+  L.POSE_VIS = 0.5;                                                      // poniżej: punkt niepewny (zasłonięty), kąta w tej klatce nie liczymy
+  /** wynik MediaPipe (landmarks jednej osoby) → klatka: 10 punktów [x, y, widoczność, z] w ułamku obrazu */
+  L.poseKeep = lm => !lm || lm.length < 33 ? null : L.POSE_IDX.map(i => { const q = lm[i] || {}; return [+(+q.x || 0).toFixed(4), +(+q.y || 0).toFixed(4), +(+(q.visibility === undefined ? 1 : q.visibility) || 0).toFixed(2), +(+q.z || 0).toFixed(3)]; });
+  /** strona bliżej kamery: większa widoczność biodra, kolana i kostki; remis = mniejsze z (bliżej) */
+  L.poseSide = frames => {
+    let l = 0, p = 0, zl = 0, zp = 0, n = 0;
+    (frames || []).forEach(f => { if (!f || !f.p) return; n++; [2, 4, 6].forEach(i => { l += f.p[i][2]; p += f.p[i + 1][2]; zl += f.p[i][3]; zp += f.p[i + 1][3]; }); });
+    if (!n) return 'L';
+    return Math.abs(l - p) > n * 0.15 ? (l > p ? 'L' : 'P') : (zl <= zp ? 'L' : 'P');
+  };
+  /** punkty jednej strony {s, h, k, a, f}: [x, y, widoczność] w ułamku; poprawka trenera (fix {h: [x, y]}) ma widoczność 1 */
+  L.poseJoints = (p, side, fix) => { const o = side === 'P' ? 1 : 0, out = {};
+    L.POSE_J.forEach((j, i) => { const f = fix && fix[j]; out[j] = f ? [f[0], f[1], 1] : p ? [p[2 * i + o][0], p[2 * i + o][1], p[2 * i + o][2]] : null; });
+    return out; };
+  /** kąt kolana (biodro–kolano–kostka, 180° = prosta noga) i tułów od pionu (biodro → bark); null, gdy któryś punkt niepewny */
+  L.poseAngles = (j, W, H) => {
+    const px = q => q && q[2] >= L.POSE_VIS ? [q[0] * W, q[1] * H] : null, s = px(j.s), h = px(j.h), k = px(j.k), a = px(j.a);
+    return { knee: h && k && a ? L.rysAngle(h, k, a) : null, trunk: h && s ? L.rysVert(h, s) : null };
+  };
+  /** cała seria: frames [{t, p}] → [{t, knee, trunk, fix}] (fix = klatka poprawiona rysikiem); fixes {indeks klatki → {h: [x, y]}} */
+  L.poseSeries = (frames, side, W, H, fixes) => (frames || []).map((f, i) => {
+    const fx = fixes && fixes[i], a = f && f.p ? L.poseAngles(L.poseJoints(f.p, side, fx), W, H) : { knee: null, trunk: null };
+    return { t: f ? f.t : 0, knee: a.knee, trunk: a.trunk, fix: !!fx };
+  });
+  /** wygładzenie drgań modelu: mediana z 5 sąsiednich klatek (bez pustych); klatka poprawiona rysikiem zostaje, jak jest */
+  L.poseSmooth = (series, key) => series.map((r, i) => {
+    if (r[key] === null || r.fix) return r[key];
+    const w = series.slice(Math.max(0, i - 2), i + 3).map(x => x[key]).filter(v => v !== null).sort((a, b) => a - b);
+    return w.length ? w[Math.floor(w.length / 2)] : null;
+  });
+  /** najniższe pozycje (minima kąta kolana) z histerezą: zejście i powrót o co najmniej `drop` stopni = jedno powtórzenie */
+  L.poseLows = (vals, times, drop) => {
+    drop = drop || 25; const out = []; let hi = -Infinity, lo = null, down = false;
+    vals.forEach((v, i) => { if (v === null) return;
+      if (!down) { if (v > hi) hi = v; if (hi - v >= drop) { down = true; lo = { i, v }; } }
+      else { if (v < lo.v) lo = { i, v }; if (v - lo.v >= drop) { out.push({ i: lo.i, t: times[lo.i], v: lo.v }); down = false; hi = v; } } });
+    return out;
+  };
+  /** indeks klatki najbliżej chwili t (najwyżej pół odstępu między klatkami + mały zapas), inaczej -1 */
+  L.poseAt = (frames, t) => {
+    if (!frames || !frames.length) return -1;
+    let lo = 0, hi = frames.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (frames[m].t < t) lo = m + 1; else hi = m; }
+    const i = lo > 0 && Math.abs(frames[lo - 1].t - t) <= Math.abs(frames[lo].t - t) ? lo - 1 : lo;
+    const gap = frames.length > 1 ? (frames[frames.length - 1].t - frames[0].t) / (frames.length - 1) : 0.05;
+    return Math.abs(frames[i].t - t) <= gap / 2 + 0.02 ? i : -1;
+  };
+  /** linia do komentarza: „0:03,2 kolano 78°, tułów 41° od pionu (szkielet)”, z porównaniem do innej serii, gdy jest */
+  L.poseLine = (t, knee, trunk, ref) => {
+    const n = v => String(Math.round(v)), parts = [];
+    if (knee !== null && knee !== undefined) parts.push('kolano ' + n(knee) + '°');
+    if (trunk !== null && trunk !== undefined) parts.push('tułów ' + n(trunk) + '° od pionu');
+    if (!parts.length) return '';
+    const cmp = ref && ref.knee !== null && ref.knee !== undefined ? '; seria ' + ref.set + ' najniżej: kolano ' + n(ref.knee) + '°' : '';
+    return L.rysTxt(t) + ' ' + parts.join(', ') + ' (szkielet' + cmp + ')';
+  };
   /** chwila filmu w zapisie komentarza: 12,34 → „0:12,3” */
   L.rysTxt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') + ',' + Math.floor(Math.round(s * 10) % 10);
   L.coachNotes = (logs, sessions) => {
@@ -1518,11 +1633,18 @@
     const lines = txt => txt.split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => { const m = /^(\d{1,3}:[0-5]\d(?:[,.]\d)?)\s+(.*)$/.exec(x); return m ? { t: m[1], s: L.filmSec(m[1]), txt: m[2] } : { t: '', s: -1, txt: x }; });
     const add = (kind, r, title, txt, ord) => { if (txt) out.push({ key: kind + '|' + r.id + '|' + hash(txt), date: String(r.data || '').slice(0, 10), title, lines: lines(txt),
       week: t(r.tydzien), unit: t(r.jednostka), ord, kind, id: t(r.id), ex: kind === 'L' ? t(r.cwiczenie) : '', set: kind === 'L' ? t(r.seria) : '', rep: t(r.odpowiedz_klienta), repAt: t(r.odpowiedz_at).slice(0, 10), video: kind === 'L' && /^https:\/\/drive\.google\.com\//.test(t(r.film_link)) }); };
-    (logs || []).forEach(l => { const rys = L.rysNorm(l.rysunki).items, txt = [t(l.komentarz_trenera), t(l.komentarz_dysk)].filter(Boolean).join('\n');
+    (logs || []).forEach(l => { const rys = L.rysNorm(l.rysunki).items, om = /^https:\/\/drive\.google\.com\//.test(t(l.film_link)) ? L.omParse(t(l.omowienie)) : null;
+      let txt = [t(l.komentarz_trenera), t(l.komentarz_dysk)].filter(Boolean).join('\n');
+      // omówienie głosem (9.12): linia „🎙 Omówienie m:ss” nie idzie do tekstu (zamiast niej przycisk), bez niej (trener odznaczył
+      // „Też jako komentarz”) komentarz i tak powstaje, ale cichy: bez znacznika NOWE (quiet)
+      const quiet = !!om && !txt.trim();
+      if (om) txt = txt || L.OM_KOM + ' ' + L.omTime(om.dur);
       // rysunek trenera bez linii tekstu w tej chwili = osobna linia „✎ rysunek” (klient przewija do niej film)
       const have = new Set(lines(txt).filter(x => x.s >= 0).map(x => Math.round(x.s * 10))), extra = L.rysTimes(rys).filter(s => !have.has(Math.round(s * 10))).map(s => L.rysTxt(s) + ' ✎ rysunek trenera');
       add('L', l, t(l.cwiczenie) + ' · seria ' + t(l.seria), [txt].concat(extra).filter(Boolean).join('\n'), [nf(l.nr_cw) || 0, t(l.seria)]);
-      if (rys.length && out.length && out[out.length - 1].id === t(l.id)) out[out.length - 1].rys = rys; });
+      const last = out.length && out[out.length - 1].id === t(l.id) ? out[out.length - 1] : null;
+      if (last && rys.length) last.rys = rys;
+      if (last && om) { last.om = om; last.lines = last.lines.filter(x => !L.omIs(x.txt)); if (quiet) last.quiet = true; } });
     (sessions || []).forEach(s => add('S', s, 'Trening ' + t(s.jednostka), t(s.komentarz_trenera), [-1, '']));
     return out.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, 'pl'));
   };
@@ -1566,7 +1688,7 @@
     const us = (d.units || []).filter(u => inW(u.date || (u.win && !u.done ? u.win : ''))), plan = us.filter(u => !u.own && !u.led && !(u.skip && !u.done));   // pominięta przez trenera: poza wykonaniem
     const pk = {}; plan.forEach(u => { pk[u.week + '|' + u.day] = 1; });
     const planSets = (d.plan || []).reduce((n, r) => n + (pk[r.week + '|' + r.day] ? Number(r.sets) || 0 : 0), 0);
-    const sets = (d.sets || []).filter(x => inW(x.date)), tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed ? x.kg * (x.tr || x.reps) : 0), 0));
+    const sets = (d.sets || []).filter(x => inW(x.date)), tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed && !x.fail ? x.kg * (x.tr || x.reps) : 0), 0));
     const prev = [1, 2, 3, 4].map(i => { const m = L.addDays(mon, -7 * i), e = L.addDays(m, 6); return tonOf((d.sets || []).filter(x => x.date >= m && x.date <= e)); }).filter(t => t > 0);
     // rekordy: najlepszy wynik w tym tygodniu lepszy od wszystkiego wcześniej (pierwszy wynik w historii to jeszcze nie rekord)
     const names = [...new Set((d.sets || []).filter(x => x.prio === 'A').map(x => x.name))], recs = [];
@@ -1678,7 +1800,7 @@
     const shift = k => { const t = new Date(Date.UTC(y, m - 1 + k, 1)); return t.toISOString().slice(0, 7); };
     const kind = L.trainKind, done = L.trainings(d);
     const inM = (x, mm) => !!x && x.slice(0, 7) === mm;
-    const tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed ? x.kg * (x.tr || x.reps) : 0), 0));
+    const tonOf = xs => Math.round(xs.reduce((t, x) => t + (x.kg > 0 && x.reps > 0 && !x.timed && !x.fail ? x.kg * (x.tr || x.reps) : 0), 0));
     const sum = mm => {
       const us = done.filter(u => inM(u.date, mm)), withMin = us.filter(u => u.min);
       const sets = (d.sets || []).filter(x => inM(x.date, mm));
@@ -1843,6 +1965,14 @@
   /* ---------- 17.10: EMOM, CMJ (rozrzut, klatkaż), pasek tygodnia, skracanie treningu ---------- */
   /** EMOM: kolumna planu „tryb” = EMOM albo nazwa zaczynająca się od „EMOM” */
   L.isEmom = ex => String(ex && ex.mode || '').trim().toUpperCase() === 'EMOM' || /^\s*EMOM\b/i.test(String(ex && ex.name || ''));
+  /** nazwa bez „EMOM” z przodu (EMOM to tryb ćwiczenia, nie osobne ćwiczenie); = emomName_ w Code.gs */
+  L.emomName = n => { const t = String(n || '').trim(); return t.replace(/^EMOM\b[\s:·–-]*/i, '').trim() || t; };
+  /** wpisy Logu tylko z EMOM (emom = true) albo tylko ze zwykłych serii: „Ostatnio” i historia nie mieszają obu (Log nie ma trybu, więc z wierszy planu) */
+  L.emomLogs = (logs, plan, emom) => {
+    const K = {}; let any = false; (plan || []).forEach(r => { if (L.isEmom(r)) { K[r.week + '|' + r.day + '|' + r.order] = any = true; } });
+    if (!any && !emom) return logs || [];
+    return (logs || []).filter(l => !!K[l.tydzien + '|' + l.jednostka + '|' + l.nr_cw] === !!emom);
+  };
   L.SETS_MAX = 40;   // najwięcej serii jednego ćwiczenia (jak SETS_MAX w Code.gs)
   /** EMOM: pasek rund z wierszy serii roboczych [{st, rate, rpe}] → klasy odcinków: g / y / r (ocena albo światło z RPE), x (nieudana), d (zrobiona bez oceny), now (następna), '' (czeka) */
   L.emomSegs = rows => {
@@ -1860,6 +1990,20 @@
     if (!n.length) return '';
     const lo = Math.min(...n), hi = Math.max(...n);
     return (lo === hi ? L.fmtKg(lo) : L.fmtKg(lo) + '–' + L.fmtKg(hi)) + ' kg';
+  };
+
+  /* zegar EMOM (22.12.2026): odliczanie przed startem, minuty, pauza, cooldown; wszystko z różnicy zegara, więc przeżywa tło i przeładowanie */
+  L.EMOM_PREP = [0, 5, 10, 30];                                         // s przed pierwszą minutą
+  L.EMOM_COOL = [0, 1, 3, 5];                                           // min spokojnego ruchu po ostatniej rundzie
+  /** nowy zegar: runda r (od 1) rusza za prep sekund; start = umowny początek minuty 1 (przy r > 1 w przeszłości), go = chwila ruszenia */
+  L.emomStart = (now, r, prep) => { const go = now + (prep || 0) * 1000; return { start: go - ((r || 1) - 1) * 60000, go, from: r || 1 }; };
+  /** stan zegara w chwili now: e = {start, go?, pause?: ms biegu w chwili pauzy, cool?: {end, total} (ms)} → {phase: 'prep' | 'run' | 'pause' | 'cool' | 'done', m: minuta, left: s, part: 0–1} */
+  L.emomAt = (e, now) => {
+    if (e.cool) { const left = (e.cool.end - now) / 1000; return { phase: left > 0 ? 'cool' : 'done', m: 0, left: Math.max(0, Math.ceil(left)), part: Math.min(1, Math.max(0, 1 - left * 1000 / e.cool.total)) }; }
+    const run = e.pause === undefined || e.pause === null;
+    if (run && e.go && now < e.go) return { phase: 'prep', m: e.from || 1, left: Math.ceil((e.go - now) / 1000), part: 0 };
+    const t = Math.max(0, run ? now - e.start : e.pause), s = Math.floor(t / 1000) % 60;
+    return { phase: run ? 'run' : 'pause', m: Math.floor(t / 60000) + 1, left: 60 - s, part: s / 60 };
   };
 
   /** wzór CMJ: h = g·t²/8 (Balsalobre-Fernández i in. 2015); t w s → cm */
@@ -2656,6 +2800,10 @@
     if (e.k === 'clear') return ['trash', 'usunięte rysunki z tej chwili'];
     return ['', e.k];
   };
+  /** linia omówienia w komentarzu (OM_KOM w Omowienie.gs) i długość nagrania „m:ss” jak omCzas_ */
+  L.OM_KOM = '🎙 Omówienie';
+  L.omIs = x => String(x || '').trim().indexOf(L.OM_KOM) === 0;
+  L.omTime = s => { s = Math.round(+s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   /** omówienie z Log.omowienie (tekst JSON) → obiekt {f, dur, mime, at, ev} albo null */
   L.omParse = txt => { if (!txt) return null; let o = txt; if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return null; } }
     return o && o.f && o.dur > 0 ? { f: String(o.f), dur: +o.dur, mime: String(o.mime || 'audio/mp4'), at: String(o.at || ''), ev: Array.isArray(o.ev) ? o.ev : [] } : null; };

@@ -45,7 +45,7 @@ function trCwiczenia_(plan, cw, klienci, martwe) {
   (plan || []).forEach(r => {
     const id = cwLc_(r.klient), raw = exStr_(r.cwiczenie).trim().replace(/\s+/g, ' ');
     if (!act[id] || !raw || /^usuniete/.test(cwLc_(r.zrodlo)) || sekcjaNazwa_(raw)) return;   // dawne pseudo-ćwiczenie „Rozgrzewka + …” to nie ćwiczenie do filmu
-    const whole = exFind_(ix, raw), parts = whole ? [{ e: whole, n: raw }] : raw.split(/\s\+\s/).map(p => ({ e: exFind_(ix, p), n: p.trim() }));
+    const parts = exComplex_(ix, raw).parts;
     const day = cwDay_(r.data);
     parts.forEach(p => {
       const name = p.e ? p.e.name : p.n, k = exKey_(name);
@@ -67,7 +67,8 @@ function trCwiczenia_(plan, cw, klienci, martwe) {
     if (why[u]) dead.push({ name: name, url: u, why: why[u], n: use[k] ? use[k].n : 0 });
   });
   dead.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'pl'));
-  return { missing: missing, dead: dead, links: links };
+  const steps = (cw || []).filter(r => cwSkok_(r.skok) && !exStr_(r.glowna).trim()).map(r => ({ name: exStr_(r.cwiczenie).trim(), step: cwSkok_(r.skok) })).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  return { missing: missing, dead: dead, links: links, steps: steps };
 }
 
 /**
@@ -222,12 +223,51 @@ function cwSzukaj_(rows, q, o) {
     return { e: e, sc: best, by: by };
   }).filter(h => h.sc >= CW_SZUKAJ_MIN)
     .sort((a, b) => b.sc - a.sc || !!b.e.info - !!a.e.info || a.e.name.length - b.e.name.length || a.e.name.localeCompare(b.e.name, 'pl'));
-  return { q: exStr_(q).trim(), razem: hits.length, cwiczenia: hits.slice(0, limit).map(h => {
+  const out = { q: exStr_(q).trim(), razem: hits.length, cwiczenia: hits.slice(0, limit).map(h => {
     const x = { nazwa: h.e.name, aliasy: h.e.aliases.slice(0, 12), grupa: h.e.group || groupOf_('', h.e.name), partie: h.e.parts, film: !!h.e.info, wynik: Math.round(h.sc * 100) / 100 };
     if (!h.e.group) x.grupa_z_nazwy = true;
     if (h.by) x.trafienie = h.by;
     return x;
   }) };
+  return o.part ? out : Object.assign(out, cwKompleks_(rows, q));
+}
+
+/**
+ * Czysta: kompleks „A + B” bez własnego wiersza w bazie → {kompleks: true, rozpoznany, partie, skladowe: [{czesc, nazwa, wynik, film, partie, grupa}
+ * albo {czesc, w_bazie: false, propozycje}]}; inna nazwa → {}. Składowe jak w aplikacji (exComplex_), więc „rozpoznany” = aplikacja pokaże filmy wszystkich.
+ */
+function cwKompleks_(rows, q) {
+  const c = exComplex_(exIndex_(rows), q); if (!c.complex) return {};
+  const partie = [];
+  const skladowe = c.parts.map(p => {
+    if (!p.e) return { czesc: p.n, w_bazie: false, propozycje: cwPropozycje_(rows, p.n, 3) };
+    p.e.parts.forEach(x => { if (partie.indexOf(x) < 0) partie.push(x); });
+    const hit = cwSzukaj_(rows, p.n, { limit: 5, part: true }).cwiczenia.filter(x => exKey_(x.nazwa) === exKey_(p.e.name))[0];
+    return { czesc: p.n, nazwa: p.e.name, wynik: hit ? hit.wynik : 0.97, film: !!p.e.info, partie: p.e.parts, grupa: p.e.group || groupOf_('', p.e.name) };
+  });
+  return { kompleks: true, rozpoznany: !c.missing.length, partie: partie, skladowe: skladowe };
+}
+
+/** Czysta: nazwa spoza bazy albo składowa kompleksu spoza bazy → ostrzeżenie do warn i {cwiczenie, skladowa?, propozycje} do unknown; sug(nazwa) = propozycje. */
+function exWarn_(ix, name, sug, warn, unknown) {
+  const c = exComplex_(ix, name), n = exStr_(name).trim().replace(/\s+/g, ' ');
+  c.missing.forEach(m => {
+    const p = sug ? sug(m) : [], near = p.length ? '; najbliższe w bazie: ' + cwPropTxt_(p) : '';
+    if (c.complex) { warn.push('kompleks „' + n + '”: składowa „' + m + '” spoza bazy, więc bez filmu i partii' + near); unknown.push({ cwiczenie: n, skladowa: m, propozycje: p }); }
+    else { warn.push(n + ': nie ma w bazie ćwiczeń, więc brak filmu i partii' + near); unknown.push({ cwiczenie: n, propozycje: p }); }
+  });
+}
+
+/** Czysta: podgląd wczytania planu → ostrzeżenia o nazwach spoza bazy (każda nazwa raz, najwyżej CW_PLAN_WARN), bez pseudo-ćwiczeń „Rozgrzewka + …”. */
+const CW_PLAN_WARN = 15;
+function planUnknown_(rows, cw) {
+  const ix = exIndex_(cw), seen = {}, warn = [], unknown = [];
+  (rows || []).forEach(r => {
+    const n = exStr_(r.cwiczenie).trim(), k = exKey_(n);
+    if (!k || seen[k] || sekcjaNazwa_(n) || /^(rozgrzewka|aktywacja)/i.test(n)) return; seen[k] = 1;
+    if (warn.length < CW_PLAN_WARN) exWarn_(ix, n, m => cwPropozycje_(cw, m, 3), warn, unknown);
+  });
+  return warn;
 }
 
 /** Czysta: n najbliższych ćwiczeń z bazy dla nazwy spoza bazy → [{nazwa, alias?}]. */
@@ -286,13 +326,19 @@ function cwDodaj_(rows, f) {
   const u = exStr_(f.film).trim();
   if (u && !linkOk_(u)) throw new Error('Link do filmu musi zaczynać się od https:// (najwyżej ' + LINK_MAX + ' znaków).');
   if (latwiejErr_(f.latwiej)) throw new Error(latwiejErr_(f.latwiej));
-  const val = { cwiczenie: n, aliasy: al.join('; '), instruktaz: u, partia: parts.join('; '), zamienniki: '', grupa: g, glowna: '', latwiej: latwiej_(f.latwiej) };
+  const val = { cwiczenie: n, aliasy: al.join('; '), instruktaz: u, partia: parts.join('; '), zamienniki: '', grupa: g, glowna: '', latwiej: latwiej_(f.latwiej), skok: skokIn_(f.skok) };
   const out = { row: CW_HEADERS.map(h => val[h]), name: n, warn: warn };
   const ph = (rows || []).findIndex(r => exKey_(r.cwiczenie) === exKey_(n) && cwEmpty_(r));   // zaślepka z „Uzupełnij listę ćwiczeń”
   if (ph >= 0) out.i = ph;
   return out;
 }
 
+/** Czysta: skok ciężaru z panelu / Claude → liczba z CW_SKOKI albo '' (puste = 2,5 kg); inna wartość = błąd */
+function skokIn_(v) {
+  if (blank_(v)) return '';
+  const k = cwSkok_(v); if (!k) throw new Error('Skok ciężaru: ' + CW_SKOKI.join(' / ').replace(/\./g, ',') + ' kg albo puste.');
+  return k;
+}
 /**
  * Czysta: zmiana istniejącego ćwiczenia f = {nazwa, partie?: [], grupa?, film?, usun_aliasy?: [], nowa_nazwa?}
  * → {i, set: {kolumna: wartość}, name, zmiany: [opis], warn: []}. Pole pominięte = bez zmian; partie [] / grupa '' / film '' czyszczą.
@@ -330,6 +376,9 @@ function cwZmien_(rows, f) {
     set.latwiej = l; zm.push('łatwiej: ' + (latwiej_(r.latwiej) || '–') + ' → ' + (l || '–'));
     if (l && !ix.k[exKey_(l)]) warn.push('„' + l + '” nie ma w bazie: zapisze się bez filmu i partii (cwiczenie_dodaj albo cwiczenie_alias).');
   }
+  if (f.skok !== undefined) {                                                // domyślny skok ciężaru (22.12): przyciski i podpowiedzi w aplikacji
+    const k = skokIn_(f.skok); set.skok = k; zm.push('skok: ' + (cwSkok_(r.skok) || '–') + ' → ' + (k || '– (2,5 kg)'));
+  }
   [].concat(f.usun_aliasy || []).forEach(v => {
     const a = exStr_(v).replace(/\s+/g, ' ').trim(), j = al.map(exKey_).indexOf(exKey_(a));
     if (j < 0) throw new Error('„' + a + '” nie jest aliasem „' + name + '” w kolumnie aliasy' + (ix.k[exKey_(a)] && ix.k[exKey_(a)].name !== e.name ? ' (wskazuje na „' + ix.k[exKey_(a)].name + '”)' : '') + '.');
@@ -346,7 +395,7 @@ function cwZmien_(rows, f) {
       if ((rows || []).some(x => exKey_(x.glowna) === exKey_(e.name))) warn.push('Wiersze z „glowna” = „' + e.name + '” dalej trafiają w to ćwiczenie, bo stara nazwa jest aliasem.');
     }
   }
-  if (!zm.length) throw new Error('Nic do zmiany: podaj partie, grupa, film, latwiej, usun_aliasy albo nowa_nazwa.');
+  if (!zm.length) throw new Error('Nic do zmiany: podaj partie, grupa, film, latwiej, skok, usun_aliasy albo nowa_nazwa.');
   return { i: i, set: set, name: name, zmiany: zm, warn: warn };
 }
 

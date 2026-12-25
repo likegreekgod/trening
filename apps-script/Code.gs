@@ -88,6 +88,7 @@ const API_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-
   saveCialo,
   saveDyspozycja,
   saveStan,
+  setEmom,
   setObwod,
   startUpload,
   uploadChunk,
@@ -117,6 +118,7 @@ const LIVE_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR
   logVideo,
   przesunJednostke,
   saveTemplate,
+  setEmom,
   setObwod,
   startUpload,
   uploadChunk,
@@ -241,7 +243,7 @@ function clientData_(client, t0) {
       mode: opt(r, 'tryb').toUpperCase(), cut: Number(opt(r, 'ciecie')) || null, setsMin: opt(r, 'serie_min') === '' ? null : Number(opt(r, 'serie_min')),
       circuit: circuit_(opt(r, 'obwod')), unote: opt(r, 'uwagi_jedn'), section: sekcja_(opt(r, 'sekcja')) || '',
       tempo: idx('tempo') < 0 ? '' : tempoOf_(r[idx('tempo')]), uskip: opt(r, 'pominieta'), win: opt(r, 'okno') !== '', ceil: sufitPlan_(opt(r, 'sufit')).v || '',
-      easy: latwiej_(opt(r, 'latwiej')) || dx.easy || ''
+      easy: latwiej_(opt(r, 'latwiej')) || dx.easy || '', ...(dx.step ? { step: dx.step } : {})
     }; });
   if (idx('kolejnosc') >= 0) mineRows.filter(r => !/^usuniete/.test(src(r))).forEach((r, k) => { const v = Number(r[idx('kolejnosc')]); if (r[idx('kolejnosc')] !== '' && v > 0) rows[k].pos = v; });
   lap('wiersze');
@@ -928,7 +930,7 @@ function plainRows_(rows) { return rows.map(plainRow_); }
  * (kg aplikacja dobiera z historii klienta, lib histKg). Wspólne dla wszystkich klientów; getData w trybie trenera zwraca `templates`.
  * Ten sam szablon (nazwa bez względu na wielkość liter) jest nadpisywany; del = usunięcie. Tylko w trybie trenera (LIVE_FNS).
  */
-const SZ_HEADERS = ['szablon', 'nr', 'cwiczenie', 'serie', 'powt', 'obwod', 'zapisano', 'tempo', 'prio', 'rpe_max', 'uwagi', 'sekcja'];   // 4.12: prio … sekcja na końcu (plan z szablonu, trSzablonWstaw)
+const SZ_HEADERS = ['szablon', 'nr', 'cwiczenie', 'serie', 'powt', 'obwod', 'zapisano', 'tempo', 'prio', 'rpe_max', 'uwagi', 'sekcja', 'tryb'];   // tryb (EMOM) od 22.12; 4.12: prio … sekcja na końcu (plan z szablonu, trSzablonWstaw)
 const SZ_MAX = 100;
 const SZ_NOTE_MAX = 200;
 /** Czysta: dodatkowe pola ćwiczenia szablonu (4.12) → {prio, rpe, note, section} albo {err}; puste = brak */
@@ -938,7 +940,7 @@ function tplExtra_(e) {
   if (prio && !/^[ABK]$/.test(prio)) return { err: 'priorytet A, B albo K' };
   if (rpe !== '' && !(rpe >= 5 && rpe <= 10 && Math.round(rpe * 2) === rpe * 2)) return { err: 'RPE max 5–10 co 0,5' };
   if (section === null) return { err: 'sekcja Rozgrzewka, Główne, Korekcyjne albo pusta' };
-  return { prio, rpe, note: String(blank_(e.note) ? '' : e.note).replace(/\s+/g, ' ').trim().slice(0, SZ_NOTE_MAX), section };
+  return { prio, rpe, note: String(blank_(e.note) ? '' : e.note).replace(/\s+/g, ' ').trim().slice(0, SZ_NOTE_MAX), section, mode: emomRow_({ mode: e.mode }) && !circuit_(e.circuit) ? 'EMOM' : '' };
 }
 
 /** Czysta funkcja: t = {name, ex: [{name, sets, reps, circuit, tempo?}]} → {name, rows} albo {error} (tempo na końcu wiersza, jak kolumna) */
@@ -956,16 +958,16 @@ function tplRows_(t, at) {
   if (bad) return { error: bad.name + ': ' + bad.tempo.err };
   const badX = ex.find(e => e.x.err);
   if (badX) return { error: badX.name + ': ' + badX.x.err + '.' };
-  return { name: name, rows: ex.map((e, i) => [name, i + 1, e.name, e.sets, e.reps, e.circuit || '', at || '', e.tempo.t || '', e.x.prio, e.x.rpe, e.x.note, e.x.section]) };
+  return { name: name, rows: ex.map((e, i) => [name, i + 1, e.name, e.sets, e.reps, e.circuit || '', at || '', e.tempo.t || '', e.x.prio, e.x.rpe, e.x.note, e.x.section, e.x.mode]) };
 }
 /** Czysta funkcja: wiersze zakładki Szablony → [{name, ex: [{name, sets, reps, circuit, tempo}]}] (alfabetycznie, ćwiczenia wg nr) */
 function tplList_(rows) {
   const T = {};
   (rows || []).forEach(r => { const n = String(r.szablon || '').trim(); if (!n || !String(r.cwiczenie || '').trim()) return;
-    (T[n.toLowerCase()] = T[n.toLowerCase()] || { name: n, ex: [] }).ex.push({ nr: Number(r.nr) || 0, name: String(r.cwiczenie).trim(), sets: Number(r.serie) || 1, reps: String(r.powt === undefined || r.powt === null ? '' : r.powt).trim(), circuit: String(r.obwod || '').trim(), tempo: tempoOf_(r.tempo), x: tplExtra_({ prio: r.prio, rpe: r.rpe_max, note: r.uwagi, section: r.sekcja }) }); });
+    (T[n.toLowerCase()] = T[n.toLowerCase()] || { name: n, ex: [] }).ex.push({ nr: Number(r.nr) || 0, name: String(r.cwiczenie).trim(), sets: Number(r.serie) || 1, reps: String(r.powt === undefined || r.powt === null ? '' : r.powt).trim(), circuit: String(r.obwod || '').trim(), tempo: tempoOf_(r.tempo), x: tplExtra_({ prio: r.prio, rpe: r.rpe_max, note: r.uwagi, section: r.sekcja, mode: r.tryb, circuit: r.obwod }) }); });
   return Object.keys(T).map(k => T[k]).sort((a, b) => a.name.localeCompare(b.name, 'pl')).slice(0, SZ_MAX)
     .map(t => ({ name: t.name, ex: t.ex.sort((a, b) => a.nr - b.nr).map(e => ({ name: e.name, sets: e.sets, reps: e.reps, circuit: e.circuit, tempo: e.tempo,
-      prio: e.x.err ? '' : e.x.prio, rpe: e.x.err ? '' : e.x.rpe, note: e.x.err ? '' : e.x.note, section: e.x.err ? '' : e.x.section || '' })) }));
+      prio: e.x.err ? '' : e.x.prio, rpe: e.x.err ? '' : e.x.rpe, note: e.x.err ? '' : e.x.note, section: e.x.err ? '' : e.x.section || '', ...(e.x.mode ? { mode: e.x.mode } : {}) })) }));
 }
 function templates_() {
   try { return tplList_(tableOf_('Szablony')); } catch (e) { return []; }
@@ -1616,8 +1618,10 @@ function sidesNorm_(v) {
   const f = x => String(x).replace('.', ',');
   return 'L' + f(o.l) + ' P' + f(o.p);
 }
-/** powtórzenia do tonażu: Log.strony = L + P; plan „/str” bez stron (stare wpisy: liczba na stronę) = 2 × powt; inaczej powt (= lib tonReps) */
+/** powtórzenia do tonażu: Log.strony = L + P; plan „/str” bez stron (stare wpisy: liczba na stronę) = 2 × powt; inaczej powt (= lib tonReps).
+ *  Seria nieudana (typ FAIL) = 0: ✖ nie wchodzi do tonażu (15.12.2026), tak jak nie wchodzi do e1RM. */
 function tonReps_(l, planPowt) {
+  if (/FAIL/.test(String(l && l.typ || ''))) return 0;
   const s = sidesOf_(l && l.strony);
   if (s) return s.l + s.p;
   const r = n_(l && l.powt);
@@ -2098,7 +2102,9 @@ function keepNotes_(rows, old) {
  * „z pauzą…”, „, tempo …”), 3) te same słowa w innej kolejności i skróty (DB, SL, RDL…). Kompleks „A + B” bez własnego wiersza
  * dostaje instruktaż każdej rozpoznanej części. Wiersz z samą nazwą (bez danych) nie bierze udziału w dopasowaniu. „… 1¼” szuka najpierw wariantu „1-1/4 …”, potem ćwiczenia bez dopisku.
  */
-const CW_HEADERS = ['cwiczenie', 'aliasy', 'instruktaz', 'partia', 'zamienniki', 'grupa', 'glowna', 'latwiej'];
+const CW_HEADERS = ['cwiczenie', 'aliasy', 'instruktaz', 'partia', 'zamienniki', 'grupa', 'glowna', 'latwiej', 'skok'];
+const CW_SKOKI = [0.25, 0.5, 1, 1.25, 2.5, 5];   // Ćwiczenia „skok” (22.12.2026): domyślny skok ciężaru w kg (= lib STEPS), puste = 2,5
+const cwSkok_ = v => { const x = blank_(v) ? NaN : n_(v); return CW_SKOKI.indexOf(x) >= 0 ? x : ''; };
 const PART_HEADERS = ['klient', 'tydzien_od', 'partia', 'serie', 'serie_twarde', 'tonaz_kg', 'blisko_upadku'];
 const EX_ABBR = { db: 'dumbbell', kb: 'kettlebell', bb: 'barbell', sl: 'single leg', rdl: 'romanian deadlift', ohs: 'overhead squat' };
 const EX_STOP = ['and', 'from', 'the', 'a', 'on', 'with', 'to'];
@@ -2123,6 +2129,7 @@ function exIndex_(rows) {
       parts: exStr_(r.partia).split(/[;,]/).map(s => s.trim().toLowerCase()).filter(Boolean),
       swaps: exStr_(r.zamienniki).split(';').map(s => s.trim()).filter(Boolean), group: GROUPS.indexOf(g) >= 0 ? g : '' };
     if (latwiej_(r.latwiej)) e.easy = latwiej_(r.latwiej);                  // łatwiejsza wersja (30.11): tylko gdy wpisana
+    if (cwSkok_(r.skok)) e.step = cwSkok_(r.skok);                           // domyślny skok ciężaru (22.12): tylko gdy wpisany
     [name].concat(exStr_(r.aliasy).split(';')).forEach(n => {
       const k = exKey_(n), b = exBase_(n), t = exTok_(n); if (!k) return;
       ix.k[k] = e; if (b && !ix.b[b]) ix.b[b] = e; if (t && !ix.t[t]) ix.t[t] = e;
@@ -2165,17 +2172,31 @@ function exFind_(ix, name) {
   return ix.k[k] || ix.k[b] || ix.b[b] || ix.t[exTok_(name)] || (/1-1\/4/.test(b) ? exFind_(ix, b.replace(/1-1\/4/g, ' ')) : null);
 }
 
-/** Czysta funkcja: {found, infos: [{n, u}], parts, swaps, group, fx: [nazwy bez filmu]} dla nazwy z planu; kompleks „A + B” składa się z części. */
+/**
+ * Czysta funkcja: nazwa z planu → {whole, complex, parts: [{n, e}], missing: [nazwy spoza bazy]} (15.12.2026).
+ * Cała nazwa w bazie (nazwa, alias, nazwa podstawowa) = ta pozycja, jak dotąd (np. „Front Squat + Back Squat”).
+ * Inaczej nazwa z „ + ” (spacje wokół plusa) to kompleks: każda składowa dopasowana jak pojedyncze ćwiczenie (exFind_).
+ * Wspólne dla aplikacji (exInfo_ → getData), partii (computeParts_), ostrzeżeń przy zapisie (exWarn_) i Claude (cwSzukaj_).
+ */
+function exComplex_(ix, name) {
+  const raw = exStr_(name).trim().replace(/\s+/g, ' '), whole = raw ? exFind_(ix, raw) : null;
+  if (whole || !/\s\+\s/.test(raw)) return { whole: whole, complex: false, parts: raw ? [{ n: raw, e: whole }] : [], missing: whole || !raw ? [] : [raw] };
+  const parts = raw.split(/\s\+\s/).map(p => p.trim()).filter(Boolean).map(p => ({ n: p, e: exFind_(ix, p) }));
+  return { whole: null, complex: true, parts: parts, missing: parts.filter(p => !p.e).map(p => p.n) };
+}
+
+/** Czysta funkcja: {found, infos: [{n, u}], parts, swaps, group, fx: [nazwy bez filmu]} dla nazwy z planu; kompleks „A + B” składa się z części (exComplex_), grupa z pierwszej składowej. */
 function exInfo_(ix, name) {
-  const whole = exFind_(ix, name), infos = [], parts = [];
-  const comps = whole ? [whole] : exStr_(name).split(/\s\+\s/).map(p => exFind_(ix, p)).filter(Boolean);
+  const c = exComplex_(ix, name), whole = c.whole, infos = [], parts = [];
+  const comps = c.parts.map(p => p.e).filter(Boolean);
   comps.forEach(e => {
     if (e.info && !infos.some(i => i.u === e.info)) infos.push({ n: e.name, u: e.info });
     e.parts.forEach(p => { if (parts.indexOf(p) < 0) parts.push(p); });
   });
   // fx: części bez filmu → nazwy z bazy, po których aplikacja szuka zdjęć i opisu z free-exercise-db (web/cw/opisy.json)
   const fx = comps.filter(e => !e.info).map(e => e.name).filter((n, i, a) => a.indexOf(n) === i);
-  return { found: comps.length > 0, infos: infos.slice(0, 4), parts: parts, swaps: whole ? whole.swaps : [], group: whole ? whole.group : '', fx: fx.slice(0, 4), ...(whole && whole.easy ? { easy: whole.easy } : {}) };
+  const group = whole ? whole.group : c.complex && c.parts[0].e ? c.parts[0].e.group : '';
+  return { found: comps.length > 0, infos: infos.slice(0, 4), parts: parts, swaps: whole ? whole.swaps : [], group: group, fx: fx.slice(0, 4), ...(whole && whole.easy ? { easy: whole.easy } : {}), ...(whole && whole.step ? { step: whole.step } : {}) };
 }
 
 /** Czysta funkcja: nazwy ćwiczeń z Planu, których nie da się dopasować do bazy (do dopisania albo aliasu), alfabetycznie. */
@@ -2193,7 +2214,7 @@ function cwBaza_(baza, aliasy, dodatki, fedb, scalone) {
 }
 
 /** wiersz-zaślepka: sama nazwa dopisana przez „Uzupełnij listę ćwiczeń”, bez żadnych danych */
-const cwEmpty_ = r => ['aliasy', 'instruktaz', 'partia', 'zamienniki', 'grupa', 'glowna', 'latwiej'].every(h => !exStr_(r[h]).trim());
+const cwEmpty_ = r => ['aliasy', 'instruktaz', 'partia', 'zamienniki', 'grupa', 'glowna', 'latwiej', 'skok'].every(h => !exStr_(r[h]).trim());
 const cwList_ = v => exStr_(v).split(';').map(s => s.trim()).filter(Boolean);
 
 /**
@@ -2718,7 +2739,7 @@ function ownRows_(clientId, u, plan, trainer) {
   return { rows: ex.map((e, i) => {
     const kg = e.kg === undefined || e.kg === null || String(e.kg).trim() === '' ? '' : (isFinite(Number(String(e.kg).replace(',', '.'))) ? Number(String(e.kg).replace(',', '.')) : String(e.kg).slice(0, KG_TXT_MAX));
     return { klient: clientId, tydzien: week, jednostka: day, tytul: title, data: date, nr: i + 1, cwiczenie: e.name, prio: 'A',
-      serie: e.sets, powt: e.reps, procent: '', kg: kg, rpe_max: '', uwagi: '', dod_serie: '', drop: '', grupa: '', zamienniki: '', blok: blok, zrodlo: led ? 'prowadzony' : trainer ? 'trener' : 'klient', obwod: e.circuit && !solo(e, i) ? e.circuit : '', tempo: e.tempo.t || '' };
+      serie: e.sets, powt: e.reps, procent: '', kg: kg, rpe_max: '', uwagi: '', dod_serie: '', drop: '', grupa: '', zamienniki: '', blok: blok, zrodlo: led ? 'prowadzony' : trainer ? 'trener' : 'klient', obwod: e.circuit && !solo(e, i) ? e.circuit : '', tempo: e.tempo.t || '', tryb: e.x.mode || '' };
   }) };
 }
 
@@ -2899,6 +2920,38 @@ function obwodEdit_(plan, ses, clientId, p, who) {
   cur.forEach((x, k) => { const was = circuit_(x.r.obwod), now = st[k].circuit;
     if (was !== now) { set.push([x.i, { obwod: now }]); ch.push({ nr: st[k].order, cwiczenie: String(x.r.cwiczenie), obwod: now, bylo: was }); } });
   return { set, ch, unit: st.map(x => ({ nr: x.order, cwiczenie: String(x.name), obwod: x.circuit })) };
+}
+/* ---------- EMOM jako tryb zwykłego ćwiczenia (22.12.2026) ----------
+ * „⋯ → Zrób z tego EMOM / Zwykłe serie”: tylko Plan.tryb. Nazwa z „EMOM …” z przodu (dawny sposób) traci ten przedrostek, także w zapisanych
+ * seriach, bo z nim ćwiczenie nie trafia w bazę (brak filmu, partii i historii). Serie w Logu zostają bez zmian.
+ */
+const emomName_ = n => { const t = String(n || '').trim(); return t.replace(/^EMOM\b[\s:·–-]*/i, '').trim() || t; };   // = lib emomName
+/** Czysta: p = {week, day, order, on}; trainer = każda jednostka, klient tylko własny trening → {error} albo {set, name, ren} (ren = nazwa zmieniona). */
+function emomEdit_(plan, clientId, p, trainer) {
+  p = p || {};
+  const week = Number(p.week), day = String(p.day === undefined || p.day === null ? '' : p.day).trim(), order = Number(p.order);
+  const i = (plan || []).findIndex(r => String(r.klient).trim().toLowerCase() === clientId && Number(r.tydzien) === week && String(r.jednostka).trim() === day && Number(r.nr) === order && !removed_(r));
+  if (i < 0) return { error: 'Nie ma takiego ćwiczenia w jednostce.' };
+  const r = plan[i];
+  if (!trainer && !own_(r)) return { error: 'EMOM włączysz tylko we własnym treningu. W planie trenera zmienia go trener.' };
+  if (p.on && circuit_(r.obwod)) return { error: 'EMOM nie łączy się w obwód. Najpierw rozłącz ćwiczenia.' };
+  const was = String(r.cwiczenie).trim(), name = emomName_(was), o = { tryb: p.on ? 'EMOM' : '' };
+  if (name !== was) o.cwiczenie = name;
+  return { set: [[i, o]], name: name, ren: name !== was };
+}
+/** API: EMOM włącz / wyłącz przy jednym ćwiczeniu. p = {week, day, order, on}; także w zakończonym treningu (zmienia tylko sposób pokazania). */
+function setEmom(key, p) {
+  const client = mustClient_(key);
+  if (!LIVE_) ledGuard_(p && p.day);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const res = emomEdit_(tableOf_('Plan'), client.id, p, LIVE_);
+    if (res.error) throw new Error(res.error);
+    trPlanSet_(res.set);
+    if (res.ren) logRename_(client.id, Number(p.week), String(p.day).trim(), [{ order: Number(p.order), name: res.name }]);
+    return { ok: true, name: res.name };
+  } finally { lock.releaseLock(); }
 }
 /** API (klient): połącz ćwiczenie z poprzednim albo rozłącz je, we własnym niezakończonym treningu. p = {week, day, order, on}. */
 function setObwod(key, p) {

@@ -45,13 +45,15 @@ header #sync.warn{color:var(--bar-ink)}
 .set.fresh{box-shadow:inset 0 0 0 2px var(--accent);border-radius:var(--r)}
 .fresh-n{margin:2px 0 6px 6px;font:600 var(--fs-1)/1.3 var(--f-body);color:var(--accent)}
 /* nowa wersja aplikacji (U4): pasek nad dolnym menu, pod oknami */
-#nv{position:fixed;left:12px;right:12px;bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:var(--z-menu);display:flex;gap:8px;align-items:center;
-  max-width:520px;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--rc);padding:6px 6px 6px 14px;
-  box-shadow:0 6px 24px rgba(0,0,0,.25);font:600 15px/1.3 var(--f-body);color:var(--ink)}
+#nv{position:fixed;left:12px;right:12px;bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:var(--z-menu);display:flex;gap:8px;align-items:center;   /* fiszka przy menu jak #toast (18.12) */
+  max-width:520px;margin:0 auto;background:var(--flag-a);color:var(--flag-ink);border-radius:10px 10px 0 0;padding:6px 6px 6px 16px;
+  box-shadow:0 -2px 3px rgba(0,0,0,.25);font:700 15px/1.3 var(--f-body)}
+@media (prefers-color-scheme:dark){#nv{background:color-mix(in srgb,var(--flag-a) 92%,#000)}}
 #nv[hidden],body.resting #nv{display:none}   /* nie zasłania przerwy */
 #nv span{flex:1}
 #nv .btn{width:auto;flex:none;min-height:44px;padding:0 16px}
-#nv .ghost{width:44px;flex:none;min-height:44px;padding:0;display:inline-grid;place-items:center}
+#nv .btn.p{background:var(--flag-ink);border-color:var(--flag-ink);color:var(--flag-a)}   /* na fiszce odwrotnie: akcent zlewał się z bursztynem w ciemnym motywie */
+#nv .ghost{color:var(--flag-ink);background:transparent;border-color:transparent;width:44px;flex:none;min-height:44px;padding:0;display:inline-grid;place-items:center}
 .ver{margin:16px 0 12px;padding-top:12px;border-top:1px solid var(--line);font:500 14px/1.5 var(--f-body);color:var(--muted)}
 .ver b{color:var(--ink)}
 .sp8{height:8px}
@@ -598,6 +600,11 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .step{display:grid;grid-template-columns:1fr 1fr 1.3fr 1fr 1fr;gap:6px;align-items:center;margin:2px 0 6px;padding:6px;border-radius:var(--r);background:var(--surface-2)}
 .step button{min-height:44px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);font:600 15px/1 var(--f-mono);touch-action:manipulation;-webkit-user-select:none;user-select:none}
 .step b{text-align:center;font:700 22px/1 var(--f-display);color:var(--ink)}
+.step .skb{display:grid;gap:3px;place-items:center;padding:0;border:0;background:none}
+.skb small{display:block;font:600 var(--fs-1)/1.3 var(--f-body);color:var(--muted);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.skg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.skg button{min-height:60px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);font:800 var(--fs-6)/1 var(--f-display);touch-action:manipulation}
+.skg [aria-pressed=true]{background:var(--ink);color:var(--surface)}
 .ghost.own-new{justify-content:center;margin-top:var(--gap);min-height:var(--h-main)}
 /* „Dodaj ćwiczenie” pod listą (30.11, klienci nie widzieli przerywanego „+ ćwiczenie”): pełna szerokość, obrys i tło w akcencie,
    ale nie wypełniony jak „Zakończ i zapisz”, żeby na ekranie był jeden przycisk główny */
@@ -782,8 +789,11 @@ details.hpt > summary > span{flex:1}
 .sess .fl{margin-top:10px}
 .sess .fl input{font:400 17px/1.3 var(--f-body)}
 .timebox small{color:var(--light-white);opacity:.8;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
-#toast{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--panel);color:var(--light-white);
-       border-left:4px solid var(--light-amber);padding:10px 16px;border-radius:var(--r);font-size:15px;display:none;z-index:var(--z-komunikat);max-width:calc(100% - 32px)}
+/* powiadomienie = fiszka przyklejona do dolnego menu (18.12, wariant C): jak zakładki menu, nie wisi nad przyciskami; dotyk przechodzi */
+#toast{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom,0px));margin:0 auto;width:fit-content;max-width:calc(100% - 32px);
+       background:var(--flag-a);color:var(--flag-ink);border-radius:10px 10px 0 0;box-shadow:0 -2px 3px rgba(0,0,0,.25);padding:12px 20px 14px;font:700 var(--fs-4)/1.3 var(--f-body);
+       display:none;z-index:var(--z-komunikat);pointer-events:none;text-align:center}
+@media (prefers-color-scheme:dark){#toast{filter:brightness(.92)}}   /* jak wybrana fiszka menu */
 .scale{display:grid;gap:4px;margin-top:4px}
 .scale.s5{grid-template-columns:repeat(5,1fr)}
 .scale.s11{grid-template-columns:repeat(6,1fr)}
@@ -868,10 +878,25 @@ details.tbl summary{min-height:44px;display:flex;align-items:center;cursor:point
 .card.dsum{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:18px}
 .card.dsum b{font:500 15px var(--f-mono);color:var(--ink)}
 .card.dsum .btn{margin:0!important}
-.stan .st-e{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.stan .st-q{margin-top:var(--s4);text-align:left}
+.stan .st-a{padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+.stan .st-a p{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s2);margin:0 0 var(--s2);font-size:var(--fs-4);color:var(--ink)}
+.stan .st-a small{flex:none;font-size:var(--fs-2);color:var(--muted)}
+.stan .st-a div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s2)}
+.stan .st-a .pl{padding:0 var(--s1)}
+.stan .btn.st-add{width:100%;margin-top:var(--s4)}
+.stan .st-old{margin-top:var(--s3)}
+.stan .st-old summary{min-height:var(--h);padding:12px 0;font-size:var(--fs-3);color:var(--ink-2);cursor:pointer}
+.stan .st-h,.stan .st-w{display:grid;grid-template-columns:minmax(0,1fr) 60px 60px;column-gap:var(--s2);align-items:center}
+.stan .st-h{margin-top:var(--s3);font-size:var(--fs-2);color:var(--muted);text-align:center}
+.stan .st-h span:first-child{grid-column:2}
+.stan .st-w{padding:var(--s1) 0;border-bottom:1px solid var(--line);font-size:var(--fs-4);color:var(--ink)}
+.stan .st-w .pl{padding:0}
+.stan .st-w .pl:only-of-type{grid-column:2/-1}   /* „Inne miejsce”: jeden przycisk na szerokość obu stron */
+.stan .st-e{padding:var(--s3) 0 var(--s4) var(--s3);border-bottom:1px solid var(--line);box-shadow:inset 3px 0 0 var(--ink-2)}
 .stan .st-e .plbl{font:700 18px/1.1 var(--f-display);text-transform:uppercase;letter-spacing:.02em;color:var(--ink-2);margin-bottom:6px}
 .stan .st-ch{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
-.stan .st-pl .pl,.stan .st-ch .pl{text-transform:none;letter-spacing:0;font-size:14px}
+.stan .st-ch .pl{text-transform:none;letter-spacing:0;font-size:14px}
 .stan .fl{margin-top:8px}
 .stan .fl input,.stan input.st-note{font:400 16px/1.3 var(--f-body);min-height:48px;width:100%}
 .cia .cia-d{margin-top:12px}.cia .cia-d input{font:600 17px var(--f-body)}
@@ -879,7 +904,7 @@ details.tbl summary{min-height:44px;display:flex;align-items:center;cursor:point
 .cia .cia-g input{width:100%;min-width:0}
 .cia-p{display:flex;flex-wrap:wrap;gap:8px}.cia-o{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px;line-height:1.35}
 .cia-o b{font-weight:600}.cia-o i{font-style:normal;font:600 13px var(--f-mono);color:var(--muted)}
-.stan .st-list{margin-top:14px}
+.stan .st-list{margin-top:var(--s5)}
 .stan .st-list .lbl{margin-bottom:4px;text-align:left}
 .stan .st-r{align-items:center;gap:8px}
 .stan .st-r span{font-size:14px;line-height:1.35}
@@ -1001,6 +1026,16 @@ svg.cmj-ex .m{stroke:var(--accent);fill:var(--accent);stroke-width:2}
 .fv-sp span{font-size:14px;color:var(--ink-2);margin-right:auto}
 .fv-sp .btn{min-height:44px;min-width:52px}
 .fv-sp .btn.on{background:var(--ink-2);border-color:var(--ink-2);color:var(--bg)}
+.fv-om{margin:10px 0 0;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.fv-om #fv-op{width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px}
+.fv-om #fv-op svg{flex:0 0 auto}
+.fv-ob{display:flex;align-items:center;gap:10px;margin:8px 0 0}
+.fv-ob input{flex:1 1 auto;min-height:44px;accent-color:var(--accent)}
+.fv-ob span{font:500 var(--fs-2)/1 var(--f-mono);color:var(--ink-2);white-space:nowrap}
+.fv-os{margin:6px 0 0;font-size:var(--fs-2);line-height:1.4;color:var(--ink-2)}
+.fv-sp .btn:disabled{opacity:.45}
+.cn-ob{white-space:nowrap}
+.cn-fs{flex-wrap:wrap;justify-content:flex-end}
 .fv-l{margin:10px 0 12px}
 .fv-m{display:flex;gap:10px;align-items:baseline;width:100%;min-height:44px;padding:10px 12px;margin:0 0 6px;text-align:left;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);font:500 16px/1.35 var(--f-body);cursor:pointer}
 .fv-m .cn-t{color:var(--accent);flex:0 0 auto}
@@ -1140,8 +1175,11 @@ a.btn{text-decoration:none}
 .rbar i{display:block;height:100%;background:var(--light-amber);width:100%}
 #rest.end .rtime{color:var(--light-red)}                                                              /* ostatnie 10 s */
 #rest.end .rbar i{background:var(--light-red)}
+#rest.done .rbar i{background:var(--flag-a)}                                                         /* koniec przerwy: pełny pasek, napis zamiast zegara (18.12) */
+#rest.done .rtime{font-size:var(--fs-6);line-height:1.15;color:var(--light-white);padding-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rest.done .rbtns{display:none}
 body.resting main{padding-bottom:calc(190px + env(safe-area-inset-bottom,0px))}
-body.resting #toast{bottom:calc(170px + env(safe-area-inset-bottom,0px))}
+body.resting #toast{bottom:calc(58px + env(safe-area-inset-bottom,0px) + 86px)}   /* fiszka na pasku przerwy */
 
 /* okno od dołu (kalkulator talerzy, później zamiana ćwiczenia i kamera) */
 /* Ekran powitalny (v80): przy pierwszym wejściu z linku od trenera, 3 kroki; ponownie z zakładki Trener (welOpen) */
@@ -1273,6 +1311,12 @@ body.resting #toast{bottom:calc(170px + env(safe-area-inset-bottom,0px))}
 .em-tg button{width:44px;height:44px;border-radius:var(--r);border:1px solid var(--light-off);background:transparent;color:var(--light-white);font:700 20px var(--f-mono)}
 .em-tg button:disabled{opacity:.35}
 .em-tg b{font:800 24px/1 var(--f-display);min-width:30px;text-align:center;color:var(--light-amber)}
+.em-set{display:grid;gap:8px;border-top:1px solid var(--light-off);padding-top:8px} .em-set[hidden]{display:none}
+.em-set>div{display:flex;align-items:center;gap:8px} .em-set>div>span{flex:1;font:600 var(--fs-3)/1.3 var(--f-body)}
+.em-sg{display:grid;grid-template-columns:repeat(4,minmax(52px,auto));border:1px solid var(--light-off);border-radius:var(--r);overflow:hidden}
+.em-sg button{min-height:44px;border:0;padding:0 4px;background:transparent;color:var(--light-white);font:600 var(--fs-3) var(--f-body)}
+.em-sg button+button{border-left:1px solid var(--light-off)}
+.em-sg [aria-pressed="true"]{background:var(--light-amber);color:var(--panel)}
 /* EMOM na pełnym ekranie: czytelny z odległości; jasny motyw jasny (czarne cyfry), ciemny na --panel */
 body.emfs-on{overflow:hidden}
 #emfs{position:fixed;inset:0;z-index:var(--z-pelny);display:flex;flex-direction:column;gap:14px;overflow:auto;overscroll-behavior:contain;
@@ -1286,6 +1330,13 @@ body.emfs-on{overflow:hidden}
 .ef-mn b{font:800 30px/1 var(--f-display);color:var(--ink);letter-spacing:.02em}
 .ef-clk{flex:1;display:grid;place-items:center;min-height:150px;font:800 min(42vw,40vh,220px)/.9 var(--f-display);font-variant-numeric:tabular-nums;color:var(--accent)}
 #emfs.end .ef-clk{flex:none;font-size:min(24vw,110px)}
+#emfs.cool .ef-clk{font-size:min(34vw,34vh,170px)} #emfs.pause .ef-clk{color:var(--muted)}
+.ef-r .t.c{text-align:center} .ef-r button:disabled{opacity:.35}
+.ef-nav{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px}
+.ef-nav button{height:44px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);font:700 var(--fs-5)/1 var(--f-body)} .ef-nav button:disabled{opacity:.35}
+.ef-nav .ef-seg{align-items:center;height:44px;gap:3px;cursor:pointer}
+.ef-seg i.sel{height:28px;outline:2px solid var(--ink);outline-offset:1px}
+.ef-ev [aria-pressed="true"]{outline:3px solid var(--ink);outline-offset:2px}
 .ef-bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
 .ef-bar i{display:block;height:100%;background:var(--accent)}
 .ef-seg{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:4px}
@@ -1295,6 +1346,7 @@ body.emfs-on{overflow:hidden}
 .ef-seg i.now{background:transparent;box-shadow:inset 0 0 0 2px var(--accent)}
 .ef-r{display:flex;align-items:center;gap:8px}
 .ef-r .t{flex:1;min-width:0;font:600 15px/1.3 var(--f-body);color:var(--muted)}
+.ef-r button.t{width:auto;height:auto;min-height:56px;padding:0;border:0;background:none;color:var(--muted);font:600 var(--fs-3)/1.3 var(--f-body);text-align:left}
 .ef-r .t b{display:block;font:800 34px/1 var(--f-display);color:var(--ink)}
 .ef-r button{width:56px;height:56px;flex:none;border-radius:var(--r);border:1px solid var(--line);background:var(--surface);color:var(--ink);font:700 16px var(--f-mono)}
 .ef-ev{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -1383,9 +1435,11 @@ body.emfs-on{overflow:hidden}
 .hhelp.tipring{outline:0}
 .hhelp.tipring span{outline:3px solid var(--accent);outline-offset:3px}
 .hmore.tipring{outline-offset:-3px}
-body.flash::after{content:"";position:fixed;inset:0;z-index:var(--z-blysk);pointer-events:none;background:var(--light-amber);animation:flash .5s ease-out 3}
-@keyframes flash{from{opacity:.75}to{opacity:0}}
-@media (prefers-reduced-motion: reduce){ body.flash::after{animation:flash 1.5s ease-out 1} }
+/* koniec przerwy (18.12): jedno łagodne rozjaśnienie zamiast trzech błysków (dawniej 2 błyski/s na cały ekran, krycie 75%);
+   narasta i gaśnie przez 1,2 s, krycie najwyżej 25%; przy ograniczeniu ruchu bez rozjaśnienia (zostaje pasek, dźwięk i wibracja) */
+body.flash::after{content:"";position:fixed;inset:0;z-index:var(--z-blysk);pointer-events:none;background:var(--light-amber);opacity:0;animation:flash 1.2s ease-in-out 1}
+@keyframes flash{0%,100%{opacity:0}40%{opacity:.25}}
+@media (prefers-reduced-motion: reduce){ body.flash::after{animation:none;display:none} }
 
 /* animacja otwarcia „Siła z Ruchu”: zasłona na cały ekran w kolorach marki (te same w jasnym i ciemnym motywie, tło jak ekran startowy z manifestu).
    Pokazuje ją skrypt pod znacznikiem #intro, ruch prowadzi introRun. Bezpiecznik intro-safe: gdyby skrypt nie ruszył, zasłona sama znika po 7 s. */

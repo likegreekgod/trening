@@ -130,6 +130,10 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Na starcie na środku stoi dziś (albo dzień bieżącej jednostki, gdy oglądany tydzień nie jest bieżący). Po zatrzymaniu przewijania (`scrollend`, zapas 140 ms) tydzień dnia na środku staje się oglądanym tygodniem (`WK`, dzień `WKF`): tytuł „Blok · tydz.”, okno tygodnia i lista Planu. W trakcie przewijania lista stoi. Strzałki przewijają o tydzień, „Dziś” wraca. Dotknięcie dnia = trening, przytrzymanie = zmiana dnia (przewijanie przerywa przytrzymanie).
 - Kafle ≥ 44 px (telefon 46 / dziś 60, od 768 px 58 / 76). `docs/zmiany/2026-12-01-pasek-dni.md`.
 
+## Szkielet przy filmie (panel, prototyp 3.12)
+
+Sekcja „Szkielet: kąt kolana i tułowia” pod odtwarzaczem, jak „Tor sztangi i prędkość” (`details.wgtor`). Na obrazie: linie w kolorze talerza (`#e0a34a`, jak rysunki `RYS.COLORS[0]`), stawy jasne, punkt poprawiony rysikiem niebieski, niepewny czerwony i przerywany; liczby w lewym górnym rogu obrazu na ciemnym pasku (przy stawach nachodzą na siebie). Wykresy: jedna seria na wykres (kolano, tułów), linia `--accent`, dół powtórzenia kropką, kreska „teraz” `--ink`, napisy osi 12 px (szerokość `viewBox` = szerokość sekcji). Przyciski zwykłe (`.b`), bo główny na tym ekranie to „Zapisz” komentarza. Słowa: „Najniżej”, „Przesuń punkt”, „Wstaw do komentarza”, „bliżej kamery”, bez „landmark”, „pose”. Żywego przykładu w `styl.html` jeszcze nie ma (prototyp).
+
 ## Pomoc klienta
 
 - Ekran „Pomoc” (`openHelp`): przycisk ? w górnym pasku (`#help-b`, każda zakładka, bez „Prowadź” i ramki pary), „Pomoc i słowniczek” na dole zakładki Trener (`#help-open`), „Jak to działa?” pod podsumowaniem jednostki w PROSTYM (`helpCard`), przyciski `[data-help="<id tematu>"]` w pustych stanach.
@@ -157,6 +161,7 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Kontrola = nazwa (pogrubiona), z prawej status `.rs[data-st]` słowem z kropką w kolorze `--ok` / `--warn` / `--bad` / `--muted` (dla czytnika ekranu przed słowem ukryte „w porządku: / zwróć uwagę: / popraw: / informacja:”), pod spodem wartości powtórzeń w kafelkach `P1…Pn` (font mono, tło `--surface-2`, wyróżnione `.hl` = `--bad`), na końcu „skąd to wiem” małym szarym.
 - Bez oceny w punktach i bez koloru tła całej kontroli: kolor tylko w kropce, słowie i wyróżnionej wartości.
 - Przycisk „Szkic AI: 3 rzeczy na następny trening” jak inne szkice AI (`.b.ai` z iskrą `SPARK`); po szkicu karta `.rai` (tło `--surface-2`) z „Wstaw do komentarza” (główny), „Krócej” (zwykły), „Odrzuć” (cichy). „Wstaw tabelę do wniosków” = zwykły z kłódką. Nic nie zapisuje się samo.
+- Kąty ze szkieletu (17.12): dwa wiersze na końcu listy w tym samym wzorze, „Kolano najniżej (°, szkielet)” i „Tułów od pionu najniżej (°, szkielet)”. Szkielet niepoliczony = jeden wiersz „Kolano i tułów (szkielet)” ze statusem „Nie policzone” (informacja) i zwykłym przyciskiem „Policz szkielet” z ikoną `body` pod „skąd to wiem”.
 
 ## Omówienie filmu głosem (panel)
 
@@ -164,6 +169,12 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Pole `.om` (tło `--surface-2`, róg `--rc`) pod odtwarzaczem, w szerokim oknie filmu na górze prawej kolumny. Nagrywanie: nagłówek „Omówienie dla klienta”, duży licznik `.omt` (mono, `--bad`) „z 3:00”, pasek głośności `.omlv` (`--ok`), jedno zdanie, „Pauza” (zwykły) i „Zakończ” (główny), „Zapisane ruchy · n” (ostatnie 8, najnowsze na górze), „Przerwij bez zapisu” (cichy, drugie dotknięcie).
 - Po nagraniu: „Omówienie · 2:14”, „Odsłuchaj z ruchami” (zwykły) z czasem, lista ruchów `.oml` (czas mono, ikona, opis słowami), rozmiar pliku, pole „Też jako komentarz do serii n” (domyślnie zaznaczone), „Od nowa” (zwykły) i „Wyślij do klienta” (główny).
 - Zapisane omówienie: „🎙 Omówienie 2:14 · n ruchów · dzień”, „Odsłuchaj z ruchami”, „Usuń” (cichy, drugie dotknięcie). Rysunki z „Rysuj” w czasie nagrania należą do nagrania, nie do stałych rysunków filmu (komunikat w pasku narzędzi).
+
+## Omówienie filmu głosem (aplikacja klienta)
+
+- Przy komentarzu z omówieniem zwykły mały przycisk `.cn-ob` „Omówienie · 1:23” (ikona `mic`) przed „Film”; przy uwadze do kilku serii „1 · 1:23” obok filmu swojej serii. Linia „🎙 Omówienie m:ss” z komentarza nie jest wypisywana jako tekst.
+- W oknie filmu (`openFilm`) pole `.fv-om` pod filmem (obrys `--line`, tło `--surface`): jeden przycisk główny „Posłuchaj omówienia” / „Pauza” / „Dalej” (ikona `mic`, `pause`, `play`), suwak nagrania (akcent) z czasem mono „0:20 / 1:23” i jedno zdanie stanu pod spodem. Na czas odsłuchu film nie ma własnych przycisków, a tempo ¼× / ½× / 1× jest wyszarzone, bo film prowadzi trener.
+- Samo omówienie bez linii w komentarzu (trener odznaczył „Też jako komentarz”) = komentarz cichy: jest na liście, ale bez „NOWE” i kropki przy „Trener”.
 
 ## Duży film
 
@@ -174,12 +185,22 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 
 - Górny pasek aplikacji ma jeden napis stanu `#sync` (`setSync(stan)` w `web/app.js`): na bieżąco „● 18:42” (godzina ostatniego połączenia; od 768 px „● Na bieżąco · 18:42”, `.syl`), „wczytuję…” (ikona `again`), „zapisuję…”. Ostrzeżenie to pigułka `.warn` > `.sp` z ikoną `warn` (przycisk dalej 44 px wysokości) (obrys `--warn`, tło `--warn` 22%): „2 zapisy czekają”, „Bez sieci · dane z 18:40” (`navigator.onLine` = false), „Brak połączenia · …” (sieć jest, serwer nie odpowiada na fetch), „Błąd serwera · …”. Nigdy wersaliki i nigdy wygląd przycisku głównego, bo to stan, nie akcja.
 - Dotknięcie napisu otwiera okno „Połączenie” (`openConn`): co się dzieje jednym zdaniem, godzina danych z serwera, kolejka, numer wersji, „Spróbuj teraz” / „Odśwież teraz”.
-- Nowa wersja (`sw.js` czeka, wzorzec „prompt for reload”): pasek `#nv` nad dolnym menu, warstwa `--z-menu`, z „Odśwież” (główny) i ✕; schowany przy otwartej klawiaturze. Numer wersji jest na końcu Pomocy (`.ver`). `docs/zmiany/2026-12-04-stan-polaczenia.md`.
+- Nowa wersja (`sw.js` czeka, wzorzec „prompt for reload”): pasek `#nv` nad dolnym menu (od 18.12 fiszka, „Powiadomienia”), warstwa `--z-menu`, z „Odśwież” i ✕; schowany przy otwartej klawiaturze. Numer wersji jest na końcu Pomocy (`.ver`). `docs/zmiany/2026-12-04-stan-polaczenia.md`.
 - Panel: w menu po lewej dwie godziny, „odświeżone 23:58” (ostatnie pobranie pulpitu) i „podsumowania z 06:10 · przelicz”.
+
+## Powiadomienia (18.12)
+
+Wariant C z trzech (szkic `/mnt/project-files/powiadomienia-szkic/`, decyzja Damiana 18.12): krótki komunikat to **fiszka przy menu**, nie ciemny dymek.
+- `#toast` (`toast()` w `web/app.js`): fiszka `--flag-a` z `--flag-ink`, zaokrąglona tylko u góry (10 px jak zakładki menu), cień zakładki, przyklejona do górnej krawędzi dolnego menu, wyśrodkowana, tekst `--fs-4` pogrubiony; w ciemnym motywie przyciemniona jak wybrana fiszka menu. `pointer-events: none`: nie łapie dotknięć, więc nie blokuje przycisków pod spodem. W czasie przerwy leży na pasku przerwy.
+- `#nv` (nowa wersja): ta sama fiszka z „Odśwież” odwróconym (`--flag-ink` na tle, napis `--flag-a`) i cichym ✕. `#pban` w parze: ta sama fiszka, ale zwisa spod zakładek osób (zaokrąglona u dołu).
+- Koniec przerwy nie ma osobnego komunikatu: pasek przerwy (`#rest.done`, `restDone`) zostaje 3 s z napisem „Koniec przerwy” i następną serią („Seria 3 · 110 kg × 5”, po ostatniej serii „Dalej: …”, w obwodzie „Runda n”), pasek pełny `--flag-a`, bez przycisków.
+- Mignięcie przy końcu przerwy, EMOM i stoperze (`flash()`): jedno łagodne rozjaśnienie (krycie do 25%, narasta i gaśnie przez 1,2 s), nie trzy błyski; przy `prefers-reduced-motion` bez rozjaśnienia. Powód: bezpieczeństwo przy padaczce światłoczułej (WCAG 2.3.1, najwyżej 3 błyski na sekundę; dawne 2 błyski/s na cały ekran przy kryciu 75% mieściły się w limicie, ale były za ostre).
+- Panel: bez okienek przeglądarki (`prompt`, `alert`, `confirm`); napis na filmie wpisuje się w polu paska narzędzi rysowania (`#pvrx`, Enter = wstaw, Esc = anuluj; `RYS.editor` z `ask`).
+- Powiadomienie systemowe w tle (`notifyBg`) wygląda jak w telefonie, tego nie zmieniamy.
 
 ## Poprawki i bezpieczne zakończenie
 
-- Poprawka zapisanych serii ma jedno wejście: „⋯” karty → „Popraw zapisane serie” (pierwsza pozycja, tylko gdy są zapisane serie). Tryb `.card.fix` = przerywana ramka akcentu na polach zapisanych serii i pasek `.fixb` (przerywany obrys akcentu, tło `--surface-2`) „Dotknij liczby, zmiana zapisze się od razu” ze zwykłym przyciskiem „Gotowe”. Zapis bez zmian (od razu). W „Prowadź” druga pozycja „Zmień plan…” = to samo okno co „✎ zmień plan”.
+- Poprawka zapisanych serii ma jedno wejście: „⋯” karty → „Popraw albo usuń serie” (pierwsza pozycja, tylko gdy są zapisane serie). Tryb `.card.fix` = przerywana ramka akcentu na polach zapisanych serii i pasek `.fixb` (przerywany obrys akcentu, tło `--surface-2`) „Dotknij liczby, zmiana zapisze się od razu. Kosz usuwa serię.” ze zwykłym przyciskiem „Gotowe”. Kosz (`.del.fdel`, ten sam wygląd co `.del` przy seriach dodatkowych, dwa dotknięcia: „usuń?”) stoi w komórce numeru każdej zapisanej serii z planu i ostatniej serii z planu; ostatnia = skrócenie ćwiczenia o serię, wcześniejsza = sam zapis znika (od 15.12). Zapis bez zmian (od razu). W „Prowadź” druga pozycja „Zmień plan…” = to samo okno co „✎ zmień plan”.
 - „Zakończ i zapisz” przy niezapisanych seriach z planu nie pyta okienkiem: nad przyciskiem karta `.s-warn` (kreska `--warn` z lewej jak `.wl-warn`) z listą i zwykłym „Wróć do: …”, a przycisk główny zmienia napis na „Zakończ mimo to”. Pominięte ćwiczenia się nie liczą.
 - Okno ze zmianami: dotknięcie obok i Esc nie zamykają (drgnięcie), „wstecz” telefonu najpierw ostrzega tym samym drgnięciem i komunikatem, drugie „wstecz” zamyka bez zapisu.
 - Napisy: przyciski zmieniające plan w „Prowadź” mówią „− seria w planie / + seria w planie”, żeby nie myliły się z „+ seria (n)” klienta.
@@ -197,6 +218,13 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Pole panelu, w którym trener pisze dłuższy tekst albo zmienia plan (komentarz sesji i filmu, wnioski, blok, „Edytuj” w Planie, następny blok, edytor jednostki), zapisuje szkic sam w `sessionStorage` karty (`DR_KINDS` w `web/trener.js`). Nowe takie pole = wpis w `DR_KINDS` + `drMark(id)` pod polem + `drBan(id, st, 'niezapisany …')` nad nim.
 - Pod polem dopisek `.dft` „✓ Szkic zachowany w tej karcie · 15:52” (13 px, `--muted`, pusty = schowany). Po odświeżeniu nad polem pasek `.rst` (tło `--surface-2`, kreska akcentu z lewej jak `.aiflag`) „Przywrócono …” z cichym przyciskiem „Odrzuć szkic”. Okno, które znika przy odświeżeniu (edytor jednostki), ma zamiast tego pasek `.drk` nad kalendarzem z „Wróć do edycji” (główny) i „Odrzuć”.
 - Bez okienek „Czy na pewno?”: Safari na iPhonie i iPadzie ich nie pokazuje, więc zapis idzie w czasie pisania.
+
+## Ładowanie (panel)
+
+- Czekanie na dane panelu (pierwsze wejście, karta klienta, listy, okno jednostki) to szkic ekranu ołówkiem: szare kreski i prostokąty w układzie ekranu, który się wczyta (`ldShow(el, 'dzis' | 'lista' | 'karta' | 'okno')` w `web/trener.js`, klasy `.sk` w `web/trener.css`). Na „Dziś” trzy lekko obrócone karteczki i kwadraty do odhaczania.
+- Kolor kresek = kolor tekstu z kryciem 10% (`color-mix`), więc pasuje do kartki i do tablicy bez nowych tokenów. Po kreskach powoli przesuwa się miękki, jaśniejszy pas (krycie 4%, 2,4 s, w pętli `ladowanie`, bo to wskaźnik postępu, nie przejście; test „czasy ruchu” zna go jako sygnał). Bez mrugania: zmiana jasności jest mała i wolna, daleko od progu 3 błysków na sekundę (WCAG 2.3.1). Przy `prefers-reduced-motion` pas stoi.
+- Bez napisów (Damian 18.12): „Wczytuję dane” tylko dla czytnika ekranu. Po 15 s pod szkicem sam przycisk „Odśwież stronę”.
+- Pasek `#busy` (3 px akcentu u góry) leży nad górnym paskiem telefonu (`--z-pasek` + 1).
 
 ## Szablony do planów (panel)
 
@@ -244,7 +272,7 @@ Zasady (wspólne z panelem: 1, 2, 6, 9, 10 i 11 z sekcji „Kajet (panel trenera
 9. Liczby (kg, serie, czas, tonaż) krojem nagłówkowym albo tekstu, nie mono; na tablicy kredą `--chalk-num`, tytuły `--chalk-title`, podpisy `--chalk-cap`. Nazwa ćwiczenia (`.cn`) na tablicy białą kredą `--chalk` jak tekst (5.12, decyzja Damiana: bursztyn odcinał nazwę od reszty strony).
 10. Przyciski zwykłe i ciche w aplikacji są obłe (22 px), jak na karteczkach w panelu; przycisk główny bez zmian (`--cta`, jeden na ekranie).
 11. Tryb skupienia, tablet (pasek kroków, `#tr`), EMOM, stoper i przerwa zachowują układ; zmienia się tylko tło, karteczki i krój etykiet. Cele dotyku i kontrast pilnuje `tests/a11y.js` jak dotąd (lista wyjątków bez zmian).
-12. Otwarte ćwiczenie to temat lekcji (5.12, wariant A z trzech, `/mnt/project-files/historia-wykres-szkic/naglowek/`): nazwa podkreślona kreską akcentu 3 px tylko pod tekstem (przy dwóch liniach pod każdą; tablica `--chalk-title`), bez czerwonego marginesu z lewej (15.12, wariant 1 z trzech, `/mnt/project-files/podkreslenie-nazwy-szkic/`). Karta w ruchu (przesunięcie w trybie skupienia) i jej kopia wyglądają jak kartka w spoczynku, tylko nieprzezroczyste, z cieniem. Uwaga trenera z planu (`.note`) to żółta karteczka „Od trenera” (zasada 4) nad „Ostatnio”, bo ważniejsza.
+12. Otwarte ćwiczenie to temat lekcji (5.12, wariant A z trzech, `/mnt/project-files/historia-wykres-szkic/naglowek/`): nazwa podkreślona kreską akcentu 3 px tylko pod tekstem (przy dwóch liniach pod każdą, linie nazwy luźniej, co 1,32, żeby kreska nie wchodziła na następną (16.12); tablica `--chalk-title`), bez czerwonego marginesu z lewej (15.12, wariant 1 z trzech, `/mnt/project-files/podkreslenie-nazwy-szkic/`). Karta w ruchu (przesunięcie w trybie skupienia) i jej kopia wyglądają jak kartka w spoczynku, tylko nieprzezroczyste, z cieniem. Uwaga trenera z planu (`.note`) to żółta karteczka „Od trenera” (zasada 4) nad „Ostatnio”, bo ważniejsza.
 13. Okno „Historia” ćwiczenia: ćwiczenie z ciężarem ma linię siły (jak Postęp → Siła), bez ciężaru (BW, guma) i na czas słupki najlepszej serii w treningu w kolorach świateł (`--e-g` / `--e-y` / `--e-r`, bez oceny `--line`) z liczbą nad słupkiem; gdy wszystkie równe, zamiast słupków jedno zdanie „Bez zmian: …”. Wykres tylko, gdy coś mówi.
 14. Boje (5.12, wariant A z trzech, `/mnt/project-files/swiatla-przerwa-szkic/`): ocena podejścia `.lt` to nie czarna pigułka, tylko obła ramka `--line` jak „oceń” przy zwykłych seriach; światła to kółka kredą (zapalone białe = wypełnione `--ink`, czerwone `--e-r`, zgaszone = sam obrys), słowo zwykłymi literami. Podpowiedź ciężaru `.sug` to dopisek ołówkiem: kursywa z „↳” na marginesie, kolor strzałki wg poziomu (up `--ok`, down `--warn`, drop `--bad`), bez kreski z lewej. Przerwa nad menu pisze samo „Przerwa” (ćwiczenie widać na ekranie); po ostatniej serii dalej „Dalej: …”, w obwodzie „przed rundą n”.
 
@@ -278,3 +306,14 @@ Skala `--z-*` w `web/tokens.css` (od 2.12, PR 8 przeglądu), od dołu: `--z-tres
 ## Czytelność (testy)
 
 Kontrast WCAG 2.2, 1.4.3 (tekst ≥ 4,5:1, duży ≥ 3:1), litery ≥ 12 px, cele ≥ 44 px, bez poziomego przewijania, rogi w ciasnej ramce (od 5.12): `tests/a11y.js`, testy „Czytelność aplikacji” i „panel: czytelność” (panel na telefonie i iPadzie jako ekran dotykowy). Listy wyjątków `A11Y_KNOWN_APP` / `A11Y_KNOWN_PANEL` są od 1.12 puste. Mail (`MAIL_C` w `apps-script/Mail.gs`) i karty w Claude (`mcp/src/ui.js`) mają wpisane wartości tokenów; test „kolory maila i kart w Claude” pilnuje, żeby były takie jak w `tokens.css`.
+
+## Skok ciężaru (22.12)
+
+- Pasek `.step`: cztery przyciski − / + i w środku przycisk `.skb` (ciężar, pod nim podkreślone „skok n kg ▾”, cel ≥ 44 px). Ten sam `.skb` w wierszu `.ef-r` na pełnym ekranie EMOM.
+- Panel → Biblioteka → Ćwiczenia, karta `#cw-step`: wiersz `.cwsr` (nazwa, skok, „Wróć do 2,5”) i formularz `.cwsf` (ćwiczenie, skok, „Zapisz”; zwykły przycisk, bo główny jest jeden na ekranie).
+- Okno wyboru: siatka `.skg` 3 × 2, zaznaczony = `--ink`; wybór zapisuje się od razu i zamyka okno.
+
+## EMOM jako tryb ćwiczenia (22.12)
+
+- EMOM to cecha ćwiczenia, nie jego nazwa. Znacznik `.badge.emb` „EMOM” na początku recepty, w kreatorze przełącznik `[data-em]` (jak „na czas”), w „⋯” pozycja „Zrób z tego EMOM” / „Zwykłe serie”.
+- Przy EMOM mówimy „rundy”, nie „serie”. W obwodzie EMOM nie ma.

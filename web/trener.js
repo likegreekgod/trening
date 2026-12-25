@@ -57,7 +57,9 @@ async function guard(p){
 async function start(){
   if (!tokenGet()) return login();
   $('#login').hidden = true; $('#app').hidden = false;
-  $('#main').innerHTML = '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  $('#av').textContent = meInit();   // inicjały od razu: bez nich w czasie ładowania był pusty biały krąg
+  const v0 = (location.hash || '#dzis').slice(1).split('/')[0];
+  ldShow($('#main'), !v0 || v0 === 'dzis' || v0 === 'pulpit' ? 'dzis' : v0 === 'k' ? 'karta' : 'lista');
   try { PUL = await guard(api('trPulpit')); PUL_T = Date.now(); } catch (e) { if (!e.auth) $('#main').innerHTML = errBox(e); return; }
   try { localStorage.setItem('tr_dev', '1'); } catch (e) {}   // to urządzenie trenera: aplikacja pokaże „Panel trenera” (zostaje po wylogowaniu)
   ownSync(PUL.ja);
@@ -66,6 +68,24 @@ async function start(){
 }
 /** „Mój trening”: klucz własnego planu trenera na jego urządzeniu (tr_own; aplikacja wraca do niego zamiast do ostatnio otwartego linku klienta) */
 function ownSync(ja){ try { if (ja && ja.key) localStorage.setItem('tr_own', ja.key); else localStorage.removeItem('tr_own'); } catch (e) {} }
+/* ---------- ładowanie (18.12.2026, docs/zmiany/2026-12-18-ladowanie-panelu.md) ----------
+   Zamiast „Ładowanie…” szkic ekranu ołówkiem: szare kreski w układzie ekranu, po których przesuwa się jaśniejszy pas (bez ruchu przy
+   prefers-reduced-motion). Bez napisów (Damian 18.12); „Wczytuję dane” tylko dla czytnika ekranu. Po LD_STUCK sam przycisk „Odśwież stronę”. */
+const LD_STUCK = 15000;
+let LDN = 0;   // numer bieżącego ładowania: stary zegar nie dokłada przycisku na nowym ekranie
+const skL = (c, n) => ('<i class="sk' + (c ? ' ' + c : '') + '"></i>').repeat(n || 1);   // długości kresek i obrót karteczek: nth-child w trener.css (bez style w szablonach)
+const LD_KIND = {
+  dzis: () => '<div class="ld-dz">' + skL('sk-d') + skL('sk-h1') + '<div class="sk-ps">' + skL('sk-p', 3) + '</div>' + skL('sk-h2') + '<div class="sk-cks">' + '<div class="sk-ck"><i class="sk sk-bx"></i><i class="sk"></i></div>'.repeat(4) + '</div></div>',
+  lista: () => '<div class="card ld-ls">' + '<div class="sk-rw"><i class="sk sk-o"></i><div><i class="sk"></i><i class="sk sk-s"></i></div></div>'.repeat(6) + '</div>',
+  karta: () => '<div class="ld-st">' + skL('sk-n', 4) + '</div>' + ('<div class="card ld-ls">' + skL('sk-h2') + skL('', 3) + '</div>').repeat(2),
+  okno: () => '<div class="ld-ls">' + skL('', 3) + '</div>'
+};
+/** szkic ładowania w el (#main albo okno), kind = dzis | lista | karta | okno; top = to, co ma zostać nad szkicem (nagłówek ekranu) */
+function ldShow(el, kind, top){
+  const n = ++LDN;
+  el.innerHTML = (top || '') + '<div class="pg ld" aria-busy="true"><span class="vh" role="status">Wczytuję dane</span>' + LD_KIND[kind]() + '<p class="ld-msg"></p></div>';
+  setTimeout(() => { const m = n === LDN && el.querySelector('.ld-msg'); if (m) m.innerHTML = '<button type="button" class="b" data-reload>Odśwież stronę</button>'; }, LD_STUCK);
+}
 function errBox(e){ return '<div class="pg"><div class="card es"><b>Nie udało się wczytać danych</b><span class="err">' + esc(e.message) + '</span><p><button class="b" data-retry>Spróbuj ponownie</button></p></div></div>'; }
 function route(){
   if (!PUL) return;
@@ -123,6 +143,7 @@ window.addEventListener('hashchange', () => { route(); scrollLockSync(); window.
 document.addEventListener('click', e => {
   const r = e.target.closest('tr.row[data-k]'); if (r && !e.target.closest('a,button')) location.hash = '#k/' + encodeURIComponent(r.dataset.k);
   if (e.target.closest('[data-retry]')) start();
+  if (e.target.closest('[data-reload]')) location.reload();
 });
 async function recalc(){ try { PUL = await guard(api('trPrzelicz')); PUL_T = Date.now(); if ('ja' in PUL) ownSync(PUL.ja); Object.keys(CK).forEach(k => delete CK[k]); Object.keys(KAL).forEach(k => delete KAL[k]); PKA = null; SZ = null; route(); } catch (e) { if (!e.auth) alertBox(e); } }
 // Samo odświeżanie (3.12.2026, docs/zmiany/2026-12-03-odswiezanie.md): Dziś, Klienci i karta klienta co 60 s i po powrocie do karty
@@ -522,7 +543,7 @@ function cmpBind(L, redraw){
   if (V.every(y => y.duration > 0)) seek(CMP.t); else draw();
 }
 function renderFilmy(who){
-  document.body.classList.remove('pvfs'); PVK.v = null; PVK.rb = null; OM_WHO = who;
+  document.body.classList.remove('pvfs'); PVK.v = null; PVK.rb = null; PVK.sk = null; OM_WHO = who;
   const all = PUL.videos.filter(v => !who || v.id === who), list = VALL ? all : all.filter(v => !v.kom || KEEP[vKey(v)]);
   const hasDr = v => DR['kf|' + vKey(v)] || DR['pn|' + vKey(v)];
   if (!list.some(v => vKey(v) === VSEL)) VSEL = list.length ? vKey(list.find(hasDr) || list[0]) : '';   // po odświeżeniu najpierw film z niezapisanym szkicem
@@ -538,7 +559,8 @@ function renderFilmy(who){
   const who1 = who ? (PUL.clients.find(c => c.id === who) || {}).name || who : '';
   const sw = cur && list.length > 1 ? '<div class="vsw"><button class="ib" type="button" data-vgo="-1" aria-label="Poprzedni film"' + (ix ? '' : ' disabled') + '>‹</button><div class="t"><b>Film ' + (ix + 1) + ' z ' + list.length + (cur.kom ? '' : ' · bez komentarza') + '</b><span>' + esc(cur.name) + ' · ' + esc(cur.ex) + ' · seria ' + esc(cur.set) + '</span></div><button class="ib" type="button" data-vgo="1" aria-label="Następny film"' + (ix < list.length - 1 ? '' : ' disabled') + '>›</button></div>' : '';
   const view = cmpB ? cmpHtml(cur, cmpB) : cur ? '<div class="card">' + playerHtml(cur) + '<div id="pv-om"></div>' + (CMP.pick ? cmpPickHtml(cur) : '') +
-    (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="wgtor" id="pv-tor"><summary>Tor sztangi i prędkość</summary><div id="pv-torb"></div><p class="row2" id="pv-tors" hidden><button class="b p" type="button" id="pv-torsave">Zapisz tor przy serii</button><span class="hint" id="pv-torm" role="status"></span></p></details><div id="pv-rap"></div>' : '') +
+    (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="wgtor" id="pv-tor"><summary>Tor sztangi i prędkość</summary><div id="pv-torb"></div><p class="row2" id="pv-tors" hidden><button class="b p" type="button" id="pv-torsave">Zapisz tor przy serii</button><span class="hint" id="pv-torm" role="status"></span></p></details><div id="pv-rap"></div>' +
+      '<details class="wgtor szkd" id="pv-szk"' + (SKL[cur.file] && (SKL[cur.file].res || SKL[cur.file].busy) ? ' open' : '') + '><summary>Szkielet: kąt kolana i tułowia</summary><div id="pv-szkb"></div></details>' : '') +
     '<h2 class="mt14">' + esc(cur.name) + ' · ' + esc(cur.ex) + '</h2><p class="muted">' + esc(dowDm(cur.at)) + ' · tydz. ' + esc(cur.week) + ' · ' + esc(cur.day) + ' · seria ' + esc(cur.set) + ' · ' + what(cur) + (FB[cur.file] && FB[cur.file].size ? ' · plik ' + pl((FB[cur.file].size / 1048576).toFixed(FB[cur.file].size < 10485760 ? 1 : 0)) + ' MB' : '') + '</p>' +
     (FB[cur.file] && FB[cur.file].st === 'ok' ? '<details class="pvh" id="pvh"><summary>Czarny obraz, a słychać dźwięk?</summary><div id="pvh-b" class="hint">Sprawdzam plik…</div></details>' : '') +
     (cur.swap && TL.parseSwap(cur.swap) ? '<p class="note">' + swapTxt(TL.parseSwap(cur.swap)) + '</p>' : '') +
@@ -571,11 +593,12 @@ function renderFilmy(who){
         (hevc ? '<li>Film jest w HEVC (H.265). W Edge pomaga rozszerzenie „HEVC Video Extensions” ze Sklepu Microsoft.</li>' : '') + '<li>' + esc(VSRTIP) + '</li><li>' + esc(HWTIP) + '</li><li>„Otwórz na Dysku” zawsze pokaże film.</li></ul>'; };
     draw(null); draw(await filmFmt(cur.file, (FB[cur.file] || {}).size || 0)); };
   const pt = $('#pv-tor'); if (pt) pt.ontoggle = () => { if (!pt.open || pt.dataset.on) return; pt.dataset.on = '1'; let res = null;
-    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '' }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; rapDraw(cur, who, r); });
+    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '' }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; if (r) r.t0 = t0; rapDraw(cur, who, r); });
     $('#pv-torsave').onclick = async () => { const o = res && TL.vbtOut(res); if (!o) return; const b = $('#pv-torsave'); b.disabled = true; $('#pv-torm').textContent = 'Zapisuję…';
       try { await guard(api('trFilmSeria', cur.id, { week: cur.week, day: cur.day, order: cur.order, set: cur.set, name: cur.ex, vbt: o.vbt, vbtPeak: o.vbtPeak, height: o.height, path: JSON.stringify(o.path) }));
         delete CK[cur.id]; $('#pv-torm').textContent = 'Zapisano: ' + torHead(res) + '. '; }
       catch (e) { if (!e.auth) $('#pv-torm').textContent = 'Nie udało się: ' + e.message; } b.disabled = false; }; };
+  const sd = $('#pv-szk'); if (sd) { sd.ontoggle = () => { if (sd.open) szkBind(cur); }; if (sd.open) szkBind(cur); }
   komFilmDraw(cur, who);
   rapDraw(cur, who);                                  // raport z filmu policzony w tej wizycie zostaje po przerysowaniu
 }
@@ -585,6 +608,13 @@ function renderFilmy(who){
  * Stan tylko w pamięci strony (RAPS), nic nie zapisuje się samo. */
 const RAPS = {};
 const RAP_ST = { ok: 'w porządku', warn: 'zwróć uwagę', bad: 'popraw', info: 'informacja' };
+/** kąty ze szkieletu do raportu (17.12): undefined = bez wierszy (brak SZK albo chwili startu toru), null = „Nie policzone”, inaczej TL.repPose */
+function rapPose(v, res){
+  if (!window.SZK || !res || res.t0 === undefined) return undefined;
+  const S = SKL[v.file]; return S && S.ser && S.res ? TL.repPose(res, S.ser, res.t0) : null;
+}
+/** raport od nowa po zmianie szkieletu (policzony, poprawiony punkt, inna strona) */
+function rapRe(v){ const st = RAPS[vKey(v)]; if (st && st.res && VSEL === vKey(v)) rapDraw(v, st.who); }
 function rapHtml(v, rep, st){
   const n = x => x === null ? '–' : pl(x), s1 = x => x === null ? '–' : pl(x.toFixed(1)), k = rep.kpi, dis = st.busy ? ' disabled' : '';
   const kp = (b, l, sm) => '<div class="kp"><b>' + b + '</b><span>' + l + '</span>' + (sm ? '<small>' + sm + '</small>' : '') + '</div>';
@@ -594,7 +624,7 @@ function rapHtml(v, rep, st){
       kp(k.down ? (k.down[0] === k.down[1] ? s1(k.down[0]) : s1(k.down[0]) + '–' + s1(k.down[1])) + ' s' : '–', 'zejście', k.tempoDown ? 'plan ' + k.tempoDown + ' s' : 'bez tempa w planie') + kp(k.path + ' cm', 'tor od pionu', 'najwięcej') + '</div>' +
     '<ul class="rck">' + rep.checks.map(c => '<li><div class="h"><b>' + esc(c.name) + '</b><span class="rs" data-st="' + c.st + '"><span class="vh">' + RAP_ST[c.st] + ': </span>' + esc(c.word) + '</span></div>' +
       '<div class="v">' + c.vals.map((x, i) => '<i' + (c.hi.indexOf(i) >= 0 && (c.st === 'warn' || c.st === 'bad') ? ' class="hl"' : '') + '><small>P' + (i + 1) + '</small>' + (c.k === 'down' ? s1(x) : n(x)) + '</i>').join('') + '</div>' +
-      '<span class="why">' + esc(c.why) + '</span></li>').join('') + '</ul>' +
+      '<span class="why">' + esc(c.why) + '</span>' + (c.k === 'szk' ? '<div class="row2"><button class="b" type="button" data-rap="szk">' + ik('body') + ' Policz szkielet</button></div>' : '') + '</li>').join('') + '</ul>' +
     (st.text ? '<div class="rai"><div class="eb">' + SPARK + 'Szkic AI · do poprawienia</div><p class="rat">' + esc(st.text) + '</p>' +
       '<div class="row2"><button class="b p" type="button" data-rap="ins"' + dis + '>Wstaw do komentarza</button><button class="b" type="button" data-rap="short"' + dis + '>' + (st.busy ? 'Piszę…' : 'Krócej') + '</button><button class="b q" type="button" data-rap="drop"' + dis + '>Odrzuć</button></div>' +
       '<p class="hint">Liczby z tabeli i plan serii, bez imienia' + (st.cost ? ' · koszt ' + pl(st.cost) + ' USD' : '') + '. Klient zobaczy tekst dopiero po „Zapisz” w komentarzu.</p></div>'
@@ -604,8 +634,9 @@ function rapHtml(v, rep, st){
 }
 function rapDraw(v, who, res){
   const box = $('#pv-rap'), k = vKey(v); if (!box) return;
-  if (res !== undefined) { const st = RAPS[k] = RAPS[k] || {}; st.rep = res && TL.filmReport(res, { tempo: v.tempo, ex: v.ex }); st.oly = !!(res && res.kind === 'oly' && res.reps.length); }
-  const st = RAPS[k] || {};
+  if (res !== undefined) { const st = RAPS[k] = RAPS[k] || {}; st.res = res; st.oly = !!(res && res.kind === 'oly' && res.reps.length); }
+  const st = RAPS[k] || {}; st.who = who;
+  st.rep = st.res && TL.filmReport(st.res, { tempo: v.tempo, ex: v.ex, pose: rapPose(v, st.res) });   // co rysowanie: kąty ze szkieletu mogły się zmienić
   if (!st.rep) { box.innerHTML = st.oly ? '<p class="hint mt8">Raport z filmu jest na razie tylko dla ćwiczeń siłowych. W bojach zostają v max i uniesienie powyżej.</p>' : ''; return; }
   box.innerHTML = rapHtml(v, st.rep, st);
   const txt = () => TL.filmReportTxt(st.rep), again = () => { if (VSEL === k) rapDraw(v, who); };
@@ -615,6 +646,7 @@ function rapDraw(v, who, res){
     st.busy = false; again(); };
   box.querySelectorAll('[data-rap]').forEach(b => b.onclick = () => { const a = b.dataset.rap;
     if (a === 'ai') ask(); if (a === 'short') ask('krocej');
+    if (a === 'szk') { const vid = $('#pvv'); if (vid && st.res && st.res.t0 !== undefined) vid.currentTime = st.res.t0; szkGo(v); }   // szkielet od chwili startu toru
     if (a === 'drop') { st.text = ''; st.msg = ''; again(); }
     if (a === 'ins') { const kf = KF[k] = KF[k] || {}, cur = String(kf.text !== undefined ? kf.text : v.komT || '').replace(/\s+$/, '');
       kf.text = cur ? cur + '\n' + st.text : st.text; kf.ok = false; komFilmDraw(v, who); st.msg = 'Wstawione do komentarza: popraw i kliknij „Zapisz”.'; again();
@@ -664,7 +696,7 @@ function picMsg(fmt){
 }
 function playerHtml(v){
   const f = FB[v.file] || { st: 'load', pct: 0 };
-  const stage = f.st === 'ok' ? '<video id="pvv" src="' + esc(filmUrl(v.file)) + '" playsinline preload="auto"' + (VLOOP ? ' loop' : '') + '></video><canvas class="rys" id="pvc" aria-hidden="true"></canvas><span class="zoom" hidden></span><span class="buf" hidden>Wczytuję…</span><span class="omrc" id="om-rc"' + (omRec(v) ? '' : ' hidden') + ' role="status">' + tFmt(omNow()) + '</span><button class="fsb" type="button" data-pv="fs" aria-label="Pełny ekran">' + ik('full') + '</button>'
+  const stage = f.st === 'ok' ? '<video id="pvv" src="' + esc(filmUrl(v.file)) + '" playsinline preload="auto"' + (VLOOP ? ' loop' : '') + '></video><canvas class="szk" id="pvs" aria-hidden="true"></canvas><canvas class="rys" id="pvc" aria-hidden="true"></canvas><span class="zoom" hidden></span><span class="buf" hidden>Wczytuję…</span><span class="omrc" id="om-rc"' + (omRec(v) ? '' : ' hidden') + ' role="status">' + tFmt(omNow()) + '</span><button class="fsb" type="button" data-pv="fs" aria-label="Pełny ekran">' + ik('full') + '</button>'
     : f.st === 'err' ? '<div class="pmsg"><b>' + esc(f.err) + '</b>' + (f.more ? '<div class="more">' + f.more.map(x => '<span>' + esc(x) + '</span>').join('') + '</div>' : '') + '<span>' + (f.codec ? '' : '<button class="b" type="button" id="pv-retry">Spróbuj ponownie</button> ') + '<a class="b" target="_blank" rel="noopener" href="' + esc(v.link) + '">Otwórz na Dysku</a></span></div>'
     : '<div class="pmsg"><b>' + (f.pct ? 'Pobieram film…' : 'Łączę z Dyskiem…') + '</b><span class="ld"><b style="width:' + (f.pct || 0) + '%"></b></span></div>';
   const dis = f.st === 'ok' ? '' : ' disabled';
@@ -672,28 +704,29 @@ function playerHtml(v){
     '<div class="fst" id="pvf" hidden></div><div class="tl"><span id="pvt">0:00,0</span><div class="bar"><input type="range" id="pvr" min="0" max="1" step="0.01" value="0" aria-label="Chwila filmu"' + dis + '><span class="mk" id="pvm"></span></div><span id="pvd">–</span></div>' +
     '<div class="btns"><button class="ib" type="button" data-pv="back" aria-label="Klatka wstecz"' + dis + '>‹ klatka</button><button class="ib big" type="button" data-pv="play" aria-label="Odtwarzaj"' + dis + '>' + ik('play') + '</button><button class="ib" type="button" data-pv="fwd" aria-label="Klatka naprzód"' + dis + '>klatka ›</button><span class="sp"></span>' +
     '<div class="spd" role="group" aria-label="Prędkość">' + [[0.25, '¼×'], [0.5, '½×'], [1, '1×']].map(x => '<button class="ib" type="button" data-spd="' + x[0] + '" aria-pressed="' + (VSPD === x[0]) + '"' + dis + '>' + x[1] + '</button>').join('') + '</div>' +
-    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>' + ik('again') + '</button><button class="ib rysb" type="button" data-pv="draw" aria-pressed="' + (RYSON && f.st === 'ok') + '" title="Rysuj po filmie: linie, kąty, napisy"' + dis + '>' + ik('edit') + ' Rysuj</button>' + (OM_OK ? '<button class="ib omb" type="button" data-pv="om" aria-pressed="' + omRec(v) + '" title="Omówienie głosem: Twój głos i ruchy filmu dla klienta"' + dis + '>' + ik('mic') + (omRec(v) ? ' Nagrywam' : ' Omów') + '</button>' : '') + (TL.cmpCands(PUL.videos, v).length ? '<button class="ib cmpb" type="button" data-pv="cmp" aria-pressed="' + (CMP.pick && CMP.a === vKey(v)) + '" title="Porównaj z innym filmem tego ćwiczenia"' + dis + '>' + ik('side') + ' Porównaj</button>' : '') + hq('filmy', 'klawisze i gesty w odtwarzaczu') + '<button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">' + ik('close') + '</button></div>' +
+    '<button class="ib" type="button" data-pv="loop" aria-pressed="' + VLOOP + '" aria-label="Pętla" title="Pętla"' + dis + '>' + ik('again') + '</button><button class="ib rysb" type="button" data-pv="draw" aria-pressed="' + (RYSON && f.st === 'ok') + '" title="Rysuj po filmie: linie, kąty, napisy"' + dis + '>' + ik('edit') + ' Rysuj</button><button class="ib szkb" type="button" data-pv="szk" aria-pressed="' + !!(SKL[v.file] && SKL[v.file].res && SKL[v.file].on) + '" title="Szkielet ruchu: kąt kolana i tułowia, liczony na tym urządzeniu"' + dis + '>' + ik('body') + ' Szkielet</button>' + (OM_OK ? '<button class="ib omb" type="button" data-pv="om" aria-pressed="' + omRec(v) + '" title="Omówienie głosem: Twój głos i ruchy filmu dla klienta"' + dis + '>' + ik('mic') + (omRec(v) ? ' Nagrywam' : ' Omów') + '</button>' : '') + (TL.cmpCands(PUL.videos, v).length ? '<button class="ib cmpb" type="button" data-pv="cmp" aria-pressed="' + (CMP.pick && CMP.a === vKey(v)) + '" title="Porównaj z innym filmem tego ćwiczenia"' + dis + '>' + ik('side') + ' Porównaj</button>' : '') + hq('filmy', 'klawisze i gesty w odtwarzaczu') + '<button class="ib fsx" type="button" data-pv="fs" aria-label="Zamknij pełny ekran">' + ik('close') + '</button></div>' +
     '<div class="rtb" id="pvrt" hidden></div>' +
     '<div class="hint tch">Powiększ dwoma palcami, przesuń jednym. Dwa dotknięcia = z powrotem 1×.</div></div></div>';
 }
 function playerBind(v, redraw){
-  const pv = document.querySelector('.pv'), vid = $('#pvv'), rng = $('#pvr'), st = pv.querySelector('.stage'), zl = pv.querySelector('.zoom'), cv = $('#pvc');
+  const pv = document.querySelector('.pv'), vid = $('#pvv'), rng = $('#pvr'), st = pv.querySelector('.stage'), zl = pv.querySelector('.zoom'), cv = $('#pvc'), sk = $('#pvs');
   let rb = null;
   vid.playbackRate = VSPD;
   const Z = { s: 1, x: 0, y: 0 };
   const apply = () => { Z.s = Math.min(6, Math.max(1, Z.s)); if (Z.s === 1) { Z.x = 0; Z.y = 0; }
     const mx = (Z.s - 1) * st.clientWidth / 2, my = (Z.s - 1) * st.clientHeight / 2; Z.x = Math.min(mx, Math.max(-mx, Z.x)); Z.y = Math.min(my, Math.max(-my, Z.y));
-    vid.style.transform = Z.s === 1 ? '' : 'translate(' + Z.x + 'px,' + Z.y + 'px) scale(' + Z.s + ')'; if (cv) cv.style.transform = vid.style.transform;
+    vid.style.transform = Z.s === 1 ? '' : 'translate(' + Z.x + 'px,' + Z.y + 'px) scale(' + Z.s + ')'; if (cv) cv.style.transform = vid.style.transform; if (sk) sk.style.transform = vid.style.transform;
     zl.hidden = Z.s === 1; zl.textContent = pl(Z.s.toFixed(1)) + '× · dotknij dwa razy, żeby wrócić'; };
   const tick = () => { if (!vid.isConnected || !$('#pvt')) return; const d = vid.duration || 0; $('#pvt').textContent = tFmt(vid.currentTime, true); if (d) { rng.max = d; rng.value = vid.currentTime; rng.style.setProperty('--p', (vid.currentTime / d * 100) + '%'); }
     pv.querySelector('[data-pv="play"]').innerHTML = ik(vid.paused ? 'play' : 'pause'); pv.querySelector('[data-pv="play"]').setAttribute('aria-label', vid.paused ? 'Odtwarzaj' : 'Pauza');
-    const w = $('#kf-ins'); if (w) w.innerHTML = ik('timer') + ' Wstaw chwilę ' + tFmt(vid.currentTime, true); if (rb) rb.tick(); };
+    const w = $('#kf-ins'); if (w) w.innerHTML = ik('timer') + ' Wstaw chwilę ' + tFmt(vid.currentTime, true); if (rb) rb.tick(); if (PVK.sk) PVK.sk(); };
   let raf = 0; const loop = () => { tick(); raf = vid.paused ? 0 : requestAnimationFrame(loop); };
   // rozmiar filmu liczony z jego wymiarów i wpisany w piksele: Edge potrafi zignorować object-fit i rozciągnąć obraz na całą scenę
   const fit = () => { const vw = vid.videoWidth, vh = vid.videoHeight, sw = st.clientWidth, sh = st.clientHeight;
     if (!vw || !vh || !sw || !sh) { vid.style.width = vid.style.height = ''; return; }
     let w = sw, h = sw * vh / vw; if (h > sh) { h = sh; w = sh * vw / vh; }
-    vid.style.width = Math.round(w) + 'px'; vid.style.height = Math.round(h) + 'px'; if (cv && window.RYS) { RYS.size(cv, w, h); if (rb) rb.paint(); } };
+    vid.style.width = Math.round(w) + 'px'; vid.style.height = Math.round(h) + 'px'; if (cv && window.RYS) { RYS.size(cv, w, h); if (rb) rb.paint(); }
+    if (sk && window.SZK) { SZK.size(sk, w, h); if (PVK.sk) PVK.sk(); } };
   if (window.ResizeObserver) new ResizeObserver(fit).observe(st);
   vid.addEventListener('resize', fit);
   vid.addEventListener('loadedmetadata', () => { if (!vid.isConnected || !$('#pvd')) return; $('#pvd').textContent = tFmt(vid.duration, true); fit(); marks(); tick(); noPic(); });
@@ -732,7 +765,8 @@ function playerBind(v, redraw){
     if (k === 'back') step(-1); if (k === 'fwd') step(1);
     if (k === 'loop') { VLOOP = !VLOOP; vid.loop = VLOOP; b.setAttribute('aria-pressed', VLOOP); }
     if (k === 'fs') fs();
-    if (k === 'draw' && rb) rb.toggle();
+    if (k === 'draw' && rb) { rb.toggle(); if (RYSON) szkEdit(v, false); }
+    if (k === 'szk') szkGo(v);
     if (k === 'om') omBtn(v, vid);
     if (k === 'cmp') { CMP.pick = !(CMP.pick && CMP.a === vKey(v)); CMP.a = vKey(v); const c = TL.cmpCands(PUL.videos, v); if (!c.some(x => vKey(x.v) === CMP.b)) CMP.b = c.length ? vKey(c[0].v) : ''; redraw(); } });
   pv.querySelectorAll('[data-spd]').forEach(b => b.onclick = () => { VSPD = Number(b.dataset.spd); vid.playbackRate = VSPD; pv.querySelectorAll('[data-spd]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
@@ -749,7 +783,7 @@ function playerBind(v, redraw){
     g = P.size === 1 ? (() => { const a = [...P.values()][0]; return { x: a.x, y: a.y, zx: Z.x, zy: Z.y, moved: true }; })() : null; };
   st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
   st.addEventListener('wheel', e => { e.preventDefault(); Z.s *= e.deltaY < 0 ? 1.15 : 1 / 1.15; apply(); }, { passive: false });
-  PVK.v = vid; PVK.step = step; PVK.fs = fs;
+  PVK.v = vid; PVK.step = step; PVK.fs = fs; PVK.rb = rb;
   omBind(v, vid);
   tick();
 }
@@ -766,7 +800,8 @@ function rysBind(v, pv, vid, st){
   const stop = RYS.stopper(vid, () => v.rysD);
   const ed = RYS.editor(cv, { time: () => vid.currentTime, items: v.rysD, gest: st, paused: () => vid.paused, pause: () => vid.pause(),
     list: () => omRec(v) ? omSt(v).items : v.rysD, onOp: (k, it) => omOp(v, k, it),
-    onChange: () => { if (!omRec(v)) { SV.ok = false; SV.err = ''; } tb(); marks(); } });
+    onChange: () => { if (!omRec(v)) { SV.ok = false; SV.err = ''; } tb(); marks(); },
+    ask: put => { SV.ask = put; tb(); const i = $('#pvrx'); if (i) i.focus(); } });
   PVK.rys = () => v.rysD; PVK.ed = ed;
   const tb = () => { tbar.hidden = !RYSON; if (!RYSON) return;
     const n = v.rysD.length, dirty = !saved() && !omRec(v), om = omRec(v);
@@ -774,7 +809,10 @@ function rysBind(v, pv, vid, st){
       : dirty ? pl(n) + ' ' + (n === 1 ? 'rysunek' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'rysunki' : 'rysunków') + ' · <b>niezapisane</b>'
       : SV.ok ? '✓ Zapisane. Klient zobaczy je na filmie, a film zatrzyma się na każdym.'
       : n ? pl(n) + ' zapisane · klient je widzi' : 'Wybierz narzędzie i rysuj po klatce.';
-    tbar.innerHTML = '<div class="rr"><div class="rt" role="group" aria-label="Narzędzie">' + RYS.TOOLS.map(x => '<button class="ib" type="button" data-rt="' + x[0] + '" aria-pressed="' + (ed.tool === x[0]) + '" title="' + esc(x[2]) + '" aria-label="' + esc(x[2]) + '">' + x[1] + '</button>').join('') + '</div>' +
+    const rx0 = $('#pvrx'), rxv = rx0 ? rx0.value : '';                  // przerysowanie paska nie gubi wpisanego napisu
+    tbar.innerHTML = (SV.ask ? '<div class="rr rx"><label><span class="vh">Napis na filmie</span><input id="pvrx" maxlength="80" autocomplete="off" placeholder="Napis na filmie (do 80 znaków)"></label>' +
+      '<button class="b" type="button" data-rx="ok">Wstaw</button><button class="b q" type="button" data-rx="no">Anuluj</button></div>' : '') +
+      '<div class="rr"><div class="rt" role="group" aria-label="Narzędzie">' + RYS.TOOLS.map(x => '<button class="ib" type="button" data-rt="' + x[0] + '" aria-pressed="' + (ed.tool === x[0]) + '" title="' + esc(x[2]) + '" aria-label="' + esc(x[2]) + '">' + x[1] + '</button>').join('') + '</div>' +
       '<div class="rc" role="group" aria-label="Kolor">' + RYS.COLORS.map((c, i) => '<button type="button" data-rc="' + i + '" aria-pressed="' + (ed.color === i) + '" aria-label="' + RYS.NAMES[i] + '" title="' + RYS.NAMES[i] + '" style="--c:' + c + '"></button>').join('') + '</div></div>' +
       '<div class="rr"><div class="rd" role="group" aria-label="Jak długo widać rysunek"><button class="ib" type="button" data-rd="' + TL.RYS_D + '" aria-pressed="' + (ed.dur > 0) + '">' + pl(TL.RYS_D) + ' s</button><button class="ib" type="button" data-rd="0" aria-pressed="' + (ed.dur === 0) + '">do końca</button></div>' +
       '<button class="ib" type="button" data-ra="undo" aria-label="Cofnij" title="Cofnij (stuknij dwoma palcami)">' + ik('undo') + '</button><button class="ib" type="button" data-ra="redo" aria-label="Ponów" title="Ponów (stuknij trzema palcami)">' + ik('redo') + '</button>' +
@@ -782,6 +820,9 @@ function rysBind(v, pv, vid, st){
       '<button class="b p" type="button" data-ra="save"' + (dirty && !SV.busy ? '' : ' disabled') + '>Zapisz rysunki</button></div>' +
       '<p class="hint" id="pvrs" role="status">' + msg + '</p>' +
       '<p class="hint">' + (RYS.penSeen ? 'Rysik rysuje, palec przewija i powiększa. ' : 'Rysuj rysikiem, myszą albo palcem. ') + 'Dwa palce stuknięciem = cofnij, trzy = ponów. Narysuj i przytrzymaj = prosta albo okrąg. Kąt: stuknij 3 punkty (np. bark, biodro, kolano), „od pionu”: 2 punkty.</p>';
+    const rx = ok => { const f = SV.ask, i = $('#pvrx'); SV.ask = null; if (ok && f && i) f(i.value); tb(); };
+    tbar.querySelectorAll('[data-rx]').forEach(b => b.onclick = () => rx(b.dataset.rx === 'ok'));
+    const rxi = $('#pvrx'); if (rxi && rxv) rxi.value = rxv; if (rxi) rxi.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); rx(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); rx(false); } };
     tbar.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { ed.tool = b.dataset.rt; tb(); });
     tbar.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { ed.color = +b.dataset.rc; tb(); });
     tbar.querySelectorAll('[data-rd]').forEach(b => b.onclick = () => { ed.dur = +b.dataset.rd; tb(); });
@@ -1197,7 +1238,7 @@ const MIES = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lip
 const miesTxt = m => MIES[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4);
 async function renderProwadzone(mies){
   const k = mies || '_';
-  if (!PRW[k]) { $('#main').innerHTML = head('Panel trenera', 'Prowadzone treningi') + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  if (!PRW[k]) { ldShow($('#main'), 'lista', head('Panel trenera', 'Prowadzone treningi'));
     try { PRW[k] = await guard(api('trProwadzone', mies)); } catch (e) { if (!e.auth) $('#main').innerHTML = head('Panel trenera', 'Prowadzone treningi') + errBox(e); return; }
     if (!onPrw()) return; }
   const r = PRW[k];
@@ -1221,10 +1262,10 @@ async function renderProwadzone(mies){
 }
 
 /* ---------- Ćwiczenia (punkt 7 przeglądu v80): ćwiczenia z planów bez filmu „Jak wykonać”, link trenera, martwe linki (apps-script/Instruktaz.gs) ---------- */
-let CW = null, CWD = {}, CWM = { busy: '', ok: {}, err: {}, chk: false, chkErr: '' }, CWQ = '';   // lista, szkice linków, stan zapisu; tylko w pamięci strony
+let CW = null, CWD = {}, CWM = { busy: '', ok: {}, err: {}, chk: false, chkErr: '' }, CWQ = '', CWS = { name: '', step: '1', busy: false, ok: '', err: '' };   // lista, szkice linków, stan zapisu; tylko w pamięci strony
 const cwOkUrl = u => /^https?:\/\/[^\s"<>]+$/i.test(u) && u.length <= 500;
 async function renderCwiczenia(){
-  if (!CW) { $('#main').innerHTML = head('Panel trenera', 'Ćwiczenia') + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  if (!CW) { ldShow($('#main'), 'lista', head('Panel trenera', 'Ćwiczenia'));
     try { CW = await guard(api('trCwiczenia')); } catch (e) { if (!e.auth) $('#main').innerHTML = head('Panel trenera', 'Ćwiczenia') + errBox(e); return; }
     if (!onCw()) return; }
   cwDraw();
@@ -1241,6 +1282,32 @@ function cwRow(x, k, dead){
     (CWM.ok[k] ? '<p class="saved" role="status">' + esc(CWM.ok[k]) + '</p>' : '') + (CWM.err[k] ? '<p class="err" role="alert">' + esc(CWM.err[k]) + '</p>' : '') +
     '<p class="err" data-cwbad="' + esc(k) + '"' + (bad ? '' : ' hidden') + '>Link musi zaczynać się od https://</p></li>';
 }
+/** Skok ciężaru ćwiczenia (22.12.2026, kolumna Ćwiczenia „skok”): przyciski − / + i podpowiedzi „dołóż” u klientów; bez wpisu 2,5 kg */
+function cwStepCard(){
+  const L = CW.steps || [], dis = CWS.busy ? ' disabled' : '';
+  return '<div class="card" id="cw-step"><h2>Skok ciężaru</h2><p class="legend mt0">Domyślnie 2,5 kg. Tu ustawiasz inny skok przy ćwiczeniu: u klientów zmieni przyciski − / + i podpowiedzi „możesz dołożyć”.</p>' +
+    (L.length ? '<ul class="cwl">' + L.map((x, i) => '<li class="cwr cwsr"><b>' + esc(x.name) + '</b><span class="mono">' + pl(x.step) + ' kg</span><button class="cp" type="button" data-cwsd="' + i + '" aria-label="Wróć do 2,5 kg: ' + esc(x.name) + '"' + dis + '>Wróć do 2,5</button></li>').join('') + '</ul>' : '') +
+    '<div class="cwsf"><input class="inp" id="cws-n" list="cws-dl" autocomplete="off" placeholder="Ćwiczenie z bazy" aria-label="Ćwiczenie" value="' + esc(CWS.name) + '"' + dis + '><datalist id="cws-dl">' + szDl() + '</datalist>' +
+    '<select class="inp" id="cws-k" aria-label="Skok ciężaru"' + dis + '>' + TL.STEPS.map(k => '<option value="' + k + '"' + (String(k) === CWS.step ? ' selected' : '') + '>' + pl(k) + ' kg</option>').join('') + '</select>' +
+    '<button class="b" type="button" id="cws-go"' + (CWS.busy || !CWS.name.trim() ? ' disabled' : '') + '>' + (CWS.busy ? 'Zapisuję…' : 'Zapisz') + '</button></div>' +
+    (CWS.ok ? '<p class="saved" role="status">' + esc(CWS.ok) + '</p>' : '') + (CWS.err ? '<p class="err" role="alert">' + esc(CWS.err) + '</p>' : '') + '</div>';
+}
+function cwStepBind(){
+  if (!CWN) api('trCwNazwy').then(x => { CWN = x || []; const dl = $('#cws-dl'); if (dl) dl.innerHTML = szDl(); }).catch(() => { CWN = []; });
+  const go = async (nazwa, skok) => {
+    CWS.busy = true; CWS.ok = CWS.err = ''; cwDraw();
+    try { const r = await guard(api('trCwZmien', { nazwa, skok })), L = (CW.steps || []).filter(x => x.name !== r.name);
+      CW.steps = (skok === '' ? L : L.concat({ name: r.name, step: Number(skok) })).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+      CWS.name = ''; CWS.ok = '✓ ' + r.name + ': ' + (skok === '' ? '2,5' : pl(Number(skok))) + ' kg. Klienci zobaczą przy następnym otwarciu aplikacji.';
+    } catch (e) { if (e.auth) { CWS.busy = false; return; } CWS.err = e.message; }
+    CWS.busy = false; if (onCw()) cwDraw();
+  };
+  const n = $('#cws-n'), b = $('#cws-go');
+  n.oninput = () => { CWS.name = n.value; b.disabled = !n.value.trim(); };
+  $('#cws-k').onchange = e => { CWS.step = e.target.value; };
+  b.onclick = () => go(CWS.name.trim(), CWS.step);
+  document.querySelectorAll('[data-cwsd]').forEach(x => x.onclick = () => go(CW.steps[+x.dataset.cwsd].name, ''));
+}
 function cwDraw(){
   const r = CW, q = CWQ.trim().toLowerCase(), fit = x => !q || (x.name + ' ' + (x.as || []).join(' ')).toLowerCase().includes(q);
   const miss = r.missing.filter(fit), dead = r.dead.filter(fit), nm = r.missing.filter(x => !x.done).length, nd = r.dead.filter(x => !x.done).length;
@@ -1256,7 +1323,8 @@ function cwDraw(){
       '<p class="legend">Klient widzi przy tych ćwiczeniach link, który nie działa. Wklej nowy albo popraw adres w zakładce Ćwiczenia w arkuszu.</p></div>' : '') +
     '<div class="card" id="cw-miss"><h2>Bez filmu</h2>' + (r.missing.length ? '<ul class="cwl">' + (miss.length ? miss.map(x => cwRow(x, 'm:' + x.name)).join('') : '<li class="legend">Nic nie pasuje do wyszukiwania.</li>') + '</ul>' +
       '<p class="legend">Ćwiczenia z planów aktywnych klientów, przy których klient nie ma Twojego filmu (części kompleksu osobno), od najczęściej używanych. Link trafia do zakładki Ćwiczenia (kolumna instruktaz); klient zobaczy go przy następnym otwarciu planu. Do czasu filmu aplikacja pokazuje zdjęcia i opis z bazy, jeśli są.</p>'
-      : '<div class="es"><b>Wszystkie ćwiczenia z planów mają film</b>Nowe nazwy pojawią się tu po wczytaniu planu.</div>') + '</div></div></div>';
+      : '<div class="es"><b>Wszystkie ćwiczenia z planów mają film</b>Nowe nazwy pojawią się tu po wczytaniu planu.</div>') + '</div>' + cwStepCard() + '</div></div>';
+  cwStepBind();
   const qi = $('#cw-q'); qi.oninput = e => { CWQ = e.target.value; const p = e.target.selectionStart; cwDraw(); const n = $('#cw-q'); n.focus(); try { n.setSelectionRange(p, p); } catch (er) {} };
   document.querySelectorAll('[data-cwu]').forEach(i => i.oninput = () => {
     const k = i.dataset.cwu, v = i.value.trim(); CWD[k] = i.value; delete CWM.ok[k]; delete CWM.err[k];
@@ -1290,7 +1358,7 @@ let SZ = null, SZE = null, SZM = { busy: '', ok: '', err: '', del: '' };
 const SZ_MAXEX = 20, szOn = () => location.hash.startsWith('#biblioteka/szablony');
 const szRow = () => ({ name: '', sets: 3, reps: '8', circuit: '' });
 async function renderSzablony(){
-  if (!SZ) { $('#main').innerHTML = head('Biblioteka', 'Szablony') + subTabs('biblioteka', BIB_T, 'szablony', 'Biblioteka') + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  if (!SZ) { ldShow($('#main'), 'lista', head('Biblioteka', 'Szablony') + subTabs('biblioteka', BIB_T, 'szablony', 'Biblioteka'));
     try { SZ = await guard(api('trSzablony')); } catch (e) { if (!e.auth) $('#main').innerHTML = head('Biblioteka', 'Szablony') + errBox(e); return; }
     if (!szOn()) return; }
   if (!CWN) api('trCwNazwy').then(x => { CWN = x || []; const dl = $('#sz-dl'); if (dl) dl.innerHTML = szDl(); }).catch(() => { CWN = []; });
@@ -1427,7 +1495,7 @@ function szwBind(){
 let PKA = null;   // odpowiedź trPakiety, tylko w pamięci strony
 async function renderPakiety(){
   const top = head('Rozliczenia · pakiety treningów personalnych', 'Pakiety') + subTabs('rozliczenia', ROZ_T, 'pakiety', 'Rozliczenia');
-  if (!PKA) { $('#main').innerHTML = top + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  if (!PKA) { ldShow($('#main'), 'lista', top);
     try { PKA = await guard(api('trPakiety')); } catch (e) { if (!e.auth) $('#main').innerHTML = top + errBox(e); return; }
     if (!location.hash.startsWith('#rozliczenia/pakiety')) return; }
   const L = PKA.list || [], on = L.filter(x => x.on), warn = on.filter(x => pkgLv(x) !== 'lv-ok');
@@ -1453,7 +1521,7 @@ const US = [['ai', 'Asystent AI', 'klucz Claude API i zasady'], ['ja', 'Mój tre
 const usSec = () => { const s = location.hash.split('/')[1] || ''; return US.some(u => u[0] === s) ? s : 'ai'; };
 const usNav = sec => '<nav class="snav" aria-label="Ustawienia panelu">' + US.map(u => '<a href="#ustawienia/' + u[0] + '" aria-current="' + (u[0] === sec ? 'page' : 'false') + '">' + u[1] + '<small>' + u[2] + '</small></a>').join('') + '</nav>';
 async function renderUstawienia(){
-  if (!AIS) { $('#main').innerHTML = head('Panel trenera', 'Ustawienia') + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  if (!AIS) { ldShow($('#main'), 'lista', head('Panel trenera', 'Ustawienia'));
     try { [AIS, MS, DY, ZS, MJ] = await Promise.all([guard(api('trAI')), guard(api('trMail')), guard(api('trDysk')), guard(api('trZasady')), guard(api('trMojTrening'))]); ZD = null; } catch (e) { if (!e.auth) $('#main').innerHTML = head('Panel trenera', 'Ustawienia') + errBox(e); return; }
     if (!location.hash.startsWith('#ustawienia')) return; }
   const a = AIS, m = AIM, dis = m.busy ? ' disabled' : '';
@@ -1766,7 +1834,7 @@ function heatCard(){
   }).join('') + '</div><div class="legend">sRPE tygodnia względem najcięższego tygodnia tej osoby; puste = brak danych. Od ' + esc(dm(PUL.weeks[0])) + ' do ' + esc(dm(PUL.weeks[11])) + '.</div></details>';
 }
 async function renderKlienci(sub){
-  if (!KL) { $('#main').innerHTML = head('Panel trenera', 'Klienci') + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  if (!KL) { ldShow($('#main'), 'lista', head('Panel trenera', 'Klienci'));
     try { KL = await guard(api('trKlienci')); } catch (e) { if (!e.auth) $('#main').innerHTML = head('Panel trenera', 'Klienci') + errBox(e); return; }
     if (!location.hash.startsWith('#klienci')) return; }
   if (sub === 'nowy') return renderNowyKlient();
@@ -1822,7 +1890,7 @@ const ustSum = (k, s) => s === 'aplikacja' ? [k.on ? '' : 'nieaktywny', k.mode =
   : s === 'maile' ? (k.mail || k.mailKom ? [k.mail ? 'rano' : '', k.mailKom ? 'po komentarzu' : ''].filter(Boolean).join(' · ') : 'wyłączone')
   : s === 'link' && k.devs ? k.devs + ' ' + plN(k.devs, 'telefon', 'telefony', 'telefonów') : '';
 async function renderKlientUst(id){
-  if (!KL) { $('#main').innerHTML = khHtml(id, 'ustawienia') + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+  if (!KL) { ldShow($('#main'), 'lista', khHtml(id, 'ustawienia'));
     try { KL = await guard(api('trKlienci')); } catch (e) { if (!e.auth) $('#main').innerHTML = khHtml(id, 'ustawienia') + errBox(e); return; }
     if (!ustOn(id)) return; }
   const k = KL.find(x => x.id === id), sec = ustSec();
@@ -2116,7 +2184,7 @@ async function renderKalendarz(a, b){
   }
   const key = from + '|' + to, hash = location.hash;
   if (!KAL[key]) {
-    $('#main').innerHTML = head('Wszyscy klienci', 'Kalendarz') + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+    ldShow($('#main'), 'lista', head('Wszyscy klienci', 'Kalendarz'));
     try { KAL[key] = await guard(api('trKalendarz', from, to)); } catch (e) { if (!e.auth) $('#main').innerHTML = errBox(e); return; }
     if (location.hash !== hash) return;
   }
@@ -2183,7 +2251,7 @@ async function kwOpen(i){
     hq('jednostka', 'okno jednostki i edycja') + '<a class="sb" href="' + kHref(u.id, u.st === 'done' ? 'sesje' : 'plan') + '">Karta klienta ›</a><button type="button" class="b kwx" data-kwx aria-label="Zamknij">' + ik('close') + '</button></header>' +
     '<div class="kwb">' + body + '</div><footer class="kwf">' + near(i - 1) + '<span class="hint hide-m">← → poprzednia / następna z kalendarza</span>' + near(i + 1) + '</footer></div>';
   if (!CK[u.id]) {
-    o.innerHTML = shell('<div class="es">Ładowanie…</div>');
+    o.innerHTML = shell('<div class="kwld"></div>'); ldShow(o.querySelector('.kwld'), 'okno');
     try { CK[u.id] = await guard(api('trKlient', u.id)); } catch (e) { if (KW && KW.i === i) o.innerHTML = shell(e.auth ? '' : '<p class="err">' + esc(e.message) + '</p>'); return; }
     if (!KW || KW.i !== i) return;
   }
@@ -2199,13 +2267,13 @@ function kwBody(u, d){
   const c = PUL.clients.find(x => x.id === u.id);
   let h = '';
   if (s) {
-    const p = painOf(s), ton = ex.reduce((a, e) => a + (TL.timeUnit(e.reps) ? 0 : e.sets.reduce((t, l) => t + (nf(l.kg) > 0 && nf(l.powt) > 0 ? nf(l.kg) * (TL.tonReps(l, e.reps) || nf(l.powt)) : 0), 0)), 0);   // na czas / dystans: bez tonażu
+    const p = painOf(s), ton = ex.reduce((a, e) => a + (TL.timeUnit(e.reps) ? 0 : e.sets.reduce((t, l) => t + (nf(l.kg) > 0 && nf(l.powt) > 0 && !/FAIL/.test(l.typ || '') ? nf(l.kg) * (TL.tonReps(l, e.reps) || nf(l.powt)) : 0), 0)), 0);   // na czas / dystans: bez tonażu
     h += '<div class="card stats kws">' + [[s.czas_min ? s.czas_min + ' min' : '–', 'czas'], [nf(s.rpe_sesji) >= 0 ? pl(s.rpe_sesji) : '–', 'RPE sesji'], [nf(s.samopoczucie) > 0 ? s.samopoczucie + '/5' : '–', 'samopoczucie'],
       [u.done + '/' + u.sets, 'serii'], [ton ? Math.round(ton).toLocaleString('pl-PL') + ' kg' : '–', 'tonaż']].concat(isFinite(p[1]) && p[1] > 0 ? [[(p[0] ? p[0] + ' ' : '') + pl(p[1]) + '/10', 'ból']] : [])
       .map(x => '<div class="st"><b>' + esc(x[0]) + '</b><span>' + x[1] + '</span></div>').join('') + '</div>';
   }
   if (ex.length) h += '<div class="card"><h3>' + (s ? 'Wykonanie' : 'Zapisane serie') + '</h3>' + ex.map(e => { const r = Object.values(P).find(x => x.name === e.name || (e.swap && x.name === e.swap.from)) || {};
-    return '<div class="kwe"><div><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + (e.note ? '<small>„' + esc(e.note) + '”</small>' : '') + '</div>' +
+    return '<div class="kwe"><div><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio + (e.mode ? ' · ' + e.mode : '')) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + (e.note ? '<small>„' + esc(e.note) + '”</small>' : '') + '</div>' +
       '<span class="mono muted">' + esc(r.name ? [r.sets + ' × ' + r.reps, nf(r.kg) > 0 ? pl(r.kg) + ' kg' : r.kg || '', r.rpe ? 'RPE ≤ ' + pl(r.rpe) : ''].filter(Boolean).join(' · ') : '') + '</span><span class="sets">' + setsShort(e.sets) + '</span></div>'; }).join('') + ndNote(ex) + '</div>';
   const left = rows.filter(r => !ex.some(e => e.name === r.name || (e.swap && e.swap.from === r.name)));
   if (!s && left.length) h += '<div class="card"><h3>' + (ex.length ? 'Jeszcze do zrobienia' : 'Plan') + '</h3>' + left.map(puLine).join('') + (rows[0] && rows[0].unote ? '<p class="note"><span class="eb">Notatka do jednostki</span><br>' + esc(rows[0].unote) + '</p>' : '') + '</div>';
@@ -2228,7 +2296,7 @@ function kwBody(u, d){
 /* „Zapisz jako szablon” w oknie jednostki (4.12.2026, docs/zmiany/2026-12-04-szablony-do-planu.md): każda jednostka z ćwiczeniami, też własna i prowadzona.
  * Szablon bez kg i imienia klienta (trSzablon = tplSave_). Stan KSZ tylko w pamięci strony. */
 let KSZ = null;
-const kszEx = rows => rows.filter(r => !r.added || r.coach).map(r => ({ name: r.name, sets: r.sets, reps: String(r.reps || ''), circuit: r.circuit || '', tempo: r.tempo || '',
+const kszEx = rows => rows.filter(r => !r.added || r.coach).map(r => ({ name: r.name, sets: r.sets, reps: String(r.reps || ''), circuit: r.circuit || '', ...(r.mode ? { mode: r.mode } : {}), tempo: r.tempo || '',
   prio: /^[ABK]$/.test(String(r.prio || '').toUpperCase()) ? String(r.prio).toUpperCase() : '', rpe: nf(r.rpe) >= 5 && nf(r.rpe) <= 10 ? nf(r.rpe) : '', note: r.note || '', section: r.section || '' })).filter(x => x.name && x.reps);
 function kszHtml(u, rows){
   const k = kKey(u); if (!KSZ || KSZ.k !== k) KSZ = { k, name: ownTitle(u.title || '').slice(0, 40), busy: false, ok: '', err: '' };
@@ -2284,12 +2352,12 @@ function keStart(u){
   const rows = (d.plan || []).filter(r => uKey(r.week, r.day) === key).sort(TL.byPos);
   const logged = {}; (d.logs || []).forEach(l => { if (uKey(l.tydzien, l.jednostka) === key) logged[Number(l.nr_cw)] = 1; });
   const items = rows.map(r => ({ uid: ++KE_UID, order: r.order, name: r.name, prio: String(r.prio || 'B').toUpperCase(), sets: peTxt(r, 'sets'), reps: peTxt(r, 'reps'), kg: peTxt(r, 'kg'),
-    pct: peTxt(r, 'pct'), rpe: peTxt(r, 'rpe'), tempo: peTxt(r, 'tempo'), note: peTxt(r, 'note'), circuit: r.circuit || '', logged: !!logged[r.order], tag: r.appended ? 'dopisane przez Ciebie · poza planem' : r.added ? 'dodane przez klienta' : r.coach ? 'dodane przez Ciebie' : '' }));
+    pct: peTxt(r, 'pct'), rpe: peTxt(r, 'rpe'), tempo: peTxt(r, 'tempo'), note: peTxt(r, 'note'), circuit: r.circuit || '', mode: r.mode || '', logged: !!logged[r.order], tag: r.appended ? 'dopisane przez Ciebie · poza planem' : r.added ? 'dodane przez klienta' : r.coach ? 'dodane przez Ciebie' : '' }));
   const unote = (rows.find(r => r.unote) || {}).unote || '', date = (rows.find(r => r.date) || {}).date || '';
   KE = { k: kKey(u), id: u.id, week: u.week, day: u.day, block: u.block, items, orig: JSON.parse(JSON.stringify(items)), date, date0: date, unote, unote0: unote, next: false, sel: {}, q: '', busy: false, err: '' };
   if (!CWN) api('trCwNazwy').then(x => { CWN = x || []; if (KE && KE.q) keRes(); }).catch(() => { CWN = []; });
 }
-const KE_FLD = ['name', 'prio', 'sets', 'reps', 'kg', 'pct', 'rpe', 'tempo', 'note', 'circuit'];
+const KE_FLD = ['name', 'prio', 'sets', 'reps', 'kg', 'pct', 'rpe', 'tempo', 'note', 'circuit', 'mode'];
 function keChanges(){
   if (!KE) return 0;
   let n = 0;
@@ -2329,7 +2397,7 @@ function keHtml(){
       '<button type="button" class="keg" draggable="true" data-kedrag aria-label="Przeciągnij: ' + esc(x.name) + ' (albo Alt + ↑ ↓)"' + dis + '>' + ik('grip') + '</button>' +
       '<input type="checkbox" class="kesel" data-kesel aria-label="Zaznacz: ' + esc(x.name) + '"' + (KE.sel[x.uid] ? ' checked' : '') + dis + '>' +
       '<div class="ken"><span class="ktag">' + esc(tag) + '</span><label class="pc' + (nameChg ? ' chg' : '') + '"><i class="lb">Ćwiczenie</i><input data-kef="name" value="' + esc(x.name) + '" maxlength="80" aria-label="Nazwa ćwiczenia ' + (i + 1) + '"' + dis + '></label>' +
-      '<small>' + esc([o ? '' : 'nowe', nameChg ? 'było ' + o.name : '', x.tag, x.logged ? 'ma zapisane serie' : ''].filter(Boolean).join(' · ')) + '</small></div>' +
+      '<small>' + esc([x.mode ? 'EMOM · seria co minutę' : '', o && o.mode && !x.mode ? 'było: EMOM' : '', o ? '' : 'nowe', nameChg ? 'było ' + o.name : '', x.tag, x.logged ? 'ma zapisane serie' : ''].filter(Boolean).join(' · ')) + '</small></div>' +
       '<div class="seg kep" role="group" aria-label="Priorytet">' + ['A', 'B', 'K'].map(p => '<button type="button" data-keprio="' + p + '" aria-pressed="' + (x.prio === p) + '"' + dis + '>' + p + '</button>').join('') + '</div>' +
       KE_F.map(cell).join('') +
       '<div class="kebt"><button type="button" class="ib" data-kemv="-1" aria-label="Wyżej"' + (i ? '' : ' disabled') + dis + '>' + ik('up') + '</button><button type="button" class="ib" data-kemv="1" aria-label="Niżej"' + (i < it.length - 1 ? '' : ' disabled') + dis + '>' + ik('down') + '</button>' +
@@ -2344,6 +2412,7 @@ function keHtml(){
     (gone.length ? '<p class="kegone">Usunięte: ' + gone.map(o => '<button type="button" class="txl" data-keback="' + o.uid + '"' + dis + '>' + esc(o.name) + ' ' + ik('again') + '</button>').join(', ') + '</p>' : '') +
     '<div class="kea"><div class="keq"><input id="ke-q" type="search" autocomplete="off" placeholder="+ dodaj ćwiczenie: wpisz nazwę" aria-label="Dodaj ćwiczenie" value="' + esc(KE.q) + '"' + dis + '><div class="kes" id="ke-res" role="listbox"></div></div>' +
     '<button type="button" class="b" data-kelink' + (nsel >= 2 && !KE.busy ? '' : ' disabled') + '>' + ik('link') + ' Połącz zaznaczone</button><button type="button" class="b" data-keunlink' + (nsel && !KE.busy ? '' : ' disabled') + '>Rozłącz</button>' +
+    '<button type="button" class="b" data-keemom' + (nsel && !KE.busy ? '' : ' disabled') + '>' + ik('timer') + ' EMOM</button>' +
     '<span class="hint hide-m">przeciągnij ' + ik('grip') + ' albo Alt + ↑ ↓</span></div></div>' +
     '<div class="kef">' + (later.length ? '<label class="pnx"><input type="checkbox" data-kef="next"' + (KE.next ? ' checked' : '') + dis + '><span><b>Także kolejne tygodnie: ' + esc(KE.day) + ' w tyg. ' + esc(later.length > 1 ? later[0] + '–' + later[later.length - 1] : later[0]) + (KE.block ? ' bloku ' + esc(KE.block) : '') + '</b> (niezrobione): kg i % o tę samą różnicę, nowe i usunięte ćwiczenia po nazwie.</span></label>' : '<span></span>') +
     '<div class="row">' + (KE.err ? '<span class="err" role="alert">' + esc(KE.err) + '</span>' : bad && n ? '<span class="err">' + esc(bad) + '</span>' : '<span class="muted">Zmienione: ' + n + '</span>') + '<span class="sp"></span>' +
@@ -2373,7 +2442,7 @@ function keRes(){
 function keAdd(name){
   name = String(name).trim().replace(/\s+/g, ' ').slice(0, 80); if (!name) return;
   const last = KE.items[KE.items.length - 1];
-  KE.items.push({ uid: ++KE_UID, name, prio: 'B', sets: '3', reps: '10', kg: '', pct: '', rpe: last && last.rpe ? last.rpe : '8', tempo: '', note: '', circuit: '', logged: false, tag: '' });
+  KE.items.push({ uid: ++KE_UID, name, prio: 'B', sets: '3', reps: '10', kg: '', pct: '', rpe: last && last.rpe ? last.rpe : '8', tempo: '', note: '', circuit: '', mode: '', logged: false, tag: '' });
   KE.q = ''; KE.err = ''; keDraw('#ke-q');
 }
 function keMove(i, d, focus){
@@ -2398,7 +2467,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const s = e.target.closest('#kw [data-kesel]'); if (s && KE) { const x = KE.items[keRow(s)]; if (x) KE.sel[x.uid] = s.checked; const sel = Object.keys(KE.sel).filter(k => KE.sel[k]).length;
-    const l = $('#kw [data-kelink]'), u = $('#kw [data-keunlink]'); if (l) l.disabled = sel < 2; if (u) u.disabled = !sel; return; }
+    const l = $('#kw [data-kelink]'), u = $('#kw [data-keunlink]'), em = $('#kw [data-keemom]'); if (l) l.disabled = sel < 2; if (u) u.disabled = !sel; if (em) em.disabled = !sel; return; }
   const d = e.target.closest('#kw [data-kwdate]'); if (d && KW) { const u = KLIST[KW.i]; if (u && d.value) kMove(u, d.value); }
 });
 document.addEventListener('click', async e => {
@@ -2414,16 +2483,23 @@ document.addEventListener('click', async e => {
   if (t.closest('[data-kelink]')) {
     const ix = KE.items.map((x, i) => KE.sel[x.uid] ? i : -1).filter(i => i >= 0);
     if (ix.length < 2) return;
+    if (ix.some(i => KE.items[i].mode)) { KE.err = 'EMOM nie łączy się w obwód. Najpierw wyłącz EMOM.'; keFoot(); return; }
     if (ix[ix.length - 1] - ix[0] !== ix.length - 1) { KE.err = 'Zaznacz ćwiczenia, które stoją obok siebie (przesuń je najpierw).'; keFoot(); return; }
     const used = new Set(KE.items.map(x => x.circuit).filter(Boolean)), own = KE.items[ix[0]].circuit;
     const c = own && ix.every(i => !KE.items[i].circuit || KE.items[i].circuit === own) ? own : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find(l => !used.has(l)) || 'Z';
     ix.forEach(i => { KE.items[i].circuit = c; }); KE.sel = {}; KE.err = ''; keDraw(); return;
   }
   if (t.closest('[data-keunlink]')) { KE.items.forEach(x => { if (KE.sel[x.uid]) x.circuit = ''; }); KE.sel = {}; keDraw(); return; }
+  if (t.closest('[data-keemom]')) {                                          // EMOM = tryb zaznaczonych ćwiczeń: wszystkie już mają = wyłącz
+    const sel = KE.items.filter(x => KE.sel[x.uid]); if (!sel.length) return;
+    const on = !sel.every(x => x.mode), bad = on && sel.find(x => x.circuit);
+    if (bad) { KE.err = bad.name + ': EMOM nie łączy się w obwód. Najpierw „Rozłącz”.'; keFoot(); return; }
+    sel.forEach(x => { x.mode = on ? 'EMOM' : ''; }); KE.sel = {}; KE.err = ''; keDraw(); return;
+  }
   if (t.closest('[data-kecancel]')) { KE = null; const u = KLIST[KW.i]; if (u) kwOpen(KW.i); return; }
   if (t.closest('[data-kesave]')) {
     const s = KE, bad = keBad(); if (bad || !keChanges() || s.busy) return;
-    const req = { week: s.week, day: s.day, next: !!s.next, items: s.items.map(x => { const o = { name: x.name.trim(), prio: x.prio, sets: x.sets, reps: x.reps, kg: x.kg, pct: x.pct, rpe: x.rpe, tempo: x.tempo, note: x.note, circuit: x.circuit }; if (x.order !== undefined) o.order = x.order; return o; }) };
+    const req = { week: s.week, day: s.day, next: !!s.next, items: s.items.map(x => { const o = { name: x.name.trim(), prio: x.prio, sets: x.sets, reps: x.reps, kg: x.kg, pct: x.pct, rpe: x.rpe, tempo: x.tempo, note: x.note, circuit: x.circuit, mode: x.mode || '' }; if (x.order !== undefined) o.order = x.order; return o; }) };
     if (s.date !== s.date0) req.date = s.date;
     if (s.unote.trim() !== s.unote0.trim()) req.unote = s.unote.trim();
     s.busy = true; s.err = ''; keDraw();
@@ -2585,7 +2661,7 @@ async function renderKlient(id, tab){
   if (tab === 'ustawienia') return renderKlientUst(id);
   const c = PUL.clients.find(x => x.id === id) || { id, name: id, signals: [], load: [], week: '' };
   if (CID !== id || !CK[id]) {
-    $('#main').innerHTML = head('Klient', c.name) + '<div class="pg"><div class="es">Ładowanie…</div></div>';
+    ldShow($('#main'), 'karta', head('Klient', c.name));
     try { CK[id] = await guard(api('trKlient', id)); } catch (e) { if (!e.auth) $('#main').innerHTML = errBox(e); return; }
     CID = id;
     if (!location.hash.startsWith('#k/' + encodeURIComponent(id))) return;
@@ -2678,7 +2754,7 @@ function setsOf(d, u){
   const P = {}; (d.plan || []).forEach(r => { P[uKey(r.week, r.day) + '|' + r.order] = r; });
   const by = {};
   (d.logs || []).filter(l => uKey(l.tydzien, l.jednostka) === u && logged(l)).forEach(l => {
-    const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null, tempo: r.tempo || '', reps: r.reps || '', tmiss: false };
+    const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null, tempo: r.tempo || '', reps: r.reps || '', mode: r.mode || '', tmiss: false };
     e.sets.push(l); if (sv(l.tempo) === '-' && !/^R/i.test(sv(l.seria))) e.tmiss = true; const z = sv(l.zamiana) ? TL.parseSwap(l.zamiana) : null;
     if (z && z.why === TL.EASY_WHY) { const n = +sv(l.seria); if (n > 0 && (!e.easy || n < e.easy.from)) e.easy = { to: z.to, from: n }; }   // łatwiejsza wersja od serii n (nazwa ćwiczenia z planu zostaje)
     else if (!e.swap && z) { e.swap = z; e.name = z.to; } });
@@ -2747,7 +2823,7 @@ function sesList(d, dates){
     return '<div class="sesw"><details class="ses"' + (i === 0 || TN[x.u] || DR['kd|' + CID + '|' + x.u] ? ' open' : '') + '><summary>' + sesHead(x) +
       '<span class="muted">' + [x.s.czas_min ? x.s.czas_min + ' min' : '', nf(x.s.rpe_sesji) >= 0 ? 'RPE ' + pl(x.s.rpe_sesji) : '', nf(x.s.samopoczucie) > 0 ? 'samopoczucie ' + x.s.samopoczucie + '/5' : '', isFinite(p[1]) && p[1] > 0 ? 'ból ' + pl(p[1]) + (p[0] ? ' ' + p[0] : '') : '', sv(x.s.odpowiedz_klienta) ? { ik: 'reply', t: 'odpowiedź klienta' } : ''].filter(Boolean).map(escI).join(' · ') + '</span></summary>' +
       snBox(x) +
-      '<div class="tw"><table><tbody>' + ex.map(e => '<tr><td><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + '</td><td class="sets">' + e.sets.map(setTxt).join(', ') + '</td><td>' + esc(e.note) + '</td></tr>').join('') + '</tbody></table></div>' + ndNote(ex) +
+      '<div class="tw"><table><tbody>' + ex.map(e => '<tr><td><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio + (e.mode ? ' · ' + e.mode : '')) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + '</td><td class="sets">' + e.sets.map(setTxt).join(', ') + '</td><td>' + esc(e.note) + '</td></tr>').join('') + '</tbody></table></div>' + ndNote(ex) +
       (x.s.uwagi ? '<p class="note"><span class="eb">Uwagi klienta</span><br>' + esc(x.s.uwagi) + '</p>' : '') +
       komBox(x.s, ex.length) + '</details>' + sesRen(x) + '</div>';
   }).join('') + '</div>';
@@ -3207,7 +3283,7 @@ function planList(d, dates, today){
 /** ćwiczenie w widoku (bez edycji): „3 × 5 · 47 kg · 75% · RPE ≤ 8” w jednej linii, uwagi pod spodem */
 function puLine(r){
   const t = f => peTxt(r, f), sr = [t('sets'), t('reps')].filter(Boolean).join(' × ');
-  const rx = [sr, t('kg') && t('kg') !== '0' ? t('kg') + (/^[\d,.]+$/.test(t('kg')) ? ' kg' : '') : '', t('pct') ? t('pct') + '%' : '', t('rpe') ? 'RPE ≤ ' + t('rpe') : '', r.tempo ? { ik: 'timer', t: TL.tempoTxt(r.tempo) + tutPl(r) } : '', r.ceil === 'plan' ? 'bez dokładania' : r.ceil ? 'sufit +' + pl(r.ceil) + ' kg' : ''].filter(Boolean).map(escI).join(' · ');
+  const rx = [r.mode ? 'EMOM' : '', sr, t('kg') && t('kg') !== '0' ? t('kg') + (/^[\d,.]+$/.test(t('kg')) ? ' kg' : '') : '', t('pct') ? t('pct') + '%' : '', t('rpe') ? 'RPE ≤ ' + t('rpe') : '', r.tempo ? { ik: 'timer', t: TL.tempoTxt(r.tempo) + tutPl(r) } : '', r.ceil === 'plan' ? 'bez dokładania' : r.ceil ? 'sufit +' + pl(r.ceil) + ' kg' : ''].filter(Boolean).map(escI).join(' · ');
   return '<div class="pxl"><span class="pp pp-' + esc(String(r.prio || '').toUpperCase()) + '">' + esc(r.prio || '') + '</span><div class="pxt"><b>' + esc(r.name) + (r.appended ? ' <span class="muted">· dopisane przez Ciebie · poza planem</span>' : r.added ? ' <span class="muted">· dodane przez klienta</span>' : '') + (r.coach ? ' <span class="muted">· dodane przez Ciebie</span>' : '') + '</b>' +
     '<span class="mono">' + (rx || '–') + '</span>' + (t('note') ? '<small>' + esc(t('note')) + '</small>' : '') + '</div></div>';
 }
@@ -3467,6 +3543,154 @@ function vqPut(url, blob, range, prog){
 }
 /* ---------- tor sztangi w przeglądarce: kadr filmu, środek i krawędź talerza, analiza (wspólne: wgrywanie i film z listy) ---------- */
 const torHead = res => res.kind === 'oly' ? 'v max ' + pl(Math.round(res.vmax * 100) / 100) + ' m/s · ' + res.h + ' cm' : 'MCV ' + pl(Math.round(res.mcv * 100) / 100) + ' m/s · ' + res.reps.length + ' powt.';
+/* ---------- szkielet ruchu przy filmie (PR 4a, prototyp; docs/zmiany/2026-12-03-szkielet-prototyp.md) ----------
+ * „Szkielet” w odtwarzaczu Filmów: MediaPipe Pose (web/szkielet.js, SZK) liczy punkty na tym urządzeniu, raz na film, od bieżącej chwili
+ * najwyżej 10 s (krótszy film: cały). Wynik tylko w pamięci strony (SKL), nic nie idzie na serwer: punkty ciała to dane o zdrowiu (RODO).
+ * Na filmie: bark–biodro–kolano–kostka strony bliżej kamery, pod filmem dwa wykresy (kąt kolana, tułów od pionu), dotknięcie = ta chwila.
+ * „Przesuń punkt”: rysikiem / palcem / myszą punkt zatrzymanej klatki (np. biodro schowane za talerzem) → kąt w tej klatce od nowa.
+ * „Wstaw do komentarza”: linia z chwilą do pola komentarza (TL.poseLine), zapis zwykłym „Zapisz”. Bez oceny „dobrze / źle”. */
+const SKL = {};                                    // plik → {res, side, fix, on, edit, busy, pg, stage, err, msg, ser, at, meta, draw}
+function szkCalc(S){
+  const r = S.res, raw = TL.poseSeries(r.frames, S.side, r.W, r.H, S.fix), ts = raw.map(x => x.t);
+  const knee = TL.poseSmooth(raw, 'knee'), trunk = TL.poseSmooth(raw, 'trunk');
+  S.ser = { raw, knee, trunk, lows: TL.poseLows(knee, ts) };
+}
+/** inna seria tego klienta i ćwiczenia policzona w tej wizycie: najniższy kąt kolana do porównania */
+function szkRef(v){
+  let best = null;
+  Object.keys(SKL).forEach(f => { const o = SKL[f]; if (f === v.file || !o.ser || !o.meta || o.meta.id !== v.id || o.meta.ex !== v.ex) return; if (!best || o.at > best.at) best = o; });
+  if (!best) return null;
+  const ks = (best.ser.lows.length ? best.ser.lows.map(l => l.v) : best.ser.knee).filter(x => x !== null);
+  return ks.length ? { set: best.meta.set, knee: Math.min(...ks) } : null;
+}
+const SZC = { w: 600, h: 132, l: 40, r: 10, t: 10, b: 24 };
+function szkChart(S, key, title){
+  const r = S.res, vals = S.ser[key], ts = S.ser.raw.map(x => x.t), t0 = r.t0, t1 = Math.max(r.t1, t0 + 0.1), ok = vals.filter(v => v !== null);
+  if (!ok.length) return '<div class="skc"><div class="skh"><b>' + title + '</b></div><p class="muted">Brak pewnych punktów w tym fragmencie.</p></div>';
+  let lo = Math.floor(Math.min(...ok) / 10) * 10, hi = Math.ceil(Math.max(...ok) / 10) * 10; if (hi - lo < 40) { const m = (hi + lo) / 2; lo = Math.max(0, Math.floor((m - 20) / 10) * 10); hi = lo + 40; }
+  const C = SZC, X = t => C.l + (t - t0) / (t1 - t0) * (C.w - C.l - C.r), Y = v => C.t + (hi - v) / (hi - lo) * (C.h - C.t - C.b);
+  let d = '', pen = false; vals.forEach((v, i) => { if (v === null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(ts[i]).toFixed(1) + ',' + Y(v).toFixed(1); pen = true; });
+  const grid = [lo, (lo + hi) / 2, hi].map(g => '<line class="skgl" x1="' + C.l + '" x2="' + (C.w - C.r) + '" y1="' + Y(g).toFixed(1) + '" y2="' + Y(g).toFixed(1) + '"/><text x="' + (C.l - 6) + '" y="' + (Y(g) + 4).toFixed(1) + '" text-anchor="end">' + Math.round(g) + '°</text>').join('');
+  const lows = key === 'knee' ? S.ser.lows.map(l => '<circle class="sklo" cx="' + X(l.t).toFixed(1) + '" cy="' + Y(l.v).toFixed(1) + '" r="4.5"/>').join('') : '';
+  const fixed = S.ser.raw.map((x, i) => x.fix && vals[i] !== null ? '<circle class="skfx" cx="' + X(x.t).toFixed(1) + '" cy="' + Y(vals[i]).toFixed(1) + '" r="4"/>' : '').join('');
+  return '<div class="skc"><div class="skh"><b>' + title + '</b><span class="muted" data-skn="' + key + '">–</span></div>' +
+    '<svg class="skg" data-szk="' + key + '" viewBox="0 0 ' + C.w + ' ' + C.h + '" role="img" aria-label="' + title + ' w czasie filmu, od ' + tFmt(t0, true) + ' do ' + tFmt(t1, true) + '">' + grid +
+    '<path class="skln" d="' + d + '"/>' + lows + fixed + '<line class="skph" x1="0" x2="0" y1="' + C.t + '" y2="' + (C.h - C.b) + '"/>' +
+    '<text x="' + C.l + '" y="' + (C.h - 6) + '">' + tFmt(t0, true) + '</text><text x="' + (C.w - C.r) + '" y="' + (C.h - 6) + '" text-anchor="end">' + tFmt(t1, true) + '</text></svg></div>';
+}
+function szkEdit(v, on){ const S = SKL[v.file]; if (!S) return; S.edit = on; const pv = document.querySelector('.pv'); if (pv) pv.classList.toggle('szkfix', !!on); if (S.draw) S.draw(); if (PVK.sk) PVK.sk(); }
+/** przycisk „Szkielet” w odtwarzaczu: pierwszy raz otwiera sekcję i liczy, potem pokazuje / chowa szkielet na filmie */
+function szkGo(v){
+  const S = SKL[v.file], d = $('#pv-szk'); if (!d) return;
+  if (S && S.res) { S.on = !S.on; if (!S.on) szkEdit(v, false); if (S.draw) S.draw(); if (PVK.sk) PVK.sk(); return; }
+  d.open = true; szkBind(v); if (!SKL[v.file].busy) SKL[v.file].run();
+  d.scrollIntoView({ block: 'nearest' });
+}
+function szkBind(v){
+  const box = $('#pv-szkb'), vid = $('#pvv'), cv = $('#pvs'); if (!box || !vid || !cv || !window.SZK) return;
+  const S = SKL[v.file] = SKL[v.file] || { fix: {}, on: true };
+  S.meta = { id: v.id, ex: v.ex, set: v.set };
+  const msg = t => { S.msg = t; const m = box.querySelector('.skm'); if (m) m.textContent = t; };
+  const at = () => S.res ? TL.poseAt(S.res.frames, ($('#pvv') || vid).currentTime) : -1;   // odtwarzacz mógł zostać narysowany od nowa (np. autozapis szkicu)
+  const btnP = () => { const b = document.querySelector('[data-pv="szk"]'); if (b) b.setAttribute('aria-pressed', !!(S.res && S.on)); };
+  const draw = S.draw = () => {
+    if (!box.isConnected) return;
+    btnP();
+    const r = S.res, ref = r ? szkRef(v) : null;
+    SZC.w = Math.max(300, Math.round(box.clientWidth || 600));                 // wykres w pikselach sekcji: napisy osi zawsze 12 px
+    const intro = '<p class="hint">Liczy ta przeglądarka, film nigdzie nie wychodzi, a punkty zostają tylko na tym ekranie. Pierwszy raz pobiera model (ok. 24 MB). ' +
+      'Najlepiej: kamera z boku, cała sylwetka w kadrze, 30–60 kl./s. Krótki film liczy się cały, dłuższy od bieżącej chwili, najwyżej ' + SZK.MAX_S + ' s.</p>';
+    if (S.busy) { box.innerHTML = intro + '<p class="hint" aria-live="polite">' + esc(S.stage || '') + '</p><span class="ld sk-pg"><b style="width:' + Math.round((S.pg || 0) * 100) + '%"></b></span><p class="row2"><button class="b" type="button" data-sk="stop">Przerwij</button></p>'; }
+    else if (!r) { box.innerHTML = intro + (S.err ? '<p class="err" role="alert">' + esc(S.err) + '</p>' : '') + '<p class="row2"><button class="b" type="button" data-sk="run">' + ik('body') + ' Policz szkielet</button></p>'; }
+    else {
+      const n = r.frames.length, share = n ? r.found / n : 0, lows = S.ser.lows;
+      const auto = TL.poseSide(r.frames);
+      box.innerHTML = (share < 0.5 ? '<p class="note">Sylwetkę znaleziono tylko w ' + r.found + ' z ' + n + ' klatek. Sprawdź, czy cała osoba jest w kadrze i czy kamera stoi z boku.</p>' : '') +
+        '<div class="skr"><div class="chips" role="group" aria-label="Strona ciała">' + [['L', 'Lewa'], ['P', 'Prawa']].map(x => '<button class="chip" type="button" data-sks="' + x[0] + '" aria-pressed="' + (S.side === x[0]) + '">' + x[1] + (auto === x[0] ? ' · bliżej kamery' : '') + '</button>').join('') + '</div>' +
+        '<button class="chip" type="button" data-sk="on" aria-pressed="' + !!S.on + '">Na filmie</button></div>' +
+        szkChart(S, 'knee', 'Kąt kolana') + szkChart(S, 'trunk', 'Tułów od pionu') +
+        (lows.length ? '<div class="skl" role="group" aria-label="Najniższe pozycje"><span class="eb">Najniżej</span>' + lows.map((l, k) => '<button class="chip" type="button" data-skt="' + l.t + '">Powt. ' + (k + 1) + ': ' + Math.round(l.v) + '° · ' + tFmt(l.t, true) + '</button>').join('') + '</div>' : '') +
+        (ref ? '<p class="hint">Seria ' + esc(ref.set) + ' (policzona wcześniej w tej wizycie): najniżej kolano ' + Math.round(ref.knee) + '°.</p>' : '') +
+        '<div class="row2"><button class="b" type="button" data-sk="edit" aria-pressed="' + !!S.edit + '">' + ik('edit') + ' Przesuń punkt</button>' +
+        (Object.keys(S.fix).length ? '<button class="b q" type="button" data-sk="unfix">' + ik('undo') + ' Usuń poprawki (' + Object.keys(S.fix).length + ')</button>' : '') +
+        '<span class="sp"></span><button class="b" type="button" data-sk="ins">' + ik('add') + ' Wstaw do komentarza</button></div>' +
+        '<p class="hint skm" role="status">' + esc(S.msg || (S.edit ? 'Zatrzymaj film i przeciągnij punkt rysikiem (albo palcem, myszą). Kąt w tej klatce policzy się od nowa.' : '')) + '</p>' +
+        '<p class="hint">Jedna kamera myli się o ok. 10–20°: porównuj serie nagrane z tego samego miejsca, nie liczby z różnych kadrów. ' +
+        'Tułów: gdy talerz zasłania bark (przysiad, martwy ciąg z boku), model stawia bark za nisko i zaniża kąt. Sprawdź na filmie i w razie potrzeby przesuń bark. ' +
+        'Liczenie: ' + n + ' klatek, ' + pl(r.ms) + ' ms na klatkę' + (SZK.loadMs ? ', model wczytany w ' + pl((SZK.loadMs / 1000).toFixed(1)) + ' s' : '') + '. <button class="txl" type="button" data-sk="run">Policz od nowa od tej chwili</button></p>';
+    }
+    box.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => { const a = b.dataset.sk;
+      if (a === 'run') S.run(); if (a === 'stop' && S.ab) S.ab.stop = true;
+      if (a === 'on') { S.on = !S.on; if (!S.on) szkEdit(v, false); draw(); paint(); }
+      if (a === 'edit') { const on = !S.edit; if (on) { vid.pause(); S.on = true; if (RYSON && PVK.rb) PVK.rb.toggle(); } S.msg = ''; szkEdit(v, on); }
+      if (a === 'unfix') { S.fix = {}; szkCalc(S); S.msg = 'Poprawki usunięte.'; draw(); paint(); rapRe(v); }
+      if (a === 'ins') ins(); });
+    box.querySelectorAll('[data-sks]').forEach(b => b.onclick = () => { if (S.side === b.dataset.sks) return; S.side = b.dataset.sks; S.fix = {}; szkCalc(S); S.msg = ''; draw(); paint(); rapRe(v); });
+    box.querySelectorAll('[data-skt]').forEach(b => b.onclick = () => { vid.pause(); vid.currentTime = +b.dataset.skt; });
+    box.querySelectorAll('svg.skg').forEach(sv => { let down = false;
+      const seek = e => { const rc = sv.getBoundingClientRect(), C = SZC, x = (e.clientX - rc.left) / rc.width * C.w, f = (x - C.l) / (C.w - C.l - C.r);
+        vid.pause(); vid.currentTime = Math.max(0, Math.min(vid.duration || 0, S.res.t0 + Math.max(0, Math.min(1, f)) * (Math.max(S.res.t1, S.res.t0 + 0.1) - S.res.t0))); };
+      sv.onpointerdown = e => { down = true; sv.setPointerCapture(e.pointerId); seek(e); };
+      sv.onpointermove = e => { if (down) seek(e); };
+      sv.onpointerup = sv.onpointercancel = () => { down = false; }; });
+    paint();
+  };
+  const paint = () => {
+    if (!cv.isConnected) return;
+    const r = S.res, i = at();
+    if (!r || !S.on || i < 0 || (!r.frames[i].p && !S.fix[i])) SZK.paint(cv, null);
+    else SZK.paint(cv, TL.poseJoints(r.frames[i].p, S.side, S.fix[i]), { knee: S.ser.knee[i], trunk: S.ser.trunk[i] }, S.fix[i], S.edit);
+    if (!r || !box.isConnected) return;
+    const t = vid.currentTime, f = (t - r.t0) / (Math.max(r.t1, r.t0 + 0.1) - r.t0), x = SZC.l + f * (SZC.w - SZC.l - SZC.r);
+    box.querySelectorAll('svg.skg .skph').forEach(l => { l.setAttribute('x1', x.toFixed(1)); l.setAttribute('x2', x.toFixed(1)); l.style.display = f < 0 || f > 1 ? 'none' : ''; });
+    box.querySelectorAll('[data-skn]').forEach(s => { const val = i >= 0 ? S.ser[s.dataset.skn][i] : null; s.textContent = val === null || val === undefined ? (i < 0 ? 'poza policzonym fragmentem' : 'punkt niepewny') : 'teraz ' + Math.round(val) + '°'; });
+  };
+  PVK.sk = paint;
+  const ins = () => {
+    const i = at(), ta = $('#kf-txt');
+    if (i < 0) return msg('Ta chwila jest poza policzonym fragmentem. Przewiń film na wykresie.');
+    const line = TL.poseLine(S.res.frames[i].t, S.ser.knee[i], S.ser.trunk[i], szkRef(v));
+    if (!line) return msg('W tej klatce punkty są niepewne. Przesuń punkt albo wybierz inną chwilę.');
+    if (!ta) return;
+    const cur = ta.value.replace(/\s+$/, ''); ta.value = cur ? cur + '\n' + line : line; ta.oninput();
+    msg('Wstawione: „' + line + '”. Zapisz komentarz niżej, możesz go jeszcze zmienić.');
+    ta.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  // przesuwanie punktu: tylko w trybie „Przesuń punkt”, tylko punkt pod rysikiem / palcem; obok punktu gesty odtwarzacza działają jak zwykle
+  let drag = null;
+  cv.onpointerdown = e => {
+    if (!S.edit || !S.res) return;
+    const i = at(); if (i < 0) return msg('Zatrzymaj film na chwili z policzonym szkieletem (dotknij wykresu).');
+    const rc = cv.getBoundingClientRect(), j = TL.poseJoints(S.res.frames[i].p, S.side, S.fix[i]);
+    const k = SZK.hit(j, e.clientX - rc.left, e.clientY - rc.top, rc.width, rc.height, e.pointerType === 'touch' ? 44 : 30);
+    if (!k) return;
+    e.stopPropagation(); e.preventDefault(); vid.pause(); try { cv.setPointerCapture(e.pointerId); } catch (er) {} drag = { i, k, id: e.pointerId };
+  };
+  cv.onpointermove = e => { if (!drag || e.pointerId !== drag.id) return; e.stopPropagation();
+    const rc = cv.getBoundingClientRect(), f = S.fix[drag.i] = S.fix[drag.i] || {};
+    f[drag.k] = [+Math.max(0, Math.min(1, (e.clientX - rc.left) / rc.width)).toFixed(4), +Math.max(0, Math.min(1, (e.clientY - rc.top) / rc.height)).toFixed(4)];
+    szkCalc(S); paint(); };
+  cv.onpointerup = cv.onpointercancel = e => { if (!drag || e.pointerId !== drag.id) return; const d0 = drag; drag = null; szkCalc(S);
+    const kn = S.ser.knee[d0.i], tr = S.ser.trunk[d0.i];
+    S.msg = 'Poprawione: ' + TL.POSE_NAME[d0.k] + ' w ' + tFmt(S.res.frames[d0.i].t, true) + (kn !== null ? ', kolano ' + Math.round(kn) + '°' : '') + (tr !== null ? ', tułów ' + Math.round(tr) + '°' : '') + '.';
+    draw(); rapRe(v); };
+  S.run = async () => {
+    if (S.busy) return;
+    const ab = S.ab = { stop: false }; S.busy = true; S.err = ''; S.msg = ''; S.pg = 0; S.stage = 'Wczytuję model…'; szkEdit(v, false); (S.draw || draw)();
+    try {
+      vid.pause();
+      const dur = vid.duration || 0, t0 = !(dur > SZK.MAX_S + 2) || vid.currentTime >= dur - 0.5 ? 0 : vid.currentTime;
+      const res = await SZK.run(vid.currentSrc || vid.src, t0, (p, i, n) => { S.pg = p; S.stage = 'Liczę klatki: ' + i + ' z ' + n + '.'; const b = document.querySelector('#pv-szkb .ld b'); if (b) b.style.width = Math.round(p * 100) + '%'; const h = document.querySelector('#pv-szkb [aria-live]'); if (h) h.textContent = S.stage; }, ab);
+      if (!res.frames.length) throw new Error('Nie policzono żadnej klatki.');
+      S.res = res; S.side = TL.poseSide(res.frames); S.fix = {}; S.on = true; S.at = Date.now(); szkCalc(S);
+      if (res.found < Math.max(3, res.frames.length * 0.1)) { S.res = null; throw new Error('Nie znalazłem sylwetki w tym fragmencie. Szkielet potrzebuje całej osoby w kadrze, najlepiej z boku.'); }
+      if (vid.currentTime < res.t0 || vid.currentTime > res.t1) vid.currentTime = res.t0;
+    } catch (e) { S.err = /Failed to fetch|import|404|fetch/i.test(e.message || '') ? 'Nie udało się wczytać modelu szkieletu (' + e.message + '). Sprawdź internet i spróbuj ponownie.' : e.message || String(e); }
+    S.busy = false; (S.draw || draw)(); if (PVK.sk) PVK.sk(); rapRe(v);
+  };
+  if (box.dataset.on) { draw(); return; }
+  box.dataset.on = '1'; draw();
+}
 function torResHtml(res){
   if (!res.reps.length) return '<p class="hint">Nie wykryłem powtórzenia (ruch w górę ≥ 15 cm). Sprawdź, czy talerz był widoczny przez cały fragment i czy kliknięty był jego środek.</p>';
   const M = (l, v, u) => '<div class="kp"><b>' + v + '</b><span>' + l + (u ? ' (' + u + ')' : '') + '</span></div>', f2 = v => pl(Math.round(v * 100) / 100);
