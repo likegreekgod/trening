@@ -155,6 +155,13 @@ Sekcja „Szkielet: kąt kolana i tułowia” pod odtwarzaczem, jak „Tor sztan
 - Widok porównania zajmuje całą szerokość okna: dwa filmy obok siebie, na iPadzie w pionie jeden nad drugim, ale dwa filmy pionowe zawsze obok siebie (`.cmps.tall`). Lewy film = `--k3`, prawy = `--k1` (te same tokeny co kolory klientów w kalendarzu): kropka w plakietce `.ctag`, kolor małego paska i kropka w tabeli. Wspólny pasek w kolorze akcentu, jak w zwykłym odtwarzaczu; kreska `.cst0` na małym pasku = start filmu po „Wyrównaj start”.
 - Pod filmami tabela `.cmpt` (seria, ciężar, wysiłek słowem ze światłem, prędkość, gdy jest, Twoja uwaga). Bez rysowania i pełnego ekranu w porównaniu.
 
+## Fazy boju (25.12)
+
+- Pod „Tor sztangi i prędkość” (panel) i pod wynikiem analizy w oknie kamery (aplikacja, PRO), tylko boje R / P: sekcja `.lift` z `TL.liftHTML`, wspólna dla obu.
+- Podrzut = dwa ruchy (Zarzut, Bicie góry): nad nimi pasek `.lfs` ruchów i pauzy w czasie z podpisem `.lfsl`. Każdy ruch: kółko z numerem i nazwa (krój wyświetlacza), tor `svg.lfp` w kolorach faz (punkty z numerem fazy, linie „najwyżej” / „łapanie”, kreski X1 / X2 w `--bad`), trzy karteczki `.lfpost` (`--note`, lekko przekrzywione: czas fiksacji, wyniesienie, zejście), oś czasu faz `.lft`, „od pionu” i tabela faz `.lfl`.
+- Kolory faz tylko z tokenów: ugięcie `--k5`, ciągnięcie / wybicie `--k1`, wyprost / unoszenie `--accent`, wejście pod sztangę / w nożyce `--k4`, łapanie / ustalenie `--k6`, wstawanie / powrót `--k2`. Ten sam kolor = ta sama rola fazy w każdym boju.
+- Nazwy: zarzut = clean, bicie góry = jerk, podrzut = całość. Bez oceny w punktach.
+
 ## Raport z filmu (panel)
 
 - Pod „Tor sztangi i prędkość” w odtwarzaczu Filmów, po „Analizuj”: rozwijana sekcja `.rap` „Raport z filmu · n powtórzeń”. Najpierw zdanie, skąd liczby, potem 4 kafle `.kp` w dwóch kolumnach (MCV najlepsze, spadek prędkości, zejście, tor od pionu), potem lista kontroli `.rck`.

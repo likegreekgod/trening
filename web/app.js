@@ -5438,14 +5438,16 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const camMark = (row, ex) => { const l = getLog(ex, setKey(row.dataset.s)) || {}, c = row.querySelector('.cam'); if (c) c.classList.toggle('has', !!l.film_link || !blank(l.vbt_ms) || !!l.sciezka); };
 /* śledzenie talerza (track, videoSource, fixDuration) jest w vbt.js: wspólne z panelem trenera */
 const f2 = v => fmtKg(Math.round(v * 100) / 100);
-function vbtResult(res){
+/** grp R / P: pod torem fazy boju (TL.liftPhases, 25.12) */
+function vbtResult(res, grp){
   if (!res.reps.length) return '<p class="hint">Nie wykryłem powtórzenia (ruch w górę ≥ 15 cm). Sprawdź, czy talerz był widoczny przez cały film i czy dotknąłeś jego środka.</p>';
   const M = (l, v, u) => `<div class="metric"><span>${l}</span><b>${v}</b>${u ? `<small>${u}</small>` : ''}</div>`;
   const m = res.kind === 'oly' ? M('v max', f2(res.vmax), 'm/s') + M('Uniesienie', res.h, 'cm') + M('Powt.', res.reps.length)
     : M('MCV najlepsze', f2(res.mcv), 'm/s') + M('Spadek', Math.round(res.loss), '%') + M('Powt.', res.reps.length);
   return `<div class="metrics">${m}</div>${pathSVG(vbtOut(res).path)}
     <table class="reps"><thead><tr><th>Powt.</th><th>MCV m/s</th><th>v peak m/s</th><th>Zakres cm</th></tr></thead><tbody>` +
-    res.reps.map(r => `<tr><td>${r.n}</td><td>${f2(r.mcv)}</td><td>${f2(r.peak)}</td><td>${Math.round(r.dy * 100)}</td></tr>`).join('') + '</tbody></table>';
+    res.reps.map(r => `<tr><td>${r.n}</td><td>${f2(r.mcv)}</td><td>${f2(r.peak)}</td><td>${Math.round(r.dy * 100)}</td></tr>`).join('') + '</tbody></table>' +
+    TL.liftHTML(res, TL.liftPhases(res, grp));
 }
 /** tryb „Film + ścieżka + VBT”: start powtórzenia suwakiem, środek i krawędź talerza, analiza w telefonie */
 function vbtStage(file, ex, row, s0){
@@ -5512,7 +5514,7 @@ function vbtStage(file, ex, row, s0){
       res = analyse(pts, groupOf(ex.group, ex.name));
       hint.textContent = trackEndTxt(pts);
       abort.busy = false; trace = pts.raw; paint();
-      $('#vres').innerHTML = vbtResult(res) + (res.reps.length ? '<button type="button" class="btn p" id="vsave">Zapisz przy serii</button>' : '');
+      $('#vres').innerHTML = vbtResult(res, groupOf(ex.group, ex.name)) + (res.reps.length ? '<button type="button" class="btn p" id="vsave">Zapisz przy serii</button>' : '');
       const sv = $('#vsave');
       if (sv) sv.onclick = () => {
         const o = vbtOut(res), p = Object.assign(payloadOf(row, ex, s0), { vbt: o.vbt, vbtPeak: o.vbtPeak, height: o.height, path: JSON.stringify(o.path) });

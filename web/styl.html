@@ -160,6 +160,11 @@
   .skg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
   .skg button{min-height:60px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);font:800 var(--fs-6)/1 var(--f-display);touch-action:manipulation}
   .skg [aria-pressed=true]{background:var(--ink);color:var(--surface)}
+  .lift .lfposts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:420px;margin:0 0 12px}
+  .lift .lfpost{background:var(--note);color:var(--note-ink);padding:8px;border-radius:var(--r-s);box-shadow:0 2px 3px rgba(0,0,0,.18);rotate:-1deg}.lift .lfpost:nth-child(2){rotate:.8deg}
+  .lift .lfpost b{display:block;font:800 var(--fs-5)/1.05 var(--f-display)}.lift .lfpost span{font-size:12px}
+  .lift .lft{display:block;width:100%;max-width:420px;height:10px}.lift .lfd{font-size:13px;color:var(--ink-2)}.lift .lfd b{color:var(--bad);font-weight:600}
+  .lift .lf-dip{fill:var(--k5)}.lift .lf-ciag{fill:var(--k1)}.lift .lf-wyprost{fill:var(--accent)}.lift .lf-pod{fill:var(--k4)}.lift .lf-dol{fill:var(--k6)}.lift .lf-wstan{fill:var(--k2)}
 </style>
 </head>
 <body>
@@ -227,6 +232,15 @@
     <ul class="rck"><li><div class="h"><b>Zejście (s)</b><span class="rs" data-st="bad">Za szybko</span></div><div class="v"><i><small>P1</small>1,9</i><i><small>P2</small>1,7</i><i class="hl"><small>P3</small>1,2</i></div><span class="why">plan 3 s w dół (tempo 3010); alarm poniżej 2,4 s</span></li>
       <li><div class="h"><b>Tor od pionu startu (cm)</b><span class="rs" data-st="ok">W porządku</span></div><div class="v"><i><small>P1</small>2</i><i><small>P2</small>2</i><i><small>P3</small>3</i></div><span class="why">najwięcej 3 cm; w porządku do 5 cm</span></li></ul>
     <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Raport z filmu”.</p>
+  </section>
+
+  <section>
+    <h2>Fazy boju (panel i aplikacja)</h2>
+    <p class="lbl">Pod torem sztangi w bojach (R, P): przy każdym ruchu tor w kolorach faz, trzy karteczki, oś czasu faz i odchylenia od pionu</p>
+    <div class="lift"><div class="lfposts"><div class="lfpost"><b>0,27 s</b><span>czas fiksacji</span></div><div class="lfpost"><b>104 cm</b><span>wyniesienie</span></div><div class="lfpost"><b>26 cm</b><span>zejście · 25%</span></div></div>
+      <svg class="lft" viewBox="0 0 1000 10" preserveAspectRatio="none" role="img" aria-label="Fazy w czasie"><rect class="lf-ciag" x="0" y="0" width="198" height="10"/><rect class="lf-wyprost" x="202" y="0" width="97" height="10"/><rect class="lf-pod" x="303" y="0" width="97" height="10"/><rect class="lf-dol" x="404" y="0" width="122" height="10"/><rect class="lf-wstan" x="530" y="0" width="470" height="10"/></svg>
+      <p class="lfd">od pionu: <b>X1 −1,3</b> · <b>X2 +6,9</b> · <b>pętla −7,0 cm</b></p></div>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Fazy boju”.</p>
   </section>
 
   <section>

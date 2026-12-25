@@ -2043,3 +2043,30 @@ test('pointReps: first = ecc zamienia fazy, pointFirst rozpoznaje ciągnięcia',
   assert.equal(L.pointFirst('Przysiad ze sztangą'), 'ecc'); assert.equal(L.pointFirst('Wyciskanie hantli na ławce'), 'ecc');
   assert.deepEqual(L.tempoParts('31X1'), { ecc: 3, p1: 1, con: 1, p2: 1 }); assert.equal(L.tempoParts(''), null);
 });
+
+test('fazy boju z toru sztangi: rwanie, podrzut (zarzut + bicie góry), samo bicie góry', () => {
+  const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} zamiast ${b} ± ${e}`);
+  const sn = L.analyse(SY.snatch(), 'R'), a = L.liftPhases(sn, 'R');
+  assert.equal(a.title, 'Rwanie'); assert.equal(a.moves.length, 1);
+  const m = a.moves[0];
+  assert.deepEqual(m.phases.map(p => p.k), ['ciag', 'wyprost', 'pod', 'dol', 'wstan']);
+  near(m.m.hmax, 96, 2, 'wyniesienie');   // synth: ciąg do 96 cm
+  near(m.m.drop, 17, 2, 'zejście');       // −17 cm pod sztangę
+  near(m.m.fix, 0.23, 0.1, 'fiksacja');   // 0,95 → 1,18 s
+  assert.ok(m.m.x1 < 0 && m.m.x2 > 0 && m.m.loop < 0, 'X1 do siebie, X2 od siebie, pętla wstecz');
+  m.phases.forEach((p, i) => { assert.ok(p.b >= p.a); if (i) assert.equal(p.a, m.phases[i - 1].b); });
+  const cj = L.liftPhases(L.analyse(SY.cleanJerk(), 'P'), 'P');
+  assert.equal(cj.title, 'Podrzut'); assert.deepEqual(cj.moves.map(q => q.name), ['Zarzut', 'Bicie góry']);
+  near(cj.moves[0].m.hmax, 105, 2, 'zarzut wyniesienie'); near(cj.moves[0].m.drop, 27, 2, 'zarzut zejście');
+  assert.deepEqual(cj.moves[1].phases.map(p => p.k), ['dip', 'ciag', 'wyprost', 'pod', 'dol', 'wstan']);
+  near(cj.moves[1].m.hmax, 50, 2, 'bicie góry od barków'); near(cj.moves[1].m.drop, 8, 2, 'nożyce');
+  const j = L.liftPhases(L.analyse(SY.jerk(), 'P'), 'P');
+  assert.equal(j.title, 'Bicie góry'); assert.equal(j.moves.length, 1); assert.equal(j.moves[0].kind, 'jerk');
+  assert.equal(L.liftPhases(L.analyse(SY.strength(), 'PS'), 'PS'), null, 'poza bojami bez faz');
+  assert.equal(L.liftPhases(sn, 'CR'), null, 'ciągi bez faz (nie ma łapania)');
+  assert.match(L.liftTxt(cj), /^Zarzut: fiksacja 0,\d\d s · wyniesienie \d+ cm/);
+  const h = L.liftHTML(sn, a);
+  assert.match(h, /class="lift"/); assert.match(h, /czas fiksacji/); assert.doesNotMatch(h, /style="/);
+  assert.doesNotMatch(L.liftHTML(L.analyse(SY.cleanJerk(), 'P'), cj), / (?:x|y|x1|x2|y1|y2|width|cx|cy)="[^"]*\d,\d/, 'liczby w atrybutach SVG z kropką');
+  assert.equal((L.liftSVG(sn, m).match(/class="ph lf-/g) || []).length, 5);
+});

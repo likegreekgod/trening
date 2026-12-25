@@ -3692,22 +3692,24 @@ function szkBind(v){
   if (box.dataset.on) { draw(); return; }
   box.dataset.on = '1'; draw();
 }
-function torResHtml(res){
+/** grp R / P: pod torem fazy boju (TL.liftPhases, 25.12) */
+function torResHtml(res, grp){
   if (!res.reps.length) return '<p class="hint">Nie wykryłem powtórzenia (ruch w górę ≥ 15 cm). Sprawdź, czy talerz był widoczny przez cały fragment i czy kliknięty był jego środek.</p>';
   const M = (l, v, u) => '<div class="kp"><b>' + v + '</b><span>' + l + (u ? ' (' + u + ')' : '') + '</span></div>', f2 = v => pl(Math.round(v * 100) / 100);
   const m = res.kind === 'oly' ? M('v max', f2(res.vmax), 'm/s') + M('uniesienie', res.h, 'cm') + M('powt.', res.reps.length)
     : M('MCV najlepsze', f2(res.mcv), 'm/s') + M('spadek', Math.round(res.loss), '%') + M('powt.', res.reps.length);
   return '<div class="kpis wgm">' + m + '</div>' + TL.pathSVG(TL.vbtOut(res).path) +
     '<div class="tw"><table><thead><tr><th>Powt.</th><th>MCV m/s</th><th>v peak m/s</th><th>Zakres cm</th></tr></thead><tbody>' +
-    res.reps.map(r => '<tr><td>' + r.n + '</td><td>' + f2(r.mcv) + '</td><td>' + f2(r.peak) + '</td><td>' + Math.round(r.dy * 100) + '</td></tr>').join('') + '</tbody></table></div>';
+    res.reps.map(r => '<tr><td>' + r.n + '</td><td>' + f2(r.mcv) + '</td><td>' + f2(r.peak) + '</td><td>' + Math.round(r.dy * 100) + '</td></tr>').join('') + '</tbody></table></div>' +
+    TL.liftHTML(res, TL.liftPhases(res, grp));
 }
 /** box: miejsce na kadr; video: odtwarzany film (ten sam element, analiza przewija go klatka po klatce); onRes(res) po analizie */
 function torBind(box, video, ex, res0, onRes){
-  const st = { pl: null, ds: 1, busy: false, stop: false, done: !!res0 }, css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const grp = TL.groupOf(ex.group, ex.name), st = { pl: null, ds: 1, busy: false, stop: false, done: !!res0 }, css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   box.innerHTML = '<p class="hint">Zatrzymaj film przed startem powtórzenia (nie musi być dokładnie) i kliknij talerz: brzeg znajdzie się sam, z ukosa jako elipsa (450 mm = skala, kształt = kąt kamery). Analiza w przeglądarce sama ustala start ruchu i kończy na upuszczeniu sztangi albo gdy sztanga stanie, najwyżej 20 s.</p>' +
     '<canvas class="torc" width="480" height="270" role="img" aria-label="Klatka filmu: kliknij talerz"></canvas>' +
     '<p class="hint tor-h" aria-live="polite"></p><span class="ld tor-pg" hidden><b style="width:0"></b></span>' +
-    '<p class="row2"><button class="b" type="button" data-tor="reset">Od nowa</button><button class="b p" type="button" data-tor="go" disabled>Analizuj</button></p><div class="tor-res">' + (res0 ? torResHtml(res0) : '') + '</div>';
+    '<p class="row2"><button class="b" type="button" data-tor="reset">Od nowa</button><button class="b p" type="button" data-tor="go" disabled>Analizuj</button></p><div class="tor-res">' + (res0 ? torResHtml(res0, grp) : '') + '</div>';
   const cv = box.querySelector('.torc'), cx = cv.getContext('2d'), hint = box.querySelector('.tor-h'), go = box.querySelector('[data-tor="go"]');
   const paint = () => { if (!video.videoWidth) return; st.ds = cv.width / video.videoWidth; const h = Math.round(video.videoHeight * st.ds); if (cv.height !== h) cv.height = h;
     cx.drawImage(video, 0, 0, cv.width, cv.height);
@@ -3733,10 +3735,10 @@ function torBind(box, video, ex, res0, onRes){
       await fixDuration(video); video.currentTime = t0;
       const raw = await track(videoSource(video), { x: st.pl.cx, y: st.pl.cy }, st.pl.b, (p, x, y) => { pg.firstChild.style.width = Math.round(p * 100) + '%';
         paint(); cx.fillStyle = css('--light-amber'); cx.beginPath(); cx.arc(x * st.ds, y * st.ds, 4, 0, 7); cx.fill(); }, st, TL.plateView(st.pl));
-      const pts = TL.trackTrim(raw), res = TL.analyse(pts, TL.groupOf(ex.group, ex.name));
+      const pts = TL.trackTrim(raw), res = TL.analyse(pts, grp);
       st.busy = false; st.trace = pts.raw; paint();
       hint.textContent = trackEndTxt(pts);
-      box.querySelector('.tor-res').innerHTML = torResHtml(res); onRes(res);
+      box.querySelector('.tor-res').innerHTML = torResHtml(res, grp); onRes(res);
     } catch (err) { hint.textContent = 'Analiza przerwana: ' + err.message; }
     pg.hidden = true; st.busy = false; go.disabled = false;
   };
