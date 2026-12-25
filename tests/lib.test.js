@@ -2051,7 +2051,8 @@ test('fazy boju z toru sztangi: rwanie, podrzut (zarzut + bicie góry), samo bic
   const sn = L.analyse(SY.snatch(), 'R'), a = L.liftPhases(sn, 'R');
   assert.equal(a.title, 'Rwanie'); assert.equal(a.moves.length, 1);
   const m = a.moves[0];
-  assert.deepEqual(m.phases.map(p => p.k), ['ciag', 'wyprost', 'pod', 'dol', 'wstan']);
+  assert.deepEqual(m.phases.map(p => p.k), ['ciag', 'pod', 'dol', 'wstan']);
+  assert.deepEqual(m.phases.map(p => p.n), ['Ciąg', 'Poderwanie i przejście pod sztangę', 'Przyjęcie sztangi', 'Wstanie'], 'nazwy faz wg AWF Poznań');
   near(m.m.hmax, 96, 2, 'wyniesienie');   // synth: ciąg do 96 cm
   near(m.m.drop, 17, 2, 'zejście');       // −17 cm pod sztangę
   near(m.m.fix, 0.23, 0.1, 'fiksacja');   // 0,95 → 1,18 s
@@ -2061,6 +2062,7 @@ test('fazy boju z toru sztangi: rwanie, podrzut (zarzut + bicie góry), samo bic
   assert.equal(cj.title, 'Podrzut'); assert.deepEqual(cj.moves.map(q => q.name), ['Zarzut', 'Bicie góry']);
   near(cj.moves[0].m.hmax, 105, 2, 'zarzut wyniesienie'); near(cj.moves[0].m.drop, 27, 2, 'zarzut zejście');
   assert.deepEqual(cj.moves[1].phases.map(p => p.k), ['dip', 'ciag', 'wyprost', 'pod', 'dol', 'wstan']);
+  assert.deepEqual(cj.moves[1].phases.map(p => p.n).slice(0, 2), ['Zamach', 'Wybicie']);
   near(cj.moves[1].m.hmax, 50, 2, 'bicie góry od barków'); near(cj.moves[1].m.drop, 8, 2, 'nożyce');
   const j = L.liftPhases(L.analyse(SY.jerk(), 'P'), 'P');
   assert.equal(j.title, 'Bicie góry'); assert.equal(j.moves.length, 1); assert.equal(j.moves[0].kind, 'jerk');
@@ -2070,5 +2072,31 @@ test('fazy boju z toru sztangi: rwanie, podrzut (zarzut + bicie góry), samo bic
   const h = L.liftHTML(sn, a);
   assert.match(h, /class="lift"/); assert.match(h, /czas fiksacji/); assert.doesNotMatch(h, /style="/);
   assert.doesNotMatch(L.liftHTML(L.analyse(SY.cleanJerk(), 'P'), cj), / (?:x|y|x1|x2|y1|y2|width|cx|cy)="[^"]*\d,\d/, 'liczby w atrybutach SVG z kropką');
-  assert.equal((L.liftSVG(sn, m).match(/class="ph lf-/g) || []).length, 5);
+  assert.equal((L.liftSVG(sn, m).match(/class="ph lf-/g) || []).length, 4);
+});
+
+test('fazy boju: pierwszy ciąg, minięcie kolan i drugi ciąg z kąta kolana ze szkieletu', () => {
+  const res = L.analyse(SY.snatch(), 'R'); res.t0 = 2;                       // tor zaczyna się w 2. sekundzie filmu
+  const m0 = L.liftPhases(res, 'R').moves[0], c = m0.phases[0], t = res.t;
+  const at = cm => { let k = c.a; while (k < c.b && (res.y[k] - res.y[m0.base]) * 100 < cm) k++; return t[k]; };
+  // kolano: start 85° → wyprost 150° (sztanga 30 cm) → ugięcie 132° (42 cm) → 172° przy v max → przysiad 58° → wstanie 175°
+  const key = [[-1, 85], [t[c.a], 85], [at(30), 150], [at(42), 132], [t[c.b] + 0.03, 172], [t[c.b] + 0.4, 58], [9, 175]];
+  const f = T => { for (let i = 1; i < key.length; i++) if (T <= key[i][0]) { const [a, va] = key[i - 1], [b, vb] = key[i], u = (T - a) / (b - a); return va + (vb - va) * u * u * (3 - 2 * u); } return 175; };
+  const kn = { t: [], v: [] }; for (let T = 0; T < 6; T += 1 / 30) { kn.t.push(T + 2); kn.v.push(f(T)); }
+  const m = L.liftPhases(res, 'R', kn).moves[0];
+  assert.deepEqual(m.phases.map(p => p.k), ['c1', 'tr', 'c2', 'pod', 'dol', 'wstan']);
+  assert.deepEqual(m.phases.slice(0, 3).map(p => p.n), ['Pierwszy ciąg', 'Minięcie kolan', 'Drugi ciąg']);
+  assert.ok(Math.abs(m.knee.a1 - 150) <= 3 && Math.abs(m.knee.a2 - 132) <= 3, `kąty ${m.knee.a1} / ${m.knee.a2}`);
+  assert.ok(Math.abs(t[m.phases[0].b] - at(30)) <= 0.07, 'koniec pierwszego ciągu przy wyproście kolan');
+  assert.equal(m.phases[0].a, c.a); assert.equal(m.phases[2].b, c.b, 'drugi ciąg kończy się przy v max');
+  assert.ok(m.phases[2].vmax > m.phases[0].vmax, 'prędkość szczytowa osobno dla obu ciągów');
+  const h = L.liftHTML(res, { title: 'Rwanie', moves: [m] });
+  assert.match(h, /Kąt kolana ze szkieletu/); assert.match(h, /minięcie kolan 0,\d\d s/); assert.doesNotMatch(h, /style="/);
+  assert.doesNotMatch(h, / (?:x|y|x1|x2|y1|y2|width|cx|cy)="[^"]*\d,\d/, 'liczby w atrybutach SVG z kropką');
+  // bez ponownego ugięcia kolan, z dziurami w szkielecie albo przy bicie góry: bez podziału
+  const flat = { t: kn.t, v: kn.t.map(T => Math.min(172, 85 + (T - 2) * 200)) };
+  assert.equal(L.liftPhases(res, 'R', flat).moves[0].phases[0].k, 'ciag');
+  assert.equal(L.liftPhases(res, 'R', { t: kn.t, v: kn.v.map((q, i) => i % 2 ? null : null) }).moves[0].knee, null);
+  const j = L.analyse(SY.jerk(), 'P'); j.t0 = 2;
+  assert.equal(L.liftPhases(j, 'P', kn).moves[0].phases[0].k, 'dip');
 });

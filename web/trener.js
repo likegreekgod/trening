@@ -593,7 +593,7 @@ function renderFilmy(who){
         (hevc ? '<li>Film jest w HEVC (H.265). W Edge pomaga rozszerzenie „HEVC Video Extensions” ze Sklepu Microsoft.</li>' : '') + '<li>' + esc(VSRTIP) + '</li><li>' + esc(HWTIP) + '</li><li>„Otwórz na Dysku” zawsze pokaże film.</li></ul>'; };
     draw(null); draw(await filmFmt(cur.file, (FB[cur.file] || {}).size || 0)); };
   const pt = $('#pv-tor'); if (pt) pt.ontoggle = () => { if (!pt.open || pt.dataset.on) return; pt.dataset.on = '1'; let res = null;
-    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '' }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; if (r) r.t0 = t0; rapDraw(cur, who, r); });
+    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '', knee: () => szkKnee(cur) }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; rapDraw(cur, who, r); });
     $('#pv-torsave').onclick = async () => { const o = res && TL.vbtOut(res); if (!o) return; const b = $('#pv-torsave'); b.disabled = true; $('#pv-torm').textContent = 'Zapisuję…';
       try { await guard(api('trFilmSeria', cur.id, { week: cur.week, day: cur.day, order: cur.order, set: cur.set, name: cur.ex, vbt: o.vbt, vbtPeak: o.vbtPeak, height: o.height, path: JSON.stringify(o.path) }));
         delete CK[cur.id]; $('#pv-torm').textContent = 'Zapisano: ' + torHead(res) + '. '; }
@@ -614,7 +614,7 @@ function rapPose(v, res){
   const S = SKL[v.file]; return S && S.ser && S.res ? TL.repPose(res, S.ser, res.t0) : null;
 }
 /** raport od nowa po zmianie szkieletu (policzony, poprawiony punkt, inna strona) */
-function rapRe(v){ const st = RAPS[vKey(v)]; if (st && st.res && VSEL === vKey(v)) rapDraw(v, st.who); }
+function rapRe(v){ const st = RAPS[vKey(v)]; if (st && st.res && VSEL === vKey(v)) rapDraw(v, st.who); const tb = $('#pv-torb'); if (tb && tb._re && VSEL === vKey(v)) tb._re(); }
 function rapHtml(v, rep, st){
   const n = x => x === null ? '–' : pl(x), s1 = x => x === null ? '–' : pl(x.toFixed(1)), k = rep.kpi, dis = st.busy ? ' disabled' : '';
   const kp = (b, l, sm) => '<div class="kp"><b>' + b + '</b><span>' + l + '</span>' + (sm ? '<small>' + sm + '</small>' : '') + '</div>';
@@ -3693,7 +3693,9 @@ function szkBind(v){
   box.dataset.on = '1'; draw();
 }
 /** grp R / P: pod torem fazy boju (TL.liftPhases, 25.12) */
-function torResHtml(res, grp){
+/** kąt kolana ze szkieletu tego filmu do podziału ciągu (TL.liftPhases): {t, v} albo null */
+function szkKnee(v){ const S = SKL[v.file]; return S && S.ser && S.res ? { t: S.ser.raw.map(x => x.t), v: S.ser.knee } : null; }
+function torResHtml(res, grp, kn){
   if (!res.reps.length) return '<p class="hint">Nie wykryłem powtórzenia (ruch w górę ≥ 15 cm). Sprawdź, czy talerz był widoczny przez cały fragment i czy kliknięty był jego środek.</p>';
   const M = (l, v, u) => '<div class="kp"><b>' + v + '</b><span>' + l + (u ? ' (' + u + ')' : '') + '</span></div>', f2 = v => pl(Math.round(v * 100) / 100);
   const m = res.kind === 'oly' ? M('v max', f2(res.vmax), 'm/s') + M('uniesienie', res.h, 'cm') + M('powt.', res.reps.length)
@@ -3701,7 +3703,7 @@ function torResHtml(res, grp){
   return '<div class="kpis wgm">' + m + '</div>' + TL.pathSVG(TL.vbtOut(res).path) +
     '<div class="tw"><table><thead><tr><th>Powt.</th><th>MCV m/s</th><th>v peak m/s</th><th>Zakres cm</th></tr></thead><tbody>' +
     res.reps.map(r => '<tr><td>' + r.n + '</td><td>' + f2(r.mcv) + '</td><td>' + f2(r.peak) + '</td><td>' + Math.round(r.dy * 100) + '</td></tr>').join('') + '</tbody></table></div>' +
-    TL.liftHTML(res, TL.liftPhases(res, grp));
+    TL.liftHTML(res, TL.liftPhases(res, grp, kn));
 }
 /** box: miejsce na kadr; video: odtwarzany film (ten sam element, analiza przewija go klatka po klatce); onRes(res) po analizie */
 function torBind(box, video, ex, res0, onRes){
@@ -3710,6 +3712,8 @@ function torBind(box, video, ex, res0, onRes){
     '<canvas class="torc" width="480" height="270" role="img" aria-label="Klatka filmu: kliknij talerz"></canvas>' +
     '<p class="hint tor-h" aria-live="polite"></p><span class="ld tor-pg" hidden><b style="width:0"></b></span>' +
     '<p class="row2"><button class="b" type="button" data-tor="reset">Od nowa</button><button class="b p" type="button" data-tor="go" disabled>Analizuj</button></p><div class="tor-res">' + (res0 ? torResHtml(res0, grp) : '') + '</div>';
+  const kn = () => ex.knee ? ex.knee() : null;
+  box._re = () => { if (st.res && !st.busy) box.querySelector('.tor-res').innerHTML = torResHtml(st.res, grp, kn()); };   // szkielet policzony po analizie
   const cv = box.querySelector('.torc'), cx = cv.getContext('2d'), hint = box.querySelector('.tor-h'), go = box.querySelector('[data-tor="go"]');
   const paint = () => { if (!video.videoWidth) return; st.ds = cv.width / video.videoWidth; const h = Math.round(video.videoHeight * st.ds); if (cv.height !== h) cv.height = h;
     cx.drawImage(video, 0, 0, cv.width, cv.height);
@@ -3726,7 +3730,7 @@ function torBind(box, video, ex, res0, onRes){
   cv.addEventListener('pointerdown', () => { if (!st.busy) video.pause(); });
   plateBind(cv, { video, ds: () => st.ds, busy: () => st.busy, get: () => st.pl,
     set: (e, how) => { st.pl = e; st.trace = null; go.disabled = !e.a; paint(); tip(how); } });
-  box.querySelector('[data-tor="reset"]').onclick = () => { if (st.busy) return; st.pl = null; st.trace = null; go.disabled = true; box.querySelector('.tor-res').innerHTML = ''; onRes(null); paint(); tip(); };
+  box.querySelector('[data-tor="reset"]').onclick = () => { if (st.busy) return; st.pl = null; st.trace = null; st.res = null; go.disabled = true; box.querySelector('.tor-res').innerHTML = ''; onRes(null); paint(); tip(); };
   go.onclick = async () => {
     if (!st.pl || !st.pl.a) return;
     st.trace = null; st.busy = true; go.disabled = true; video.pause();
@@ -3735,10 +3739,10 @@ function torBind(box, video, ex, res0, onRes){
       await fixDuration(video); video.currentTime = t0;
       const raw = await track(videoSource(video), { x: st.pl.cx, y: st.pl.cy }, st.pl.b, (p, x, y) => { pg.firstChild.style.width = Math.round(p * 100) + '%';
         paint(); cx.fillStyle = css('--light-amber'); cx.beginPath(); cx.arc(x * st.ds, y * st.ds, 4, 0, 7); cx.fill(); }, st, TL.plateView(st.pl));
-      const pts = TL.trackTrim(raw), res = TL.analyse(pts, grp);
+      const pts = TL.trackTrim(raw), res = TL.analyse(pts, grp); res.t0 = t0; st.res = res;
       st.busy = false; st.trace = pts.raw; paint();
       hint.textContent = trackEndTxt(pts);
-      box.querySelector('.tor-res').innerHTML = torResHtml(res, grp); onRes(res);
+      box.querySelector('.tor-res').innerHTML = torResHtml(res, grp, kn()); onRes(res);
     } catch (err) { hint.textContent = 'Analiza przerwana: ' + err.message; }
     pg.hidden = true; st.busy = false; go.disabled = false;
   };

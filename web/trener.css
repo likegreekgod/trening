@@ -859,5 +859,8 @@ svg.skg .skph{stroke:var(--ink);stroke-width:1.5;vector-effect:non-scaling-strok
 .lift .lf-dip{stroke:var(--k5);fill:var(--k5);color:var(--k5)}.lift .lf-ciag{stroke:var(--k1);fill:var(--k1);color:var(--k1)}
 .lift .lf-wyprost{stroke:var(--accent);fill:var(--accent);color:var(--accent)}.lift .lf-pod{stroke:var(--k4);fill:var(--k4);color:var(--k4)}
 .lift .lf-dol{stroke:var(--k6);fill:var(--k6);color:var(--k6)}.lift .lf-wstan{stroke:var(--k2);fill:var(--k2);color:var(--k2)}
+.lift .lf-c1{stroke:var(--k1);fill:var(--k1);color:var(--k1)}.lift .lf-tr{stroke:var(--k5);fill:var(--k5);color:var(--k5)}.lift .lf-c2{stroke:var(--k0);fill:var(--k0);color:var(--k0)}
+.lift .kn{margin:8px 0 4px}.lift .kn-h{font:500 var(--fs-1) var(--f-mono);color:var(--muted);margin:0 0 2px}.lift .kn-s{display:block;width:100%;height:74px}
+.lift .kn-l{fill:none;stroke:var(--ink);stroke-width:2;vector-effect:non-scaling-stroke}.lift .kn-g{stroke:var(--line);stroke-dasharray:2 4;vector-effect:non-scaling-stroke}.lift .kn-m{stroke:var(--k5);stroke-dasharray:3 3;vector-effect:non-scaling-stroke}
 .lift .lfp path.ph{fill:none}
 @media (max-width:767px){.lift .lfb{flex-direction:column;align-items:stretch}.lift svg.lfp{margin:0 auto}.lift .lfi{padding:0}}
