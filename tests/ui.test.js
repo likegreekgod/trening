@@ -4298,6 +4298,14 @@ test(`Stan ciała (${mode}, ${scheme}): ból / napięcie poza sesją, lista 14 d
   await p.waitForSelector(A); await p.click(A + '[data-sa="0"]');
   assert.deepEqual((await callsOf(calls, 'saveStan', 3))[2], [{ date: today, place: 'Biodro', side: 'P', score: 0, context: '', exercise: '', note: '' }]);
   await p.click(undo); await p.click(undo); await p.waitForSelector(A);
+  // nazwa dla klienta „Dół pleców (czworoboczny)”, do arkusza dalej „Czworoboczny lędźwi”
+  await p.click('#st-add'); await p.click('#dysp [data-st="Czworoboczny lędźwi L"]'); await p.click(E('Czworoboczny lędźwi L') + ' .pv[data-v="3"]');
+  assert.doesNotMatch(await p.textContent('#dysp .stan'), /lędźwi/);
+  assert.deepEqual(await a11y(p), []);
+  await p.click('#st-save');
+  assert.deepEqual((await callsOf(calls, 'saveStan', 4))[3], [{ date: today, place: 'Czworoboczny lędźwi', side: 'L', score: 3, context: '', exercise: '', note: '' }]);
+  assert.match(await p.textContent('#dysp .stan .st-list'), /Dół pleców \(czworoboczny\) L 3\/10/);
+  const undoC = '#dysp [data-del="' + today + '|Czworoboczny lędźwi L"]'; await p.click(undoC); await p.click(undoC);
   // „Inne” z własną nazwą: bez nazwy nie da się zapisać
   await p.click('#st-add'); await p.click('#dysp [data-st="inne"]'); await p.click(E('inne') + ' .pv[data-v="4"]');
   assert.equal(await p.isDisabled('#st-save'), true);

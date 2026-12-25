@@ -254,6 +254,8 @@ test('doneUnits: ta sama reguła co unitsDone_ (sama korekcja K i wyzerowana ser
 test('stan ciała: klucz, ostatnie 14 dni, nadpisanie tego samego miejsca, usunięcie', () => {
   assert.equal(L.stanKey('2026-11-18', ' Czworoboczny  lędźwi ', 'L'), '2026-11-18|Czworoboczny lędźwi L');
   assert.equal(L.stanKey('2026-11-18', 'Inne: stopa', ''), '2026-11-18|Inne: stopa');
+  assert.ok(L.STAN_PLACES.includes('Czworoboczny lędźwi'));                                  // nazwa w arkuszu bez zmian
+  assert.deepEqual(['Czworoboczny lędźwi', 'Kolano', 'stopa', undefined].map(L.stanName), ['Dół pleców (czworoboczny)', 'Kolano', 'stopa', '']);
   const rows = [
     { data: '2026-11-18', miejsce: 'Kolano', strona: 'L', ocena: 3, zapisano: '2026-11-18T08:00:00Z' },
     { data: '2026-11-18', miejsce: 'Bark', strona: 'P', ocena: 2, zapisano: '2026-11-18T09:00:00Z' },

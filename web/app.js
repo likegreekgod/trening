@@ -70,7 +70,7 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
   doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, noteArch, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, perSide, sidesOf, sidesTxt, sidesShow, tonReps, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
-  isEmom, emomName, emomLogs, SETS_MAX, emomSegs, emomKg, EMOM_PREP, EMOM_COOL, emomStart, emomAt, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, stripWeeks, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, STAN_CTX, stanKey, stanRecent, stanAsk, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
+  isEmom, emomName, emomLogs, SETS_MAX, emomSegs, emomKg, EMOM_PREP, EMOM_COOL, emomStart, emomAt, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, stripWeeks, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, stanName, STAN_CTX, stanKey, stanRecent, stanAsk, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
 /** słowo dla jednostki planu: klient widzi „trening”, trener w „Prowadź” „jednostkę” (jak panel i arkusz; przegląd po #195, T1). `t` = tekst dla klienta, `j` = dla trenera */
 const unitWord = (t, j) => LIVE ? j : t;
 
@@ -1656,6 +1656,8 @@ function renderDysp(){
 let SD = { sel: [], chg: [], e: {}, open: false, hist: false };   // szkic: wybrane miejsca (klucze „Kolano L” / „inne”), chg = z „Zmień”, wpisy {score, ctx, ex, note, place, side}; rozwinięta lista miejsc i historia
 const STAN_DAYS = 14;
 const stanOpts = () => STAN_PLACES.flatMap(p => ['L', 'P'].map(sd => ({ k: p + ' ' + sd, place: p, side: sd }))).concat([{ k: 'inne', place: '', side: '' }]);
+/** podpis miejsca ze stroną, tak jak widzi go klient */
+const stanLbl = (place, side) => stanName(place) + (side ? ' ' + side : '');
 const ctxTxt = (c, ex) => c === 'w ćwiczeniu' ? 'w ćwiczeniu' + (ex ? ': ' + ex : '') : c;
 /** wpisy zapisane od razu w danych aplikacji (lista pod formularzem); save = pamięć telefonu */
 function applyStan(list, save){
@@ -1680,7 +1682,7 @@ function renderStan(){
   const saveTxt = n => n ? 'Zapisz ' + (n === 1 ? '1 miejsce' : n + ' ' + plural(n, 'miejsce', 'miejsca', 'miejsc')) : 'Oceń miejsce, żeby zapisać';
   const ready = readyOf();
   const ent = k => {
-    const e = SD.e[k] || (SD.e[k] = { score: null, ctx: '', ex: '', note: '', place: '', side: '' }), lbl = k === 'inne' ? 'Inne' : k.trim(), id = k.replace(/\W+/g, '_');
+    const e = SD.e[k] || (SD.e[k] = { score: null, ctx: '', ex: '', note: '', place: '', side: '' }), o = opts.find(x => x.k === k), lbl = k === 'inne' ? 'Inne' : stanLbl(o.place, o.side), id = k.replace(/\W+/g, '_');
     return `<div class="st-e" data-k="${esc(k)}"><div class="plbl">${esc(lbl)}</div>
       ${k === 'inne' ? `<label class="fl">Miejsce<input class="st-place" maxlength="40" value="${esc(e.place)}" placeholder="np. stopa, kark"></label>
         <div class="st-ch st-side" role="group" aria-label="Strona">${[['L', 'Lewa'], ['P', 'Prawa'], ['', 'Bez strony']].map(([v, t]) => `<button type="button" class="pl ${e.side === v ? 'on' : ''}" data-side="${v}" aria-pressed="${e.side === v}">${t}</button>`).join('')}</div>` : ''}
@@ -1691,14 +1693,14 @@ function renderStan(){
       ${e.ctx === 'w ćwiczeniu' ? `<label class="fl">Które ćwiczenie?<input class="st-ex" list="st-exl" maxlength="80" value="${esc(e.ex)}" placeholder="np. przysiad"></label>` : ''}
       <label class="fl" for="st-n-${id}">Notatka (opcjonalnie)</label><input class="st-note" id="st-n-${id}" maxlength="300" value="${esc(e.note)}" placeholder="np. kłuje przy zejściu w dół"></div>`;
   };
-  const hrow = r => `<div class="kv st-r"><span><b>${weekday(r.day)} ${ddmm(r.day)}</b> · ${esc(r.miejsce)}${r.strona ? ' ' + esc(r.strona) : ''} <b class="st-o ${painSev(+r.ocena)}">${esc(String(r.ocena))}/10</b>${r.kontekst ? '<small> · ' + esc(ctxTxt(r.kontekst, r.cwiczenie)) + '</small>' : ''}${r.notatka ? '<small> · ' + esc(r.notatka) + '</small>' : ''}</span>
-      <button type="button" class="st-del" data-del="${esc(stanKey(r.day, r.miejsce, r.strona))}" aria-label="Usuń wpis: ${esc(r.miejsce)}${r.strona ? ' ' + esc(r.strona) : ''}, ${ddmm(r.day)}">${ik('trash')}</button></div>`;
+  const hrow = r => `<div class="kv st-r"><span><b>${weekday(r.day)} ${ddmm(r.day)}</b> · ${esc(stanLbl(r.miejsce, r.strona))} <b class="st-o ${painSev(+r.ocena)}">${esc(String(r.ocena))}/10</b>${r.kontekst ? '<small> · ' + esc(ctxTxt(r.kontekst, r.cwiczenie)) + '</small>' : ''}${r.notatka ? '<small> · ' + esc(r.notatka) + '</small>' : ''}</span>
+      <button type="button" class="st-del" data-del="${esc(stanKey(r.day, r.miejsce, r.strona))}" aria-label="Usuń wpis: ${esc(stanLbl(r.miejsce, r.strona))}, ${ddmm(r.day)}">${ik('trash')}</button></div>`;
   const now = list.filter(r => r.day === today), old = list.filter(r => r.day < today);
   // wiersz = miejsce, w nim strony (L / P); ocena otwiera się od razu pod swoim wierszem
   const picked = SD.sel.filter(k => !SD.chg.includes(k)), open = SD.open || picked.length > 0;
-  const pick = o => { const on = picked.includes(o.k); return `<button type="button" class="pl ${on ? 'on' : ''}" data-st="${esc(o.k)}" aria-pressed="${on}" aria-label="${o.k === 'inne' ? 'Inne miejsce' : esc(o.k)}">${o.side || 'Wpisz'}</button>`; };
+  const pick = o => { const on = picked.includes(o.k); return `<button type="button" class="pl ${on ? 'on' : ''}" data-st="${esc(o.k)}" aria-pressed="${on}" aria-label="${o.k === 'inne' ? 'Inne miejsce' : esc(stanLbl(o.place, o.side))}">${o.side || 'Wpisz'}</button>`; };
   const row = (name, os) => `<div class="st-w"><span>${esc(name)}</span>${os.map(pick).join('')}</div>` + os.filter(o => picked.includes(o.k)).map(o => ent(o.k)).join('');
-  const askRow = a => { const on = SD.chg.includes(a.k), nm = esc(a.k.trim());
+  const askRow = a => { const on = SD.chg.includes(a.k), nm = esc(stanLbl(a.place, a.side));
     return `<div class="st-a" data-ask="${esc(a.k)}"><p><span>${nm} <b class="st-o ${painSev(a.score)}">${a.score}/10</b></span><small>${a.ago === 1 ? 'wczoraj' : a.ago + ' dni temu'}</small></p>
       <div role="group" aria-label="${nm}: jak dziś?"><button type="button" class="pl" data-sa="0">Nie boli</button><button type="button" class="pl" data-sa="=">Tak samo</button><button type="button" class="pl ${on ? 'on' : ''}" data-sa="chg" aria-pressed="${on}">Zmień</button></div></div>` + (on ? ent(a.k) : ''); };
   box.innerHTML = `<section class="card stan"><div class="cn">Ból / napięcie</div>
@@ -1706,7 +1708,7 @@ function renderStan(){
       ${ask.length ? `<div class="lbl st-q">Jak dziś?</div>${ask.map(askRow).join('')}` : ''}
       ${picked.length ? '' : `<button type="button" class="btn st-add" id="st-add" aria-expanded="${open}">${open ? 'Zwiń listę' : '+ Dodaj miejsce'}</button>`}
       ${open ? `<div class="st-h" aria-hidden="true"><span>Lewa</span><span>Prawa</span></div>
-      ${STAN_PLACES.map(pl => row(pl, opts.filter(o => o.place === pl))).join('')}${row('Inne miejsce', opts.filter(o => o.k === 'inne'))}` : ''}
+      ${STAN_PLACES.map(pl => row(stanName(pl), opts.filter(o => o.place === pl))).join('')}${row('Inne miejsce', opts.filter(o => o.k === 'inne'))}` : ''}
       <datalist id="st-exl">${stanExNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       ${SD.sel.length ? `<button type="button" class="btn p" id="st-save" ${ready.length ? '' : 'disabled'}>${saveTxt(ready.length)}</button>` : ''}
       ${now.length ? `<div class="st-list"><div class="lbl">Zapisane dziś</div>${now.map(hrow).join('')}</div>` : ''}
