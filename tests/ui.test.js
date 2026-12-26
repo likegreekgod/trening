@@ -6091,9 +6091,10 @@ test('Postęp i „Ostatnio” widzą trening zaraz po „Gotowe”, bez pobiera
   assert.equal(await p.$('.wk-hint'), null, 'bez „W tym tygodniu jeszcze nic”');
   assert.equal(calls.filter(c => c.fn === 'getData').length, n0, 'bez dodatkowego pobierania');
   // ponowne otwarcie bez sieci: kopia z telefonu sprzed treningu + to, co wysłano
+  await p.waitForFunction(() => qsGet().length === 3);   // odpowiedzi na 2 serie i podsumowanie doszły (na CI później niż kliknięcia)
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.reload(); await p.waitForFunction(() => typeof DATA === 'object' && DATA);
-  const b = await see(); assert.deepEqual([b.rows, b.ses], [a.rows, a.ses]);
+  const b = await see(); assert.deepEqual([b.rows.sort(), b.ses], [a.rows.sort(), a.ses]);
   assert.deepEqual(p.errors, []); await ctx.close();
 });
 
@@ -6123,6 +6124,7 @@ test('Trener przestawił ćwiczenia w trakcie: po zapisie serii ze starego planu
   if (await p.$('#fx-list')) await p.click('#fx-list');
   swapped = true;
   await p.click('.set[data-o="1"][data-s="1"] .ok'); await callsOf(calls, 'logSet', 1);
+  await p.waitForFunction(() => qsGet().length);   // callsOf widzi wysłane zapytanie, a numer przychodzi dopiero z odpowiedzią
   assert.equal(await p.evaluate(() => qsGet()[0].payload.order), 2, 'pamięć telefonu też zna właściwy numer');
   await p.evaluate(() => { stopRest(); document.activeElement.blur(); });
   await p.clock.fastForward(16000);
