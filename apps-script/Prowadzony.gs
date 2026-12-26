@@ -108,6 +108,7 @@ function ledExRows_(clientId, u, list, ix, simple, sug) {
     used[nr] = 1;
     const base = rows.find(r => Number(r.nr) === nr);
     const r = ledExRow_(base, x, { klient: clientId, tydzien: u.week, jednostka: u.day, tytul: u.title, data: u.date, nr: nr, blok: '', zrodlo: 'prowadzony', prio: x.prio || (x.sek === 'K' ? 'K' : 'A') });
+    const em = ledEmomErr_(r); if (em) return { error: em };
     if (base) rows[rows.indexOf(base)] = r; else rows.push(r);
     x.S.forEach(z => sets.push({ order: nr, name: x.name, set: z.set, kg: z.kg, reps: z.reps, rpe: z.rpe, typ: z.typ }));
     out.push(nr + ' ' + x.name + ': ' + x.S.map(ledSetTxt_).join(', '));
@@ -155,6 +156,9 @@ function ledExRow_(base, x, f) {
     uwagi: x.note === null ? r.uwagi : x.note, obwod: x.ob, sekcja: x.sek || '', tryb: x.emom === null || x.emom === undefined ? r.tryb : x.emom ? 'EMOM' : '', ciecie: '', serie_min: '', dod_serie: '', drop: '', pominieta: '',
     tempo: x.tmp ? x.tmp.t : r.tempo }, f);
 }
+
+/** Czysta: gotowy wiersz nie może być naraz EMOM i w obwodzie (też gdy EMOM ma już zapisany, a przychodzi sam obwod) → tekst błędu albo ''. */
+const ledEmomErr_ = r => circuit_(r.obwod) && emomRow_({ mode: r.tryb, name: r.cwiczenie }) ? r.cwiczenie + ': EMOM nie łączy się w obwód (najpierw emom: false).' : '';
 
 /** Czysta: tydzień dla jednostki prowadzonej z datą: jak ownWeek w aplikacji (ostatni tydzień planu, który zaczął się nie później), bez planu 1. */
 function ledWeek_(plan, clientId, date) {
@@ -527,6 +531,7 @@ function dopisz_(plan, done, logged, logs, closed, clientId, e, ix, simple, sug)
     if (used[nr]) return { error: 'nr ' + nr + ' (' + x.name + ') podany dwa razy.' };
     used[nr] = 1;
     const row = ledExRow_(hit ? hit.r : null, x, Object.assign({}, base, { nr: nr, prio: x.prio || (x.sek === 'K' ? 'K' : 'B') }));
+    const em = ledEmomErr_(row); if (em) return { error: em };
     if (hit) {
       upd.push({ x: hit, row: row });
       if (pos) place.push({ s: seq.find(z => z.x === hit), pos: pos, name: x.name, move: true });
@@ -593,7 +598,7 @@ function dopisz_(plan, done, logged, logs, closed, clientId, e, ix, simple, sug)
       const dn = rows.filter(r => gone.indexOf(lc(r.cwiczenie)) >= 0).map(r => Number(r.nr));
       const ad = fresh.filter(f => !rows.some(r => lc(r.cwiczenie) === lc(f.s.row.cwiczenie))).map(f => {
         const pn = prevName(f), h = pn ? rows.find(r => lc(r.cwiczenie) === pn && dn.indexOf(Number(r.nr)) < 0) : null;
-        return { name: f.s.row.cwiczenie, prio: f.s.row.prio, sets: f.s.row.serie, reps: String(f.s.row.powt), kg: f.s.row.kg, section: f.s.row.sekcja, tempo: f.s.row.tempo,
+        return { name: f.s.row.cwiczenie, prio: f.s.row.prio, sets: f.s.row.serie, reps: String(f.s.row.powt), kg: f.s.row.kg, section: f.s.row.sekcja, tempo: f.s.row.tempo, mode: f.s.row.tryb,
           after: !pn ? 0 : h ? Number(h.nr) : null };
       });
       if (!dn.length && !ad.length) return;

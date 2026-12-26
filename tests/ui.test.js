@@ -6238,3 +6238,34 @@ test('Omówienie głosem: przycisk przy uwadze wspólnej dla kilku serii z jedny
   assert.equal(await p.isDisabled('#fv-op'), false);
   assert.deepEqual(p.errors, []); await ctx.close();
 });
+
+// przegląd 25.12, PR 3 (docs/zmiany/2026-12-26-przeglad-pr3-panel-liczby.md)
+test('przegląd PR 3: „Dyspozycja” mieści się w menu na 320 px, kosz nie nachodzi na „fail”, fiszka pod oknem na tablecie', async () => {
+  const plan = [P1({ order: 1, name: 'Front Squat', sets: 3 }), P1({ order: 2, name: 'Plank', prio: 'B', kg: 'BW' })];
+  const logs = [1, 2, 3].map(s => ({ id: 'ola|2|T1|1|' + s, tydzien: 2, jednostka: 'T1', data: dayRel(0), nr_cw: 1, cwiczenie: 'Front Squat', seria: s, kg: 100, powt: 5, rpe: '', wykonane: 'TAK', typ: s === 3 ? 'FAIL' : '', zapisano: dayRel(0) + 'T07:00:00.000Z' }));
+  const data = { cfg: { name: 'Ola', simple: false, extra: 1, scale: 'RPE' }, plan, logs, sessions: [] };
+  const { ctx, p } = await page([], false, { data });
+  await p.setViewportSize({ width: 320, height: 640 });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]', { state: 'attached' });
+  if (await p.$('#fx')) await p.click('#fx-list');
+  for (const tab of ['trening', 'dysp']) {                                          // aktywna zakładka ma grubsze litery
+    await p.click(`.nav [data-tab="${tab}"]`);
+    const over = await p.$$eval('.nav button', a => a.map(b => { const r = document.createRange(); r.selectNodeContents(b); const t = [...b.childNodes].find(n => n.nodeType === 3); r.selectNode(t); const x = r.getBoundingClientRect(), y = b.getBoundingClientRect(); return [t.textContent.trim(), x.left >= y.left && x.right <= y.right]; }).filter(x => !x[1]));
+    assert.deepEqual(over, [], 'podpisy w menu 320 px');
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 320));
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'pr3-menu-320-' + tab + '.png') }); }
+  }
+  await p.click('.nav [data-tab="trening"]'); await p.setViewportSize({ width: 390, height: 844 });
+  if (await p.$('#fx')) await p.click('#fx-list');
+  await p.click('[data-more="1"]'); await p.click('[data-mfix]'); await p.waitForSelector('.card.fix .fdel');
+  assert.equal(await p.$eval('.set[data-o="1"][data-s="3"] .nt small', e => getComputedStyle(e).display), 'none');
+  await p.$eval('.card.fix .fixb', e => e.scrollIntoView({ block: 'start' })); await p.evaluate(() => scrollBy(0, -70));
+  if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, 'pr3-kosz-fail.png') });
+  await p.click('[data-fixok]'); assert.notEqual(await p.$eval('.set[data-o="1"][data-s="3"] .nt small', e => getComputedStyle(e).display), 'none');
+  await p.setViewportSize({ width: 820, height: 1180 });
+  await p.click('[data-more="1"]'); await p.waitForSelector('#sheet:not([hidden])'); await p.evaluate(() => toast('EMOM włączony: Dumbbell Row.'));
+  const g = await p.evaluate(() => [document.querySelector('#toast').getBoundingClientRect().top, document.querySelector('#sheet-in').getBoundingClientRect().bottom]);
+  assert.ok(g[0] >= g[1], 'fiszka pod oknem: ' + g);
+  if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, 'pr3-fiszka-okno.png') });
+  assert.deepEqual(p.errors, []); await ctx.close();
+});

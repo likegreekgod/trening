@@ -176,7 +176,7 @@
 .app aside{--bar-ink:var(--surface);--bar-muted:color-mix(in srgb,var(--surface) 78%,var(--bar));color:var(--surface)}
 @media (prefers-color-scheme:dark){
   .app aside{--bar-ink:var(--ink);--bar-muted:var(--muted);color:var(--ink)}
-  .app .sheet{--bg:#edf4f2;--on-accent:#ffffff;--cta:#a9542a;--on-cta:#ffffff;--rust:#a9542a;--k0:#c0392b;--k1:#2a5ea8;--k2:#2f7d45;--k3:#b7791f;--k4:#7b4fb8;--k5:#c2477f;--k6:#1f7f86;--k7:#8a5a2b}
+  .app .sheet{--bg:var(--board);--on-accent:#ffffff;--cta:#a9542a;--on-cta:#ffffff;--rust:#a9542a;--k0:#c0392b;--k1:#2a5ea8;--k2:#2f7d45;--k3:#b7791f;--k4:#7b4fb8;--k5:#c2477f;--k6:#1f7f86;--k7:#8a5a2b}
   .app .sheet .sb{color:var(--ink);border-color:var(--ink)}
 }
 .app aside{overflow:visible}

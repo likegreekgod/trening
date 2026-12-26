@@ -363,7 +363,14 @@ TOOLS.push(
 
 /** nazwa wspólna ćwiczenia (trKlient.names z serwera): „Rwanie” i „EMOM Snatch” liczą się razem ze „Snatch” */
 const wspolna = (d, n) => s((d.names || {})[s(n).toLowerCase()] || n);
-const OLY_RE = /rwani|podrzut|zarzut|snatch|clean|jerk|(^|[^a-ząćęłńóśźż])bicie|ciąg rwan|ciąg podrz/i;
+/** czy v max zamiast MCV: ta sama reguła co panel (boje i ich ciągi: R, P, CR, CP); grupa z planu ma pierwszeństwo, bez niej nazwa (groupOf_ w Code.gs) */
+const OLY_G = ['R', 'P', 'CR', 'CP'];
+function bojNazwa(n) {
+  if (/(ciąg|pull).*(rwan|snatch|podrzut|zarzut|clean)|(rwan|snatch|zarzut|clean).*(ciąg|pull)|high pull/.test(n)) return true;
+  if (/martwy|rdl|rumuń|romanian|good ?morning|wyciskan|bench|sots|dip/.test(n)) return false;
+  return /rwan|snatch|podrzut|zarzut|jerk|clean|wybicie|(^|[^a-ząćęłńóśźż])bicie|push press/.test(n);
+}
+const boj = (d, key) => { const g = (d.plan || []).filter(r => s(r.group) && wspolna(d, r.name).toLowerCase() === key).map(r => s(r.group).toUpperCase()).pop(); return g ? OLY_G.includes(g) : bojNazwa(key); };
 /** Czysta: Log klienta (trKlient) → postęp prędkości i toru ćwiczenia. Tory (cm, co 2 klatki) tylko w _ui dla karty, Claude dostaje liczby. */
 export function tor(d, nazwa) {
   const logs = (d.logs || []).filter(l => num(l.vbt_ms) > 0 && s(l.seria) !== '0');
@@ -371,7 +378,7 @@ export function tor(d, nazwa) {
   const lista = Object.values(by).sort((a, b) => b.ost.localeCompare(a.ost)).map(x => ({ cwiczenie: x.n, analiz: x.ile, ostatnia: x.ost }));
   const head = { klient: s(d.cfg && d.cfg.name) };
   if (!s(nazwa)) return Object.assign(head, { cwiczenia: lista, uwaga: lista.length ? 'Podaj „cwiczenie”, żeby zobaczyć postęp.' : 'Klient nie ma jeszcze analizy toru z filmu.' });
-  const key = wspolna(d, nazwa).toLowerCase(), oly = OLY_RE.test(key);
+  const key = wspolna(d, nazwa).toLowerCase(), oly = boj(d, key);
   const rows = logs.filter(l => wspolna(d, l.cwiczenie).toLowerCase() === key).map(l => {
     let p = []; try { p = JSON.parse(s(l.sciezka) || '[]'); } catch (e) { p = []; }
     p = Array.isArray(p) ? p.filter(q => Array.isArray(q) && isFinite(q[0]) && isFinite(q[1])) : [];

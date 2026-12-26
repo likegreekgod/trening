@@ -200,7 +200,7 @@
    */
   R.omPlay = (vid, au, cv, ev, opt) => {
     opt = opt || {};
-    const muted = vid.muted; let raf = 0, on = true;
+    const muted = vid.muted, rate = vid.playbackRate; let raf = 0, on = true;
     const apply = () => {
       if (!on) return;
       const t = au.currentTime, s = TL.omState(ev, t, vid.duration || 0, !!opt.loop);
@@ -214,7 +214,7 @@
       raf = requestAnimationFrame(apply);
     };
     vid.muted = true; raf = requestAnimationFrame(apply);
-    return { stop(){ on = false; cancelAnimationFrame(raf); vid.pause(); vid.muted = muted; } };
+    return { stop(){ on = false; cancelAnimationFrame(raf); vid.pause(); vid.muted = muted; vid.playbackRate = rate; } };
   };
   root.RYS = R;
 })(typeof window !== 'undefined' ? window : globalThis);

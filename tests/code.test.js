@@ -4120,3 +4120,65 @@ test('skok ciężaru w bazie ćwiczeń (22.12): kolumna „skok” → plan, zmi
   assert.throws(() => C.cwZmien_(cw, { nazwa: 'Row', skok: 3 }), /Skok ciężaru/);
   assert.deepEqual(plain(C.trCwiczenia_([], cw, [], []).steps), [{ name: 'Curl', step: 1 }]);
 });
+
+// --- 26.12.2026: przegląd, PR 3 (panel i liczby) ---
+test('przegląd PR 3: NL bez spalonych, tonaż w szkicu AI jak w Podsumowaniu, nieudane pod jedną nazwą', () => {
+  const a = OLYW('ola', 1, 'Rwanie', 'R', 0.8, 80, [{}, {}, { typ: 'FAIL' }]);
+  const s = C.computeSummary_([a.plan], a.log, [], []);
+  assert.equal(s.exRows[0][C.SUMX_HEADERS.indexOf('NL')], 4, 'Podsumowanie_cw = Podsumowanie_OLY');
+  // tonaż tygodnia dla AI: „/str” × 2 (albo L + P), rozgrzewka z sekcji R, dystans i FAIL poza nim
+  const P = (o, name, reps, sec) => ({ week: 1, day: 'A', order: o, name, reps, sets: 1, prio: 'A', block: 'B1', title: 'A', date: '2026-11-02', section: sec || '' });
+  const L = (o, name, kg, powt, x) => Object.assign({ tydzien: 1, jednostka: 'A', nr_cw: o, seria: 1, cwiczenie: name, kg, powt, wykonane: 'TAK', typ: '', rpe: 8, data: '2026-11-02' }, x);
+  const d = { cfg: {}, names: { 'emom back squat': 'Back Squat', 'back squat': 'Back Squat' }, sessions: [], readiness: [],
+    blocks: [{ blok: 'B1', od: '2026-11-02', do: '2026-11-08', tygodnie: '1', jednostki: '1/1' }],
+    plan: [P(1, 'Back Squat', '5'), P(2, 'Wykroki', '8/str'), P(3, 'Rozgrzewka gryfem', '10', 'R'), P(4, 'Farmer Carry', '20 m')],
+    logs: [L(1, 'Back Squat', 100, 5), L(1, 'EMOM Back Squat', 100, 5, { seria: 2, typ: 'FAIL', rpe: '' }), L(1, 'Back Squat', 100, 5, { seria: 3, typ: 'FAIL', rpe: '' }), L(2, 'Wykroki', 20, 8), L(3, 'Rozgrzewka gryfem', 20, 10), L(4, 'Farmer Carry', 50, 20)] };
+  const t = C.trBlokCtx_(d, 'B1');
+  assert.match(t, /tydzień 1: jednostki [\d\/]+, tonaż 820 kg/);                  // 100×5 + 20×8×2
+  assert.match(t, /Nieudane serie\/podejścia: Back Squat 2\./);
+});
+
+test('przegląd PR 3: grupa boju przy filmie (plan → baza, po zamianie tylko baza)', () => {
+  const F = (nr, name, x) => Object.assign({ klient: 'ola', zapisano: '2026-11-17T09:30:00Z', tydzien: 1, jednostka: 'A', nr_cw: nr, cwiczenie: name, seria: 1, kg: 50, powt: 1, film_link: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz01234' + nr + '/view' }, x);
+  const r = plain(C.trPulpit_({ klienci: [{ klient_id: 'ola', imie: 'Ola' }], prz: [{ klient: 'ola', imie: 'Ola' }], sum: [], bloki: [], ses: [],
+    log: [F(1, 'Kompleks Oli'), F(2, 'Hang Power'), F(3, 'Przysiad', { zamiana: 'Kompleks Oli → Przysiad | brak sprzętu' }), F(4, 'Coś innego')],
+    plan: [{ klient: 'ola', tydzien: 1, jednostka: 'A', nr: 1, cwiczenie: 'Kompleks Oli', grupa: 'r' }, { klient: 'ola', tydzien: 1, jednostka: 'A', nr: 3, cwiczenie: 'Kompleks Oli', grupa: 'R' }],
+    cw: [{ cwiczenie: 'Hang Power', grupa: 'P', partia: 'x' }] }, { today: '2026-11-17', at: '' }));
+  assert.deepEqual(Object.fromEntries(r.videos.map(v => [v.ex, v.group])), { 'Kompleks Oli': 'R', 'Hang Power': 'P', 'Przysiad': '', 'Coś innego': '' });
+});
+
+test('przegląd PR 3: wnioski pod jedną nazwą ćwiczenia', () => {
+  const L = (ex, data, t) => ({ tydzien: 1, jednostka: 'A', nr_cw: 1, cwiczenie: ex, seria: 1, data, notatka_trenera: t });
+  const logs = [L('Przysiad', '2026-11-01', 'A.'), L('EMOM Back Squat', '2026-11-08', 'B.')], names = { 'przysiad': 'Back Squat', 'emom back squat': 'Back Squat' };
+  assert.deepEqual(plain(C.wnioski_(logs, { names })).map(g => [g.ex, g.items.length]), [['Back Squat', 2]]);
+  assert.equal(C.wnioski_(logs, { names, cwiczenie: 'przysiad' })[0].items.length, 2);
+  assert.equal(C.wnioski_(logs, {}).length, 2, 'bez mapy jak dawniej');
+});
+
+test('przegląd PR 3: dawne „EMOM …” w nazwie: wyłączenie i włączenie trybu zdejmuje przedrostek, bez zmiany trybu nazwa zostaje', () => {
+  const R = (w, nr, name, x) => Object.assign({ klient: 'ania', tydzien: w, jednostka: 'A', nr, cwiczenie: name, prio: 'A', serie: 4, powt: '3', kg: '60', blok: 'B1', zrodlo: '', obwod: '', tryb: '' }, x);
+  const plan = [R(1, 1, 'EMOM Clean'), R(1, 2, 'Przysiad'), R(1, 3, 'Wiosło'), R(2, 1, 'EMOM Clean')];
+  const pe = (ex, o) => plain(C.trPlanEdit_(plan, [], [], 'ania', Object.assign({ week: 1, day: 'A', ex: [ex] }, o)));
+  let r = pe({ order: 1, mode: '' }, { next: true });
+  assert.deepEqual(r.set, [[0, { cwiczenie: 'Clean' }], [3, { cwiczenie: 'Clean' }]]);
+  assert.deepEqual(r.ren, [{ order: 1, name: 'Clean' }]);
+  assert.deepEqual(pe({ order: 1, mode: 'EMOM' }).set, [[0, { cwiczenie: 'Clean', tryb: 'EMOM' }]]);
+  assert.deepEqual(pe({ order: 1, kg: '62,5' }).set, [[0, { kg: 62.5 }]], 'inna zmiana nie rusza nazwy');
+  assert.match(pe({ order: 1, circuit: 'A' }).error, /EMOM nie łączy się/);
+  const it = (order, name, x) => Object.assign({ order, name, prio: 'A', sets: '4', reps: '3', kg: '60', pct: '', rpe: '', note: '' }, x);
+  const ue = items => plain(C.trUnitEdit_(plan, {}, {}, 'ania', { week: 1, day: 'A', items }));
+  const rest = [it(2, 'Przysiad'), it(3, 'Wiosło')];
+  assert.deepEqual(ue([it(1, 'EMOM Clean')].concat(rest)).set, [], 'panel nie wysyła trybu bez zmiany');
+  assert.deepEqual(ue([it(1, 'EMOM Clean', { mode: '' })].concat(rest)).set, [[0, { cwiczenie: 'Clean' }]]);
+  // Claude: sam „obwod” przy ćwiczeniu, które już jest EMOM (tryb w wierszu)
+  assert.match(C.ledEmomErr_({ cwiczenie: 'Clean', tryb: 'EMOM', obwod: 'A' }), /Clean: EMOM nie łączy się/);
+  assert.match(C.ledEmomErr_({ cwiczenie: 'EMOM Clean', tryb: '', obwod: 'A' }), /EMOM nie łączy się/);
+  assert.equal(C.ledEmomErr_({ cwiczenie: 'Clean', tryb: 'EMOM', obwod: '' }), '');
+});
+
+test('przegląd PR 3: dopisane ćwiczenie EMOM w kolejnych tygodniach też jest EMOM', () => {
+  const R = (w, nr, name) => ({ klient: 'ania', tydzien: w, jednostka: 'A', tytul: 'S', data: '2026-11-0' + w, nr, cwiczenie: name, prio: 'A', serie: 3, powt: '5', kg: 50, blok: 'B1' });
+  const run = ex => plain(C.dopisz_([R(1, 1, 'Przysiad'), R(2, 1, 'Przysiad')], {}, { '1|1': 1 }, [{ nr: 1 }], false, 'ania', { week: 1, day: 'A', mode: 'poprawka', later: true, ex: [ex] }, C.exIndex_([]), false, () => []));
+  const r = run({ cwiczenie: 'Clean', emom: true, serie: [{ powt: '3', kg: 60 }] });
+  assert.deepEqual(r.add.map(x => [x.tydzien, x.cwiczenie, x.tryb]), [[1, 'Clean', 'EMOM'], [2, 'Clean', 'EMOM']]);
+});

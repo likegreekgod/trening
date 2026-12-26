@@ -979,7 +979,7 @@ test('panel: Biblioteka → Szablony (lista, nowy szablon, zmiana nazwy, usunię
     await p.goto(base + 'trener.html#biblioteka'); await p.waitForSelector('#cw-sum');
     await p.click('.tabs a[href="#biblioteka/szablony"]'); await p.waitForSelector('#sz-list');
     assert.equal(await p.getAttribute('.tabs a[href="#biblioteka/szablony"]', 'aria-current'), 'page');
-    assert.deepEqual(await p.$$eval('.szh b', b => b.map(x => x.textContent)), ['Full body A', 'Rozruch']);
+    assert.deepEqual(await p.$$eval('.szth b', b => b.map(x => x.textContent)), ['Full body A', 'Rozruch']);
     assert.match(await p.textContent('[data-szt="Full body A"]'), /3 ćwiczenia · 8 serii.*Wyciskanie na ławce 3 × 6-8/s);
     assert.match(await p.textContent('[data-szt="Rozruch"]'), /obwód A/);
     if (vp) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390));
@@ -999,7 +999,7 @@ test('panel: Biblioteka → Szablony (lista, nowy szablon, zmiana nazwy, usunię
     await shot(p, 'trener-szablon-edycja-' + sfx + '.png');
     await p.click('#sz-save'); await p.waitForSelector('#sz-ok');
     assert.deepEqual(calls.filter(c => c.fn === 'trSzablon').pop().args[0], { name: 'Góra B', old: '', ex: [{ name: 'Wyciskanie żołnierskie', sets: 4, reps: '30 s', circuit: 'B' }, { name: 'Plank', sets: 3, reps: '30 s', circuit: '' }] });
-    assert.deepEqual(await p.$$eval('.szh b', b => b.map(x => x.textContent)), ['Full body A', 'Góra B', 'Rozruch']);
+    assert.deepEqual(await p.$$eval('.szth b', b => b.map(x => x.textContent)), ['Full body A', 'Góra B', 'Rozruch']);
     // zmiana nazwy: old = poprzednia nazwa
     await p.click('[data-szt="Rozruch"] [data-szed]'); await p.waitForSelector('#sz-form');
     assert.equal(await p.inputValue('#sz-name'), 'Rozruch');
@@ -1012,7 +1012,7 @@ test('panel: Biblioteka → Szablony (lista, nowy szablon, zmiana nazwy, usunię
     assert.equal(calls.filter(c => c.fn === 'trSzablon' && c.args[0].del).length, 0);
     await p.click('[data-szt="Full body A"] [data-szdel]'); await p.waitForFunction(() => /Usunięto/.test((document.querySelector('#sz-ok') || {}).textContent));
     assert.deepEqual(calls.filter(c => c.fn === 'trSzablon').pop().args[0], { name: 'Full body A', del: true });
-    assert.deepEqual(await p.$$eval('.szh b', b => b.map(x => x.textContent)), ['Góra B', 'Rozruch obwód']);
+    assert.deepEqual(await p.$$eval('.szth b', b => b.map(x => x.textContent)), ['Góra B', 'Rozruch obwód']);
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }
@@ -2637,4 +2637,169 @@ test('panel: czytnik ekranu (✎ poza <summary> w Sesjach, Tydzień / Miesiąc z
   assert.ok((await p.textContent('#recalc-m')).includes('Przelicz dane teraz'));
   assert.deepEqual(p.errors, []);
   await ctx.close();
+});
+
+/* ---------- 26.12.2026: przegląd, PR 3 (docs/zmiany/2026-12-26-przeglad-pr3-panel-liczby.md) ---------- */
+/** jasność względna i kontrast koloru napisu do tła elementu (WCAG), tło = pierwszy nieprzezroczysty przodek */
+const kontrast = (p, sel) => p.$eval(sel, el => {
+  const rgb = c => { const x = document.createElement('canvas').getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; };
+  const lum = c => { const a = c.slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2]; };
+  let b = el, bg; do { bg = rgb(getComputedStyle(b).backgroundColor); b = b.parentElement; } while (bg[3] < 255 && b);
+  const x = lum(rgb(getComputedStyle(el).color)), y = lum(bg); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); });
+const otworzFilm = async (p, k = 'film1|3') => { await p.click('[data-vk="' + k + '"]'); await p.waitForFunction(() => document.querySelector('#pvv') && document.querySelector('#pvv').duration > 1); };
+
+test('panel, przegląd PR 3: dwa szybkie odhaczenia, odpowiedzi w odwrotnej kolejności = oba zostają', async () => {
+  const calls = [], { ctx, p } = await page(calls, { loggedIn: true });
+  await p.goto(base + 'trener.html'); await p.waitForSelector('.todo2 [data-ck]');
+  const r = await p.evaluate(async () => {
+    const ks = dzNotes().slice(0, 2).map(x => x.key), done = {};
+    window.api = (fn, k) => new Promise(res => { done[k] = res; });
+    const a = chkSet(ks[0], true), b = chkSet(ks[1], true);
+    done[ks[1]]({ odhaczone: ks }); await b; done[ks[0]]({ odhaczone: [ks[0]] }); await a;       // starsza odpowiedź przychodzi druga
+    return ks.map(k => chk(k)); });
+  assert.deepEqual(r, [true, true]);
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
+test('panel, przegląd PR 3: Filmy (skomentowany z ✓, przyciski na czarnym tle, „te same serie” w ciemnym, fazy boju w kolumnie okna)', async () => {
+  for (const scheme of ['light', 'dark']) {
+    const calls = [], { ctx, p } = await page(calls, { loggedIn: true, scheme, vp: { width: 1180, height: 820 } });
+    await p.goto(base + 'trener.html#filmy'); await p.waitForSelector('[data-vk="film1|3"]');
+    await p.click('[data-vall="1"]'); await p.waitForSelector('[data-vk="film4|2"]');
+    assert.match(await p.textContent('[data-vk="film4|2"]'), /✓ skomentowany/);
+    await shot(p, 'trener-pr3-filmy-wszystkie-' + scheme + '.png');
+    await otworzFilm(p);
+    await p.waitForSelector('#kf-same .sl button');
+    assert.ok(await kontrast(p, '#kf-same .sl button') >= 4.5, 'kontrast pigułki serii, ' + scheme);
+    await p.$eval('#kf-same', e => e.scrollIntoView({ block: 'center' })); await shot(p, 'trener-pr3-te-same-serie-' + scheme + '.png');
+    // fazy boju w kolumnie 360 px
+    await p.click('#pv-tor summary'); await p.waitForSelector('.torc');
+    await p.evaluate(() => { const ss = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
+      const at = T => T < 0.95 ? 0.96 * (1 - Math.cos(Math.PI * Math.pow(T / 0.95, 1.6))) / 2 : T < 1.18 ? 0.96 - 0.17 * ss((T - 0.95) / 0.23) : T < 1.6 ? 0.79 : 0.79 + 0.86 * ss((T - 1.6) / 1.3);
+      const res = TL.analyse(Array.from({ length: 94 }, (_, k) => ({ t: k / 30, x: 0, y: at(k / 30) })), 'R');
+      document.querySelector('.tor-res').innerHTML = torResHtml(res, 'R'); });
+    const w = await p.$eval('.lift', e => ({ in: e.scrollWidth, box: e.clientWidth, card: e.closest('.card').scrollWidth - e.closest('.card').clientWidth }));
+    assert.ok(w.in <= w.box + 1 && w.card <= 1, 'fazy mieszczą się w kolumnie: ' + JSON.stringify(w));
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await (await p.$('.lift')).screenshot({ path: path.join(SCREENS, 'trener-pr3-fazy-' + scheme + '.png') }); }
+    // błąd filmu: „Spróbuj ponownie” i „Otwórz na Dysku” czytelne na czarnym
+    await p.evaluate(() => { FB.film1 = { st: 'err', err: 'Przeglądarka nie odtwarza tego filmu.' }; renderFilmy(); });
+    await p.waitForSelector('#pv-retry');
+    assert.ok(await kontrast(p, '#pv-retry') >= 4.5 && await kontrast(p, '.pmsg a.b') >= 4.5, 'przyciski na czarnym, ' + scheme);
+    await shot(p, 'trener-pr3-blad-filmu-' + scheme + '.png');
+    assert.deepEqual(p.errors, []); await ctx.close();
+  }
+});
+
+test('panel, przegląd PR 3: tor sztangi (grupa boju z planu, chwila startu po uciętym początku, przerwanie przy zmianie filmu)', async () => {
+  const calls = [], { ctx, p } = await page(calls, { loggedIn: true, vp: { width: 1180, height: 820 } });
+  await p.goto(base + 'trener.html#filmy'); await otworzFilm(p);
+  await p.evaluate(() => { const v = PUL.videos.find(x => x.file === 'film1'); v.group = 'R'; v.ex = 'Kompleks Ani'; renderFilmy(); });
+  await p.click('#pv-tor summary'); await p.waitForSelector('.torc'); await p.waitForFunction(() => document.querySelector('#pvv').readyState >= 2);
+  // 1,5 s bezruchu, potem rwanie do góry
+  await p.evaluate(() => { window.track = async (src, a, b, on, st) => { window._st = st; const pts = Array.from({ length: 90 }, (_, k) => { const T = k / 30 - 1.5; return { t: k / 30, x: 0, y: T <= 0 ? 0 : 0.9 * (1 - Math.cos(Math.PI * Math.min(1, T / 0.9))) / 2 }; });
+    if (window._slow) { for (let i = 0; i < 40 && !st.stop; i++) { on(i / 40, 0, 0); await new Promise(r => setTimeout(r, 50)); } }
+    return Object.assign(pts, { end: 'still', raw: pts.map(() => [240, 135]) }); }; });
+  const klik = async () => { const box = await p.$('.torc'); await box.scrollIntoViewIfNeeded(); const bb = await box.boundingBox();
+    await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.click(bb.x + bb.width / 2 + 40, bb.y + bb.height / 2); await p.click('[data-tor="go"]'); };
+  await klik(); await p.waitForFunction(() => /Gotowe|przerwana/.test(document.querySelector('#pv-torb .tor-h').textContent));
+  assert.match(await p.textContent('#pv-torb .tor-res'), /v max/);                     // grupa R z planu, nazwa nic nie mówi
+  const r = await p.evaluate(() => { const v = PUL.videos.find(x => x.file === 'film1'), s = RAPS[vKey(v)]; return [s.res.kind, s.res.t0, document.querySelector('#pvv').currentTime]; });
+  assert.equal(r[0], 'oly'); assert.ok(r[1] > 1.2 && r[1] < 1.6, 'start toru w filmie: ' + r[1]);
+  // drugi film w trakcie śledzenia: analiza staje, wynik nie trafia do nowego filmu
+  await p.evaluate(() => { window._slow = true; delete RAPS[vKey(PUL.videos.find(x => x.file === 'film1'))]; });
+  await klik(); await p.waitForFunction(() => /Śledzę/.test(document.querySelector('#pv-torb .tor-h').textContent));
+  await p.evaluate(() => { VSEL = 'film2|1'; renderFilmy(); });
+  await p.waitForFunction(() => window._st.stop === true);
+  await p.waitForTimeout(150);
+  assert.equal(await p.evaluate(() => { const s = RAPS[vKey(PUL.videos.find(x => x.file === 'film1'))]; return !!(s && s.res); }), false);
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
+test('panel, przegląd PR 3: szkielet (film 11 s od bieżącej chwili, zmiana filmu przerywa liczenie)', async () => {
+  const calls = [], { ctx, p } = await page(calls, { loggedIn: true, vp: { width: 1180, height: 820 } });
+  await p.goto(base + 'trener.html#filmy'); await otworzFilm(p);
+  await p.evaluate(() => { window._run = [];
+    SZK.run = async (src, t0, on, ab) => { window._run.push({ t0, ab }); for (let i = 0; i < 40 && !ab.stop; i++) { on(i / 40, i, 40); await new Promise(r => setTimeout(r, 50)); } return { frames: [], found: 0, t0, t1: t0 + 1, ms: 1 }; };
+    const v = document.querySelector('#pvv'); Object.defineProperty(v, 'duration', { value: 11, configurable: true }); Object.defineProperty(v, 'currentTime', { value: 5, writable: true, configurable: true }); });
+  await p.click('[data-pv="szk"]'); await p.waitForFunction(() => window._run.length === 1);
+  assert.equal(await p.evaluate(() => window._run[0].t0), 5, 'film dłuższy niż 10 s liczy się od bieżącej chwili');
+  await p.evaluate(() => { VSEL = 'film2|1'; renderFilmy(); });
+  await p.waitForFunction(() => window._run[0].ab.stop === true);
+  await p.waitForFunction(() => SKL.film1.busy === false);
+  assert.deepEqual(await p.evaluate(() => [SKL.film1.err || '', !!SKL.film1.res]), ['', false]);
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
+test('panel, przegląd PR 3: omówienie głosem (podwójne „Omów”, zgoda po zamknięciu filmu, pauza bez zatrzymania nagrania, „usuń” w pauzie, tempo po odsłuchu)', async () => {
+  const calls = [], { ctx, p } = await page(calls, { loggedIn: true, vp: { width: 1180, height: 820 } });
+  await ctx.addInitScript(() => { window._ask = 0; window._tr = []; const mk = () => { const ac = new AudioContext(), o = ac.createOscillator(), d = ac.createMediaStreamDestination(); o.connect(d); o.start(); window._tr.push(...d.stream.getTracks()); return d.stream; };
+    navigator.mediaDevices.getUserMedia = () => { window._ask++; return new Promise(r => { window._ok = () => r(mk()); }); }; });
+  await p.goto(base + 'trener.html#filmy'); await otworzFilm(p);
+  await p.click('[data-pv="om"]'); await p.click('[data-pv="om"]');
+  assert.equal(await p.evaluate(() => window._ask), 1, 'jedno pytanie o mikrofon');
+  // inny film przed zgodą: mikrofon od razu wyłączony, bez nagrania
+  await p.evaluate(() => { VSEL = 'film2|1'; renderFilmy(); window._ok(); });
+  await p.waitForFunction(() => window._tr.length === 1 && window._tr[0].readyState === 'ended');
+  assert.equal(await p.evaluate(() => !!OMX), false);
+  await p.waitForFunction(() => document.querySelector('#pvv') && document.querySelector('#pvv').duration > 1);
+  await p.click('[data-pv="om"]'); await p.evaluate(() => window._ok()); await p.waitForSelector('#om-t');
+  // pauza, której przeglądarka nie wykonała: zegar idzie dalej razem z głosem
+  await p.evaluate(() => { OMX.rec.pause = () => { throw new Error('nie'); }; });
+  await p.click('[data-om="pause"]');
+  assert.equal(await p.evaluate(() => OMS[OMX.k].st), 'rec'); assert.match(await p.textContent('#pv-om'), /nie zatrzymuje nagrania/);
+  await p.evaluate(() => { delete OMX.rec.pause; });
+  await p.click('[data-om="pause"]'); assert.equal(await p.evaluate(() => OMS[OMX.k].st), 'pause');
+  const ev = await p.evaluate(() => { const v = PUL.videos.find(x => vKey(x) === OMX.k); document.querySelector('#pvv').currentTime = 1; omOp(v, 'clear'); return OMS[OMX.k].ev.slice(-2); });
+  assert.deepEqual(ev.map(e => [e.k, e.at]), [['seek', 1], ['clear', undefined]]);
+  await p.click('[data-om="pause"]'); await p.click('[data-om="stop"]'); await p.waitForSelector('[data-om="send"]');
+  // odsłuch zmienia tempo filmu wg scenariusza, po zatrzymaniu wraca dawne
+  const rate = await p.evaluate(async () => { const vid = document.querySelector('#pvv'); vid.playbackRate = 0.5; const au = { currentTime: 0.1, paused: false };
+    const pl = RYS.omPlay(vid, au, null, [{ t: 0, k: 'play', at: 0, r: 1 }]); await new Promise(r => setTimeout(r, 120)); const mid = vid.playbackRate; pl.stop(); return [mid, vid.playbackRate]; });
+  assert.deepEqual(rate, [1, 0.5]);
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
+test('panel, przegląd PR 3: okno jednostki (szablon o tej samej nazwie, tonaż jak w podsumowaniu), lista szablonów, edycja planu', async () => {
+  for (const scheme of ['light', 'dark']) {
+    const calls = [], { ctx, p } = await page(calls, { loggedIn: true, scheme });
+    await p.goto(base + 'trener.html#kalendarz'); await p.waitForSelector('.kal');
+    await p.evaluate(() => [...document.querySelectorAll('[data-ku]')].find(x => /Ania/.test(x.textContent) && /done/.test(x.className)).click());
+    await p.waitForSelector('#kw-sz'); await waitCalls(calls, 'trSzablony');
+    assert.equal(await p.textContent('#ksz-dup'), '');
+    await p.fill('#ksz-n', 'full body a'); await p.waitForFunction(() => /zostanie zastąpiony/.test(document.querySelector('#ksz-dup').textContent));
+    await p.fill('#ksz-n', 'Inna'); assert.equal(await p.textContent('#ksz-dup'), '');
+    // tonaż: nieodhaczona seria i rozgrzewka z planu (sekcja R) nie liczą się
+    const ton = await p.evaluate(() => { const u = KLIST[KW.i], d = { plan: [{ week: 1, day: 'A', order: 1, name: 'X', sets: 2, reps: '5', kg: 100, prio: 'A' }, { week: 1, day: 'A', order: 2, name: 'Y', sets: 1, reps: '10', kg: 20, prio: 'K', section: 'R' }],
+        logs: [['1', 1, 100, 5, 'TAK'], ['2', 1, 100, 5, ''], ['1', 2, 20, 10, 'TAK']].map(([seria, nr_cw, kg, powt, wykonane]) => ({ tydzien: 1, jednostka: 'A', seria, nr_cw, kg, powt, wykonane, cwiczenie: nr_cw === 1 ? 'X' : 'Y', typ: '' })), sessions: [{ tydzien: 1, jednostka: 'A' }] };
+      const e = document.createElement('div'); e.innerHTML = kwBody(Object.assign({}, u, { week: 1, day: 'A' }), d); return [...e.querySelectorAll('.st')].find(x => /tonaż/.test(x.textContent)).textContent; });
+    assert.match(ton, /^500 kg/);
+    // lista szablonów: przyciski w jednym wierszu z nazwą
+    await p.goto(base + 'trener.html#biblioteka/szablony'); await p.waitForSelector('#sz-list, .szlst');
+    const y = await p.$eval('.szlst li', e => { const a = e.querySelector('b').getBoundingClientRect(), b = e.querySelector('.szb').getBoundingClientRect(); return a.top < b.bottom && b.top < a.bottom; });
+    assert.ok(y, 'przyciski obok nazwy'); await shot(p, 'trener-pr3-szablony-' + scheme + '.png');
+    // edycja planu z listy: nazwa ćwiczenia bez ramki karty „Twoje wnioski”
+    await p.goto(base + 'trener.html#k/ania/plan'); await p.waitForSelector('[data-pgv], .pgt');
+    await p.evaluate(() => { PGV = 'lista'; route(); }); await p.waitForSelector('.pu');
+    await p.click('[data-pe]'); await p.waitForSelector('.pet.ed .pnm');
+    assert.equal(await p.$eval('.pet.ed .pnm', e => getComputedStyle(e).borderLeftWidth), '0px');
+    await shot(p, 'trener-pr3-plan-lista-' + scheme + '.png');
+    assert.deepEqual(p.errors, []); await ctx.close();
+  }
+});
+
+test('panel, przegląd PR 3: wnioski pod wspólną nazwą, tonaż na początku tygodnia bez „−100%”, dawne „EMOM …” w edytorze', async () => {
+  const calls = [], { ctx, p } = await page(calls, { loggedIn: true });
+  await p.goto(base + 'trener.html#k/ania/przeglad'); await p.waitForSelector('.stats');
+  const r = await p.evaluate(() => { TL.setNames({ 'przysiad': 'Back Squat', 'emom back squat': 'Back Squat' });
+    const g = wnGroups([{ cwiczenie: 'Przysiad', data: '2026-11-01', notatka_trenera: 'a', seria: 1 }, { cwiczenie: 'EMOM Back Squat', data: '2026-11-08', notatka_trenera: 'b', seria: 1 }], '').map(x => [x.ex, x.items.length]); TL.setNames({}); return g; });
+  assert.deepEqual(r, [['Back Squat', 2]]);
+  await p.evaluate(() => { CUR.logs = CUR.logs.filter(l => String(l.data) < TL.mondayOf(PUL.today) && String(l.zapisano || '').slice(0, 10) < TL.mondayOf(PUL.today)); route(); });
+  await p.waitForSelector('.stats');
+  const t = await p.$$eval('.stats .st', a => a.map(x => x.textContent).find(x => /tonaż/.test(x)));
+  assert.equal(t, '–tonaż');
+  // edytor jednostki: „EMOM Clean” bez trybu = EMOM; wyłączenie zdejmuje przedrostek i dopiero wtedy tryb idzie na serwer
+  const k = await p.evaluate(() => { const r0 = CUR.plan.find(x => x.week === 12 && x.day === 'T2'); r0.name = 'EMOM Clean'; delete r0.mode; CK.ania = CUR; keStart({ id: 'ania', week: 12, day: 'T2', title: '', block: 'B2' });
+    return [KE.items[0].mode, KE.items[0].name, keChanges()]; });
+  assert.deepEqual(k, ['EMOM', 'EMOM Clean', 0]);
+  assert.deepEqual(p.errors, []); await ctx.close();
 });
