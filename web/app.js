@@ -263,7 +263,11 @@ function openConn(){
 /** ręczne odświeżenie (okno „Połączenie”, „⋯ → Odśwież dane”): kolejka, potem świeże dane; bez odpowiedzi komunikat */
 function syncTry(){
   setSync('load'); AR_AT = Date.now();
-  return refreshData().then(() => { if (SYNC_ST !== 'ok') toast(offNet() ? 'Brak sieci. Spróbuj za chwilę.' : 'Serwer nie odpowiada. Spróbuj za chwilę.'); });
+  return refreshData().then(ok => {
+    const q = qGet().length;
+    if (!ok) toast(offNet() ? 'Brak sieci. Spróbuj za chwilę.' : 'Serwer nie odpowiada. Spróbuj za chwilę.');
+    else if (q) toast('Dane odświeżone. ' + q + ' ' + plural(q, 'zapis czeka', 'zapisy czekają', 'zapisów czeka') + ' dalej na wysłanie.');   // serwer odpowiada, ale tej pozycji nie przyjął
+  });
 }
 $('#sync').onclick = () => openConn();
 window.addEventListener('offline', () => { if (/^(ok|load)$/.test(SYNC_ST)) setSync('net'); else if (SYNC_ST === 'queue') setSync('queue'); });
@@ -419,7 +423,7 @@ function startRest(ex, sec, label){
   if (REST) clearTimeout(REST.to);
   // ćwiczenie zrobione → w napisie następne niezrobione („Dalej: Farmer Carry”) zamiast zrobionego, żeby przerwa po poprzednim nie myliła
   const nx = !label && cardDone(ex.order) ? curExs().find(e => e.order !== ex.order && !cardDone(e.order)) : null;
-  REST = { end: Date.now() + total * 1000, total, pre: false, name: label || ex.name, round: label && / · (przed rundą \d+)$/.test(label) ? label.match(/ · (przed rundą \d+)$/)[1] : '', next: nx ? swName(nx) : '', o: ex.order, last: null };
+  REST = { end: Date.now() + total * 1000, total, pre: false, name: label || ex.name, round: label && / · (przed rundą \d+)$/.test(label) ? label.match(/ · (przed rundą \d+)$/)[1] : '', next: nx ? swName(nx) : '', o: ex.order, u: cur.week + '|' + cur.day, last: null };
   REST.to = setTimeout(restTick, total * 1000 + 30);                  // pojedynczy budzik: w tle mniej przycinany niż interwał
   clearTimeout(restDone.t); $("#rest").classList.remove("done");
   $("#rest").hidden = false; document.body.classList.add("resting");
@@ -430,9 +434,11 @@ function stopRest(){ if (REST) clearTimeout(REST.to); clearTimeout(restDone.t); 
 /** co teraz (18.12): następna niezapisana seria ćwiczenia („Seria 3 · 110 kg × 5”), po ostatniej „Dalej: …”, w obwodzie runda */
 function restNow(r){
   if (r.round) return 'Runda ' + r.round.replace(/\D+/g, '');
-  const row = [...document.querySelectorAll(`.set[data-o="${r.o}"]`)].find(x => /^[px]$/.test(x.dataset.k || '') && !x.dataset.st);
+  // w podglądzie innej jednostki numer ćwiczenia oznacza co innego: wtedy bez serii
+  const row = r.u === cur.week + '|' + cur.day && [...document.querySelectorAll(`.set[data-o="${r.o}"]`)].find(x => /^[px]$/.test(x.dataset.k || '') && !x.dataset.st);
   if (row) {
-    const v = c => { const i = row.querySelector(c); return i ? fv(i) || i.dataset.ph || '' : ''; }, kg = v('.kg'), reps = v('.reps');
+    const v = c => { const i = row.querySelector(c); return i ? fv(i) || i.dataset.ph || '' : ''; }, kg = v('.kg'), u = { 'sek.': 's', metry: 'm', min: 'min' }[(row.querySelector('.reps') || { dataset: {} }).dataset.u];
+    const a = v('.sdl'), b = v('.sdr'), n = a && b ? (a === b ? a : a + '/' + b) : v('.reps'), reps = n && n + (u ? ' ' + u : '') + (a && a === b ? '/str' : '');   // „20 m”, „45 s”, „8/str”, „10/8”
     const w = kg && reps ? (/^\d/.test(kg) ? kg + ' kg' : kg) + ' × ' + reps : '';
     return 'Seria ' + row.dataset.s + (w ? ' · ' + w : '');
   }
@@ -499,9 +505,12 @@ const EMK = 'em_' + KEY, EMOK = 'emo_' + KEY;
 let EM = (() => { try { return JSON.parse(localStorage.getItem(EMK) || 'null'); } catch (e) { return null; } })();   // {k: tydz|jedn|nr, start, go, from, m: ostatnia zasygnalizowana minuta, cue, pause?, r?: runda wybrana w pauzie, cool?, n?}
 const EMO = { prep: 10, cool: 0 };                 // „Start za” (s) i „Cooldown po” (min), pamięć telefonu
 try { Object.assign(EMO, JSON.parse(localStorage.getItem(EMOK) || '{}')); } catch (e) {}
+const EM_TAP = 600;                                // ms: podwójne dotknięcie oceny
 let EMFS = null;                                   // otwarty pełny ekran: {o, end: liczba minut po końcu zegara albo 0}
 const emKey = ex => cur.week + '|' + cur.day + '|' + ex.order;
 const emSave = () => { try { localStorage.setItem(EMK, JSON.stringify(EM)); } catch (e) {} };
+/** koniec albo wyczyszczenie treningu: zegar minut tej jednostki nie sygnalizuje dalej */
+function emEnd(){ if (EM && EM.k.startsWith(cur.week + '|' + cur.day + '|')) { EM = null; emSave(); } emClose(); }
 const emBox = o => document.querySelector(`.emom[data-emom="${o}"]`);
 const emSeg = (k, label, opts, txt) => `<div><span>${label}</span><div class="em-sg" role="group" aria-label="${label}">${opts.map(v => `<button type="button" data-emo="${k}" data-v="${v}" aria-pressed="${EMO[k] === v}">${txt(v)}</button>`).join('')}</div></div>`;
 function emomBox(ex){
@@ -577,8 +586,9 @@ function bindEmom(ex, s0, h){
   /** start od rundy r (bez niej: pierwsza niezapisana), po odliczaniu prep s */
   const start = (r, prep) => {
     audioUnlock(); askNotify();
-    const p = prep === undefined ? EMO.prep : prep;
+    const p = prep === undefined ? EMO.prep : prep, was = EM && EM.k !== emKey(ex) ? EM.k.split('|') : null;
     EM = Object.assign({ k: emKey(ex), m: 0, prep: p * 1000 }, emomStart(Date.now(), r || firstFree(), p)); emSave(); wake(true); markStart(); emTick();
+    if (was && was[0] + '|' + was[1] === cur.week + '|' + cur.day) { const b = emBox(was[2]); if (b && b._draw) b._draw(); }   // zegar jest jeden: karta poprzedniego EMOM-a wraca do „Start minut”
   };
   const stop = () => { EM = null; emSave(); };
   const pause = () => { audioUnlock(); const v = view(); if (!v || v.phase !== 'run') return; EM.pause = Date.now() - EM.start; EM.r = Math.min(v.m, rows().length); emSave(); };
@@ -648,10 +658,10 @@ function bindEmom(ex, s0, h){
         <div class="ef-clk" aria-live="off">${fmtClock(left)}</div><div class="ef-bar"><i style="width:${Math.round((60 - left) / 60 * 100)}%"></i></div>${bar}
         ${at ? kgRow(at, fx ? 'Poprawiasz rundę ' + fixN : `Runda ${rs.indexOf(nx) + 1}${like(nx)}`)
              : `<div class="ef-r"><div class="t">Wszystkie rundy zrobione<b>${nd} z ${rs.length}</b></div></div>`}
-        ${rates}
+        ${at ? rates : '<p class="ef-p">Chcesz więcej? Dodaj rundę przyciskiem +.</p>'}
         ${emTgHtml(ex, 'ef-tg')}
         <button type="button" class="ef-go" data-emgo="${v ? 'pause' : 'start'}">${v ? ik('pause') + ' Pauza' : ik('play') + ' Start minut'}</button>`;
-      fs.querySelector('.ef-tg small').textContent = 'Plan ' + (ex.planSets || ex.sets) + ' · ocena powyżej zapisuje rundę';
+      fs.querySelector('.ef-tg small').textContent = 'Plan ' + (ex.planSets || ex.sets) + (at ? ' · ocena powyżej zapisuje rundę' : ' · + dodaje rundę');
       fs.querySelector('.em-cnt').textContent = rs.length;
     }
     fs.querySelector('.ef-x').onclick = emClose;
@@ -665,8 +675,10 @@ function bindEmom(ex, s0, h){
     });
     const skb = fs.querySelector('.skb'); if (skb) skb.onclick = () => openStep(ex, fsDraw);
     fs.querySelectorAll('[data-emrate]').forEach(b => b.onclick = () => {
+      if (!fx && Date.now() - (EMFS.tap || 0) < EM_TAP) return;                        // drugie dotknięcie tej samej oceny nie zapisuje kolejnej rundy
       if (!on() && !fx) start(0, 0);                                                    // ocena przed startem = runda już zrobiona, bez odliczania
-      const k = b.dataset.emrate, r = fx || nextRow() || addOne(); if (!r) return;
+      const k = b.dataset.emrate, r = fx || nextRow(); if (!r) return;
+      EMFS.tap = Date.now();
       if (fx) EMFS.fix = '';                                                     // poprawiona ocena = powrót do bieżącej rundy
       if (oly) r._save(k === 'X' ? 'x' : 'ok', k, k !== 'X' ? RATE[k].rpe : '');
       else r._save(k === 'X' ? 'x' : 'ok', '', k !== 'X' ? EFF[k].rpe : '');
@@ -1027,7 +1039,7 @@ function load(){
     else setSync(e instanceof TypeError ? 'net' : 'srv');   // TypeError = bez połączenia (fetch; navigator.onLine rozróżnia „Bez sieci”), reszta = odpowiedź z błędem
   });
 }
-/** świeże dane z serwera bez zmiany ekranu i bieżącej jednostki (najpierw wysyła kolejkę) */
+/** świeże dane z serwera bez zmiany ekranu i bieżącej jednostki (najpierw wysyła kolejkę); wynik true = serwer odpowiedział */
 function refreshData(skip){
   let t0;
   return flush().then(() => { t0 = Date.now(); return call('getData', ...dataArgs()); }).then(d => {
@@ -1038,6 +1050,7 @@ function refreshData(skip){
     useData(d); syncAt(); cur.week = w; cur.day = dd; render(); setSync(qGet().length ? 'queue' : 'ok');
     if (PLAN_OLD) { PLAN_OLD = false; toast('Trener zmienił kolejność ćwiczeń. Zapisane serie są przy swoich ćwiczeniach.'); }
     if (was) freshMark([...kSets()].filter(i => !was.has(i)));
+    return true;
   }).catch(e => { if (!/^Logowanie: /.test(String(e && e.message))) setSync(qGet().length ? 'queue' : e instanceof TypeError ? 'net' : 'srv'); });
 }
 // Samo odświeżanie (3.12.2026, docs/zmiany/2026-12-03-odswiezanie.md): „Prowadź” co 20 s, klient w trakcie treningu co 30 s,
@@ -1908,12 +1921,12 @@ function chartBars(ws, o){
 }
 /** okno „Historia”: słupki najlepszej serii w treningu (powt. / sekundy) dla ćwiczeń bez ciężaru, kolor = światło wysiłku, liczba nad słupkiem */
 function chartReps(pts, o){
-  const W = 358, H = 132, T0 = 22, B0 = 24, n = pts.length, bw = W / n, hi = Math.max(...pts.map(p => p.v)), base = H - B0;
+  const k2 = pts.some(p => p.kg), W = 358, H = k2 ? 148 : 132, T0 = 22, B0 = k2 ? 40 : 24, n = pts.length, bw = W / n, hi = Math.max(...pts.map(p => p.v)), base = H - B0;
   const Y = v => T0 + (1 - v / hi) * (base - T0 - 6), col = { L: 'g', S: 'y', W: 'r' };
   return `<svg class="chart hb" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}"><line class="grid" x1="0" x2="${W}" y1="${base}" y2="${base}"/>` +
     pts.map((p, i) => { const ww = Math.min(44, bw - 12), x = i * bw + (bw - ww) / 2, y = Y(p.v), r = Math.min(4, ww / 2, base - y), cx = (x + ww / 2).toFixed(1);
       return `<path class="hbar ${col[p.q] || ''}" d="M${x.toFixed(1)},${base} V${(y + r).toFixed(1)} Q${x.toFixed(1)},${y.toFixed(1)} ${(x + r).toFixed(1)},${y.toFixed(1)} H${(x + ww - r).toFixed(1)} Q${(x + ww).toFixed(1)},${y.toFixed(1)} ${(x + ww).toFixed(1)},${(y + r).toFixed(1)} V${base} Z"/>` +
-        `<text class="axis mid hv" x="${cx}" y="${(y - 6).toFixed(1)}">${kgTxt(p.v)}</text><text class="axis mid" x="${cx}" y="${H - 6}">${p.date ? ddmm(p.date) : esc(p.day)}</text>`; }).join('') + '</svg>';
+        `<text class="axis mid hv" x="${cx}" y="${(y - 6).toFixed(1)}">${kgTxt(p.v)}</text><text class="axis mid" x="${cx}" y="${base + 18}">${p.date ? ddmm(p.date) : esc(p.day)}</text>${p.kg ? `<text class="axis mid" x="${cx}" y="${base + 34}">${kgTxt(p.kg)} kg</text>` : ''}`; }).join('') + '</svg>';
 }
 const tableOf = (heads, rows) => `<details class="tbl"><summary>Dane w tabeli</summary><table class="reps"><thead><tr>${heads.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>` +
   rows.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('') + '</tbody></table></details>';
@@ -2834,7 +2847,8 @@ const cnTime = (n, l) => { const sl = l.set ? 's.' + l.set + ' · ' : '';
 /** przycisk filmu: jeden film = „▶ Film”, uwaga scalona z kilku serii (notesMerge) = „▶ 1”, „▶ 2”… */
 const cnFilms = n => LIVE || !n.video ? '' : n.films && n.films.length > 1
   ? `<span class="cn-fs">${n.films.map(f => `<button type="button" class="btn sm cn-fb" data-fv="${esc(f.rk)}" aria-label="Obejrzyj film serii ${esc(f.set)}">${ik('play')} ${esc(f.set)}</button>` + (f.om ? cnOm(f.rk, f.om, f.set) : '')).join('')}</span>`
-  : (n.om ? '<span class="cn-fs">' + cnOm(rkOf(n), n.om.dur) : '') + `<button type="button" class="btn sm cn-fb" data-fv="${esc(n.films && n.films[0] ? n.films[0].rk : rkOf(n))}" aria-label="Obejrzyj film: ${esc(n.title)}">${ik('play')} Film</button>` + (n.om ? '</span>' : '');
+  : cnFilm1(n, n.films && n.films[0] || { rk: rkOf(n), om: n.om ? n.om.dur : 0 });
+const cnFilm1 = (n, f) => (f.om ? '<span class="cn-fs">' + cnOm(f.rk, f.om) : '') + `<button type="button" class="btn sm cn-fb" data-fv="${esc(f.rk)}" aria-label="Obejrzyj film: ${esc(n.title)}">${ik('play')} Film</button>` + (f.om ? '</span>' : '');
 /** omówienie głosem (9.12): „🎙 Omówienie · 1:23” otwiera film i od razu odtwarza głos trenera z ruchami filmu (openFilm z om) */
 const cnOm = (rk, dur, set) => `<button type="button" class="btn sm cn-fb cn-ob" data-fv="${esc(rk)}" data-fo aria-label="Posłuchaj omówienia trenera${set ? ' do serii ' + esc(set) : ''}, ${TL.omTime(dur)}">${ik('mic')} ${set ? esc(set) : 'Omówienie'} · ${TL.omTime(dur)}</button>`;
 const cnNew = (n, isNew) => !!isNew && (n.keys || [n.key]).some(k => isNew({ key: k }));
@@ -2915,19 +2929,19 @@ function openFilm(rk, sec, om){
   box.querySelectorAll('.fv-m').forEach(b => b.onclick = () => go(+b.dataset.fs));
   box.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => { v.playbackRate = +b.dataset.rate; box.querySelectorAll('[data-rate]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); });
   mark();
-  let ready; const vReady = new Promise(r => { ready = r; });
+  let ready, noFilm; const vReady = new Promise((r, x) => { ready = r; noFilm = () => x(new Error('film')); }); vReady.catch(() => {});   // bez filmu omówienie nie rusza (fvOm mówi dlaczego)
   const omc = n.om ? fvOm(n, rk, v, st, vReady, om) : null;
   SHEET_ON_CLOSE = () => { st.stop = true; if (omc) omc.end(); v.pause(); };
   fvRys(n, v, st);
   const show = url => { if (st.stop) return; $('#fv-ld').hidden = true; v.hidden = false; v.src = url;
     v.addEventListener('loadedmetadata', ready, { once: true });
     v.addEventListener('loadedmetadata', () => { if (cur.t >= 0) go(cur.t); }, { once: true });
-    v.addEventListener('error', () => { $('#fv-ld').hidden = false; v.hidden = true; $('#fv-lt').textContent = 'Telefon nie umie odtworzyć tego pliku. Poproś trenera o film w innym formacie.'; }, { once: true }); };
+    v.addEventListener('error', () => { $('#fv-ld').hidden = false; v.hidden = true; $('#fv-lt').textContent = 'Telefon nie umie odtworzyć tego pliku. Poproś trenera o film w innym formacie.'; noFilm(); }, { once: true }); };
   if (FVC.has(rk)) return show(FVC.get(rk));
-  if (!navigator.onLine) { $('#fv-lt').textContent = 'Film jest na Dysku trenera: obejrzysz go po połączeniu z internetem.'; return; }
+  if (!navigator.onLine) { $('#fv-lt').textContent = 'Film jest na Dysku trenera: obejrzysz go po połączeniu z internetem.'; noFilm(); return; }
   fvLoad(n, st, (a, b) => { $('#fv-lt').textContent = 'Wczytuję film · ' + fvMB(a) + ' z ' + fvMB(b) + ' MB'; $('#fv-lb').style.width = Math.round(100 * a / Math.max(b, 1)) + '%'; })
     .then(url => { if (!url) return; fvKeep(rk, url); show(url); })
-    .catch(e => { if (!st.stop) { $('#fv-lt').textContent = /Filmu nie ma/.test(e.message) ? 'Filmu nie ma już na Dysku trenera.' : 'Nie udało się wczytać filmu (' + e.message + '). Spróbuj za chwilę.'; $('#fv-lb').style.width = '0'; } });
+    .catch(e => { if (!st.stop) { $('#fv-lt').textContent = /Filmu nie ma/.test(e.message) ? 'Filmu nie ma już na Dysku trenera.' : 'Nie udało się wczytać filmu (' + e.message + '). Spróbuj za chwilę.'; $('#fv-lb').style.width = '0'; noFilm(); } });
 }
 /* Omówienie filmu głosem u klienta (9.12.2026, docs/zmiany/2026-12-09-omowienie-klient.md): głos trenera z Dysku (glosPart,
  * kawałkami jak film) jest zegarem, film i rysunki idą za scenariuszem ruchów (RYS.omPlay, lib omState). Na czas odsłuchu film
@@ -2952,14 +2966,17 @@ function fvOm(n, rk, v, st, vReady, auto){
     au.play().then(() => { say('Słuchasz omówienia. Suwak przewija nagranie, film idzie za nim.'); draw(); })
       .catch(e => { if (e && e.name === 'NotAllowedError') { end(); say('Nagranie gotowe: dotknij „Posłuchaj omówienia”.'); } else { end(); say('Telefon nie umie odtworzyć tego nagrania.'); } });
     draw(); };
+  /** głos i film razem: przycisk czeka na oba, a gdy film się nie wczyta, mówi dlaczego */
   const load = () => {
-    if (au.src) return Promise.all([Promise.resolve(), vReady]);
-    if (FVC.has(ok)) { au.src = FVC.get(ok); return vReady; }
-    if (!navigator.onLine) { say('Nagranie jest na Dysku trenera: posłuchasz go po połączeniu z internetem.'); return Promise.reject(new Error('')); }
+    const url = FVC.get(ok);
+    if (!au.src && !url && !navigator.onLine) { say('Nagranie jest na Dysku trenera: posłuchasz go po połączeniu z internetem.'); return Promise.reject(new Error('')); }
     busy = true; draw();
-    return fvLoad(n, st, (a, b) => say('Wczytuję nagranie · ' + Math.round(100 * a / Math.max(b, 1)) + '%'), 'glosPart')
-      .then(url => { busy = false; if (!url) throw new Error(''); fvKeep(ok, url); au.src = url; draw(); return vReady; })
-      .catch(e => { busy = false; draw(); if (e.message && !st.stop) say(/Nagrania nie ma/.test(e.message) ? 'Nagrania nie ma już na Dysku trenera.' : 'Nie udało się wczytać nagrania (' + e.message + '). Spróbuj za chwilę.'); throw e; });
+    const voice = au.src ? Promise.resolve() : url ? Promise.resolve(url) : fvLoad(n, st, (a, b) => say('Wczytuję nagranie · ' + Math.round(100 * a / Math.max(b, 1)) + '%'), 'glosPart');
+    return voice.then(x => { if (!au.src) { if (!x) throw new Error(''); fvKeep(ok, x); au.src = x; } if (v.readyState < 1) say('Nagranie gotowe. Czekam na film…'); return vReady; })
+      .then(() => { busy = false; draw(); }, e => { busy = false; draw();
+        if (e.message && !st.stop) say(e.message === 'film' ? 'Film się nie wczytał, a omówienie idzie razem z nim. Zamknij okno i spróbuj za chwilę.'
+          : /Nagrania nie ma/.test(e.message) ? 'Nagrania nie ma już na Dysku trenera.' : 'Nie udało się wczytać nagrania (' + e.message + '). Spróbuj za chwilę.');
+        throw e; });
   };
   au.onended = () => { end(); say('Koniec omówienia. Możesz posłuchać jeszcze raz.'); };
   au.onpause = au.onplay = draw;
@@ -3042,7 +3059,7 @@ function renderTrener(){
   // archiwum (5.12.2026): przeczytane z odpowiedzią albo starsze niż 2 tyg. (lib noteArch) w zwiniętej karcie na dole;
   // uwaga scalona z serii 1–3 (notesMerge) idzie do archiwum w całości
   const arch = new Set();
-  notesByWeek(all, dates).forEach(w => w.units.forEach(u => notesMerge(u.notes).forEach(m => { if (noteArch(m, cnNew(m, isNew), today)) (m.keys || [m.key]).forEach(k => arch.add(k)); })));
+  notesByWeek(all, dates).forEach(w => w.units.forEach(u => notesMerge(u.notes).forEach(m => { if (noteArch(Object.assign({}, m, { date: u.date || m.date }), cnNew(m, isNew), today)) (m.keys || [m.key]).forEach(k => arch.add(k)); })));
   const weeks = notesByWeek(all.filter(n => !arch.has(n.key)), dates), old = notesByWeek(all.filter(n => arch.has(n.key)), dates);
   const mN = ws => ws.reduce((s, w) => s + w.units.reduce((a, u) => a + notesMerge(u.notes).length, 0), 0);   // uwaga do serii 1–3 liczy się raz
   const fresh = weeks.reduce((s, w) => s + w.units.reduce((a, u) => a + notesMerge(u.notes).filter(n => cnNew(n, isNew)).length, 0), 0);
@@ -3661,9 +3678,9 @@ function openHist(ex){
       <small>${u.runs.map(r => kgT(r.kg) + ' × ' + r.reps.map(esc).join(' · ')).join(' &nbsp; ')}${unit ? ' ' + unit : ''}</small></div>
       ${u.top ? `<b>${kgT(u.top.kg)}${typeof u.top.kg === 'number' ? ' kg' : ''} × ${esc(u.top.reps)}${unit ? ' ' + unit : ''}<br><i>${esc(effTxt(ex, u.top))}</i></b>` : '<b>–</b>'}</div>`).join('');
   // bez ciężaru (BW, guma) i na czas: słupki najlepszej serii; wszystko równe = jedno zdanie zamiast płaskich słupków
-  const hb = ser.length > 1 ? null : histBars(hist), uW = unit === 's' ? 'sek.' : unit === 'm' ? 'm' : 'powt.', light = q => EFF[q] ? (SIMPLE ? EFF[q].label.toLowerCase() : effTxt(ex, { rpe: EFF[q].rpe })) : '';
-  const bars = !hb ? '' : hb.same ? `<p class="hsame">Bez zmian: ${kgTxt(hb.max)} ${uW} w każdym z ${hb.pts.length} ${plural(hb.pts.length, 'treningu', 'treningów', 'treningów')}${hb.pts.every(p => p.q === hb.pts[0].q) && hb.pts[0].q ? ' · zawsze ' + light(hb.pts[0].q) : ''}.</p>`
-    : `<div><div class="dn-s">Najlepsza seria (${uW})</div>${chartReps(hb.pts, { label: 'Najlepsza seria, ' + uW + ': ' + ex.name })}
+  const hb = ser.length > 1 ? null : histBars(hist, unit), uW = hb && hb.by === 'kg' ? 'kg' : unit === 's' ? 'sek.' : unit === 'm' ? 'm' : unit === 'min' ? 'min' : 'powt.', light = q => EFF[q] ? (SIMPLE ? EFF[q].label.toLowerCase() : effTxt(ex, { rpe: EFF[q].rpe })) : '';
+  const bars = !hb ? '' : hb.same ? `<p class="hsame">Bez zmian: ${hb.kg ? kgTxt(hb.kg) + ' kg × ' : ''}${kgTxt(hb.max)} ${uW} w każdym z ${hb.pts.length} ${plural(hb.pts.length, 'treningu', 'treningów', 'treningów')}${hb.pts.every(p => p.q === hb.pts[0].q) && hb.pts[0].q ? ' · zawsze ' + light(hb.pts[0].q) : ''}.</p>`
+    : `<div><div class="dn-s">Najlepsza seria (${uW}${hb.by === 'kg' ? ', zawsze ' + kgTxt(hb.reps) + ' ' + unit : ''})</div>${chartReps(hb.pts, { label: 'Najlepsza seria, ' + uW + ': ' + ex.name })}
       <p class="sub hkey"><i class="key g"></i> lekko <i class="key y"></i> średnio <i class="key r"></i> ciężko <i class="key"></i> bez oceny</p></div>`;
   openSheet(`<h2 id="sheet-t" data-free>Historia</h2><p class="sub">${esc(ex.name)} · ${hist.length === 1 ? 'ostatni trening' : 'ostatnie ' + hist.length + ' ' + plural(hist.length, 'trening', 'treningi', 'treningów')}</p>
     ${bars}${ser.length > 1 ? `<div><div class="dn-s">${oly ? 'Najlepsze zaliczone (kg)' : SIMPLE ? 'Najcięższa seria (kg)' : 'Siła (e1RM, kg)'}</div>${chartLine(ser, { unit: 'kg', label: (oly || SIMPLE ? 'Najcięższy ciężar, kg: ' : 'e1RM: ') + ex.name })}
@@ -3739,7 +3756,7 @@ function resetUnit(){
   Object.keys(LOGS).forEach(k => { const p = k.split('|'); if (p[1] === w && p[2] === d) delete LOGS[k]; });
   es.forEach(e => send('deleteSet', { week: cur.week, day: cur.day, order: e.order, set: e.set }).catch(() => {}));
   const m = tGet(); delete m[skey()]; delete m['r|' + skey()]; tSet(m);
-  stopRest(); wake(false);
+  stopRest(); emEnd(); wake(false);
   renderTrening(); window.scrollTo(0, 0);
   toast('Trening wyczyszczony. Możesz zacząć od nowa.');
 }
@@ -4679,7 +4696,7 @@ function placeStep(o){
   at.nextElementSibling.querySelectorAll('[data-d]').forEach(b => b.onclick = () => bump(o, +b.dataset.d));
   at.nextElementSibling.querySelector('.skb').onclick = () => openStep(ex);
 }
-const unitEx = o => PLAN.find(x => x.week === cur.week && x.day === cur.day && x.order === +o);
+const unitEx = o => curExs().find(x => x.order === +o);   // z naniesioną zamianą i skróceniem, jak na karcie
 function bump(o, d){
   const row = workRows(o).find(r => !r.dataset.st); if (!row) return;
   const i = row.querySelector('.kg'), v = stepKg(num(fv(i)), d);
@@ -4821,9 +4838,9 @@ function fxDraw(){
   if (FXU !== u || FXI === null) { FXU = u; FXI = sessDone(cur.week, cur.day) ? 0 : focusStart(steps, done); }
   FXI = Math.max(0, Math.min(FXI, steps.length));
   const st = steps[FXI], show = st ? st.orders : [], pos = o => exs.findIndex(ex => ex.order === o) + 1;
-  // „Trener skomentował” (notesCard): na pierwszym kroku i na kroku, na którym klient wszedł, dopóki sam nie przejdzie dalej (FXM)
+  // „Trener skomentował” (notesCard), „Trener pominął…” i „Trening z trenerem” (.ledro): na pierwszym kroku i na kroku, na którym klient wszedł, dopóki sam nie przejdzie dalej (FXM)
   [...$('#main').children].forEach(e => {
-    const keep = e === bar || e.id === 'fx-nav' || e.id === 'unote' && FXI === 0 || e.matches('.cnote') && (FXI === 0 || !FXM) || (st ? e.matches('.card[data-card]') && show.includes(+e.dataset.card) || e.matches('.grp') && e.dataset.grp === st.grp
+    const keep = e === bar || e.id === 'fx-nav' || e.id === 'unote' && FXI === 0 || e.matches('.cnote, .ledro') && (FXI === 0 || !FXM) || (st ? e.matches('.card[data-card]') && show.includes(+e.dataset.card) || e.matches('.grp') && e.dataset.grp === st.grp
       : e.matches('.card.sess, .own-add, .ed-rm'));
     e.classList.toggle('fx-off', !keep);
   });
@@ -5242,7 +5259,7 @@ function bind(exs, s0){
   if (pk) pk.onclick = () => { PKG_ON = !PKG_ON; const h = pk.onclick; $('#pk-on').outerHTML = pkgLiveBox(curSess()); $('#pk-on').onclick = h; };
   $('#saveSess').onclick = () => {
     if (endWarn()) return;
-    stopRest(); wake(false);
+    stopRest(); emEnd(); wake(false);
     const s = curSess(), k = skey();
     const pains = {};
     document.querySelectorAll('.pl.on').forEach(c => {
@@ -5378,6 +5395,7 @@ async function vqMarks(){
   if (VQ_NOW) setSync('film ' + Math.round(100 * VQ_NOW.f) + '%' + (wait > 1 ? ' · w kolejce ' + wait : ''));
   else if (wait) setSync('filmy w kolejce: ' + wait + (navigator.onLine === false ? ' (brak sieci)' : ''));
   else if (bad) setSync('film niewysłany – otwórz kamerę przy serii');
+  else if (/^film/.test(SYNC_ST)) setSync(qGet().length ? 'queue' : offNet() ? 'net' : 'ok');   // ostatni film wysłany: koniec napisu „film 100%”
 }
 async function vqWake(on){
   try {

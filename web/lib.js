@@ -1496,13 +1496,20 @@
    * robi [{date, day, v, q}] od najstarszej: v = powt. (sekundy, metry) najlepszej zaliczonej serii, q = światło (L.lightOf).
    * Ćwiczenie z ciężarem (top.kg > 0 w którejś jednostce) = null, bo ma linię siły. Mniej niż 2 jednostki z liczbą = null.
    * same: true, gdy wszystkie v równe (okno pokazuje wtedy jedno zdanie zamiast słupków).
+   * unit ('s' | 'm' | 'min', 26.12.2026): ćwiczenie na czas / dystans może mieć ciężar (Farmer Carry 60 kg × 20 m), bo nie ma linii siły.
+   * Równy czas / dystans i różny ciężar = słupki kg (by: 'kg', reps = ten dystans); różny dystans = słupki dystansu z kg pod datą (pts[].kg).
    */
-  L.histBars = hist => {
-    const h = (hist || []).filter(u => u.top);
-    if (h.some(u => typeof u.top.kg === 'number' && u.top.kg > 0)) return null;
-    const pts = h.map(u => ({ date: u.date, day: u.day, v: nf(u.top.reps), q: L.lightOf(u.top.rpe) })).filter(p => p.v > 0).reverse();
+  L.histBars = (hist, unit) => {
+    const h = (hist || []).filter(u => u.top), kgOf = u => typeof u.top.kg === 'number' && u.top.kg > 0 ? u.top.kg : 0;
+    if (!unit && h.some(kgOf)) return null;
+    let pts = h.map(u => Object.assign({ date: u.date, day: u.day, v: nf(u.top.reps), q: L.lightOf(u.top.rpe) }, kgOf(u) ? { kg: kgOf(u) } : {})).filter(p => p.v > 0).reverse();
     if (pts.length < 2) return null;
-    return { pts, same: pts.every(p => p.v === pts[0].v), max: Math.max(...pts.map(p => p.v)) };
+    const eq = f => pts.every(p => f(p) === f(pts[0])), sameV = eq(p => p.v), sameKg = eq(p => p.kg), reps = pts[0].v;
+    if (sameV && !sameKg && pts.every(p => p.kg)) {
+      pts = pts.map(p => ({ date: p.date, day: p.day, v: p.kg, q: p.q }));
+      return { pts, same: false, max: Math.max(...pts.map(p => p.v)), by: 'kg', reps };
+    }
+    return Object.assign({ pts, same: sameV && sameKg, max: Math.max(...pts.map(p => p.v)) }, sameKg && pts[0].kg ? { kg: pts[0].kg } : {});
   };
   /* ---------- postęp: siła, objętość, obciążenie (cała historia z Logu) ---------- */
   const mondayOf = d => L.addDays(d, -((new Date(utc(d)).getUTCDay() + 6) % 7));

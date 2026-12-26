@@ -1917,6 +1917,12 @@ test('histBars: słupki do okna „Historia” dla ćwiczeń bez ciężaru i na 
   assert.equal(L.histBars([U('2026-11-28', 100, 5, 8), U('2026-11-21', 'BW', 8, 7)]), null);   // z ciężarem: linia siły
   assert.equal(L.histBars([U('2026-11-28', 'BW', 8, 7), { date: '2026-11-21', day: 'T1', top: null }]), null);   // jeden punkt = bez wykresu
   assert.equal(L.histBars([]), null);
+  // na czas / dystans z ciężarem (26.12): równy dystans = słupki kg, różny = słupki dystansu z kg, wszystko równe = zdanie
+  const kgs = L.histBars([U('2026-11-28', 70, 20, 8), U('2026-11-21', 60, 20, 7)], 'm');
+  assert.deepEqual([kgs.by, kgs.reps, kgs.max, kgs.same, kgs.pts.map(p => p.v)], ['kg', 20, 70, false, [60, 70]]);
+  const ms = L.histBars([U('2026-11-28', 60, 30, 8), U('2026-11-21', 70, 20, 7)], 'm');
+  assert.deepEqual([ms.by, ms.same, ms.pts.map(p => [p.v, p.kg])], [undefined, false, [[20, 70], [30, 60]]]);
+  const eq = L.histBars([U('2026-11-28', 60, 20, 8), U('2026-11-21', 60, 20, 7)], 'm'); assert.deepEqual([eq.same, eq.kg, eq.max], [true, 60, 20]);
 });
 
 // --- talerz z jednego dotknięcia i koniec toru (15.12.2026) ---
