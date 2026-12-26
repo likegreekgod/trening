@@ -272,6 +272,8 @@ function blockNotes_(rows, clientId) {
 function logSet(key, s) {
   const client = mustClient_(key);
   if (!filmLink_(s.video)) throw new Error('Zły link do filmu.');
+  const nr = planNr_(unitPlan_(client.id, s), s), moved = String(nr) !== String(s.order);
+  if (moved) s = Object.assign({}, s, { order: nr });                          // trener przestawił ćwiczenia, telefon miał stary plan
   const who = ledSet_(client.id, s);   // trening z trenerem: klient dopisuje swoje serie, serii trenera nie zmienia
   const id = [client.id, s.week, s.day, s.order, s.set].join('|');
   const tmp = logTempo_(s.tempo), sd = sidesNorm_(s.sides);
@@ -279,7 +281,26 @@ function logSet(key, s) {
   upsert_('Log', LOG_HEADERS, id, [id, new Date(), client.id, s.week, s.day, s.date || today_(), s.order, s.name,
     s.set, s.kg, s.reps, s.rpe, s.vbt, s.done ? 'TAK' : '', s.video || '', s.note || '', s.typ || '']
     .concat(logV2_(s)), Object.keys(extra).length ? extra : null);   // tempo serii (wyjątek od planu) na końcu wiersza, bez ruszania komentarzy trenera
-  return { ok: true, id: id };
+  return moved ? { ok: true, id: id, moved: nr } : { ok: true, id: id };
+}
+
+/**
+ * Czysta: numer ćwiczenia, do którego należy seria z telefonu (25.12.2026). Numery w niezaczętej jednostce zmieniają się, gdy trener
+ * przestawia ćwiczenia, a telefon może mieć jeszcze stary plan: wtedy „nr 1” to już inne ćwiczenie. Zgadza się nazwa pod tym numerem
+ * (przy zamianie nazwa oryginału) = bez zmian; ta nazwa stoi w jednostce dokładnie raz pod innym numerem = tamten numer;
+ * brak albo kilka takich samych (np. ćwiczenie dostało nową nazwę) = numer z telefonu, żeby seria nigdy nie przepadła.
+ * rows = wiersze Planu tej jednostki {nr, cwiczenie, zrodlo}, s = {order, name, swap}.
+ */
+function planNr_(rows, s) {
+  const nm = x => emomName_(x).toLowerCase(), m = /^(.+?) → /.exec(String(s.swap || '')), want = nm(m ? m[1] : s.name);
+  if (!want || rows.some(r => Number(r.nr) === Number(s.order) && nm(r.cwiczenie) === want)) return s.order;
+  const hit = rows.filter(r => !removed_(r) && nm(r.cwiczenie) === want);
+  return hit.length === 1 ? Number(hit[0].nr) : s.order;
+}
+/** wiersze Planu jednej jednostki klienta, tylko kolumny potrzebne do planNr_ (zapis serii ma zostać szybki) */
+function unitPlan_(clientId, s) {
+  return pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'nr', 'cwiczenie', 'zrodlo'])
+    .filter(r => String(r.klient).toLowerCase() === clientId && String(r.tydzien) === String(s.week) && String(r.jednostka) === String(s.day));
 }
 
 /** Kolumny Log v2 (ocena boju, VBT z filmu, ścieżka, zamiana). Brak pól (stara aplikacja) = puste. */
@@ -814,6 +835,7 @@ function uploadStatus(key, url, total) {
 function logVideo(key, v) {
   const client = mustClient_(key);
   if (!v.link || !filmLink_(v.link)) throw new Error('Zły link do filmu.');
+  v = Object.assign({}, v, { order: planNr_(unitPlan_(client.id, v), v) });    // film wysyła się długo: numer mógł się w tym czasie zmienić
   const id = [client.id, v.week, v.day, v.order, v.set].join('|');
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);

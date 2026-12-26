@@ -235,7 +235,7 @@ function agSet_(s, d, o) {
   const old = o && o.old || {}, keep = k => old[k] === undefined || old[k] === null ? '' : old[k];
   const typ = /^D/.test(se) ? (L.typ ? 'DROP+FAIL' : 'DROP') : L.typ;
   return { set: { week: week, day: day, order: nr, set: /^\d+$/.test(se) ? Number(se) : se, date: o && o.today, name: keep('zamiana') ? keep('cwiczenie') : ex.name,
-    kg: kg, reps: reps, rpe: /^R/.test(se) ? '' : L.rpe, done: !L.typ, typ: typ, vbt: keep('vbt_ms'), video: keep('film_link'), note: keep('uwagi'),
+    kg: kg, reps: reps, rpe: /^R/.test(se) ? '' : L.rpe, done: true, typ: typ, vbt: keep('vbt_ms'), video: keep('film_link'), note: keep('uwagi'),
     ocena: keep('ocena'), vbtPeak: keep('vbt_peak'), height: keep('wysokosc_cm'), path: keep('sciezka'), swap: keep('zamiana') },
     ponad: typeof ex.kg === 'number' && kg !== '' && kg > ex.kg, rpeMax: ex.rpe };
 }
@@ -635,7 +635,7 @@ function agWrite_(fn, x, a, lim, dry) {
     try { const res = ownRows_(c.id, r.unit, tableOf_('Plan'), false); if (res.error) return { error: res.error }; ownWrite_(c.id, r.unit.week, r.unit.day, res.rows); }
     finally { lock.releaseLock(); }
     r.exercises.forEach((e, i) => e.sets.forEach((s, j) => logSet(c.key, { week: r.unit.week, day: r.unit.day, order: i + 1, set: j + 1, date: r.unit.date, name: e.name,
-      kg: s.kg, reps: s.reps, rpe: s.rpe, done: !s.typ, typ: s.typ })));
+      kg: s.kg, reps: s.reps, rpe: s.rpe, done: true, typ: s.typ })));
     logSession(c.key, r.session);
     cellSet_('Sesje', SES_HEADERS, [c.id, r.unit.week, r.unit.day].join('|'), 'prowadzil', 'agent');
     return { zapisano: { tydzien: r.unit.week, jednostka: r.unit.day, data: r.unit.date }, serie: r.exercises.reduce((n, e) => n + e.sets.length, 0) };

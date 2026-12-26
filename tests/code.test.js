@@ -2644,6 +2644,7 @@ test('agent: zapis serii (limity serii, stare pola zostają)', () => {
   assert.equal(S({ seria: 'r1', swiatlo: 'czerwone' }).set.rpe, '');             // rozgrzewka bez oceny
   assert.equal(S({ kg: 110 }).ponad, true);
   assert.equal(S({ swiatlo: 'nieudana' }).set.typ, 'FAIL');
+  assert.equal(S({ swiatlo: 'nieudana' }).set.done, true);                       // jak w aplikacji: nieudana jest odhaczona, inaczej podsumowanie jej nie liczy
   r = S({}, { film_link: 'https://x', uwagi: 'kolano ok', zamiana: 'Przysiad → Przysiad przedni | sprzęt', cwiczenie: 'Przysiad przedni' });
   assert.equal(r.set.video, 'https://x'); assert.equal(r.set.note, 'kolano ok'); assert.equal(r.set.name, 'Przysiad przedni');
   assert.match(S({ nr: 9 }).error, /Nie ma takiego/);

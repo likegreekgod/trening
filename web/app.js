@@ -81,7 +81,7 @@ function qSet(q){ try { localStorage.setItem(QK, JSON.stringify(q)); } catch(e){
 /* wysłane od ostatniego getData (2.12, docs/zmiany/2026-12-02-serie-po-odswiezeniu.md): serie zapisane z siecią są tylko w pamięci strony,
    a kopia `d_` pochodzi z ostatniego getData; bez tej listy odświeżenie strony bez sieci pokazywało je jako niezrobione.
    useData nakłada ją na dane jak kolejkę; świeże getData zostawia tylko zapisy nowsze niż jego wysłanie */
-const QSK = 'qs_' + KEY, QS_FNS = ['logSet', 'deleteSet', 'logNote'], QS_MAX = 400;
+const QSK = 'qs_' + KEY, QS_FNS = ['logSet', 'deleteSet', 'logNote', 'logSession'], QS_MAX = 400;
 function qsGet(){ try { return JSON.parse(localStorage.getItem(QSK) || '[]'); } catch(e){ return []; } }
 function qsSet(q){ try { q.length ? localStorage.setItem(QSK, JSON.stringify(q.slice(-QS_MAX))) : localStorage.removeItem(QSK); } catch(e){} }
 function qsAdd(fn, payload, t){ if (QS_FNS.indexOf(fn) >= 0) { const q = qsGet(); q.push({ fn, payload, t: t || Date.now() }); qsSet(q); } }
@@ -157,6 +157,10 @@ const qId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const qStop = e => isNet(e) || /^Logowanie: /.test(String(e && e.message || e));   // bez sieci / bez logowania: dalsze pozycje też nie przejdą
 function qPush(fn, payload){ const q = qGet(), it = { id: qId(), fn, payload, t: Date.now() }; q.push(it); qSet(q); return it; }
 function qWait(id, ok, v){ const w = QW[id]; if (!w) return; delete QW[id]; ok ? w.res(v) : w.rej(v); }
+/* Trener zmienił kolejność ćwiczeń, a telefon miał jeszcze stary plan: serwer zapisał serię przy właściwym ćwiczeniu (logSet → moved, planNr_).
+   PLAN_OLD = pobierz nowy plan przy najbliższej bezczynności (arGo), do tego czasu kolejne serie też trafiają po nazwie. */
+let PLAN_OLD = false;
+function movedTo(payload, r){ if (!r || !r.moved) return payload; PLAN_OLD = true; return Object.assign({}, payload, { order: r.moved }); }
 function send(fn, payload){
   setSync('save');
   if (qGet().length) {                                            // starsze zapisy czekają: ten idzie za nimi
@@ -164,7 +168,7 @@ function send(fn, payload){
     flush(true); return pr;
   }
   const t = Date.now();
-  return call(fn, payload).then(r => { qsAdd(fn, payload, t); setSync(qGet().length ? 'queue' : 'ok'); return r; })
+  return call(fn, payload).then(r => { qsAdd(fn, movedTo(payload, r), t); setSync(qGet().length ? 'queue' : 'ok'); return r; })
     .catch(err => { qPush(fn, payload); setSync('queue');
       if (!isNet(err)) reportErr('zapis', fn + ': ' + err.message); throw err; });
 }
@@ -192,7 +196,7 @@ async function qPass(skipBad){
       if (qStop(e)) return;                                       // kolejność zostaje: nic dalej nie idzie przed tą pozycją
       QBAD.add(it.id); qWait(it.id, false, e); continue;          // serwer odrzucił: zostaje w kolejce (zgłoszenie po dobie niżej), reszta idzie dalej
     }
-    qSet(qGet().filter(x => x.id !== it.id)); qsAdd(it.fn, it.payload, it.t); QBAD.delete(it.id); qWait(it.id, true, r);
+    qSet(qGet().filter(x => x.id !== it.id)); qsAdd(it.fn, movedTo(it.payload, r), it.t); QBAD.delete(it.id); qWait(it.id, true, r);
   }
 }
 function qAfter(){
@@ -961,7 +965,8 @@ function useData(d){
   // lokalne zapisy nadpisują dane z serwera: najpierw wysłane po ostatnim getData (kopia `d_` ich nie ma), potem niewysłane z kolejki
   qsGet().concat(qGet()).forEach(it => {
     const p = it.payload;
-    if (it.fn === 'logSet') { const id = ['local', p.week, p.day, p.order, p.set].join('|'); LOGS[id] = { id, kg: p.kg, powt: p.reps, rpe: p.rpe, vbt_ms: p.vbt, wykonane: p.done ? 'TAK' : '', film_link: p.video, typ: p.typ, ocena: p.ocena || '', zamiana: p.swap || '', vbt_peak: p.vbtPeak, wysokosc_cm: p.height, sciezka: p.path, uwagi: p.note || '', tempo: p.tempo === undefined ? undefined : p.tempo, strony: p.sides }; }
+    if (it.fn === 'logSet') { const id = ['local', p.week, p.day, p.order, p.set].join('|'); LOGS[id] = localLog(p, id, it.t); }
+    if (it.fn === 'logSession') { const id = ['local', p.week, p.day].join('|'); SESS[id] = localSess(p, id); }
     if (it.fn === 'deleteSet') { const id = ['local', p.week, p.day, p.order, p.set].join('|'); LOGS[id] = { id, deleted: true }; }   // usunięte bez sieci (np. cofnięte pominięcie)
     if (it.fn === 'logNote') Object.keys(LOGS).forEach(k => { const q = k.split('|'); if (q[1] === String(p.week) && q[2] === String(p.day) && q[3] === String(p.order) && !/SKIP/.test(LOGS[k].typ || '')) LOGS[k].uwagi = p.note; });
     if (it.fn === 'przesunJednostke') applyMoves(p, false);
@@ -977,6 +982,17 @@ function useData(d){
     if (it.fn === 'replyNote') applyReply(p, false);                          // odpowiedź na komentarz trenera czekająca w kolejce
     if (it.fn === 'liveNote') LN[[p.week, p.day, p.order].join('|')] = { text: p.text, pub: !!p.pub };   // notatka trenera czekająca w kolejce
   });
+}
+/** zapis serii (payload logSet) jako wiersz Logu w telefonie; te same pola oddaje potem getData (test „useData” w arkusz.test.js) */
+function localLog(p, id, t){
+  const row = { id, tydzien: p.week, jednostka: p.day, data: p.date, nr_cw: p.order, cwiczenie: p.name, seria: p.set, kg: p.kg, powt: p.reps, rpe: p.rpe, vbt_ms: p.vbt, wykonane: p.done ? 'TAK' : '',
+    film_link: p.video, uwagi: p.note || '', typ: p.typ, ocena: p.ocena || '', vbt_peak: p.vbtPeak, wysokosc_cm: p.height, sciezka: p.path, zamiana: p.swap || '', tempo: p.tempo, strony: p.sides };
+  return Object.assign(row, { zapisano: new Date(t || Date.now()).toISOString() });
+}
+/** podsumowanie treningu (payload logSession) jako wiersz Sesji w telefonie */
+function localSess(p, id){
+  return { id, tydzien: p.week, jednostka: p.day, data: p.date, bol_kolano: p.knee, bol_bark: p.shoulder, samopoczucie: p.feel, czas_min: p.minutes, uwagi: p.note,
+    start: p.start, koniec: p.end, bol: p.pain, bol_max: p.painMax, rpe_sesji: p.rpeSession };
 }
 /** nowe daty jednostek w planie (lokalnie; serwer dostaje je przez send/kolejkę); save = zapis w pamięci telefonu */
 function applyMoves(moves, save){
@@ -1020,6 +1036,7 @@ function refreshData(skip){
     const w = cur.week, dd = cur.day;
     const was = LIVE ? kSets() : null;
     useData(d); syncAt(); cur.week = w; cur.day = dd; render(); setSync(qGet().length ? 'queue' : 'ok');
+    if (PLAN_OLD) { PLAN_OLD = false; toast('Trener zmienił kolejność ćwiczeń. Zapisane serie są przy swoich ćwiczeniach.'); }
     if (was) freshMark([...kSets()].filter(i => !was.has(i)));
   }).catch(e => { if (!/^Logowanie: /.test(String(e && e.message))) setSync(qGet().length ? 'queue' : e instanceof TypeError ? 'net' : 'srv'); });
 }
@@ -1054,7 +1071,7 @@ function arGo(){
   refreshData(() => { AR_RUN = false; const w = arBusy(); AR_RUN = true; return !!w; }).then(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }).finally(() => { AR_RUN = false; });
 }
 const AR_OFF = (() => { try { return localStorage.getItem('ar_off') === '1'; } catch (e) { return false; } })();   // tylko testy UI: atrapa API nie pamięta zapisów, więc odświeżanie cofałoby stare scenariusze
-if (!AR_OFF) setInterval(() => { if (arOn() && Date.now() - AR_AT >= (LIVE ? AR_LIVE : AR_CLIENT)) arGo(); }, 5000);
+if (!AR_OFF) setInterval(() => { if (PLAN_OLD || arOn() && Date.now() - AR_AT >= (LIVE ? AR_LIVE : AR_CLIENT)) arGo(); }, 5000);
 document.addEventListener('visibilitychange', () => { if (!AR_OFF && document.visibilityState === 'visible' && Date.now() - AR_AT > 5000) { AR_TOUCH = 0; arGo(); } });
 /** brak klucza (np. iOS: aplikacja z ekranu głównego ma osobną pamięć i startuje bez ?k=) → wklejenie linku albo kodu */
 function askKey(){
@@ -1160,8 +1177,8 @@ function renderHome(h){
       <div class="dz-b">${calOk(n) ? `<button type="button" class="dz-l" id="dz-cal">${CAL_ADD_SVG} Dodaj do kalendarza</button>` : '<span></span>'}<button type="button" class="btn${d ? '' : ' p'}" id="dz-next">${d ? 'Podgląd' : 'Otwórz'}</button></div></section>`;
   } else x += '<section class="dz"><div class="td-e">Dalej</div><p class="td-s">Następnego treningu jeszcze nie ma w planie. Trener doda go wkrótce.</p></section>';
   x += '<div id="nw-slot"></div>';
-  const w = weekSummary(mondayOf(today), { units: ul, plan: PLAN, sets: [], sessions: (DATA && DATA.sessions) || [], dates: unitDays() });
-  const st = monthSummary(today.slice(0, 7), { units: ul, sessions: (DATA && DATA.sessions) || [], sets: [], dates: unitDays(), today }).streak.now;
+  const w = weekSummary(mondayOf(today), { units: ul, plan: PLAN, sets: [], sessions: dSess(), dates: unitDays() });
+  const st = monthSummary(today.slice(0, 7), { units: ul, sessions: dSess(), sets: [], dates: unitDays(), today }).streak.now;
   if (w.units.plan) x += `<section class="dz" aria-label="Ten tydzień"><div class="td-e">Ten tydzień</div>
     <div class="td-s"><b>${w.units.done} z ${w.units.plan}</b> ${plural(w.units.plan, 'trening', 'treningi', 'treningów')} z planu${st > 1 ? ` · passa <b>${st} tyg.</b> z rzędu` : ''}</div>
     <div class="td-pb" role="progressbar" aria-label="Treningi z planu w tym tygodniu" aria-valuemin="0" aria-valuemax="${w.units.plan}" aria-valuenow="${w.units.done}"><i style="width:${Math.round(100 * w.units.done / w.units.plan)}%"></i></div></section>`;
@@ -1464,7 +1481,7 @@ function lastTraining(){
   let best = null;
   const put = (at, w, d) => { const t = Date.parse(at); if (!(t > 0) || t > Date.now() || (+w === cur.week && String(d) === String(cur.day))) return; if (!best || t > best.at) best = { at: t, week: +w, d: String(d) }; };
   Object.values(SESS).forEach(x => { const id = String(x.id).split('|'); put(x.start, id[id.length - 2], id[id.length - 1]); });
-  ((DATA && DATA.logs) || []).forEach(l => { if (String(l.wykonane).toUpperCase() === 'TAK' && /^\d+$/.test(String(l.seria))) put(l.zapisano, l.tydzien, l.jednostka); });
+  dLogs().forEach(l => { if (String(l.wykonane).toUpperCase() === 'TAK' && /^\d+$/.test(String(l.seria))) put(l.zapisano, l.tydzien, l.jednostka); });
   return best ? Object.assign(best, { day: localDate(new Date(best.at)) }) : null;
 }
 const partsA = (w, d) => [...new Set(PLAN.filter(r => r.week === +w && r.day === d && String(r.prio).toUpperCase() === 'A').flatMap(r => r.parts || []))];
@@ -1904,12 +1921,12 @@ const TIP0 = 'Dotknij wykresu, żeby zobaczyć wartość.';
 /** faktyczny dzień jednostki z Sesje.start: {tydzień|jednostka → RRRR-MM-DD} */
 function unitDays(){
   const dates = {};
-  ((DATA && DATA.sessions) || []).forEach(s => { if (/T/.test(String(s.start || ''))) dates[s.tydzien + '|' + s.jednostka] = localDate(new Date(s.start)); });
+  dSess().forEach(s => { if (/T/.test(String(s.start || ''))) dates[s.tydzien + '|' + s.jednostka] = localDate(new Date(s.start)); });
   return dates;
 }
 /** Postęp → Tydzień: wykonanie, rekordy, odczucia, pominięte, komentarze trenera; tydzień kalendarzowy z ◀ ▶ */
 function weekCards(sets, dates, today){
-  const now = mondayOf(today), list = unitList(), sum = m => weekSummary(m, { units: list, plan: PLAN, sets, sessions: (DATA && DATA.sessions) || [], ready: readyRows(), logs: vLogs(), notes: cnAll(), dates });
+  const now = mondayOf(today), list = unitList(), sum = m => weekSummary(m, { units: list, plan: PLAN, sets, sessions: dSess(), ready: readyRows(), logs: vLogs(), notes: cnAll(), dates });
   let mon = PWK || now, w = sum(mon), prev = false;
   if (!PWK && PWA && w.empty) { const p = sum(addDays(now, -7)); if (!p.empty) { mon = addDays(now, -7); w = p; prev = true; } }   // pusty bieżący tydzień (np. poniedziałek rano): pokaż poprzedni
   PWS = mon; const t = wkTitle(mon, list);
@@ -1956,7 +1973,7 @@ const MON_S = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'p
 const MO_KIND = { plan: 'z planu', own: 'własny', led: 'z trenerem', imp: 'z innej aplikacji' }, MO_KINDS = { plan: 'Z planu', own: 'Własne', led: 'Z trenerem', imp: 'Z innej aplikacji' };
 const minTxt = m => { const h = Math.floor(m / 60), r = Math.round(m % 60); return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; };
 function monthCards(sets, dates, today){
-  const now = today.slice(0, 7), mo = PMO || now, M = monthSummary(mo, { units: unitList(), sessions: (DATA && DATA.sessions) || [], sets, dates, today });
+  const now = today.slice(0, 7), mo = PMO || now, M = monthSummary(mo, { units: unitList(), sessions: dSess(), sets, dates, today });
   const mi = +mo.slice(5, 7) - 1, name = MON_N[mi], pn = MON_N[+M.prev.month.slice(5, 7) - 1];
   const nav = `<section class="wk" aria-label="Miesiąc ${name} ${mo.slice(0, 4)}"><div class="wk-h"><button type="button" class="wk-a" data-pm="-1" aria-label="Poprzedni miesiąc" ${M.firstEver && M.first <= M.firstEver ? 'disabled' : ''}>${ik('prev')}</button>
       <div class="wk-t"><b class="mo-n">${name} ${mo.slice(0, 4)}</b><small>${M.n ? M.n + ' ' + plural(M.n, 'trening', 'treningi', 'treningów') : 'bez treningów'}</small></div>
@@ -1996,7 +2013,7 @@ function monthCards(sets, dates, today){
   const kv = (k, v, sm) => `<div class="kv"><span>${k}${sm ? `<small> · ${sm}</small>` : ''}</span><b>${v}</b></div>`;
   const recs = M.records.length ? `<section class="card"><div class="cn">Rekordy miesiąca · ${M.records.length}</div>
     ${M.records.map(r => kv('<i class="key pr"></i> ' + esc(r.name), SIMPLE ? setTxt(r) : kgTxt(r.v) + ' kg', SIMPLE ? ddmm(r.date) : (r.oly ? 'zaliczone' : 'e1RM') + ', +' + kgTxt(r.delta) + ' kg')).join('')}</section>` : '';
-  const bd = badges({ units: unitList(), sessions: (DATA && DATA.sessions) || [], sets, today });
+  const bd = badges({ units: unitList(), sessions: dSess(), sets, today });
   const got = bd.filter(b => b.got).sort((a, b) => b.got.localeCompare(a.got) || b.goal - a.goal), next = bd.filter(b => !b.got);
   const topK = {}; got.forEach(b => { const k = b.cat === 'kg' ? b.id : b.cat; if (!topK[k] || b.goal > topK[k].goal) topK[k] = b; });
   const top = got.filter(b => topK[b.cat === 'kg' ? b.id : b.cat] === b);   // najwyższa zdobyta w kategorii (kg: na ćwiczenie)
@@ -2016,13 +2033,13 @@ function monthBind(today){
   });
   document.querySelectorAll('#postep [data-md]').forEach(b => b.onclick = e => { e.stopPropagation(); PMD = PMD === b.dataset.md ? null : b.dataset.md; renderPostep(); });
   document.querySelectorAll('#postep [data-mu]').forEach(b => b.onclick = () => {
-    const mo = PMD.slice(0, 7), M = monthSummary(mo, { units: unitList(), sessions: (DATA && DATA.sessions) || [], sets: [], dates: unitDays(), today }), x = M.days.find(q => q.date === PMD), u = x && x.units[+b.dataset.mu];
+    const mo = PMD.slice(0, 7), M = monthSummary(mo, { units: unitList(), sessions: dSess(), sets: [], dates: unitDays(), today }), x = M.days.find(q => q.date === PMD), u = x && x.units[+b.dataset.mu];
     if (!u) return; HOME = null; cur.week = u.week; cur.day = u.day; lastMove = null; WK = null; TAB = 'trening'; render(); window.scrollTo(0, 0);
   });
 }
 /** Postęp → Blok: raport po bloku (lib blockReport, jak zakładka Bloki w arkuszu), ◀ ▶ między blokami */
 function blockCards(sets, dates, today){
-  const all = blockReport({ plan: PLAN, logs: vLogs(), sessions: (DATA && DATA.sessions) || [], ready: readyRows(), dates,
+  const all = blockReport({ plan: PLAN, logs: vLogs(), sessions: dSess(), ready: readyRows(), dates,
     notes: (DATA && DATA.blockNotes) || {}, today });
   const list = all.filter(b => b.state !== 'next' && (!b.empty || b.state === 'now' || b.note));
   if (!list.length) return emptyCard('chart', 'Tu będzie raport z bloku', 'Raport pojawi się po pierwszym treningu z planu podzielonego na bloki.', ES_GO);
@@ -2136,8 +2153,8 @@ function pulpitCards(sets, dates, today, bodyOf){
   const keep = [PWK, PMO, PWA]; PWK = null; PMO = null; PWA = false;   // Pulpit: zawsze bieżący tydzień i miesiąc
   const sila = pick(bodyOf('sila')), mies = pick(bodyOf('mies')), obj = pick(bodyOf('obj')), tyd = pick(bodyOf('tyd'));
   [PWK, PMO, PWA] = keep;
-  const M = monthSummary(today.slice(0, 7), { units: list, sessions: (DATA && DATA.sessions) || [], sets, dates, today });
-  const w = weekSummary(mondayOf(today), { units: list, plan: PLAN, sets, sessions: (DATA && DATA.sessions) || [], ready: readyRows(), logs: vLogs(), notes: cnAll(), dates });
+  const M = monthSummary(today.slice(0, 7), { units: list, sessions: dSess(), sets, dates, today });
+  const w = weekSummary(mondayOf(today), { units: list, plan: PLAN, sets, sessions: dSess(), ready: readyRows(), logs: vLogs(), notes: cnAll(), dates });
   const r = records(sets, SIMPLE).find(x => x.name === PEX) || records(sets, SIMPLE)[0];
   const diff = w.tonAvg ? Math.round(100 * (w.ton / w.tonAvg - 1)) : null;
   const tile = (k, v, sm) => `<div><span>${k}</span><b>${v}</b>${sm ? `<small>${sm}</small>` : ''}</div>`;
@@ -2174,7 +2191,7 @@ function renderPostep(){
     } else if (pt === 'obj') {
       const hp = hardSetsByPart(sets, (DATA && DATA.parts) || {}, today), hpMax = Math.max(1, ...hp.map(x => Math.max(x.now, x.avg)));
       const ws = weeklyTonnage(sets, today, 12), z = zoneReps(sets), zt = ZONES.reduce((s, q) => s + z[q[0]], 0), cal = loadCalendar(
-        ((DATA && DATA.sessions) || []).map(s => ({ date: dates[s.tydzien + '|' + s.jednostka] || dayOf(s.data), rpe: s.rpe_sesji, min: s.czas_min })), sets, today, 12);
+        dSess().map(s => ({ date: dates[s.tydzien + '|' + s.jednostka] || dayOf(s.data), rpe: s.rpe_sesji, min: s.czas_min })), sets, today, 12);
       body = !sets.length ? (SIMPLE ? emptyCard('chart', 'Tu zobaczysz, ile pracy za Tobą', 'Wykres pojawi się po pierwszych zapisanych seriach.', ES_GO) : emptyCard('chart', 'Tu będzie Twoja objętość', 'Objętość pojawi się po pierwszych zapisanych seriach.', ES_GO))
         : `<section class="card first"><div class="cn">${SIMPLE ? 'Podniesione kg w tygodniu' : 'Tonaż tygodniowy'}</div><div class="sub">Ostatnie 12 tygodni, kg × powtórzenia, bez rozgrzewki.</div>
             ${chartBars(ws, { label: (SIMPLE ? 'Podniesione kg w tygodniu' : 'Tonaż tygodniowy') + ', ostatnie 12 tygodni' })}<p class="tip" aria-live="polite">${TIP0}</p>
@@ -2788,7 +2805,28 @@ function cnRead(rk){
   cnMark((m && m.keys) || [n.key]); navDot();
 }
 /** logi do objętości i tonażu: bez ćwiczeń z sekcji Rozgrzewka (lib volLogs) */
-const vLogs = () => volLogs(PLAN, (DATA && DATA.logs) || []);
+/* Log i Sesje z serwera z naniesionymi zapisami z telefonu (LOGS / SESS „local|…”): Postęp, „Ostatnio” i Historia widzą trening od razu
+   po zapisie, też bez sieci, a nie dopiero po następnym getData. DATA zostaje tym, co przyszło z serwera. */
+const unitKey = id => String(id).split('|').slice(1).join('|');
+/** wiersz z serwera z polami wpisu z telefonu (pole undefined = bez zmiany); id, więc i komentarze trenera, z serwera */
+function overRow(row, loc){ const o = Object.assign({}, row); Object.keys(loc).forEach(k => { if (k !== 'id' && loc[k] !== undefined) o[k] = loc[k]; }); return o; }
+function dLogs(){
+  const base = (DATA && DATA.logs) || [], loc = new Map();
+  Object.keys(LOGS).forEach(k => { if (k.startsWith('local|')) loc.set(unitKey(k), LOGS[k]); });
+  const out = [];
+  base.forEach(l => { const k = unitKey(l.id), p = loc.get(k); loc.delete(k);
+    if (p) { if (!p.deleted) out.push(overRow(l, p)); } else if (LOGS[l.id]) out.push(l); });   // brak w LOGS = usunięte w telefonie
+  loc.forEach(p => { if (!p.deleted) out.push(p); });
+  return out;
+}
+function dSess(){
+  const base = (DATA && DATA.sessions) || [], loc = new Map();
+  Object.keys(SESS).forEach(k => { if (k.startsWith('local|')) loc.set(unitKey(k), SESS[k]); });
+  const out = base.map(x => { const k = unitKey(x.id), p = loc.get(k); loc.delete(k); return p ? overRow(x, p) : x; });
+  loc.forEach(p => out.push(p));
+  return out;
+}
+const vLogs = () => volLogs(PLAN, dLogs());
 const cnAll = () => coachNotes((DATA && DATA.logs) || [], (DATA && DATA.sessions) || []);
 /** chwila z komentarza: przy serii z filmem przycisk, który otwiera film od tej chwili (openFilm) */
 const cnTime = (n, l) => { const sl = l.set ? 's.' + l.set + ' · ' : '';
@@ -3127,7 +3165,7 @@ function applyOwn(u, save){
  */
 let NOPLAN_ASK = LIVE && !LIVE_J;   // raz po pierwszym wczytaniu: wejście z panelu bez wskazanej jednostki
 function openNoPlan(auto){
-  const last = likeLast(PLAN, (DATA && DATA.logs) || []), tpls = (DATA && DATA.templates) || [], logs = (DATA && DATA.logs) || [];
+  const last = likeLast(PLAN, dLogs()), tpls = (DATA && DATA.templates) || [], logs = dLogs();
   const n = x => x + ' ' + plural(x, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń');
   const opts = [];
   if (last) opts.push(['last', 'Jak ostatnio: ' + last.title, weekday(last.date) + ' ' + ddmm(last.date) + ' · ' + n(last.list.length) + ' · kg z tamtego treningu']);
@@ -3600,7 +3638,7 @@ function updateSug(ex, fresh){
 }
 /** „Ostatnio: 105 kg × 5 · RPE 9” (PROSTY: słownie) – z poprzedniej jednostki z tym ćwiczeniem */
 function lastLine(ex){
-  const t = lastTop(emomLogs(DATA && DATA.logs, PLAN, isEmom(ex)), ex.name, cur.week, cur.day);
+  const t = lastTop(emomLogs(dLogs(), PLAN, isEmom(ex)), ex.name, cur.week, cur.day);
   if (!t) return '';
   const kg = typeof t.kg === 'number' ? fmtKg(t.kg) + ' kg' : esc(t.kg);
   const eff = effTxt(ex, t);
@@ -3613,7 +3651,7 @@ function effTxt(ex, t){
 }
 /** okno „Historia”: wykres siły (jak Postęp → Siła) i 5 ostatnich jednostek z tym ćwiczeniem, bez bieżącej */
 function openHist(ex){
-  const logs = emomLogs(DATA && DATA.logs, PLAN, isEmom(ex)), dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 5, dates);
+  const logs = emomLogs(dLogs(), PLAN, isEmom(ex)), dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 5, dates);
   if (!hist.length) return;
   const oly = isOly(ex), unit = timeUnit(ex.reps), kgT = v => typeof v === 'number' ? fmtKg(v) : esc(v);
   // punkty wykresu z całej wcześniejszej historii (rekord = lepszy od wszystkiego przed nim), pokazane ostatnie 5
@@ -4055,7 +4093,7 @@ function bwSeen(ex){
   const kinds = Object.entries(exLogs(ex)).filter(([k]) => workSet(k)).map(([, l]) => l.kg).filter(v => !blank(v) && String(v).trim() !== '');
   if (kinds.some(v => loadKind(v) === 'bw')) return 'bw';
   if (kinds.some(v => loadKind(v) === 'kg')) return 'kg';
-  const t = lastTop(DATA ? DATA.logs : [], ex.name, cur.week, cur.day), v = t ? String(t.kg).trim() : '';
+  const t = lastTop(dLogs(), ex.name, cur.week, cur.day), v = t ? String(t.kg).trim() : '';
   return !v || v === 'NaN' ? '' : loadKind(v) === 'bw' ? 'bw' : loadKind(v) === 'kg' ? 'kg' : '';
 }
 /** ciężar z planu do pustych pól serii roboczych: ex.kg albo „BW” / '' wg wyboru klienta (lib bwPlan); bez historii BW domyślnie (lib bwDefault) */
@@ -4325,7 +4363,10 @@ function card(ex, tag){
   let rows = '', allDone = true;
   for (let i = 1; i <= warm; i++) rows += rowHtml(ex, 'R' + i, 'w');
   for (let i = 1; i <= ex.sets; i++) { rows += rowHtml(ex, i, 'p'); const l = getLog(ex, i); if (!l || l.wykonane !== 'TAK') allDone = false; }
-  for (let i = ex.sets + 1; i <= ex.sets + extra; i++) rows += rowHtml(ex, i, 'x');
+  for (let i = ex.sets + 1; i <= ex.sets + extra; i++) {
+    if (ex.skip && i <= ex.planSets && !getLog(ex, i)) continue;                // skrócone, a dalej jest seria dodatkowa: bez pustego wiersza po usuniętej
+    rows += rowHtml(ex, i, 'x');
+  }
   for (let i = 1; i <= nd; i++) rows += rowHtml(ex, 'D' + i, 'd', dropDefault(ex));
   const oly = isOly(ex), rl = repsLabel(ex.reps);
   const head = oly
@@ -4458,7 +4499,7 @@ function recDraw(ex){
   document.querySelectorAll(`.set.isrec[data-o="${ex.order}"]`).forEach(x => x.classList.remove('isrec'));
   recSum(ex);
   if (ex.prio !== 'A' || timeUnit(ex.reps) || !exClosed(ex.order)) return;
-  const r = unitRecord({ week: cur.week, day: cur.day, plan: PLAN, logs: (DATA && DATA.logs) || [], dates: unitDays(), sets: unitSets([ex]) }, ex.name);
+  const r = unitRecord({ week: cur.week, day: cur.day, plan: PLAN, logs: dLogs(), dates: unitDays(), sets: unitSets([ex]) }, ex.name);
   const row = r && document.querySelector(`.set[data-o="${ex.order}"][data-s="${r.set}"]`);
   if (!row) return;
   row.classList.add('isrec');
@@ -4474,7 +4515,7 @@ const recSum = ex => foldSum(ex.order);
 function doneSummary(minutes){
   const exs = curExs(), sets = unitSets(exs);
   const u = unitList().find(x => x.week === cur.week && x.day === cur.day);
-  return Object.assign(unitSummary({ week: cur.week, day: cur.day, plan: PLAN, logs: vLogs(), sessions: (DATA && DATA.sessions) || [],
+  return Object.assign(unitSummary({ week: cur.week, day: cur.day, plan: PLAN, logs: vLogs(), sessions: dSess(),
     dates: unitDays(), stats: unitStats(exs, exLogs), minutes, sets }), { title: (u && u.title) || '', date: localDate() });
 }
 function openDone(u, off){
@@ -4835,7 +4876,7 @@ function tlDraw(steps, exs, done){
   const st = steps[FXI], ex = st ? byO(st.orders[0]) : null;
   let hx = '';
   if (ex && ex.name) {
-    const logs = emomLogs(DATA && DATA.logs, PLAN, isEmom(ex)), dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 3, dates), unit = timeUnit(ex.reps);
+    const logs = emomLogs(dLogs(), PLAN, isEmom(ex)), dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 3, dates), unit = timeUnit(ex.reps);
     const all = unit ? [] : strengthSeries(doneSets(logs.filter(x => !(String(x.tydzien) === String(cur.week) && String(x.jednostka) === String(cur.day))), PLAN, dates), ex.name, SIMPLE);
     const best = all.reduce((m, x) => Math.max(m, x.v), 0);
     hx = `<section class="tr-c"><div class="tr-h">${esc(ex.name)} · ostatnio</div>` + (hist.length ? hist.map(u => `<div class="tr-r"><span>${u.date ? weekday(u.date) + ' ' + ddmm(u.date) : esc(u.day)}</span>
@@ -4998,8 +5039,8 @@ function setTempoMiss(ex, miss){
 function tempoSaved(ex){ const L0 = exLogs(ex); return Object.keys(L0).some(k => workSet(k) && !/SKIP/.test(L0[k].typ || '')); }
 /** wpis od razu widoczny lokalnie (przed odpowiedzią serwera / w kolejce) */
 function putLocal(ex, p){
-  LOGS['local' + lid(ex, p.set)] = { id: 'local' + lid(ex, p.set), kg: p.kg, powt: p.reps, rpe: p.rpe, vbt_ms: p.vbt, wykonane: p.done ? 'TAK' : '',
-    film_link: p.video, typ: p.typ, ocena: p.ocena, zamiana: p.swap, vbt_peak: p.vbtPeak, wysokosc_cm: p.height, sciezka: p.path, uwagi: p.note || '', tempo: p.tempo, strony: p.sides };
+  const id = 'local' + lid(ex, p.set);
+  LOGS[id] = localLog(p, id);
 }
 function bindRow(row, ex, s0){
   const kind = row.dataset.k;
@@ -5225,8 +5266,7 @@ function bind(exs, s0){
       if (PKG_ON) DATA.pkg = Object.assign({}, DATA.pkg, { left: DATA.pkg.left - 1, used: DATA.pkg.used + 1 });
       PKG_ON = true;
     }
-    SESS['local|' + k] = { id: 'local|' + k, bol_kolano: p.knee, bol_bark: p.shoulder, bol: p.pain, bol_max: p.painMax, rpe_sesji: p.rpeSession, samopoczucie: p.feel, czas_min: p.minutes,
-      uwagi: p.note, start: p.start, koniec: p.end };
+    SESS['local|' + k] = localSess(p, 'local|' + k);
     const m = tGet(); delete m[k]; delete m['r|' + k]; tSet(m);
     // nowa jednostka: okno „Trening zrobiony” (liczone przed render, z danych w telefonie); poprawka zapisanej: tylko komunikat
     const sum = s.id ? null : doneSummary(minutes), nx = s.id ? null : nextDraft();   // prowadzony trening: „Zaplanuj następną”
@@ -5235,9 +5275,9 @@ function bind(exs, s0){
   };
 }
 /* „Zakończ i zapisz” przy niezapisanych seriach z planu (4.12, U20 przeglądu UX): pierwsze dotknięcie pokazuje, co zostało,
- * z „Wróć do: …”, drugie („Zakończ mimo to”) zapisuje. Pominięte ćwiczenia i dodatkowe wiersze się nie liczą; poprawka zapisanej jednostki bez pytania. */
+ * z „Wróć do: …”, drugie („Zakończ mimo to”) zapisuje. Pominięte w całości ćwiczenia i dodatkowe wiersze się nie liczą; poprawka zapisanej jednostki bez pytania. */
 function unsavedLeft(){
-  return curExs().filter(ex => !ex.skip && !document.querySelector(`.card.skip[data-card="${ex.order}"]`)).map(ex => {
+  return curExs().filter(ex => !(ex.skip && !ex.sets)).map(ex => {   // skrócone („do 2 z 4”) też: jego wiersze z planu to już tylko te, które zostały
     const w = [...document.querySelectorAll(`.set[data-o="${ex.order}"][data-k="p"]`)];
     return { ex, n: w.filter(r => !r.dataset.st).length, all: w.length };
   }).filter(x => x.n);
@@ -5306,7 +5346,7 @@ const vqPSet = (id, p) => { try { localStorage.setItem('vqp_' + id, JSON.stringi
 const vqId = (v) => [KEY, v.week, v.day, v.order, v.set].join('|');
 /** film do kolejki i od razu w drogę; arkusz kamery można zamknąć */
 async function queueVideo(ex, s0, file, row){
-  const set = setKey(row.dataset.s), v = { week: cur.week, day: cur.day, order: ex.order, set, name: ex.name, date: s0.date };
+  const set = setKey(row.dataset.s), v = { week: cur.week, day: cur.day, order: ex.order, set, name: ex.name, date: s0.date, ...(ex.swap ? { swap: swapText(ex.swap) } : {}) };
   const r = { id: vqId(v), key: KEY, file, size: file.size, v, created: Date.now(),
     meta: { date: s0.date, day: cur.day, name: ex.name, set, fileName: file.name, mimeType: file.type || 'video/mp4', size: file.size } };
   const bad = filmOk({ size: file.size, mimeType: file.type, fileName: file.name }); if (bad) { toast(bad); return; }   // 1 GB, tylko wideo (jak serwer)
