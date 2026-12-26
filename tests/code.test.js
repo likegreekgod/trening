@@ -3318,6 +3318,14 @@ test('cwiczenia w Claude: szukanie w bazie (cwSzukaj_), propozycje, alias (cwAli
   assert.equal(d.i, undefined);
   assert.match(d.warn.join(' '), /klata/);
   assert.equal(C.cwDodaj_(mini, { nazwa: 'Wyciskanie z gumą', partie: ['barki'] }).i, 2, 'zaślepka');
+  // sama nazwa też daje rozpoznawane ćwiczenie: bez grupy wiersz byłby zaślepką, którą exIndex_ pomija
+  const asRow = x => Object.fromEntries(C.CW_HEADERS.map((h, i) => [h, x.row[i]]));
+  [['Short Foot', 'I'], ['Tall Split Jerk', 'P']].forEach(([n, g]) => {
+    const row = asRow(C.cwDodaj_(mini, { nazwa: n }));
+    assert.equal(row.grupa, g, n);
+    assert.equal(C.exFind_(C.exIndex_(mini.concat([row])), n).name, n);
+  });
+  assert.equal(asRow(C.cwDodaj_(mini, { nazwa: 'Hip Hike', partie: ['barki'] })).grupa, '', 'z partią grupa dalej liczona z nazwy');
 
   // zmiana ćwiczenia: partie, grupa, film, usunięcie aliasu, nowa nazwa (stara zostaje aliasem)
   const z1 = C.cwZmien_(mini, { nazwa: 'wyciskanie żołnierskie', partie: ['Barki', 'triceps', 'barki'], grupa: 'i', film: '' });
