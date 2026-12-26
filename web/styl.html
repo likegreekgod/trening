@@ -163,9 +163,9 @@
 /* kopia z app.css („zwierzak”) */
 .zwk{position:relative;display:block;flex:none;width:168px;aspect-ratio:16/17;overflow:hidden}
 .zwk[hidden]{display:none}
-.zwk img,.zwk video{position:absolute;inset:0;width:100%;height:100%;display:block;mix-blend-mode:multiply;filter:brightness(1.03)}   /* 1.03: biel po kompresji filmu bywa 250, bez tego widać prostokąt */
+.zwk img,.zwk canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.zwk video{position:absolute;inset:0;width:100%;height:100%;opacity:0}   /* film to kolor nad maską: widać płótno, które je składa (zwierzak.js) */
 .zwk.on img{visibility:hidden}
-@media (prefers-color-scheme:dark){.zwk{background:var(--light-white);border-radius:var(--r);isolation:isolate}}
 .zwl{display:grid;gap:6px}
 .zwl p{margin:0;display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3)}
 .zwl b{font:800 var(--fs-5)/1.1 var(--f-display);color:var(--ink)}
@@ -297,7 +297,7 @@
 
   <section>
     <h2>Zwierzak i stan wysyłki (koniec treningu)</h2>
-    <p class="lbl">Zwierzak (<code>web/zwierzak.js</code>): rysunek wtapia się w kartkę (<code>multiply</code>), w ciemnym motywie leży na jasnej; pod nim poziom i punkty</p>
+    <p class="lbl">Zwierzak (<code>web/zwierzak.js</code>): bez tła, tak samo w jasnym i ciemnym motywie; pod nim poziom i punkty</p>
     <div class="dn-r"><span class="zwk" aria-hidden="true"><img src="img/mis-025-przysiad.webp" alt="" width="240" height="255"></span><div><p class="dn-big">Cały plan tygodnia zrobiony</p><p class="dn-sm">8. tydzień z rzędu z treningiem</p></div></div>
     <div class="zwl"><p><b>Poziom 25</b><span>Sportowiec</span></p><div class="td-pb"><i style="width:40%"></i></div><p class="sub">+150 pkt: trening 100 + cały tydzień 50 · do poziomu 26 brakuje 204</p></div>
     <p class="dn-st" data-st="ok"><b aria-hidden="true">✓</b> Trener ma Twój trening · 17:31</p>

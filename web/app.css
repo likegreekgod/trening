@@ -1258,13 +1258,12 @@ body.resting #toast{bottom:calc(58px + env(safe-area-inset-bottom,0px) + 86px)} 
 .dn-t b{font:800 30px/1 var(--f-display);color:var(--ink);white-space:nowrap}
 .dn-t b i{font:600 13px var(--f-body);font-style:normal;color:var(--muted)}
 .dn-t small{font-size:12px;color:var(--ink-2)}
-/* zwierzak (26.12, web/zwierzak.js, docs/wyglad.md „Zwierzak”): akwarela na białym tle wtapia się w kartkę mnożeniem barw;
-   w ciemnym motywie leży na jasnej kartce, bo wersji kredą jeszcze nie ma */
+/* zwierzak (26.12, web/zwierzak.js, docs/wyglad.md „Zwierzak”): wycięty, bez tła, tak samo w obu motywach */
 .zwk{position:relative;display:block;flex:none;width:168px;aspect-ratio:16/17;overflow:hidden}
 .zwk[hidden]{display:none}
-.zwk img,.zwk video{position:absolute;inset:0;width:100%;height:100%;display:block;mix-blend-mode:multiply;filter:brightness(1.03)}   /* 1.03: biel po kompresji filmu bywa 250, bez tego widać prostokąt */
+.zwk img,.zwk canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.zwk video{position:absolute;inset:0;width:100%;height:100%;opacity:0}   /* film to kolor nad maską: widać płótno, które je składa (zwierzak.js) */
 .zwk.on img{visibility:hidden}
-@media (prefers-color-scheme:dark){.zwk{background:var(--light-white);border-radius:var(--r);isolation:isolate}}
 .zwl{display:grid;gap:6px}
 .zwl p{margin:0;display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3)}
 .zwl b{font:800 var(--fs-5)/1.1 var(--f-display);color:var(--ink)}

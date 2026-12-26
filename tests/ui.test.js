@@ -1661,6 +1661,10 @@ for (const scheme of ['light', 'dark']) for (const simple of [true, false]) test
     assert.match(await p.textContent('#dn-st'), /Wysyłam do trenera…/);
     assert.equal(await p.getAttribute('#sheet .zwk', 'data-moves'), 'przysiad taniec');     // przysiad, potem taniec, bo jest rekord
     await p.waitForSelector('#sheet .zwk.on video');
+    // bez tła: róg płótna i rysunku przezroczysty, środek misia kryje
+    assert.deepEqual(await p.evaluate(() => { const at = e => { const c = document.createElement('canvas'); c.width = 480; c.height = 510; const x = c.getContext('2d'); x.drawImage(e, 0, 0, 480, 510);
+      return [x.getImageData(4, 4, 1, 1).data[3], x.getImageData(240, 280, 1, 1).data[3]]; };
+      return [at(document.querySelector('#sheet .zwk canvas')), at(document.querySelector('#sheet .zwk img'))]; }), [[0, 255], [0, 255]]);
     assert.match(await p.textContent('#sheet .zwl'), /Poziom \d+.*\+\d+ pkt: trening 100.*rekord 50.*do poziomu \d+ brakuje \d+/s);
     assert.ok(await p.evaluate(() => +localStorage.getItem('pet_kabc') >= 100));
     assert.deepEqual(await a11y(p), []);
@@ -1680,7 +1684,7 @@ test('zwierzak: telefon nie odtwarza filmu albo ograniczony ruch = zostaje rysun
     await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]'); await p.evaluate(() => stopRest());
     await light(p, '.set[data-o="1"][data-s="1"]', 'S'); await endSess(p); await p.waitForSelector('#sheet .zwk img');
     await p.waitForTimeout(600);
-    assert.equal(await p.$('#sheet .zwk video'), null); assert.equal(await p.$('#sheet .zwk.on'), null);
+    assert.equal(await p.$('#sheet .zwk video'), null); assert.equal(await p.$('#sheet .zwk canvas'), null); assert.equal(await p.$('#sheet .zwk.on'), null);
     assert.ok(await p.$eval('#sheet .zwk img', i => i.complete && i.naturalWidth > 0));
     assert.deepEqual(p.errors, []); await ctx.close();
   }
