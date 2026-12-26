@@ -15,7 +15,7 @@
 - Punkty liczą się w telefonie z całej historii, bez nowej kolumny w arkuszu: każdy telefon pokazuje to samo, a klient z historią nie zaczyna od zera. Treningi wczytane z innej aplikacji się nie liczą.
 - Nic za kilogramy, serie i RPE, a rekord ponad sufit z planu nie daje punktów: nikt nie ma dokładać dla misia.
 - Poziom nie spada: najwyższy wynik zostaje w pamięci telefonu (`pet_<klucz>`).
-- Pliki misia (66 filmów, 8,6 MB, i 66 rysunków) nie są w `SHELL`. Telefon pobiera rysunki tylko bieżącej formy, a film przy pierwszym odtworzeniu. Osobna pamięć `zwierzaki-1` zostaje po nowej wersji aplikacji.
+- Pliki misia (66 filmów, ok. 12 MB, i 66 rysunków, ok. 2 MB) nie są w `SHELL`. Telefon pobiera rysunki tylko bieżącej formy, a film przy pierwszym odtworzeniu. Osobna pamięć `zwierzaki-1` zostaje po nowej wersji aplikacji.
 - MP4, nie animowany WebP: przy tej samej jakości ok. 5 razy mniej. Film idzie do odtwarzacza jako blob, bo Safari pyta o film kawałkami, a service worker oddaje z pamięci tylko cały plik.
 - Damian 26.12: „Nie podoba mi się, że jest białe tło”. Miś jest wycięty z kartki: film ma maskę w dolnej połowie, a płótno w `zwierzak.js` składa klatki (jeden plik działa na iPhonie i Androidzie). Wybór zwierzaka i wyłącznik dla klienta: osobno.
 - `AGENTS.md` sekcja 5: w `web/img/` dopuszczony MP4 z rysunkiem WebP o tej samej nazwie.
