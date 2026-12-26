@@ -287,6 +287,9 @@ test('tor: postęp prędkości i toru ćwiczenia (liczby dla Claude, tory tylko 
   assert.equal(b.serie[2].wnioski_trenera, 'kolana lepiej');
   assert.equal(b._ui.tory.length, 3); assert.equal(b._ui.oly, false);
   assert.match(tor(d, 'Rwanie').miara, /^v max/);
+  // ta sama reguła co panel: grupa z planu, potem nazwa („Push press” = bój, „Podrzut … RDL” nie)
+  const o = (n, group) => tor({ cfg: {}, plan: group ? [{ name: n, group }] : [], logs: [{ cwiczenie: n, seria: 1, data: '2026-11-12', vbt_ms: 1.2, kg: 60 }] }, n)._ui.oly;
+  assert.deepEqual([o('Push press'), o('Clean RDL'), o('Ciąg rwaniowy'), o('Kompleks Oli'), o('Kompleks Oli', 'P'), o('Snatch grip', 'I')], [true, false, true, false, true, false]);
   assert.match(tor(d, 'Martwy ciąg').uwaga, /Brak analizy/);
   // names z serwera (25.12): kilka zapisów nazwy = jedno ćwiczenie
   const j = tor(Object.assign({}, d, { logs: d.logs.concat(Object.assign(L('2026-11-17', 1, 85, 0.5, 2), { cwiczenie: 'Back Squat' })), names: { 'back squat': 'Back Squat', 'przysiad tylny': 'Back Squat' } }), 'przysiad tylny');

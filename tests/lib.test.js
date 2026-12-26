@@ -2106,3 +2106,26 @@ test('fazy boju: pierwszy ciąg, minięcie kolan i drugi ciąg z kąta kolana ze
   const j = L.analyse(SY.jerk(), 'P'); j.t0 = 2;
   assert.equal(L.liftPhases(j, 'P', kn).moves[0].phases[0].k, 'dip');
 });
+
+test('fazy boju (przegląd PR 3): zarzut na wysokim łapaniu nie chowa bicia góry, opuszczenie przed rwaniem to dalej rwanie', () => {
+  const ss = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
+  // wstanie z łapania o „st” m (power clean), potem pauza na barkach i bicie góry jak w synth
+  const power = st => { const lo = 1.42 - st, top = Math.max(1.05, lo + 0.05); return T => {
+    const p = SY.cleanJerkAt(T);
+    if (T < 0.9) return { x: p.x, y: p.y * top / 1.05 };
+    if (T < 1.12) return { x: 0, y: top - (top - lo) * ss((T - 0.9) / 0.22) };
+    if (T < 2.7) return { x: p.x, y: lo + st * ss((T - 1.5) / 1.2) };
+    return p; }; };
+  [0.3, 0.08, 0.05, 0.02].forEach(st => {
+    const l = L.liftPhases(L.analyse(SY.sample(power(st), 7.2), 'P'), 'P');
+    assert.deepEqual(l.moves.map(m => m.name), ['Zarzut', 'Bicie góry'], 'wstanie ' + st * 100 + ' cm');
+    assert.ok(Math.abs(l.moves[1].m.hmax - 50) <= 2);
+  });
+  const dip = T => { if (T < 0.8) return { x: 0, y: -0.08 * ss(T / 0.8) }; const p = SY.snatchAt(T - 0.8); return { x: p.x, y: p.y - 0.08 * (1 - ss((T - 0.8) / 0.3)) }; };
+  const r = L.liftPhases(L.analyse(SY.sample(dip, 3.9), 'R'), 'R');
+  assert.equal(r.title, 'Rwanie'); assert.equal(r.moves[0].kind, 'pull');
+  // długa pauza w głębokim siadzie (1 s) i wolne wstanie: jeden zarzut do końca
+  const hole = T => SY.cleanJerkAt(T < 1.3 ? T : T < 2.3 ? 1.3 : Math.min(T - 1, 3.9));
+  const c = L.liftPhases(L.analyse(SY.sample(hole, 5), 'P'), 'P');
+  assert.equal(c.moves.length, 1); assert.ok(c.moves[0].phases[3].h1 > 135, 'wstanie do końca: ' + c.moves[0].phases[3].h1);
+});

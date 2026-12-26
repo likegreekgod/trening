@@ -536,6 +536,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
      display:flex;align-items:flex-end;justify-content:flex-end;font:700 12px/1 var(--f-body)}
 .del.arm{background:var(--bad);color:var(--surface);align-items:center;justify-content:center;border-radius:var(--r)}
 
+.set .n:has(.fdel) .nt small{display:none}   /* „Popraw albo usuń serie”: kosz w miejscu dopisku „fail” / „drop” */
+
 /* Przyciski: cztery rodzaje (docs/wyglad.md, web/styl.html). Główny (.btn.p, .btn.go, .fx-nav .n): jeden na ekranie, kolor --cta, wersaliki, 52 px.
    Zwykły (.btn, .pl, .tplan, .cn-fb, .cn-tb): obrys, zdaniowo, 44 px. Cichy (.ghost, .tr-more): tło --surface-2 bez ramki. Niszczący (.btn.bad, w rzędzie .btn.x): obrys i tekst --bad. */
 .btn{border:1px solid var(--ink-2);background:transparent;color:var(--ink-2);border-radius:var(--r);padding:10px 12px;min-height:var(--h);
@@ -1223,6 +1225,7 @@ body.resting #toast{bottom:calc(58px + env(safe-area-inset-bottom,0px) + 86px)} 
 @media (min-width: 768px){
   .sh-in{bottom:calc(58px + env(safe-area-inset-bottom,0px) + 16px);border-radius:22px;box-shadow:var(--shadow);
          padding-bottom:16px;max-height:calc(100vh - 58px - env(safe-area-inset-bottom,0px) - 48px);max-height:calc(100dvh - 58px - env(safe-area-inset-bottom,0px) - 48px)}
+  body:has(#sheet:not([hidden])) #toast{bottom:env(safe-area-inset-bottom,0px)}   /* fiszka na przygaszonym menu, pod oknem, a nie na jego przyciskach */
 }
 .sh-in h2{margin:0;font:800 28px/1 var(--f-display);text-transform:uppercase;letter-spacing:.01em;color:var(--ink-2)}
 .sh-in .sub{margin:-6px 0 0}
