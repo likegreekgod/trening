@@ -207,6 +207,21 @@ Wariant C z trzech (szkic `/mnt/project-files/powiadomienia-szkic/`, decyzja Dam
 - Panel: bez okienek przeglądarki (`prompt`, `alert`, `confirm`); napis na filmie wpisuje się w polu paska narzędzi rysowania (`#pvrx`, Enter = wstaw, Esc = anuluj; `RYS.editor` z `ask`).
 - Powiadomienie systemowe w tle (`notifyBg`) wygląda jak w telefonie, tego nie zmieniamy.
 
+## Zwierzak (26.12)
+
+Postać klienta w oknie „Trening zrobiony” i przy pierwszym ładowaniu planu, na razie miś w formach 1–50. Styl wybrany przez Damiana 22.12: tusz i akwarela, postać pod kątem; nowa forma co 5 poziomów.
+- Pliki `web/img/mis-<forma>-<ruch>.webp` (rysunek = pierwsza klatka) i `.mp4` (pętla ok. 4 s, bez dźwięku, ≤ 200 KB). Forma trzema cyframi (`001`, `005` … `050`), ruch: `przysiad`, `martwy-ciag`, `wyciskanie`, `wioslowanie`, `guma`, `taniec`. Odtwarza tylko `web/zwierzak.js` (`ZWIERZAK.html(forma, ruchy)`, `play(root)`, `warm(forma)`): najpierw rysunek, potem w jego miejscu film. Bez sieci, przy `prefers-reduced-motion` i gdy telefon blokuje odtwarzanie zostaje rysunek.
+- Zwierzak nie ma tła ani kartki, w obu motywach. WebP ma własną przezroczystość, a mp4 jest dwa razy wyższy (480 × 1020): u góry kolor, u dołu maska, składa je płótno w `web/zwierzak.js`. Cień pod stopami jest półprzezroczysty. Szerokość 168 px, `aspect-ratio` 16/17.
+- Ruch wybiera lib `petMoves` z zapisanych serii (partie z bazy); główny ruch poniżej 60% pracy = pokazuje dwa. Guma dopiero, gdy korekcja to ponad połowa serii. Taniec po ruchu tylko przy nowym poziomie, rekordzie albo całym tygodniu planu.
+- Pod spodem `.zwl`: „Poziom 12 · Uczeń”, pasek (`.td-pb`) i „+150 pkt: trening 100 + rekord 50 · do poziomu 13 brakuje 60”. Punkty (lib `PET`) tylko za trening, cały tydzień planu i rekord w granicach sufitu, nigdy za kilogramy, serie ani RPE. Zwierzak nie choruje, poziom nie spada, nie ma rankingu.
+- Obok same fakty („Nowa forma: Siłacz”, „Cały plan tygodnia zrobiony”), bez haseł. Rysunek jest ozdobą: `aria-hidden`, treść niosą napisy.
+
+## Stan zapisu i stare dane (23.12)
+
+- „Zakończ i zapisz” u klienta otwiera okno od razu. Linia `#dn-st`: „Wysyłam do trenera…” → „✓ Trener ma Twój trening · 17:31” (`--ok`) albo „Trening czeka w telefonie…” (ikona `--warn`). „Trener ma” tylko po odpowiedzi serwera.
+- Porównanie z poprzednim razem słowami, bez strzałek: „7 min krócej”, „podobnie” (do 5%), „19% mniej”; różnica czasu ponad 30 min = bez porównania.
+- Wczytywanie: pasek 3 px `--flag-a` na dolnej krawędzi nagłówka (`body.loading`, 2,4 s, przy ograniczeniu ruchu stoi). Dane starsze niż 3 h: fiszka `#stl` przy menu (wygląd jak `#toast`, dotyk przechodzi) „Pokazuję dane z wczoraj, 21:40 · Pobieram nowe…” → „Dane są już aktualne” (2,5 s) albo „Nadal dane z …” (6 s; potem mówi o tym pigułka `#sync`). W czasie przerwy schowana.
+
 ## Poprawki i bezpieczne zakończenie
 
 - Poprawka zapisanych serii ma jedno wejście: „⋯” karty → „Popraw albo usuń serie” (pierwsza pozycja, tylko gdy są zapisane serie). Tryb `.card.fix` = przerywana ramka akcentu na polach zapisanych serii i pasek `.fixb` (przerywany obrys akcentu, tło `--surface-2`) „Dotknij liczby, zmiana zapisze się od razu. Kosz usuwa serię.” ze zwykłym przyciskiem „Gotowe”. Kosz (`.del.fdel`, ten sam wygląd co `.del` przy seriach dodatkowych, dwa dotknięcia: „usuń?”) stoi w komórce numeru każdej zapisanej serii z planu i ostatniej serii z planu; ostatnia = skrócenie ćwiczenia o serię, wcześniejsza = sam zapis znika (od 15.12). Zapis bez zmian (od razu). W „Prowadź” druga pozycja „Zmień plan…” = to samo okno co „✎ zmień plan”.

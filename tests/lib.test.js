@@ -1765,7 +1765,8 @@ test('grafiki w web/img: format, rozmiar ≤ 200 KB, SVG bez skryptów, animacja
   for (const f of fs.readdirSync(dir, { recursive: true })) {
     const p = path.join(dir, String(f));
     if (fs.statSync(p).isDirectory()) continue;
-    assert.match(String(f), /^[a-z0-9\-/]+\.(svg|webp)$/, f + ': tylko .svg / .webp, małe litery bez polskich znaków');
+    assert.match(String(f), /^[a-z0-9\-/]+\.(svg|webp|mp4)$/, f + ': tylko .svg / .webp / .mp4, małe litery bez polskich znaków');
+    if (/\.mp4$/.test(f)) assert.ok(fs.existsSync(p.replace(/mp4$/, 'webp')), f + ': film bez nieruchomego rysunku .webp o tej samej nazwie');
     assert.ok(fs.statSync(p).size <= 200 * 1024, f + ': więcej niż 200 KB');
     if (!/\.svg$/.test(f)) continue;
     const s = fs.readFileSync(p, 'utf8');
@@ -2021,6 +2022,51 @@ test('emomLogs (22.12): „Ostatnio” i historia nie mieszają EMOM ze zwykłym
   assert.equal(L.lastTop(L.emomLogs(logs, plan, true), 'Push Jerk', 2, 'A').kg, 50);
   assert.equal(L.emomLogs(logs, [], false), logs);
   assert.deepEqual(L.emomLogs(null, [], true), []);
+});
+
+test('petMoves: ruch zwierzaka z zapisanych serii (6 ruchów), bez rozgrzewki; korekcja dopiero ponad połowę', () => {
+  const e = (parts, sets, o) => Object.assign({ name: 'x', prio: 'B', parts: [parts], sets }, o);
+  assert.deepEqual(L.petMoves([]), ['przysiad']);
+  assert.deepEqual(L.petMoves([e('klatka', 4), e('barki', 3), e('czworogłowe', 3)]), ['wyciskanie']);
+  assert.deepEqual(L.petMoves([e('plecy', 3, { prio: 'A' }), e('pośladki', 4)]), ['wioslowanie', 'martwy-ciag']);   // 4,5 : 4
+  assert.deepEqual(L.petMoves([e('czworogłowe', 6), e('barki', 5, { prio: 'K' }), e('barki', 9, { section: 'R' })]), ['przysiad']);
+  assert.deepEqual(L.petMoves([e('czworogłowe', 3), e('barki', 4, { section: 'K' })]), ['guma']);
+  assert.deepEqual(L.petMoves([e('', 4, { name: 'Rwanie', group: 'R' }), e('biceps', 2)]), ['przysiad']);
+  assert.deepEqual(L.petMoves([e('', 4, { name: 'Ciąg rwaniowy', group: 'CR' })]), ['martwy-ciag']);
+});
+test('fullWeeks: cały tydzień planu; własne, z trenerem i pominięte poza nim, plan bez dat dopiero po ostatnim z tygodnia', () => {
+  const u = (week, day, date, done, o) => Object.assign({ week, day, date, done }, o);
+  assert.deepEqual(L.fullWeeks([u(1, 'T1', '2026-11-02', true), u(1, 'T2', '2026-11-05', true), u(1, 'T3', '2026-11-06', false, { skip: 'wyjazd' }), u(2, 'T1', '2026-11-09', true), u(2, 'T2', '2026-11-12', false),
+    u(3, 'W1', '2026-11-16', true, { own: true }), u(3, 'P1', '2026-11-23', true, { led: true })]), ['2026-11-02']);
+  assert.deepEqual(L.fullWeeks([u(1, 'T1', '2026-11-02', true), u(1, 'T2', '', false)]), []);
+  assert.deepEqual(L.fullWeeks([u(1, 'T1', '2026-11-02', true), u(1, 'T2', '', false, { win: '2026-11-02' })]), []);
+  assert.deepEqual(L.fullWeeks([u(1, 'T1', '2026-11-02', true), u(1, 'T2', '2026-11-04', true), u(2, 'T1', '', false)]), ['2026-11-02']);
+});
+test('petPoints: trening 100, tydzień 50, dzień z rekordem 50; bez importu, pierwszego wyniku i rekordu ponad sufit', () => {
+  const plan = [1, 2, 3].map(w => ({ week: w, day: 'T1', order: 1, name: 'Przysiad', prio: 'A', sets: 1, reps: '5', kg: 100 }));
+  const units = [['2026-11-02', 1], ['2026-11-09', 2], ['2026-11-16', 3]].map(([date, week]) => ({ week, day: 'T1', date, done: true }));
+  const log = (w, date, kg, o) => Object.assign({ tydzien: w, jednostka: 'T1', nr_cw: 1, seria: 1, cwiczenie: 'Przysiad', data: date, kg, powt: 5, rpe: 8, wykonane: 'TAK', typ: '' }, o);
+  const d = logs => ({ units, plan, logs, dates: {}, sessions: [], today: '2026-11-20', ceil: { kg: null, frac: .05 } });
+  assert.deepEqual(L.petPoints(d([log(1, '2026-11-02', 100), log(2, '2026-11-09', 102.5), log(3, '2026-11-16', 102.5)])), { tr: 3, weeks: 3, rec: 1, pts: 500 });
+  assert.equal(L.petPoints(d([log(1, '2026-11-02', 100), log(2, '2026-11-09', 120)])).rec, 0);                 // 120 przy planie 100: ponad sufit
+  assert.equal(L.petPoints(d([log(1, '2026-11-02', 100), log(2, '2026-11-09', 105, { typ: 'FAIL' })])).rec, 0);
+  assert.equal(L.petPoints(Object.assign(d([]), { units: [{ week: 0, day: 'H261101', date: '2026-11-01', done: true }] })).pts, 0);
+});
+test('petLevel / petForm: próg rośnie o 10 pkt, 100 poziomów, forma co 5', () => {
+  assert.deepEqual([0, 99, 100, 209, 210].map(p => L.petLevel(p).level), [1, 1, 2, 2, 3]);
+  assert.deepEqual(L.petLevel(130), { level: 2, have: 30, need: 110 });
+  assert.equal(L.petLevel(58410).level, 100); assert.equal(L.petLevel(1e6).need, 0); assert.equal(L.petLevel(NaN).level, 1);
+  assert.deepEqual([1, 4, 5, 24, 25, 50, 80].map(l => L.petForm(l).at), [1, 1, 5, 20, 25, 50, 50]);
+  assert.equal(L.petForm(12).next, 15);
+});
+test('zwierzak: każda forma ma 6 ruchów (film ≤ 200 KB i rysunek o tej samej nazwie)', () => {
+  const fs = require('fs'), path = require('path'), dir = path.join(__dirname, '../web/img');
+  L.PET.forms.forEach(([n]) => ['przysiad', 'martwy-ciag', 'wyciskanie', 'wioslowanie', 'guma', 'taniec'].forEach(k => ['mp4', 'webp'].forEach(x => {
+    const f = `mis-${String(n).padStart(3, '0')}-${k}.${x}`; assert.ok(fs.existsSync(path.join(dir, f)), f); assert.ok(fs.statSync(path.join(dir, f)).size <= 200 * 1024, f + ' > 200 KB'); })));
+});
+test('cmpMin / cmpTon: porównanie z poprzednim treningiem słowami', () => {
+  assert.deepEqual([null, 0, -7, 12, -53].map(L.cmpMin), ['', 'tyle samo', '7 min krócej', '12 min dłużej', '']);
+  assert.deepEqual([null, 3, -5, -19, 8].map(L.cmpTon), ['', 'podobnie', 'podobnie', '19% mniej', '8% więcej']);
 });
 
 // --- dowolny punkt zamiast talerza (17.12.2026): bez skali, czasy faz z dokładnością ok. 0,1 s ---

@@ -2063,6 +2063,66 @@
       dTon: prev && prev.ton > 0 && ton > 0 ? Math.round(100 * (ton / prev.ton - 1)) : null,
       records: recs.sort((a, b) => a.name.localeCompare(b.name, 'pl')) };
   };
+  /**
+   * Zwierzak klienta: ruchy po treningu z zapisanych serii [{name, prio, group, section, parts, sets}] → 1–2 ruchy, główny pierwszy
+   * (drugi, gdy główny ma mniej niż 60% pracy). Ćwiczenie A liczy się 1,5×, rozgrzewka R wcale; korekcyjne K dają gumę dopiero,
+   * gdy są ponad połową serii. Boje = przysiad, ciągi = martwy ciąg, reszta wg pierwszej partii z bazy; nic pewnego = przysiad.
+   */
+  const PET_PARTS = {
+    'przysiad': ['czworogłowe', 'łydki', 'przywodziciele'], 'martwy-ciag': ['dwugłowe uda', 'pośladki', 'odwodziciele', 'prostowniki grzbietu'],
+    'wyciskanie': ['klatka', 'barki', 'triceps'], 'wioslowanie': ['plecy', 'biceps', 'przedramiona', 'kapturowe'] };
+  L.petMoves = list => {
+    const w = {}; let kor = 0, all = 0;
+    (list || []).forEach(e => {
+      const n = Number(e.sets) || 0, pr = String(e.prio || '').toUpperCase(); if (e.section === 'R') return;
+      all += n; if (pr === 'K' || e.section === 'K') { kor += n; return; }
+      const g = L.groupOf(e.group, e.name), p = String((e.parts || [])[0] || '');
+      const m = /^(R|P)$/.test(g) ? 'przysiad' : /^(CR|CP)$/.test(g) ? 'martwy-ciag' : Object.keys(PET_PARTS).find(k => PET_PARTS[k].includes(p));
+      if (m) w[m] = (w[m] || 0) + (pr === 'A' ? 1.5 : 1) * n;
+    });
+    if (kor > all / 2) return ['guma'];
+    const top = Object.keys(w).filter(k => w[k] > 0).sort((a, b) => w[b] - w[a]), sum = top.reduce((t, k) => t + w[k], 0);
+    return !top.length ? ['przysiad'] : top.slice(0, w[top[0]] / sum >= .6 ? 1 : 2);
+  };
+  /**
+   * Punkty zwierzaka: tylko za regularność i postęp w planie, nigdy za kilogramy, serie ani RPE (żeby nikt nie dokładał dla punktów).
+   * Trening 100 (plan, własny, z trenerem; bez wczytanych z innej aplikacji), cały tydzień planu 50, dzień z rekordem ćwiczenia A 50
+   * (raz na dzień; rekord ponad sufit z planu się nie liczy). d jak w monthSummary + logs, plan, ceil {kg, frac}.
+   * → {pts, tr, weeks, rec}
+   */
+  L.PET = { tr: 100, week: 50, rec: 50, forms: [[1, 'Maluch'], [5, 'Brzdąc'], [10, 'Uczeń'], [15, 'Adept'], [20, 'Zawodnik'], [25, 'Sportowiec'],
+    [30, 'Siłacz'], [35, 'Kapitan'], [40, 'Finalista'], [45, 'Medalista'], [50, 'Mistrz']] };   // formy z gotowym ruchem; 55–100 dojdą
+  /** poniedziałki tygodni, w których zrobiony jest cały plan; plan bez dat: dopiero, gdy nie ma niezrobionych z tego samego tygodnia planu */
+  L.fullWeeks = units => {
+    const W = {}, free = {};
+    (units || []).forEach(u => {
+      if (u.own || u.led || L.importDay(u.day) || (u.skip && !u.done)) return;
+      const day = u.date || u.win; if (!day) { if (!u.done) free[u.week] = 1; return; }
+      const m = L.mondayOf(day), w = W[m] || (W[m] = { left: 0, weeks: {} }); w.weeks[u.week] = 1; if (!u.done) w.left++;
+    });
+    return Object.keys(W).filter(m => !W[m].left && !Object.keys(W[m].weeks).some(k => free[k])).sort();
+  };
+  L.petPoints = d => {
+    const tr = L.trainings(d).filter(u => u.kind !== 'imp'), days = {}, P = {}, c = d.ceil || {}; tr.forEach(u => { days[u.date] = 1; });
+    (d.plan || []).forEach(r => { P[r.week + '|' + r.day + '|' + r.order] = r; });
+    const over = l => { const r = P[l.tydzien + '|' + l.jednostka + '|' + l.nr_cw], t = r && !l.zamiana && typeof r.kg === 'number' ? L.ceilOf(r.kg, { pct: r.pct, row: r.ceil, kg: c.kg, frac: c.frac }) : null;
+      return !!t && nf(l.kg) > t.cap; };
+    const sets = L.doneSets((d.logs || []).filter(l => !over(l)), d.plan || [], d.dates).filter(x => x.prio === 'A'), rec = {};
+    [...new Set(sets.map(x => x.name))].forEach(n => L.strengthSeries(sets, n).forEach((p, i) => { if (i && p.pr && days[p.date]) rec[p.date] = 1; }));   // pierwszy wynik to nie rekord
+    const o = { tr: tr.length, weeks: L.fullWeeks(d.units).length, rec: Object.keys(rec).length };
+    return Object.assign(o, { pts: o.tr * L.PET.tr + o.weeks * L.PET.week + o.rec * L.PET.rec });
+  };
+  /** poziom z punktów: następny kosztuje 100, 110, 120 … pkt, najwyższy 100 → {level, have, need} (need 0 = najwyższy) */
+  L.petLevel = pts => {
+    let level = 1, have = Math.max(0, Number(pts) || 0);
+    while (level < 100 && have >= 90 + 10 * level) { have -= 90 + 10 * level; level++; }
+    return { level, have, need: level < 100 ? 90 + 10 * level : 0 };
+  };
+  /** forma na poziomie: najwyższy osiągnięty próg z PET.forms → {at, name, next: następny próg albo 0} */
+  L.petForm = level => { const F = L.PET.forms, i = F.reduce((k, f, j) => f[0] <= level ? j : k, 0); return { at: F[i][0], name: F[i][1], next: F[i + 1] ? F[i + 1][0] : 0 }; };
+  /** porównanie z poprzednim takim samym treningiem słowami: czas (ponad 30 min różnicy = inny trening, bez porównania) i tonaż (do 5% = podobnie) */
+  L.cmpMin = d => d === null || d === undefined || Math.abs(d) > 30 ? '' : d === 0 ? 'tyle samo' : Math.abs(d) + ' min ' + (d < 0 ? 'krócej' : 'dłużej');
+  L.cmpTon = d => d === null || d === undefined ? '' : Math.abs(d) <= 5 ? 'podobnie' : Math.abs(d) + '% ' + (d < 0 ? 'mniej' : 'więcej');
   /** pomiary dyspozycji w czasie: [{date, v}] dla klucza (cmj_sr, vbt_test) */
   /**
    * Raport po bloku (Postęp → Blok), liczony w telefonie jak zakładka Bloki w arkuszu (computeBlocks_). d:

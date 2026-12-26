@@ -246,6 +246,24 @@ function setSync(st){
   e.innerHTML = h ? '<span class="sp">' + h + '</span>' : ''; e.hidden = !h; e.dataset.st = st;   // pigułka (.warn) w środku: cel dotyku zostaje 44 px
   e.classList.toggle('warn', k === 'warn');
   e.classList.toggle('quiet', /^(ok|save)?$/.test(st));        // quiet = nic do zrobienia (para obok siebie chowa)
+  staleDraw(); sentDraw();
+}
+/* ---------- stare dane (23.12): pasek ruchu pod górnym paskiem i fiszka #stl „Pokazuję dane z …” ----------
+ * Przy starcie ekran rysuje się z pamięci telefonu; dopóki serwer nie odpowie, body.loading daje pasek pod nagłówkiem,
+ * a gdy te dane są starsze niż OLD_H, fiszka przy menu mówi, z kiedy są i czym skończyło się odświeżanie. Dotyk przechodzi przez nią. */
+const OLD_H = 3;
+let STALE = 0, STALE_T = 0;                                         // STALE = chwila pokazywanych starych danych (0 = nie ma o czym mówić)
+function staleStart(){ if (SYNC_AT && Date.now() - SYNC_AT > OLD_H * 36e5) STALE = SYNC_AT; }
+function staleDraw(){
+  document.body.classList.toggle('loading', SYNC_ST === 'load');
+  if (!STALE || EMB) return;
+  const end = /^(ok|net|srv|queue)$/.test(SYNC_ST), when = localDate(new Date(STALE)) === addDays(localDate(), -1) ? 'wczoraj, ' + hmTxt(STALE) : atTxt(STALE);
+  if (!end && SYNC_ST !== 'load') return;
+  let b = $('#stl'); if (!b) { document.body.insertAdjacentHTML('beforeend', '<div id="stl" role="status"></div>'); b = $('#stl'); }
+  b.hidden = false; b.dataset.st = SYNC_ST;
+  b.innerHTML = SYNC_ST === 'load' ? `Pokazuję dane z ${esc(when)}<small>Pobieram nowe…</small>` : SYNC_ST === 'ok' ? 'Dane są już aktualne'
+    : `Nadal dane z ${esc(when)}<small>${offNet() ? 'Bez sieci' : 'Serwer nie odpowiada'}, spróbuję ponownie sam</small>`;
+  if (end) { STALE = 0; clearTimeout(STALE_T); STALE_T = setTimeout(() => { b.hidden = true; }, SYNC_ST === 'ok' ? 2500 : 6000); }
 }
 /** okno „Połączenie” po dotknięciu napisu: co się dzieje, godzina danych, kolejka, wersja, „Odśwież teraz” */
 function openConn(){
@@ -1012,11 +1030,12 @@ function applyMoves(moves, save){
   if (save && DATA) try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {}
 }
 function load(){
+  ZWIERZAK.play($('#main .ldr'));
   if (!KEY) { askKey(); setSync(''); return; }
   if (LIVE && !liveTok()) { liveLogin(); return; }
   let cached = null;
   try { cached = JSON.parse(localStorage.getItem(DK) || 'null'); } catch (e) {}
-  if (cached) { useData(cached); pickDefault(); render(); setSync('load'); welMaybe(); }   // dane z pamięci telefonu, serwer jeszcze nie odpowiedział (nie „offline”: 3.12)
+  if (cached) { useData(cached); pickDefault(); render(); staleStart(); setSync('load'); welMaybe(); }   // dane z pamięci telefonu, serwer jeszcze nie odpowiedział (nie „offline”: 3.12)
   const t0 = Date.now();
   call('getData', ...dataArgs()).then(d => {
     try { localStorage.setItem(DK, JSON.stringify(d)); } catch (e) {} qsTrim(t0);
@@ -1027,6 +1046,7 @@ function load(){
     } else pickDefault();
     LIVE_J = '';
     syncAt(); render(); setSync('ok'); flush(); vqRun(); welMaybe();
+    setTimeout(petWarm, 1500);                                 // po pierwszym rysowaniu, żeby nie spowalniać startu
     cnMark([]);                                                // przeczytane tylko w tej przeglądarce (np. sprzed 1.12) → na serwer
     if (NOPLAN_ASK) { NOPLAN_ASK = false; const t = localDate();   // „Prowadź” bez jednostki na dziś: trening bez planu
       if (!unitList().some(u => !u.own && u.date === t)) openNoPlan(true); }
@@ -4535,22 +4555,80 @@ function doneSummary(minutes){
   return Object.assign(unitSummary({ week: cur.week, day: cur.day, plan: PLAN, logs: vLogs(), sessions: dSess(),
     dates: unitDays(), stats: unitStats(exs, exLogs), minutes, sets }), { title: (u && u.title) || '', date: localDate() });
 }
+/* stan wysyłki w oknie „Trening zrobiony” (23.12): okno otwiera się od razu, linia #dn-st mówi, czy trener już ma trening.
+ * SENT = {st: 'go' wysyłam | 'ok' trener ma | 'q' czeka w telefonie, at}; zmienia go wynik send() i opróżniona kolejka (setSync). */
+let SENT = null;
+function sentHtml(){
+  return SENT.st === 'go' ? ik('again') + ' Wysyłam do trenera…' : SENT.st === 'ok' ? '<b aria-hidden="true">✓</b> Trener ma Twój trening · ' + hmTxt(SENT.at)
+    : ik('warn') + ' Trening czeka w telefonie. Wyślę go sam, gdy wróci połączenie.';
+}
+function sentSet(st){ if (!SENT) return; SENT.st = st; SENT.at = Date.now(); const e = $('#dn-st'); if (e) { e.dataset.st = st; e.innerHTML = sentHtml(); } }
+function sentDraw(){ if (SENT && SENT.st === 'q' && SYNC_ST === 'ok' && !qGet().length) sentSet('ok'); }
+/* zwierzak (26.12, web/zwierzak.js, lib petPoints / petLevel / petForm): punkty liczą się z historii, więc każdy telefon pokazuje to samo.
+ * PETK = najwyższy pokazany wynik: poziom nie spada, gdy trener dopisze coś do dawnego tygodnia albo seria zostanie poprawiona. */
+const PETK = 'pet_' + KEY;
+function petState(skip){   // skip = {week, day}: bez tej jednostki (stan sprzed treningu)
+  const isU = (w, d) => !!skip && String(w) === String(skip.week) && String(d) === String(skip.day);
+  return TL.petPoints({ units: unitList().map(u => isU(u.week, u.day) ? Object.assign({}, u, { done: false }) : u), plan: PLAN, sessions: dSess(),
+    logs: vLogs().filter(l => !isU(l.tydzien, l.jednostka)), dates: unitDays(), today: localDate(), ceil: { kg: CEIL_KG, frac: OLY_CEIL } });
+}
+const petTop = () => { try { return Number(localStorage.getItem(PETK)) || 0; } catch (e) { return 0; } };
+/** wynik treningu: punkty z podziałem, poziom i forma przed i po → {gain, why, lv, form, up, grew} */
+function petGain(){
+  const a = petState({ week: cur.week, day: cur.day }), b = petState(), was = Math.max(petTop(), a.pts), now = Math.max(was, b.pts), P = TL.PET;
+  try { localStorage.setItem(PETK, String(now)); } catch (e) {}
+  const lv = TL.petLevel(now), l0 = TL.petLevel(was), form = TL.petForm(lv.level);
+  const why = [b.tr > a.tr && 'trening ' + P.tr, b.weeks > a.weeks && 'cały tydzień ' + P.week, b.rec > a.rec && 'rekord ' + P.rec].filter(Boolean).join(' + ');
+  return { gain: now - was, why, lv, form, up: lv.level > l0.level, grew: form.at > TL.petForm(l0.level).at, week: b.weeks > a.weeks };
+}
+/** rysunki bieżącej (a tuż przed progiem także następnej) formy do pamięci telefonu */
+function petWarm(){
+  if (LIVE || VIEW) return;
+  const l = TL.petLevel(Math.max(petTop(), petState().pts)).level, f = TL.petForm(l);
+  ZWIERZAK.warm(f.at); if (f.next && f.next - l <= 1) ZWIERZAK.warm(f.next);
+}
+/** co powiedzieć obok zwierzaka: tylko fakty z planu i zapisów (nowy poziom, cały tydzień planu, rekord, passa tygodni), bez haseł */
+function doneCheer(u, pet){
+  const today = localDate(), ul = unitList(), o = { units: ul, plan: PLAN, sessions: Object.values(SESS), sets: [], dates: unitDays(), today };
+  const mon = mondayOf(today), w = weekSummary(mon, o).units, st = monthSummary(today.slice(0, 7), o).streak.now, rec = u.records.length;
+  const now = ul.find(x => x.week === cur.week && x.day === cur.day), wk = !!now && !now.own && !now.led && TL.fullWeeks(ul).includes(mon);
+  const facts = [pet.grew ? 'Nowa forma: ' + pet.form.name : pet.up ? 'Nowy poziom: ' + pet.lv.level : '', wk ? 'Cały plan tygodnia zrobiony' : '',
+    rec ? (rec > 1 ? rec + ' ' + plural(rec, 'rekord', 'rekordy', 'rekordów') + ' w jednym treningu' : 'Nowy rekord') : ''].filter(Boolean);
+  return { dance: facts.length > 0,
+    big: facts[0] || (w.plan && w.done ? w.done + ' z ' + w.plan + ' ' + plural(w.plan, 'treningu', 'treningów', 'treningów') + ' w tym tygodniu' : 'Kolejny trening za Tobą'),
+    small: facts[1] || (st > 1 ? st + '. tydzień z rzędu z treningiem' : '') };
+}
+/** ruch zwierzaka: wg zapisanych serii (lib petMoves), po nim taniec przy nowym poziomie, rekordzie albo całym tygodniu planu */
+function doneMoves(dance){
+  const mv = TL.petMoves(curExs().map(ex => ({ name: ex.name, prio: ex.prio, group: ex.group, section: ex.section, parts: ((DATA && DATA.parts) || {})[ex.name] || ex.parts, sets: unitSets([ex]).length })));
+  return dance ? [mv[0], 'taniec'] : mv;
+}
+/** poziom, pasek do następnego i punkty z tego treningu */
+function petBar(p){
+  const l = p.lv, left = l.need - l.have;
+  return `<div class="zwl"><p><b>Poziom ${l.level}</b><span>${esc(p.form.name)}</span></p>
+    ${l.need ? `<div class="td-pb" role="progressbar" aria-label="Do poziomu ${l.level + 1}" aria-valuemin="0" aria-valuemax="${l.need}" aria-valuenow="${l.have}"><i style="width:${Math.round(100 * l.have / l.need)}%"></i></div>` : ''}
+    <p class="sub">${[p.gain ? '+' + p.gain + ' pkt' + (p.why ? ': ' + p.why : '') : '', l.need ? 'do poziomu ' + (l.level + 1) + ' brakuje ' + left : ''].filter(Boolean).join(' · ')}</p></div>`;
+}
 function openDone(u, off){
-  const cmp = (d, unit) => d === null ? '' : d === 0 ? 'bez zmian' : (d > 0 ? '▲ ' : '▼ ') + Math.abs(d).toLocaleString('pl-PL') + unit;
+  const pet = LIVE ? null : petGain(), ch = pet && doneCheer(u, pet);
   const h = u.min ? Math.floor(u.min / 60) : 0, tile = (k, v, sm) => `<div><span>${k}</span><b>${v}</b>${sm ? `<small>${sm}</small>` : ''}</div>`;
   openSheet(`<div class="dn-h"><span class="dn-ck" aria-hidden="true">✓</span><div><h2 id="sheet-t">Trening zrobiony</h2>
       <p class="sub">${esc([u.title, weekday(u.date) + ' ' + ddmm(u.date)].filter(Boolean).join(' · '))}</p></div></div>
+    ${ch ? `<div class="dn-r">${ZWIERZAK.html(pet.form.at, doneMoves(ch.dance))}<div><p class="dn-big">${esc(ch.big)}</p>${ch.small ? `<p class="dn-sm">${esc(ch.small)}</p>` : ''}</div></div>${petBar(pet)}` : ''}
+    ${SENT && !LIVE ? `<p class="dn-st" id="dn-st" role="status" data-st="${SENT.st}">${sentHtml()}</p>` : ''}
     <div class="dn-t">
-      ${tile('Czas', u.min ? (h ? h + '<i> h </i>' + (u.min % 60) : u.min) + '<i> min</i>' : '–', cmp(u.dMin, ' min'))}
+      ${tile('Czas', u.min ? (h ? h + '<i> h </i>' + (u.min % 60) : u.min) + '<i> min</i>' : '–', TL.cmpMin(u.dMin))}
       ${tile('Serie', u.done + (u.all ? '<i> / ' + u.all + '</i>' : ''), u.all && u.done >= u.all ? 'cały plan' : '')}
-      ${tile(TONW(), u.ton.toLocaleString('pl-PL') + '<i> kg</i>', cmp(u.dTon, '%'))}</div>
-    ${u.dMin !== null || u.dTon !== null ? `<p class="sub dn-cmp">Porównanie z poprzednim razem: ${esc(cur.day)}${u.prev.date ? ', ' + weekday(u.prev.date) + ' ' + ddmm(u.prev.date) : ''}.</p>` : ''}
+      ${tile(TONW(), u.ton.toLocaleString('pl-PL') + '<i> kg</i>', TL.cmpTon(u.dTon))}</div>
+    ${TL.cmpMin(u.dMin) || TL.cmpTon(u.dTon) ? `<p class="sub dn-cmp">Porównanie z poprzednim razem: ${esc(cur.day)}${u.prev.date ? ', ' + weekday(u.prev.date) + ' ' + ddmm(u.prev.date) : ''}.</p>` : ''}
     ${u.records.length ? `<div><div class="dn-s">Rekordy z tego treningu</div>${u.records.map(r =>
       (SIMPLE && !r.oly ? `<div class="kv"><span><i class="key pr"></i> ${esc(r.name)}<small> · najlepsza seria</small></span><b>${setTxt(r)}</b></div>`
         : `<div class="kv"><span><i class="key pr"></i> ${esc(r.name)}<small> · ${r.oly ? 'zaliczone' : 'e1RM'}, +${kgTxt(r.delta)} kg</small></span><b>${kgTxt(r.v)} kg</b></div>`)).join('')}</div>` : ''}
-    ${off ? '<p class="sub dn-cmp">Brak sieci: zapiszę, gdy wróci połączenie.</p>' : LIVE ? '' : '<p class="sub dn-cmp">Trening jest zapisany i trafi do trenera. Nic więcej nie musisz robić.</p>'}
+    ${off && LIVE ? '<p class="sub dn-cmp">Brak sieci: zapiszę, gdy wróci połączenie.</p>' : ''}
     <div class="dn-b">${LIVE ? '<button type="button" class="btn" data-close>Zamknij</button><button type="button" class="btn p" id="dn-go">Zobacz postęp</button>'
       : '<button type="button" class="btn" id="dn-go">Zobacz postęp</button><button type="button" class="btn p" data-close>Gotowe</button>'}</div>`);
+  ZWIERZAK.play($('#sheet'));
   // Postęp liczy się z danych serwera: po przejściu dociągnij świeże (z tą jednostką); bez sieci zostaje dotychczasowy stan
   $('#dn-go').onclick = () => { closeSheet(); TAB = 'postep'; PT = 'tyd'; PWK = null; render(); window.scrollTo(0, 0); refreshData(); };
 }
@@ -5258,7 +5336,7 @@ function bind(exs, s0){
   const pk = $('#pk-on');   // „Zdejmij 1 trening z pakietu” (tylko „Prowadź”): przełącza na miejscu
   if (pk) pk.onclick = () => { PKG_ON = !PKG_ON; const h = pk.onclick; $('#pk-on').outerHTML = pkgLiveBox(curSess()); $('#pk-on').onclick = h; };
   $('#saveSess').onclick = () => {
-    if (endWarn()) return;
+    const sb = $('#saveSess'); if (sb.disabled || endWarn()) return;
     stopRest(); emEnd(); wake(false);
     const s = curSess(), k = skey();
     const pains = {};
@@ -5288,6 +5366,12 @@ function bind(exs, s0){
     // nowa jednostka: okno „Trening zrobiony” (liczone przed render, z danych w telefonie); poprawka zapisanej: tylko komunikat
     const sum = s.id ? null : doneSummary(minutes), nx = s.id ? null : nextDraft();   // prowadzony trening: „Zaplanuj następną”
     const after = off => { if (sum && !LIVE) homeGo(); render(); if (nx && !off) openNext(nx, sum, off); else if (sum) openDone(sum, off); else toast(off ? 'Brak sieci – zapiszę, gdy wróci połączenie.' : 'Zmiany zapisane.'); };
+    sb.disabled = true;                                    // drugie dotknięcie nic nie robi
+    if (sum && !LIVE) {                                    // klient: okno od razu, wynik wysyłki dochodzi do niego (sentSet)
+      const mine = SENT = { st: 'go', at: Date.now() }, set = st => { if (SENT === mine) sentSet(st); };
+      after(false); send('logSession', p).then(() => set('ok')).catch(() => set('q')); return;
+    }
+    sb.textContent = 'Zapisuję…';                          // trener i poprawka zapisanego treningu: przycisk czeka na wynik
     send('logSession', p).then(() => after(false)).catch(() => after(true));
   };
 }
