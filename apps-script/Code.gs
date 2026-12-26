@@ -251,6 +251,7 @@ function clientData_(client, t0) {
   logs.forEach(l => dxOf(l.cwiczenie));
   rows.forEach(r => r.swaps.forEach(dxOf));
   const names = namesMap_(cwIx, logs, rows.map(r => r.name)); lap('nazwy');
+  Object.keys(names).forEach(k => dxOf(names[k]));   // partie też dla nazwy wspólnej („EMOM Back Squat” w Logu → partie „back squat”), jak w podsumowaniach (canonLog_)
   fillDates_(rows, sessions);
   return { cfg: { name: client.name, pain: client.pain, simple: client.simple, extra: client.extra,
       swap: client.swap, scale: client.scale, olyCeil: client.olyCeil, ceilKg: client.ceilKg === undefined ? null : client.ceilKg, own: client.own, edit: client.edit, body: !!client.body, cnRead: client.read || [] },
@@ -1833,7 +1834,7 @@ function computeSummary_(plan, log, ses, klienci, opts) {
     if (kg > 0 && reps > 0) { const t = kg * tonReps_(l, pr.powt); a.ton += t; x.ton += t; }   // strony L/P: L + P
     const pct = n_(pr.procent), pkg = n_(pr.kg);
     const rel = pct > 0 && pkg > 0 && kg > 0 ? kg / (pkg / pct) : NaN;       // %1RM rzeczywisty z 1RM zakodowanego w planie
-    if (rel > 0 && reps > 0) { a.nl += reps; a.intSum += reps * rel; x.nl += reps; x.intSum += reps * rel; }
+    if (rel > 0 && reps > 0 && !fail) { a.nl += reps; a.intSum += reps * rel; x.nl += reps; x.intSum += reps * rel; }
     // ciężarowcy: NL (zaliczone), strefy, skuteczność, VBT
     if (lift || grp === 'CR' || grp === 'CP') a.olyAny = true;
     if (!fail && reps > 0) {

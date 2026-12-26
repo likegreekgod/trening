@@ -9,6 +9,7 @@ h1{text-transform:none}
 header .stats span{text-transform:none;letter-spacing:0}
 .nav{gap:4px;padding:0 6px max(6px,env(safe-area-inset-bottom));align-items:flex-end;overflow:visible}
 .nav button{flex:1 1 0;min-width:0;border-radius:10px 10px 0 0;background:color-mix(in srgb,var(--flag-a) 55%,var(--paper));color:var(--flag-ink);min-height:52px;box-shadow:0 -2px 3px rgba(0,0,0,.25);text-transform:none;letter-spacing:0;font-weight:700}
+@media (max-width:399px){.nav button{flex:1 1 auto;padding-inline:2px}}   /* 320 px: szerokość wg podpisu, inaczej „Dyspozycja” jest ucięta */
 .nav svg{padding:2px;color:var(--flag-ink)}
 .nav button[aria-current="page"]{background:var(--flag-a);color:var(--flag-ink);min-height:64px;margin-top:-12px;font-weight:800}
 .nav button[aria-current="page"] svg{background:transparent;color:var(--flag-ink)}

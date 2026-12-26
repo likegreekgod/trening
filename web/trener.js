@@ -268,7 +268,7 @@ let CHKN = 0;
 const chk = k => k in CHKP ? CHKP[k].on : !!(PUL && (PUL.odhaczone || []).includes(k));
 async function chkSet(k, on){
   const n = ++CHKN; CHKP[k] = { on, n }; renderDzis();
-  try { const r = await api('trOdhacz', k, on, dzNotes().map(x => x.key)); if (PUL && CHKP[k] && CHKP[k].n === n) PUL.odhaczone = r.odhaczone; }
+  try { const r = await api('trOdhacz', k, on, dzNotes().map(x => x.key)); if (PUL && CHKP[k] && CHKP[k].n === n) PUL.odhaczone = (PUL.odhaczone || []).filter(x => x !== k).concat((r.odhaczone || []).includes(k) ? [k] : []); }   // tylko ta sprawa: odpowiedzi wracają w różnej kolejności
   catch (e) { if (e.auth) return guard(Promise.reject(e)).catch(() => {}); if ($('.todo2')) alertBox(new Error('Nie zapisałem odhaczenia: ' + e.message)); }
   finally { if (CHKP[k] && CHKP[k].n === n) delete CHKP[k]; }
   if ($('.todo2')) renderDzis();
@@ -552,7 +552,7 @@ function renderFilmy(who){
   if (!cur || CMP.a !== vKey(cur)) CMP.on = CMP.pick = false;
   const cmpB = CMP.on ? PUL.videos.find(x => vKey(x) === CMP.b) : null; if (!cmpB) CMP.on = false;
   const what = v => (v.kg !== '' ? pl(v.kg) + ' kg × ' : '') + esc(v.reps) + (v.ocena ? ' · ocena ' + esc(v.ocena) : v.rpe !== '' ? ' · RPE ' + pl(v.rpe) : '') + (/FAIL/.test(v.typ) ? ' · nieudana' : '');
-  const badge = v => (v.kom ? (KEEP[vKey(v)] ? '<span class="new done">✓ skomentowany</span>' : '') : '<span class="new">bez komentarza</span>') + (hasDr(v) ? '<span class="new drf">' + ik('edit') + ' szkic</span>' : '');
+  const badge = v => (v.kom ? '<span class="new done">✓ skomentowany</span>' : '<span class="new">bez komentarza</span>') + (hasDr(v) ? '<span class="new drf">' + ik('edit') + ' szkic</span>' : '');
   const items = list.map(v => '<button class="vi" type="button" data-vk="' + esc(vKey(v)) + '" aria-current="' + (vKey(v) === VSEL) + '" style="--c:' + kColor(v.id) + '"><b>' + esc(v.name) + ' · ' + esc(v.ex) + badge(v) + '</b>' +
     '<span class="d">' + esc(dowDm(v.at)) + ' · ' + esc(v.day) + ' · seria ' + esc(v.set) + ' · ' + what(v) + '</span></button>').join('');
   const win = WIN_MQ.matches && !!items;
@@ -593,7 +593,7 @@ function renderFilmy(who){
         (hevc ? '<li>Film jest w HEVC (H.265). W Edge pomaga rozszerzenie „HEVC Video Extensions” ze Sklepu Microsoft.</li>' : '') + '<li>' + esc(VSRTIP) + '</li><li>' + esc(HWTIP) + '</li><li>„Otwórz na Dysku” zawsze pokaże film.</li></ul>'; };
     draw(null); draw(await filmFmt(cur.file, (FB[cur.file] || {}).size || 0)); };
   const pt = $('#pv-tor'); if (pt) pt.ontoggle = () => { if (!pt.open || pt.dataset.on) return; pt.dataset.on = '1'; let res = null;
-    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '', knee: () => szkKnee(cur) }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; rapDraw(cur, who, r); });
+    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: cur.group || '', knee: () => szkKnee(cur) }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; rapDraw(cur, who, r); });
     $('#pv-torsave').onclick = async () => { const o = res && TL.vbtOut(res); if (!o) return; const b = $('#pv-torsave'); b.disabled = true; $('#pv-torm').textContent = 'Zapisuję…';
       try { await guard(api('trFilmSeria', cur.id, { week: cur.week, day: cur.day, order: cur.order, set: cur.set, name: cur.ex, vbt: o.vbt, vbtPeak: o.vbtPeak, height: o.height, path: JSON.stringify(o.path) }));
         delete CK[cur.id]; $('#pv-torm').textContent = 'Zapisano: ' + torHead(res) + '. '; }
@@ -906,7 +906,10 @@ function omAddEv(v, e, any){
   if (!TL.omAdd(s.ev, Object.assign({ t: omNow() }, e))) s.full = true;
   omList(v);
 }
-const omOp = (v, k, it) => omAddEv(v, k === 'draw' ? { k, i: it } : { k }, true);
+/** ruch na rysunkach; „usuń z tej chwili” w pauzie nagrania dostaje najpierw pozycję filmu, bo przewijania w pauzie nie zapisujemy */
+const omOp = (v, k, it) => { const vid = $('#pvv'); if (k === 'clear' && vid && omRec(v) && omSt(v).st === 'pause') omAddEv(v, { k: 'seek', at: vid.currentTime }, true); omAddEv(v, k === 'draw' ? { k, i: it } : { k }, true); };
+/** czy odtwarzacz na ekranie pokazuje ten film */
+const pvOpen = v => { const p = document.querySelector('.pv'); return !!p && p.dataset.file === v.file; };
 /** stan filmu na początku (i po wznowieniu): tempo, pozycja, odtwarzanie */
 const omSnap = (v, vid) => { omAddEv(v, { k: 'rate', r: vid.playbackRate }); omAddEv(v, vid.paused ? { k: 'pause', at: vid.currentTime } : { k: 'play', at: vid.currentTime, r: vid.playbackRate }); };
 function omBind(v, vid){
@@ -924,14 +927,18 @@ function omBtn(v, vid){
   if (s.st === 'done' || s.st === 'send') { const b = $('#pv-om'); if (b) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
   omStart(v, vid);
 }
+let OMASK = false;                                  // czekamy na zgodę na mikrofon
 async function omStart(v, vid){
-  if (OMX) return;
+  if (OMX || OMASK) return;                        // drugie dotknięcie przed zgodą na mikrofon
   if (omSt(v).play) omPlayStop(v);
   const k = vKey(v), s = OMS[k] = { st: 'ask', ev: [], items: [], kom: true };
   omDraw(v);
-  let stream;
+  let stream; OMASK = true;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
   catch (e) { s.st = ''; s.err = e && e.name === 'NotAllowedError' ? 'Brak zgody na mikrofon. Zezwól na mikrofon dla tej strony (Safari na iPadzie: „aA” w pasku adresu → Ustawienia witryny → Mikrofon) i spróbuj jeszcze raz.' : 'Mikrofon nie działa' + (e && e.message ? ': ' + e.message : '.'); return omDraw(v); }
+  finally { OMASK = false; }
+  if (!pvOpen(v)) { stream.getTracks().forEach(t => t.stop()); delete OMS[k]; return; }   // film zamknięty albo zmieniony, zanim przyszła zgoda
+  vid = $('#pvv') || vid;                          // odtwarzacz mógł zostać narysowany od nowa
   const mime = TL.omMime(m => MediaRecorder.isTypeSupported(m));
   let rec;
   try { rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); }
@@ -955,8 +962,9 @@ async function omStart(v, vid){
 /** pauza i wznowienie nagrania (po wznowieniu zapisuje się stan filmu, bo w pauzie mogłeś go przewinąć) */
 function omPause(v){
   if (!omRec(v)) return; const s = omSt(v), r = OMX.rec;
-  if (s.st === 'rec') { OMX.acc = omNow(); OMX.t0 = 0; try { r.pause(); } catch (e) {} s.st = 'pause'; }
-  else { try { r.resume(); } catch (e) {} OMX.t0 = performance.now(); s.st = 'rec'; const vid = $('#pvv'); if (vid) omSnap(v, vid); }
+  // zegar ruchów staje tylko razem z głosem: gdy przeglądarka nie zatrzymała nagrania, nagrywamy dalej
+  if (s.st === 'rec') { try { r.pause(); } catch (e) {} if (r.state !== 'paused') { s.err = 'Ta przeglądarka nie zatrzymuje nagrania. Mów dalej albo zakończ.'; return omUi(v); } OMX.acc = omNow(); OMX.t0 = 0; s.err = ''; s.st = 'pause'; }
+  else { try { r.resume(); } catch (e) {} if (r.state !== 'recording') { s.err = 'Nie udało się wznowić nagrania. Zakończ: to, co nagrane, zostaje.'; return omUi(v); } s.err = ''; OMX.t0 = performance.now(); s.st = 'rec'; const vid = $('#pvv'); if (vid) omSnap(v, vid); }
   omUi(v);
 }
 /** koniec nagrania: keep = zostaje do odsłuchu i wysłania, inaczej przepada */
@@ -997,7 +1005,7 @@ function omHtml(v){
   if (s.st === 'rec' || s.st === 'pause') return '<section class="om rec" aria-label="Omówienie dla klienta"><h3>Omówienie dla klienta</h3>' +
     '<div class="omh"><b class="omt" id="om-t">' + tFmt(omNow()) + '</b><span class="muted">z ' + tFmt(TL.OM.max) + '</span><span class="omlv" aria-hidden="true"><i id="om-lv"></i></span></div>' +
     '<p class="hint">' + (s.st === 'pause' ? 'Nagrywanie zatrzymane. Wznów, kiedy chcesz mówić dalej.' : 'Nagrywa się Twój głos i to, co robisz z filmem: pauzy, przewijanie, tempo i rysunki („Rysuj”). Twarzy nie nagrywamy.') + '</p>' +
-    '<div class="row2">' + (OMX && OMX.rec.pause ? '<button class="b" type="button" data-om="pause">' + (s.st === 'pause' ? ik('mic') + ' Wznów' : ik('pause') + ' Pauza') + '</button>' : '') + '<span class="sp"></span><button class="b p" type="button" data-om="stop">' + ik('stop') + ' Zakończ</button></div>' +
+    '<div class="row2">' + (OMX && OMX.rec.pause ? '<button class="b" type="button" data-om="pause">' + (s.st === 'pause' ? ik('mic') + ' Wznów' : ik('pause') + ' Pauza') + '</button>' : '') + '<span class="sp"></span><button class="b p" type="button" data-om="stop">' + ik('stop') + ' Zakończ</button></div>' + err +
     '<div class="eb mt8">Zapisane ruchy · <span id="om-n">' + s.ev.length + '</span></div><div id="om-l">' + omLis(s.ev.slice(-8).reverse()) + '</div>' +
     '<p class="err" id="om-full"' + (s.full ? '' : ' hidden') + '>Limit ' + TL.OM.ev + ' ruchów: dalsze ruchy filmu nie zapiszą się. Zakończ i nagraj resztę osobno.</p>' +
     '<button class="b q mt8" type="button" data-om="drop">' + ik('close') + (s.dropAsk ? ' Na pewno? Nagranie przepadnie' : ' Przerwij bez zapisu') + '</button></section>';
@@ -1396,7 +1404,7 @@ function szForm(){
 }
 function szDraw(){
   const L = SZ || [], m = SZM;
-  const list = L.length ? '<ul class="szlst">' + L.map(t => '<li data-szt="' + esc(t.name) + '"><div class="szh"><b>' + esc(t.name) + '</b><small>' + t.ex.length + ' ' + plN(t.ex.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń') + ' · ' + t.ex.reduce((a, x) => a + x.sets, 0) + ' serii</small>' +
+  const list = L.length ? '<ul class="szlst">' + L.map(t => '<li data-szt="' + esc(t.name) + '"><div class="szth"><b>' + esc(t.name) + '</b><small>' + t.ex.length + ' ' + plN(t.ex.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń') + ' · ' + t.ex.reduce((a, x) => a + x.sets, 0) + ' serii</small>' +
       '<span class="szb"><button class="cp" type="button" data-szw' + (m.busy ? ' disabled' : '') + ' aria-expanded="' + !!(SZW && SZW.name === t.name) + '">' + ik('add') + ' Do planu klienta</button><button class="cp" type="button" data-szed' + (m.busy ? ' disabled' : '') + '>' + ik('edit') + ' Edytuj</button><button class="cp danger" type="button" data-szdel' + (m.busy ? ' disabled' : '') + '>' +
       (m.busy === 'del:' + t.name ? 'Usuwam…' : m.del === t.name ? 'Na pewno usunąć?' : 'Usuń') + '</button></span></div>' + (SZW && SZW.name === t.name ? szwHtml(t) : '') +
       '<ol class="szex">' + t.ex.map(e => '<li>' + szLine(e) + '</li>').join('') + '</ol></li>').join('') + '</ul>'
@@ -2267,7 +2275,7 @@ function kwBody(u, d){
   const c = PUL.clients.find(x => x.id === u.id);
   let h = '';
   if (s) {
-    const p = painOf(s), ton = ex.reduce((a, e) => a + (TL.timeUnit(e.reps) ? 0 : e.sets.reduce((t, l) => t + (nf(l.kg) > 0 && nf(l.powt) > 0 && !/FAIL/.test(l.typ || '') ? nf(l.kg) * (TL.tonReps(l, e.reps) || nf(l.powt)) : 0), 0)), 0);   // na czas / dystans: bez tonażu
+    const p = painOf(s), ton = ex.reduce((a, e) => a + (TL.timeUnit(e.reps) || e.section === 'R' ? 0 : e.sets.reduce((t, l) => t + (ticked(l) && nf(l.kg) > 0 && nf(l.powt) > 0 && !/FAIL/.test(l.typ || '') ? nf(l.kg) * (TL.tonReps(l, e.reps) || nf(l.powt)) : 0), 0)), 0);   // jak w podsumowaniu: tylko odhaczone, bez rozgrzewki z planu, ćwiczeń na czas i na dystans
     h += '<div class="card stats kws">' + [[s.czas_min ? s.czas_min + ' min' : '–', 'czas'], [nf(s.rpe_sesji) >= 0 ? pl(s.rpe_sesji) : '–', 'RPE sesji'], [nf(s.samopoczucie) > 0 ? s.samopoczucie + '/5' : '–', 'samopoczucie'],
       [u.done + '/' + u.sets, 'serii'], [ton ? Math.round(ton).toLocaleString('pl-PL') + ' kg' : '–', 'tonaż']].concat(isFinite(p[1]) && p[1] > 0 ? [[(p[0] ? p[0] + ' ' : '') + pl(p[1]) + '/10', 'ból']] : [])
       .map(x => '<div class="st"><b>' + esc(x[0]) + '</b><span>' + x[1] + '</span></div>').join('') + '</div>';
@@ -2298,12 +2306,16 @@ function kwBody(u, d){
 let KSZ = null;
 const kszEx = rows => rows.filter(r => !r.added || r.coach).map(r => ({ name: r.name, sets: r.sets, reps: String(r.reps || ''), circuit: r.circuit || '', ...(r.mode ? { mode: r.mode } : {}), tempo: r.tempo || '',
   prio: /^[ABK]$/.test(String(r.prio || '').toUpperCase()) ? String(r.prio).toUpperCase() : '', rpe: nf(r.rpe) >= 5 && nf(r.rpe) <= 10 ? nf(r.rpe) : '', note: r.note || '', section: r.section || '' })).filter(x => x.name && x.reps);
+const KSZ_DUP = 'Szablon o tej nazwie już jest i zostanie zastąpiony.';
+const kszDup = () => !!KSZ && (SZ || []).some(t => t.name.toLowerCase() === KSZ.name.replace(/\s+/g, ' ').trim().toLowerCase());
+const kszHint = () => { const b = $('#ksz-dup'), t = kszDup() ? KSZ_DUP : ''; if (b && b.textContent !== t) b.textContent = t; };
 function kszHtml(u, rows){
   const k = kKey(u); if (!KSZ || KSZ.k !== k) KSZ = { k, name: ownTitle(u.title || '').slice(0, 40), busy: false, ok: '', err: '' };
-  const m = KSZ, n = kszEx(rows).length, dup = (SZ || []).some(t => t.name.toLowerCase() === m.name.trim().toLowerCase());
+  const m = KSZ, n = kszEx(rows).length, dup = kszDup();
+  if (!SZ && !m.ask) { m.ask = true; api('trSzablony').then(x => { SZ = SZ || x || []; kszHint(); }).catch(() => {}); }   // lista nazw do ostrzeżenia o zastąpieniu
   return '<div class="card" id="kw-sz"><h3>Zapisz jako szablon</h3><div class="kwsz"><label class="szl">Nazwa szablonu<input class="inp" id="ksz-n" maxlength="40" value="' + esc(m.name) + '" autocomplete="off"' + (m.busy ? ' disabled' : '') + '></label>' +
     '<p class="hint">' + n + ' ' + plN(n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń') + ' z serią, powtórzeniami, priorytetem, RPE max, tempem i uwagami. Bez kg i imienia klienta: szablon jest wspólny dla wszystkich.' +
-    (dup ? ' <b>Szablon o tej nazwie już jest i zostanie zastąpiony.</b>' : '') + '</p>' +
+    ' <b id="ksz-dup" role="status">' + (dup ? KSZ_DUP : '') + '</b></p>' +
     '<button type="button" class="b" data-kszgo' + (m.busy || !n ? ' disabled' : '') + '>' + (m.busy ? 'Zapisuję…' : 'Zapisz szablon') + '</button></div>' +
     (m.ok ? '<p class="saved" role="status">' + esc(m.ok) + ' <a class="txl" href="#biblioteka/szablony">Biblioteka → Szablony ›</a></p>' : '') + (m.err ? '<p class="err" role="alert">' + esc(m.err) + '</p>' : '') + '</div>';
 }
@@ -2312,7 +2324,7 @@ function kszDraw(){
   const rows = (CUR.plan || []).filter(r => uKey(r.week, r.day) === uKey(u.week, u.day)).sort(TL.byPos);
   c.outerHTML = kszHtml(u, rows);
 }
-document.addEventListener('input', e => { if (e.target.id === 'ksz-n' && KSZ) { KSZ.name = e.target.value; KSZ.ok = ''; KSZ.err = ''; } });
+document.addEventListener('input', e => { if (e.target.id === 'ksz-n' && KSZ) { KSZ.name = e.target.value; KSZ.ok = ''; KSZ.err = ''; kszHint(); } });
 document.addEventListener('click', async e => {
   if (!e.target.closest('[data-kszgo]') || !KSZ || KSZ.busy) return;
   const u = KW && KLIST[KW.i]; if (!u || !CUR) return;
@@ -2352,7 +2364,7 @@ function keStart(u){
   const rows = (d.plan || []).filter(r => uKey(r.week, r.day) === key).sort(TL.byPos);
   const logged = {}; (d.logs || []).forEach(l => { if (uKey(l.tydzien, l.jednostka) === key) logged[Number(l.nr_cw)] = 1; });
   const items = rows.map(r => ({ uid: ++KE_UID, order: r.order, name: r.name, prio: String(r.prio || 'B').toUpperCase(), sets: peTxt(r, 'sets'), reps: peTxt(r, 'reps'), kg: peTxt(r, 'kg'),
-    pct: peTxt(r, 'pct'), rpe: peTxt(r, 'rpe'), tempo: peTxt(r, 'tempo'), note: peTxt(r, 'note'), circuit: r.circuit || '', mode: r.mode || '', logged: !!logged[r.order], tag: r.appended ? 'dopisane przez Ciebie · poza planem' : r.added ? 'dodane przez klienta' : r.coach ? 'dodane przez Ciebie' : '' }));
+    pct: peTxt(r, 'pct'), rpe: peTxt(r, 'rpe'), tempo: peTxt(r, 'tempo'), note: peTxt(r, 'note'), circuit: r.circuit || '', mode: TL.isEmom(r) ? 'EMOM' : '', logged: !!logged[r.order], tag: r.appended ? 'dopisane przez Ciebie · poza planem' : r.added ? 'dodane przez klienta' : r.coach ? 'dodane przez Ciebie' : '' }));
   const unote = (rows.find(r => r.unote) || {}).unote || '', date = (rows.find(r => r.date) || {}).date || '';
   KE = { k: kKey(u), id: u.id, week: u.week, day: u.day, block: u.block, items, orig: JSON.parse(JSON.stringify(items)), date, date0: date, unote, unote0: unote, next: false, sel: {}, q: '', busy: false, err: '' };
   if (!CWN) api('trCwNazwy').then(x => { CWN = x || []; if (KE && KE.q) keRes(); }).catch(() => { CWN = []; });
@@ -2494,12 +2506,12 @@ document.addEventListener('click', async e => {
     const sel = KE.items.filter(x => KE.sel[x.uid]); if (!sel.length) return;
     const on = !sel.every(x => x.mode), bad = on && sel.find(x => x.circuit);
     if (bad) { KE.err = bad.name + ': EMOM nie łączy się w obwód. Najpierw „Rozłącz”.'; keFoot(); return; }
-    sel.forEach(x => { x.mode = on ? 'EMOM' : ''; }); KE.sel = {}; KE.err = ''; keDraw(); return;
+    sel.forEach(x => { x.mode = on ? 'EMOM' : ''; x.name = TL.emomName(x.name); }); KE.sel = {}; KE.err = ''; keDraw(); return;
   }
   if (t.closest('[data-kecancel]')) { KE = null; const u = KLIST[KW.i]; if (u) kwOpen(KW.i); return; }
   if (t.closest('[data-kesave]')) {
     const s = KE, bad = keBad(); if (bad || !keChanges() || s.busy) return;
-    const req = { week: s.week, day: s.day, next: !!s.next, items: s.items.map(x => { const o = { name: x.name.trim(), prio: x.prio, sets: x.sets, reps: x.reps, kg: x.kg, pct: x.pct, rpe: x.rpe, tempo: x.tempo, note: x.note, circuit: x.circuit, mode: x.mode || '' }; if (x.order !== undefined) o.order = x.order; return o; }) };
+    const req = { week: s.week, day: s.day, next: !!s.next, items: s.items.map(x => { const o = { name: x.name.trim(), prio: x.prio, sets: x.sets, reps: x.reps, kg: x.kg, pct: x.pct, rpe: x.rpe, tempo: x.tempo, note: x.note, circuit: x.circuit }, was = s.orig.find(y => y.uid === x.uid); if (!was || was.mode !== x.mode) o.mode = x.mode || ''; if (x.order !== undefined) o.order = x.order; return o; }) };
     if (s.date !== s.date0) req.date = s.date;
     if (s.unote.trim() !== s.unote0.trim()) req.unote = s.unote.trim();
     s.busy = true; s.err = ''; keDraw();
@@ -2755,7 +2767,7 @@ function setsOf(d, u){
   const P = {}; (d.plan || []).forEach(r => { P[uKey(r.week, r.day) + '|' + r.order] = r; });
   const by = {};
   (d.logs || []).filter(l => uKey(l.tydzien, l.jednostka) === u && logged(l)).forEach(l => {
-    const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null, tempo: r.tempo || '', reps: r.reps || '', mode: r.mode || '', tmiss: false };
+    const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null, tempo: r.tempo || '', reps: r.reps || '', mode: r.mode || '', section: String(r.section || '').toUpperCase(), tmiss: false };
     e.sets.push(l); if (sv(l.tempo) === '-' && !/^R/i.test(sv(l.seria))) e.tmiss = true; const z = sv(l.zamiana) ? TL.parseSwap(l.zamiana) : null;
     if (z && z.why === TL.EASY_WHY) { const n = +sv(l.seria); if (n > 0 && (!e.easy || n < e.easy.from)) e.easy = { to: z.to, from: n }; }   // łatwiejsza wersja od serii n (nazwa ćwiczenia z planu zostaje)
     else if (!e.swap && z) { e.swap = z; e.name = z.to; } });
@@ -2789,7 +2801,7 @@ function przeglad(d, c, sets, dates, today, rd){
     st('', esc(c.week || '–'), 'ten tydzień') +
     st(pain[1] > 3 ? 'lv-bad' : pain[1] > 0 ? 'lv-warn' : '', isFinite(pain[1]) ? pl(pain[1]) + '/10' : '–', isFinite(pain[1]) && pain[1] > 0 ? 'ból, ' + esc(pain[0] || pain[2]) : 'ból 7 dni', isFinite(pain[1]) && pain[1] > 0 ? 'Ból max 7 dni: ' + (pain[0] || 'bez miejsca') + ' · ' + pain[2] : '') +
     st(/dużo/.test(smSt) ? 'lv-bad' : /uwaga|lekko/.test(smSt) ? 'lv-warn' : '', sm && nf(sm.srpe) >= 0 ? Math.round(nf(sm.srpe)) : '–', 'sRPE' + (smSt ? ', ' + esc(smSt.toLowerCase()) : ''), sm ? (nf(sm.acwr) > 0 ? 'ACWR ' + fmt1(nf(sm.acwr)) + ' · ' : '') + 'tydzień od ' + dm(String(sm.week)) : '') +
-    st('', tw ? fmt1(tw / 1000) + ' t' : '–', 'tonaż' + (avg ? ' ' + (tw >= avg ? '+' : '−') + Math.abs(Math.round((tw / avg - 1) * 100)) + '%' : ''), avg ? 'względem średniej 4 poprzednich tygodni' : '') +
+    st('', tw ? fmt1(tw / 1000) + ' t' : '–', 'tonaż' + (avg && tw ? ' ' + (tw >= avg ? '+' : '−') + Math.abs(Math.round((tw / avg - 1) * 100)) + '%' : ''), avg ? 'względem średniej 4 poprzednich tygodni' : '') +
     st(rd && /zmęcz/i.test(rd.werdykt) ? 'lv-bad' : rd && /uwaga/i.test(rd.werdykt) ? 'lv-warn' : '', rd ? esc(rd.werdykt || '–') : '–', 'dyspozycja' + (rd ? ' ' + esc(dm(String(rd.data).slice(0, 10))) : ''), '', ' st5') + '</div>';
   const sesH = '<div class="card ksl"><div class="hrow"><h2>Ostatnie sesje</h2><a href="#k/' + encodeURIComponent(d.cfg.id) + '/sesje">Wszystkie ' + ss.length + ' ›</a></div>' + (ss.length ? ss.slice(0, 5).map(x => {
     const p = painOf(x.s), main = setsOf(d, x.u).filter(e => e.prio === 'A').slice(0, 3);
@@ -2948,7 +2960,7 @@ let WNA = false;
 function wnGroups(logs, od){
   const by = {};
   (logs || []).forEach(l => { const t = sv(l.notatka_trenera).trim(); if (!t) return;
-    const ex = sv(l.cwiczenie).trim(), dd = sv(l.data).slice(0, 10) || sv(l.zapisano).slice(0, 10); if (od && dd && dd < od) return;
+    const ex = TL.exName(sv(l.cwiczenie).trim()), dd = sv(l.data).slice(0, 10) || sv(l.zapisano).slice(0, 10); if (od && dd && dd < od) return;
     const g = by[ex.toLowerCase()] = by[ex.toLowerCase()] || { ex, last: '', items: [] };
     g.items.push({ dd, w: l.tydzien, day: sv(l.jednostka), set: sv(l.seria), kg: sv(l.kg), reps: sv(l.powt), film: sv(l.film_link), t }); if (dd > g.last) g.last = dd; });
   return Object.values(by).map(g => (g.items.sort((a, b) => b.dd.localeCompare(a.dd) || a.set.localeCompare(b.set)), g)).sort((a, b) => b.last.localeCompare(a.last) || a.ex.localeCompare(b.ex));
@@ -3184,7 +3196,7 @@ function peChanges(x, st){
 }
 /* ---------- karta klienta → Plan jako siatka bloku (panel v2 PR 4, 27.11.2026) ----------
  * Wiersz = tydzień bloku, kolumny Pn–Nd (+ „bez dnia”), jednostka = karta jak w kalendarzu: klik = okno jednostki (podgląd, edycja),
- * przeciągnięcie w tym samym tygodniu = nowy dzień (trPrzesun), z Shift = kopia (trKopiuj, też do innego tygodnia).
+ * przeciągnięcie = nowy dzień (trPrzesun; inny tydzień po potwierdzeniu), z Shift = kopia (trKopiuj).
  * „+ Tydzień” kopiuje ostatni tydzień bloku do następnego numeru, „Kopiuj tydzień…” dowolny tydzień do wybranego.
  * Na telefonie lista (planList). Wybór widoku i bloku, formularz kopii tylko w pamięci strony.
  */
@@ -3233,7 +3245,7 @@ function planView(d, dates, today){
   }).join('');
   const head = '<div class="pgw pgh"><span></span>' + DN.map(x => '<span>' + x + '</span>').join('') + (hasUnd ? '<span>bez dnia</span>' : '') + '</div>';
   return bar + '<div id="kmsg">' + kMsgHtml() + '</div>' + drKeHtml() + form + '<div class="card pgg' + (hasUnd ? ' und' : '') + '" style="--c:' + kColor(id) + ';--kc:' + kColor(id) + '">' + head + rows + '</div>' +
-    '<p class="legend">Klik = okno jednostki (podgląd i „Edytuj”). Przeciągnij niezrobioną jednostkę na inny dzień tego tygodnia; z Shift = kopia, także do innego tygodnia. Zrobione jednostki stoją.</p>';
+    '<p class="legend">Klik = okno jednostki (podgląd i „Edytuj”). Przeciągnij niezrobioną jednostkę na inny dzień, także do innego tygodnia (wtedy najpierw pytanie); z Shift = kopia. Zrobione jednostki stoją.</p>';
 }
 const pgCard = (u, i) => '<button type="button" class="ku st-' + u.st + '" data-ku="' + i + '" draggable="true"><span class="kt"><b>' + esc(pgDay(u.day)) + (u.title ? ' · ' + esc(u.title) : '') + '</b>' + kBadge(u) + '</span><small>' + esc(kMeta(u)) + '</small></button>';
 const pgDay = d => TL.dayLabel(d);
@@ -3306,7 +3318,7 @@ function puInner(x, units, today){
       return '<label class="pc pv-' + f[0] + (chg ? ' chg' : '') + (bad ? ' bad' : '') + '"><i class="lb">' + f[1] + '</i><input data-pf="' + f[0] + '" data-o="' + r.order + '" value="' + esc(val) + '"' +
         (f[0] === 'note' ? ' maxlength="300"' : ' inputmode="' + (f[0] === 'reps' || f[0] === 'kg' ? 'text' : 'decimal') + '"') + ' aria-label="' + esc(r.name + ': ' + f[1]) + '"' + (bad ? ' aria-invalid="true" title="' + esc(bad) + '"' : '') + dis + '>' +
         '<small class="was">' + (chg ? 'było ' + esc(old || '–') : '') + '</small></label>'; };
-    return '<div class="per"><span class="pp pp-' + esc(String(r.prio || '').toUpperCase()) + '">' + esc(r.prio || '') + '</span><b class="pn">' + esc(r.name) + (r.appended ? ' <span class="muted">· dopisane przez Ciebie · poza planem</span>' : r.added ? ' <span class="muted">· dodane przez klienta</span>' : '') + '</b>' + PE_F.map(cell).join('') + '</div>';
+    return '<div class="per"><span class="pp pp-' + esc(String(r.prio || '').toUpperCase()) + '">' + esc(r.prio || '') + '</span><b class="pnm">' + esc(r.name) + (r.appended ? ' <span class="muted">· dopisane przez Ciebie · poza planem</span>' : r.added ? ' <span class="muted">· dodane przez klienta</span>' : '') + '</b>' + PE_F.map(cell).join('') + '</div>';
   }).join('');
   return hd + drBan('pd|' + pdKey(x.u), st, 'niezapisane zmiany planu') + un + '<div class="pet' + (ed ? ' ed' : '') + '">' + head + rows + '</div>' + drMark('pd|' + pdKey(x.u)) + puFoot(x, units, st);
 }
@@ -3680,8 +3692,9 @@ function szkBind(v){
     const ab = S.ab = { stop: false }; S.busy = true; S.err = ''; S.msg = ''; S.pg = 0; S.stage = 'Wczytuję model…'; szkEdit(v, false); (S.draw || draw)();
     try {
       vid.pause();
-      const dur = vid.duration || 0, t0 = !(dur > SZK.MAX_S + 2) || vid.currentTime >= dur - 0.5 ? 0 : vid.currentTime;
-      const res = await SZK.run(vid.currentSrc || vid.src, t0, (p, i, n) => { S.pg = p; S.stage = 'Liczę klatki: ' + i + ' z ' + n + '.'; const b = document.querySelector('#pv-szkb .ld b'); if (b) b.style.width = Math.round(p * 100) + '%'; const h = document.querySelector('#pv-szkb [aria-live]'); if (h) h.textContent = S.stage; }, ab);
+      const dur = vid.duration || 0, t0 = !(dur > SZK.MAX_S) || vid.currentTime >= dur - 0.5 ? 0 : vid.currentTime;
+      const res = await SZK.run(vid.currentSrc || vid.src, t0, (p, i, n) => { if (!pvOpen(v)) ab.stop = ab.left = true; S.pg = p; S.stage = 'Liczę klatki: ' + i + ' z ' + n + '.'; const b = document.querySelector('#pv-szkb .ld b'); if (b) b.style.width = Math.round(p * 100) + '%'; const h = document.querySelector('#pv-szkb [aria-live]'); if (h) h.textContent = S.stage; }, ab);
+      if (ab.left || !pvOpen(v)) { S.busy = false; return; }                    // inny film albo ekran: liczenie przerwane, wynik nieważny
       if (!res.frames.length) throw new Error('Nie policzono żadnej klatki.');
       S.res = res; S.side = TL.poseSide(res.frames); S.fix = {}; S.on = true; S.at = Date.now(); szkCalc(S);
       if (res.found < Math.max(3, res.frames.length * 0.1)) { S.res = null; throw new Error('Nie znalazłem sylwetki w tym fragmencie. Szkielet potrzebuje całej osoby w kadrze, najlepiej z boku.'); }
@@ -3737,9 +3750,10 @@ function torBind(box, video, ex, res0, onRes){
     const pg = box.querySelector('.tor-pg'), t0 = video.currentTime; pg.hidden = false; hint.textContent = 'Śledzę talerz…';
     try {
       await fixDuration(video); video.currentTime = t0;
-      const raw = await track(videoSource(video), { x: st.pl.cx, y: st.pl.cy }, st.pl.b, (p, x, y) => { pg.firstChild.style.width = Math.round(p * 100) + '%';
+      const raw = await track(videoSource(video), { x: st.pl.cx, y: st.pl.cy }, st.pl.b, (p, x, y) => { if (!box.isConnected) st.stop = true; pg.firstChild.style.width = Math.round(p * 100) + '%';
         paint(); cx.fillStyle = css('--light-amber'); cx.beginPath(); cx.arc(x * st.ds, y * st.ds, 4, 0, 7); cx.fill(); }, st, TL.plateView(st.pl));
-      const pts = TL.trackTrim(raw), res = TL.analyse(pts, grp); res.t0 = t0; st.res = res;
+      if (!box.isConnected) return;                                            // film zmieniony w trakcie
+      const pts = TL.trackTrim(raw), res = TL.analyse(pts, grp); res.t0 = t0 + (pts.from || 0); st.res = res;   // ucięty początek: chwile toru liczą się od startu ruchu
       st.busy = false; st.trace = pts.raw; paint();
       hint.textContent = trackEndTxt(pts);
       box.querySelector('.tor-res').innerHTML = torResHtml(res, grp, kn()); onRes(res);

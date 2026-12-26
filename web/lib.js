@@ -1179,7 +1179,7 @@
     if (i <= 0) { pts.skip = 0; return pts; }
     let s = i; while (s > 0 && pts[i].t - pts[s - 1].t <= 0.2) s--;
     const p0 = pts[s], out = pts.slice(s).map(p => ({ t: p.t - p0.t, x: p.x - p0.x, y: p.y - p0.y }));
-    out.end = pts.end; out.raw = pts.raw ? pts.raw.slice(s) : undefined; out.skip = Math.round(p0.t * 10) / 10; return out;
+    out.end = pts.end; out.raw = pts.raw ? pts.raw.slice(s) : undefined; out.skip = Math.round(p0.t * 10) / 10; out.from = p0.t; return out;   // skip = do napisu, from = dokładnie (chwile toru w filmie)
   };
   /** rysunek ścieżki z punktów w cm (poziom ×2, żeby było widać odchylenie od pionu startu) */
   L.pathSVG = pts => {
@@ -1225,6 +1225,22 @@
     if (k1 < 1 || k2 < 0 || k2 >= ang.length - 1) return null;
     return { k1: a + k1, k2: a + k2, a1: ang[k1], a2: ang[k2] };
   };
+  /** koniec ruchu bez wyraźnego wstania (wysokie łapanie, wstanie < 10 cm): bezruch ≥ pause od łapania, po którym tor się kończy
+   *  albo zaczyna się wybicie (w dół i zaraz w górę ≥ pull). Długa pauza w głębokim siadzie nim nie jest: po niej wstanie jest wolne. → indeks albo end */
+  const liftHold = (t, v, lo, end) => {
+    const Z = L.LIFT;
+    for (let i = lo; i < end; i++) {
+      if (Math.abs(v[i]) >= Z.still) continue;
+      let j = i; while (j < end && Math.abs(v[j]) < Z.still) j++;
+      if (t[j] - t[i] >= Z.pause) {
+        if (j >= end) return i;
+        let hit = false; if (v[j] < 0) for (let k = j; k < end && t[k] - t[j] < 1; k++) if (v[k] >= Z.pull) hit = true;
+        if (hit) return i;
+      }
+      i = j;
+    }
+    return end;
+  };
   /** jeden ruch od indeksu s (start ruchu w górę) do end: {pk, top, lo, back, fin} albo null (bez szybkiego ciągu) */
   const liftOne = (t, y, v, s, end) => {
     const Z = L.LIFT; let pk = s; while (pk < end && v[pk] < Z.up) pk++;
@@ -1234,9 +1250,10 @@
     let top = pk; for (let k = pk; k < end && t[k] - t[pk] < Z.top; k++) if (y[k] > y[top]) top = k;
     let lo = top, fell = false;
     for (let k = top; k < end && t[k] - t[top] < Z.lo; k++) { if (v[k] < -Z.up) fell = true; if (y[k] < y[lo]) lo = k; if (fell && v[k] > -0.03) break; }
-    let up = lo; while (up < end && v[up] < Z.up) up++;
+    const hold = liftHold(t, v, lo, end);
+    let up = lo; while (up < hold && v[up] < Z.up) up++;
     let back = up; while (back > lo && v[back - 1] > 0.03) back--;
-    let fin = up; while (fin < end && !(Math.abs(v[fin]) < 0.03 && y[fin] > y[lo] + 0.1)) fin++;
+    let fin = up; while (fin < hold && !(Math.abs(v[fin]) < 0.03 && y[fin] > y[lo] + 0.1)) fin++;
     return { pk, top, lo, back, fin };
   };
   /** res z L.analyse, grp R/P, kn (opcjonalnie) = kąt kolana ze szkieletu {t: [s filmu], v: [° albo null]}, res.t0 = start toru w filmie →
@@ -1245,7 +1262,7 @@
     if (!res || res.kind !== 'oly' || !res.reps.length || (grp !== 'R' && grp !== 'P')) return null;
     const { t, y, v, x } = res, n = y.length, Z = L.LIFT, moves = [];
     let s = res.reps[0].s, kind = 'pull';
-    { let k = 0; while (k < s && Math.abs(y[k] - y[0]) < 0.05) k++; if (k < s && y[k] < y[0]) { kind = 'jerk'; s = 0; } }   // start z barków: najpierw w dół
+    { let k = 0; while (k < s && Math.abs(y[k] - y[0]) < 0.05) k++; if (grp === 'P' && k < s && y[k] < y[0]) { kind = 'jerk'; s = 0; } }   // start z barków: najpierw w dół (w rwaniu to tylko opuszczenie sztangi przed ciągiem)
     while (moves.length < Z.max && s < n - 2) {
       let base = s, a = s, bot = s;
       if (kind === 'jerk') { while (a < n - 1 && v[a] > -Z.still) a++; bot = a; while (bot < n - 1 && v[bot + 1] < 0) bot++; }

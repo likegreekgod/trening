@@ -286,3 +286,16 @@ test('planNr_: numer ćwiczenia po nazwie tylko wtedy, gdy trafienie jest pewne'
   assert.equal(n(1, 'Nieznane'), 1); assert.equal(n(1, 'Dipy'), 1, 'usunięte z planu nie jest celem'); assert.equal(n(1, ''), 1);
   assert.equal(n(3, 'Goblet', 'Przysiad → Goblet | łatwiej'), 2);
 });
+
+test('arkusz: „EMOM …” w planie i Logu: getData podaje partie nazwy wspólnej, wyłączenie EMOM w trPlan poprawia też zapisane serie', () => {
+  const { S, F, LH } = setup();
+  const p = { week: 2, day: 'A', order: 1, set: 1, name: 'EMOM Back Squat', kg: 100, reps: '5', rpe: 8, done: true, date: dayRel(0) };
+  const id = S.logSet(KA, p).id, d = plain(S.getData(KA));
+  assert.equal(d.names['emom back squat'], 'Back Squat');
+  assert.deepEqual(d.parts['back squat'], ['czworogłowe', 'pośladki'], 'partie pod nazwą wspólną');
+  const PH = F.sheets.Plan.grid[0], i = F.sheets.Plan.grid.findIndex(r => r[PH.indexOf('klient')] === 'anna' && r[PH.indexOf('tydzien')] === 2 && r[PH.indexOf('nr')] === 1);
+  F.sheets.Plan.grid[i][PH.indexOf('cwiczenie')] = 'EMOM Back Squat';
+  S.trPlan('anna', { week: 2, day: 'A', live: true, ex: [{ order: 1, mode: '' }] });
+  assert.equal(F.sheets.Plan.grid[i][PH.indexOf('cwiczenie')], 'Back Squat');
+  assert.equal(logRow(F, LH, id).cwiczenie, 'Back Squat');
+});

@@ -17,7 +17,7 @@
               "**Usuń z planu** i **Pomiń…** działają tylko w jednostce bez zapisanych serii. Usuwanie wymaga dwóch dotknięć."] },
       { "id": "plan", "h": "Plan bloku: siatka i kopiowanie", "k": "plan siatka lista shift kopiuj tydzień dodaj tydzień edytuj kg",
         "t": ["Karta klienta → **Plan**. Na komputerze **Siatka** (tygodnie × dni) albo **Lista**; na telefonie lista.",
-              "Przeciągnięcie jednostki w siatce przesuwa ją. Z wciśniętym `Shift` **kopiuje**. **+ Tydzień** dokłada pusty tydzień, **Kopiuj tydzień…** kopiuje cały tydzień.",
+              "Przeciągnięcie jednostki w siatce przesuwa ją na inny dzień, także do innego tygodnia (wtedy panel najpierw pyta). Z wciśniętym `Shift` **kopiuje**. **+ Tydzień** dokłada pusty tydzień, **Kopiuj tydzień…** kopiuje cały tydzień.",
               "**Edytuj** w liście zmienia serie, powt., kg, %, RPE i uwagi w miejscu; zmienione pole pokazuje „było …”. Import pliku z tym samym blokiem nie nadpisuje jednostek zmienionych w panelu."] }
     ] },
     { "h": "Filmy", "tematy": [

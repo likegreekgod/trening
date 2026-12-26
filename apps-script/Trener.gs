@@ -198,9 +198,9 @@ function trPulpit() {
   const log = pgTable_('Log', ['klient', 'zapisano', 'tydzien', 'jednostka', 'nr_cw', 'cwiczenie', 'seria', 'kg', 'powt', 'rpe', 'film_link',
     'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana', 'notatka_trenera', 'rysunki', 'strony', 'tempo', 'omowienie']);
   const ses = pgTable_('Sesje', ['klient', 'tydzien', 'jednostka', 'start', 'czas_min', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at']);
-  const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', 'cwiczenie', 'serie', 'zrodlo', 'pominieta', 'okno', 'tempo']);
+  const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', 'cwiczenie', 'serie', 'zrodlo', 'pominieta', 'okno', 'tempo', 'grupa']);
   const pk = pkgAll_(tableOf_('Pakiety')), kl = tableOf_('Klienci');
-  const out = trPulpit_({ prz: tableOf_('Przegląd'), sum: tableOf_('Podsumowanie'), bloki: tableOf_('Bloki'), klienci: kl, log: log, ses: ses, plan: plan },
+  const out = trPulpit_({ prz: tableOf_('Przegląd'), sum: tableOf_('Podsumowanie'), bloki: tableOf_('Bloki'), klienci: kl, log: log, ses: ses, plan: plan, cw: cwRowsCached_() },
     { today: today_(), localDay: localDay, at: PropertiesService.getScriptProperties().getProperty('PODSUM_AT') || '' });
   out.ja = trJa_(kl, PropertiesService.getScriptProperties().getProperty('TRENER_KLIENT'));   // „Mój trening” trenera
   out.odhaczone = odhList_(PropertiesService.getScriptProperties().getProperty('TR_ODHACZ'));   // „Do zrobienia” na ekranie Dziś: sprawy odhaczone przez trenera
@@ -300,6 +300,10 @@ function trPulpit_(t, o) {
   // filmy z ostatnich 14 dni (po dniu zapisu), najnowsze pierwsze; tempo serii (raport z filmu, 8.12): inne tempo zapisane w Logu albo tempo z planu
   const tmp = {}; (t.plan || []).forEach(r => { const tp = tempoNorm_(r.tempo).t; if (tp) tmp[[lc(r.klient), Number(r.tydzien), String(r.jednostka || '').trim(), Number(r.nr)].join('|')] = tp; });
   const tempoOfLog = l => /^[0-9X]{4}$/.test(String(l.tempo || '')) ? String(l.tempo) : String(l.tempo || '') === '-' ? '' : tmp[[lc(l.klient), Number(l.tydzien), String(l.jednostka || '').trim(), Number(l.nr_cw)].join('|')] || '';
+  // grupa boju jak w aplikacji (getData row.group): Plan „grupa”, potem baza Ćwiczenia; po zamianie grupa z planu dotyczyła innego ćwiczenia
+  const grp = {}; (t.plan || []).forEach(r => { const g = String(r.grupa || '').trim().toUpperCase(); if (g) grp[[lc(r.klient), Number(r.tydzien), String(r.jednostka || '').trim(), Number(r.nr)].join('|')] = g; });
+  const gx = exIndex_((t.cw || []).filter(r => !blank_(r.grupa)));
+  const groupOfLog = l => (blank_(l.zamiana) && grp[[lc(l.klient), Number(l.tydzien), String(l.jednostka || '').trim(), Number(l.nr_cw)].join('|')]) || String((exFind_(gx, String(l.cwiczenie || '')) || {}).group || '').toUpperCase();
   const videos = (t.log || []).filter(l => !blank_(l.film_link) && fileIdOf_(l.film_link)).map(l => ({
     id: lc(l.klient), name: names[lc(l.klient)] || String(l.klient), at: d10(l.zapisano), week: l.tydzien, day: String(l.jednostka || ''),
     order: l.nr_cw, ex: String(l.cwiczenie || ''), set: String(l.seria), kg: l.kg === '' ? '' : l.kg, reps: sidesOf_(l.strony) ? String(l.strony).replace(' ', '/') : String(l.powt === undefined ? '' : l.powt),
@@ -308,7 +312,7 @@ function trPulpit_(t, o) {
     komT: blank_(l.komentarz_trenera) ? '' : String(l.komentarz_trenera), komD: blank_(l.komentarz_dysk) ? '' : String(l.komentarz_dysk),
     rep: blank_(l.odpowiedz_klienta) ? '' : String(l.odpowiedz_klienta).trim(), repAt: d10(l.odpowiedz_at),
     pn: blank_(l.notatka_trenera) ? '' : String(l.notatka_trenera), rys: blank_(l.rysunki) ? '' : String(l.rysunki), om: blank_(l.omowienie) ? '' : String(l.omowienie),
-    vbt: blank_(l.vbt_ms) ? '' : l.vbt_ms, tempo: tempoOfLog(l) }))   // prędkość z serii: tabela porównania filmów (3.12)
+    vbt: blank_(l.vbt_ms) ? '' : l.vbt_ms, tempo: tempoOfLog(l), group: groupOfLog(l) }))   // prędkość z serii: tabela porównania filmów (3.12)
     .filter(v => v.at && Math.round((day_(o.today) - day_(v.at)) / 864e5) < TR_FILM_DNI && Math.round((day_(o.today) - day_(v.at)) / 864e5) >= 0)
     .sort((a, b) => b.at.localeCompare(a.at) || a.name.localeCompare(b.name) || Number(a.order) - Number(b.order) || a.set.localeCompare(b.set));
 
@@ -638,13 +642,13 @@ function trWnioskiFilm(id, week, day, order, set, text) {
 }
 
 /** Czysta: logi klienta (clientData_) → wnioski trenera pogrupowane po ćwiczeniu, najnowsze ćwiczenie i wpis pierwsze.
- * opt: {od: 'RRRR-MM-DD', cwiczenie: nazwa (bez wielkości liter)}. Seria 0 (pominięcie) też, bo trener mógł tam opisać powód. */
+ * opt: {od: 'RRRR-MM-DD', cwiczenie: nazwa (bez wielkości liter), names: mapa nazw wspólnych (clientData_.names)}. Seria 0 (pominięcie) też, bo trener mógł tam opisać powód. */
 function wnioski_(logs, opt) {
   opt = opt || {};
-  const od = String(opt.od || ''), q = String(opt.cwiczenie || '').trim().toLowerCase(), by = {};
+  const od = String(opt.od || ''), same = n => String(sameName_(opt.names, n)).trim(), q = same(String(opt.cwiczenie || '')).toLowerCase(), by = {};
   (logs || []).forEach(l => {
     const t = String(l.notatka_trenera === undefined || l.notatka_trenera === null ? '' : l.notatka_trenera).trim(); if (!t) return;
-    const ex = String(l.cwiczenie || '').trim(), dd = String(l.data || '').slice(0, 10) || String(l.zapisano || '').slice(0, 10);
+    const ex = same(String(l.cwiczenie || '')), dd = String(l.data || '').slice(0, 10) || String(l.zapisano || '').slice(0, 10);
     if (od && dd && dd < od) return;
     if (q && ex.toLowerCase() !== q) return;
     const k = ex.toLowerCase(), g = by[k] = by[k] || { ex: ex, last: '', items: [] };
@@ -657,7 +661,7 @@ function wnioski_(logs, opt) {
 }
 function trWnioski(id, opt) {
   const row = trRow_(id), d = clientData_(clientOf_(row), Date.now());
-  return { name: String(d.cfg && d.cfg.name || id), groups: wnioski_(d.logs, opt) };
+  return { name: String(d.cfg && d.cfg.name || id), groups: wnioski_(d.logs, Object.assign({}, opt, { names: d.names })) };
 }
 
 /* ---------- film z komputera do serii, tor sztangi i wnioski (panel → Filmy → Wgraj z komputera, 27.11.2026) ----------
@@ -1159,7 +1163,7 @@ function trBlokCtx_(d, blok) {
     weeks.forEach(w => {
       const days = plan.filter(r => Number(r.week) === w).map(r => r.day).filter((x, i, a) => a.indexOf(x) === i);
       const sw = ses.filter(s => Number(s.tydzien) === w), lw = logs.filter(l => Number(l.tydzien) === w && work(l));
-      const ton = lw.reduce((a, l) => { const kg = Number(str(l.kg).replace(',', '.')), sd = sidesOf_(l.strony), r = sd ? sd.l + sd.p : Number(str(l.powt).replace(',', '.')); return a + (kg > 0 && r > 0 && !/s$/.test(str(l.powt)) && !/FAIL/.test(str(l.typ)) ? kg * r : 0); }, 0);
+      const ton = lw.reduce((a, l) => { const pr = P[l.tydzien + '|' + l.jednostka + '|' + l.nr_cw] || {}, kg = n_(l.kg), r = tonReps_(l, pr.reps); return a + (kg > 0 && r > 0 && !timed_(pr.reps) && sekcja_(pr.section) !== 'R' ? kg * r : 0); }, 0);   // jak computeSummary_
       const rp = sw.map(s => Number(s.rpe_sesji)).filter(x => x >= 0 && str(x) !== ''), fe = sw.map(s => Number(s.samopoczucie)).filter(x => x > 0), pm = sw.map(s => Number(s.bol_max)).filter(x => x >= 0);
       const avg = a => num(Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10);
       out.push('- tydzień ' + w + ': jednostki ' + sw.filter(s => days.indexOf(s.jednostka) >= 0).length + '/' + days.length + (ton ? ', tonaż ' + Math.round(ton) + ' kg' : '') +
@@ -1178,7 +1182,7 @@ function trBlokCtx_(d, blok) {
     return '- ' + n + ': ' + setTxt(f) + ' (tydz. ' + ws[0] + ')' + (ws.length > 1 ? ' → ' + setTxt(t) + ' (tydz. ' + ws[ws.length - 1] + ')' : '');
   }).filter(Boolean);
   if (aLines.length) { out.push('', 'Ćwiczenia główne (A), najlepsza seria pierwszego → ostatniego tygodnia:'); aLines.forEach(x => out.push(x)); }
-  const fails = {}; logs.filter(l => /FAIL/.test(str(l.typ))).forEach(l => { fails[str(l.cwiczenie)] = (fails[str(l.cwiczenie)] || 0) + 1; });
+  const fails = {}; logs.filter(l => /FAIL/.test(str(l.typ))).forEach(l => { const n = kn(l.cwiczenie); fails[n] = (fails[n] || 0) + 1; });
   if (Object.keys(fails).length) out.push('', 'Nieudane serie/podejścia: ' + Object.keys(fails).map(k => k + ' ' + fails[k]).join(', ') + '.');
   const skips = logs.filter(l => str(l.seria) === '0' || /SKIP/.test(str(l.typ))).map(l => (P[l.tydzien + '|' + l.jednostka + '|' + l.nr_cw] || {}).name || str(l.cwiczenie));
   if (skips.length) out.push('Pominięte albo skrócone ćwiczenia: ' + skips.join(', ') + '.');
@@ -1884,14 +1888,15 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
     weeks[Number(x.r.tydzien)] = 1;
     return true;
   };
-  let n = 0;
+  let n = 0; const renamed = [];                                                // renamed = nazwa bez „EMOM …” także w zapisanych seriach (trPlan → logRename_)
   for (const ch of [].concat(e.ex || [])) {
     const hit = cur.find(x => Number(x.r.nr) === Number(ch.order));
     if (!hit) return { error: 'Nie ma takiego ćwiczenia w jednostce (nr ' + ch.order + ').' };
-    if (emomRow_({ mode: 'mode' in ch ? ch.mode : hit.r.tryb }) && circuit_('circuit' in ch ? ch.circuit : hit.r.obwod)) return { error: hit.r.cwiczenie + ': EMOM nie łączy się w obwód.' };
+    const nm0 = String('name' in ch ? ch.name : hit.r.cwiczenie), nm = 'mode' in ch ? emomName_(nm0) : nm0;   // zmiana trybu zdejmuje dawne „EMOM …” z nazwy (jak emomEdit_)
+    if (emomRow_({ mode: 'mode' in ch ? ch.mode : hit.r.tryb, name: nm }) && circuit_('circuit' in ch ? ch.circuit : hit.r.obwod)) return { error: hit.r.cwiczenie + ': EMOM nie łączy się w obwód.' };
     for (const f of Object.keys(TR_PLAN_F)) {
       if (!(f in ch)) continue;
-      const val = trPlanVal_(f, ch[f]); if (val.error) return { error: hit.r.cwiczenie + ': ' + val.error };
+      const val = trPlanVal_(f, f === 'name' ? nm : ch[f]); if (val.error) return { error: hit.r.cwiczenie + ': ' + val.error };
       if (f === 'sets' && (e.live || e.started)) {                                // w trakcie: nie mniej serii niż zapisane serie robocze (15.12.2026)
         const top = Math.max(0, ...(log || []).filter(l => lc(l.klient) === clientId && Number(l.tydzien) === week && String(l.jednostka).trim() === day &&
           Number(l.nr_cw) === Number(hit.r.nr) && /^\d+$/.test(String(l.seria).trim()) && (String(l.wykonane).toUpperCase() === 'TAK' || /FAIL/.test(String(l.typ || '')))).map(l => Number(l.seria)));
@@ -1903,6 +1908,10 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
         if (ren(hit)) n++;
         later.forEach(w => unitOf(w).filter(x => lc(x.r.cwiczenie) === lc(hit.r.cwiczenie)).forEach(ren));
         continue;
+      }
+      if (f === 'mode' && !('name' in ch) && nm !== String(hit.r.cwiczenie)) {
+        renamed.push({ order: Number(hit.r.nr), name: nm });
+        [hit].concat(...later.map(w => unitOf(w).filter(x => lc(x.r.cwiczenie) === lc(hit.r.cwiczenie)))).forEach(x => put(x, 'cwiczenie', nm, 'name', nm));
       }
       if (put(hit, col, val.v, f, val.c)) n++;
       if (f === 'circuit') continue;                                              // obwód tylko w tej jednostce (sąsiedzi w kolejnych tygodniach bywają inni)
@@ -1929,7 +1938,7 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
     cur.forEach(x => { if (x !== first && String(x.r.uwagi_jedn === undefined || x.r.uwagi_jedn === null ? '' : x.r.uwagi_jedn).trim()) any = put(x, 'uwagi_jedn', '', 'unote', '') || any; });
     if (any) n++;
   }
-  return { set: Object.keys(set).map(i => [Number(i), set[i]]), rows: Object.keys(rows).map(k => rows[k]), n: n, weeks: Object.keys(weeks).map(Number).sort((a, b) => a - b) };
+  return { set: Object.keys(set).map(i => [Number(i), set[i]]), rows: Object.keys(rows).map(k => rows[k]), n: n, ren: renamed, weeks: Object.keys(weeks).map(Number).sort((a, b) => a - b) };
 }
 
 /** Zapis zmian jednostki z panelu do zakładki Plan (format tekstowy powt. i kg ustawiony przed zapisem). */
@@ -1942,6 +1951,7 @@ function trPlan(id, e) {
     const res = trPlanEdit_(tableOf_('Plan'), pgTable_('Sesje', ['klient', 'tydzien', 'jednostka']), pgTable_('Log', DONE_LOG_COLS), id, e);
     if (res.error) throw new Error(res.error);
     trPlanSet_(res.set);
+    if (res.ren.length) logRename_(id, Number(e.week), String(e.day).trim(), res.ren);
     return Object.assign({ n: res.n, weeks: res.weeks, rows: res.rows }, trPlanNames_(e, cwRowsCached_));
   } finally { lock.releaseLock(); }
 }
@@ -2076,13 +2086,15 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
   // walidacja pozycji: nazwa, pola jak w trPlanVal_, obwód = litera sąsiadów
   const its = [];
   for (const it of items) {
-    const name = String(it && it.name !== undefined && it.name !== null ? it.name : '').trim().replace(/\s+/g, ' ');
+    let name = String(it && it.name !== undefined && it.name !== null ? it.name : '').trim().replace(/\s+/g, ' ');
     if (!name) return { error: 'Każde ćwiczenie musi mieć nazwę.' };
     if (name.length > UNIT_NAME_MAX) return { error: 'Nazwa: najwyżej ' + UNIT_NAME_MAX + ' znaków.' };
     const has = it.order !== undefined && it.order !== null && it.order !== '';
     const x = has ? cur.find(y => Number(y.r.nr) === Number(it.order)) : null;
     if (has && !x) return { error: 'Lista ćwiczeń się zmieniła – odśwież i spróbuj jeszcze raz.' };
     if (x && its.some(o => o.x === x)) return { error: 'Ćwiczenie jest dwa razy na liście.' };
+    // włączenie albo wyłączenie EMOM: dawne „EMOM …” schodzi z nazwy (jak emomEdit_); bez zmiany trybu nazwa zostaje
+    if ('mode' in it && (x ? !!String(it.mode || '').trim() !== emomRow_({ mode: x.r.tryb, name: x.r.cwiczenie }) : String(it.mode || '').trim())) name = emomName_(name);
     const v = {};
     for (const f of TR_UNIT_F) {
       if (!(f in it) && x) continue;
@@ -2092,7 +2104,7 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
     }
     const c = trPlanVal_('circuit', it.circuit);
     if (c.error) return { error: name + ': ' + c.error };
-    if (c.v && emomRow_({ mode: 'mode' in v ? v.mode : x && x.r.tryb })) return { error: name + ': EMOM nie łączy się w obwód.' };
+    if (c.v && emomRow_({ mode: 'mode' in v ? v.mode : x && x.r.tryb, name })) return { error: name + ': EMOM nie łączy się w obwód.' };
     its.push({ x, name, v, c: c.v });
   }
   // obwód: ta sama litera tylko u sąsiadów, pojedyncza litera = zwykłe ćwiczenie
