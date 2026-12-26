@@ -1981,6 +1981,31 @@ test('panel: asystent AI klienta (zasady w Ustawieniach, klucz i uprawnienia kli
   await ctx.close();
 });
 
+test('panel: Filmy → „Analizuj” w „Tor sztangi i prędkość” (podstawiony track): wynik, raport i fazy bez błędu', async () => {
+  const calls = [];
+  const { ctx, p } = await page(calls, { loggedIn: true, vp: { width: 1180, height: 820 } });
+  await p.goto(base + 'trener.html#filmy'); await p.click('.vi'); await p.waitForSelector('.pv video'); await p.waitForSelector('#pv-tor');
+  await p.click('#pv-tor summary'); await p.waitForSelector('.torc');
+  await p.waitForFunction(() => document.querySelector('#pvv').readyState >= 2);
+  // film testowy nie ma talerza: track podstawiony, oddaje ruch wzorcowy (3 przysiady) w metrach jak prawdziwy
+  await p.evaluate(() => { window.track = async () => { const pts = [], ss = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u); let T = 0;
+    const seg = (dur, f) => { for (let k = 0; k < Math.round(dur * 30); k++, T += 1 / 30) pts.push(Object.assign({ t: T }, f(k / Math.round(dur * 30)))); };
+    seg(0.3, () => ({ x: 0, y: 0 }));
+    [0.55, 0.55, 0.5].forEach(r => { seg(1.1, u => ({ x: 0, y: -r * ss(u) })); seg(0.3, () => ({ x: 0, y: -r })); seg(0.7, u => ({ x: 0, y: -r + r * ss(u) })); seg(0.5, () => ({ x: 0, y: 0 })); });
+    return Object.assign(pts, { end: 'still', raw: pts.map(() => [240, 135]) }); }; });
+  const box = await p.$('.torc'); await box.scrollIntoViewIfNeeded(); const bb = await box.boundingBox();
+  await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2);
+  await p.mouse.click(bb.x + bb.width / 2 + 40, bb.y + bb.height / 2);
+  await p.click('[data-tor="go"]');
+  await p.waitForFunction(() => /Gotowe|przerwana/.test(document.querySelector('#pv-torb .tor-h').textContent), null, { timeout: 30000 });
+  assert.match(await p.textContent('#pv-torb .tor-h'), /^Gotowe/, 'analiza bez wyjątku');
+  assert.match(await p.textContent('#pv-torb .tor-res'), /powt\./);
+  await p.waitForSelector('#pv-rap .rap');                                            // raport dostaje wynik z res.t0
+  assert.match(await p.textContent('#pv-rap summary'), /Raport z filmu · 3 powtórzenia/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 test('panel: Filmy → Raport z filmu (kontrole powtórzeń z toru, szkic AI do komentarza, tabela do wniosków)', async () => {
   const calls = [];
   const { ctx, p } = await page(calls, { loggedIn: true, vp: { width: 1180, height: 820 } });

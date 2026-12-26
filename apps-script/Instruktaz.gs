@@ -327,6 +327,7 @@ function cwDodaj_(rows, f) {
   if (u && !linkOk_(u)) throw new Error('Link do filmu musi zaczynać się od https:// (najwyżej ' + LINK_MAX + ' znaków).');
   if (latwiejErr_(f.latwiej)) throw new Error(latwiejErr_(f.latwiej));
   const val = { cwiczenie: n, aliasy: al.join('; '), instruktaz: u, partia: parts.join('; '), zamienniki: '', grupa: g, glowna: '', latwiej: latwiej_(f.latwiej), skok: skokIn_(f.skok) };
+  if (cwEmpty_(val)) val.grupa = groupOf_('', n);   // sama nazwa = zaślepka, której aplikacja nie rozpoznaje (cwEmpty_), więc dostaje grupę z nazwy
   const out = { row: CW_HEADERS.map(h => val[h]), name: n, warn: warn };
   const ph = (rows || []).findIndex(r => exKey_(r.cwiczenie) === exKey_(n) && cwEmpty_(r));   // zaślepka z „Uzupełnij listę ćwiczeń”
   if (ph >= 0) out.i = ph;

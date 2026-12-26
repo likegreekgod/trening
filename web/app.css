@@ -738,6 +738,8 @@ table.reps{width:100%;border-collapse:collapse;font:500 14px var(--f-mono)}
 table.reps th{font:600 12px/1.2 var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:right;padding:6px 4px;border-bottom:1px solid var(--ink-2)}
 table.reps td{text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}
 table.reps th:first-child,table.reps td:first-child{text-align:left}
+table.reps tr.pfast td{font-weight:700}table.reps tr.pfast td:first-child{box-shadow:inset 3px 0 var(--warn);padding-left:8px}
+#vfirst{display:grid;gap:6px}#vfirst>span{font:600 12px/1.2 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .saved{border-left:4px solid var(--ink-2);padding-left:10px}
 .saved p{margin:0 0 4px}
 
@@ -876,10 +878,25 @@ details.tbl summary{min-height:44px;display:flex;align-items:center;cursor:point
 .card.dsum{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:18px}
 .card.dsum b{font:500 15px var(--f-mono);color:var(--ink)}
 .card.dsum .btn{margin:0!important}
-.stan .st-e{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.stan .st-q{margin-top:var(--s4);text-align:left}
+.stan .st-a{padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+.stan .st-a p{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s2);margin:0 0 var(--s2);font-size:var(--fs-4);color:var(--ink)}
+.stan .st-a small{flex:none;font-size:var(--fs-2);color:var(--muted)}
+.stan .st-a div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s2)}
+.stan .st-a .pl{padding:0 var(--s1)}
+.stan .btn.st-add{width:100%;margin-top:var(--s4)}
+.stan .st-old{margin-top:var(--s3)}
+.stan .st-old summary{min-height:var(--h);padding:12px 0;font-size:var(--fs-3);color:var(--ink-2);cursor:pointer}
+.stan .st-h,.stan .st-w{display:grid;grid-template-columns:minmax(0,1fr) 60px 60px;column-gap:var(--s2);align-items:center}
+.stan .st-h{margin-top:var(--s3);font-size:var(--fs-2);color:var(--muted);text-align:center}
+.stan .st-h span:first-child{grid-column:2}
+.stan .st-w{padding:var(--s1) 0;border-bottom:1px solid var(--line);font-size:var(--fs-4);color:var(--ink)}
+.stan .st-w .pl{padding:0}
+.stan .st-w .pl:only-of-type{grid-column:2/-1}   /* „Inne miejsce”: jeden przycisk na szerokość obu stron */
+.stan .st-e{padding:var(--s3) 0 var(--s4) var(--s3);border-bottom:1px solid var(--line);box-shadow:inset 3px 0 0 var(--ink-2)}
 .stan .st-e .plbl{font:700 18px/1.1 var(--f-display);text-transform:uppercase;letter-spacing:.02em;color:var(--ink-2);margin-bottom:6px}
 .stan .st-ch{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
-.stan .st-pl .pl,.stan .st-ch .pl{text-transform:none;letter-spacing:0;font-size:14px}
+.stan .st-ch .pl{text-transform:none;letter-spacing:0;font-size:14px}
 .stan .fl{margin-top:8px}
 .stan .fl input,.stan input.st-note{font:400 16px/1.3 var(--f-body);min-height:48px;width:100%}
 .cia .cia-d{margin-top:12px}.cia .cia-d input{font:600 17px var(--f-body)}
@@ -887,7 +904,7 @@ details.tbl summary{min-height:44px;display:flex;align-items:center;cursor:point
 .cia .cia-g input{width:100%;min-width:0}
 .cia-p{display:flex;flex-wrap:wrap;gap:8px}.cia-o{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px;line-height:1.35}
 .cia-o b{font-weight:600}.cia-o i{font-style:normal;font:600 13px var(--f-mono);color:var(--muted)}
-.stan .st-list{margin-top:14px}
+.stan .st-list{margin-top:var(--s5)}
 .stan .st-list .lbl{margin-bottom:4px;text-align:left}
 .stan .st-r{align-items:center;gap:8px}
 .stan .st-r span{font-size:14px;line-height:1.35}
@@ -1241,11 +1258,18 @@ body.resting #toast{bottom:calc(58px + env(safe-area-inset-bottom,0px) + 86px)} 
 .dn-t b{font:800 30px/1 var(--f-display);color:var(--ink);white-space:nowrap}
 .dn-t b i{font:600 13px var(--f-body);font-style:normal;color:var(--muted)}
 .dn-t small{font-size:12px;color:var(--ink-2)}
-/* ryś (23.12, web/rysiek.js, docs/wyglad.md „Ryś”): rysunek na białym (jasny) albo czarnym (ciemny) tle wtapia się w kartkę mieszaniem barw */
-.rys{position:relative;display:block;flex:none;width:154px;aspect-ratio:41/48;mix-blend-mode:multiply}
-.rys img,.rys video{position:absolute;inset:0;width:100%;height:100%;display:block;filter:brightness(1.03)}   /* 1.03: biel po kompresji filmu bywa 250, bez tego widać prostokąt */
-.rys.on picture{visibility:hidden}
-@media (prefers-color-scheme:dark){.rys{mix-blend-mode:screen}.rys img,.rys video{filter:none}}
+/* zwierzak (26.12, web/zwierzak.js, docs/wyglad.md „Zwierzak”): akwarela na białym tle wtapia się w kartkę mnożeniem barw;
+   w ciemnym motywie leży na jasnej kartce, bo wersji kredą jeszcze nie ma */
+.zwk{position:relative;display:block;flex:none;width:168px;aspect-ratio:16/17;overflow:hidden}
+.zwk[hidden]{display:none}
+.zwk img,.zwk video{position:absolute;inset:0;width:100%;height:100%;display:block;mix-blend-mode:multiply;filter:brightness(1.03)}   /* 1.03: biel po kompresji filmu bywa 250, bez tego widać prostokąt */
+.zwk.on img{visibility:hidden}
+@media (prefers-color-scheme:dark){.zwk{background:var(--light-white);border-radius:var(--r);isolation:isolate}}
+.zwl{display:grid;gap:6px}
+.zwl p{margin:0;display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3)}
+.zwl b{font:800 var(--fs-5)/1.1 var(--f-display);color:var(--ink)}
+.zwl span{font:600 var(--fs-3)/1.3 var(--f-body);color:var(--ink-2)}
+.sh-in .zwl .sub{margin:0}
 .dn-r{display:flex;align-items:center;gap:var(--s3)}
 .dn-r > div{min-width:0}
 .dn-big{margin:0;font:800 var(--fs-6)/1.08 var(--f-display);color:var(--ink)}
@@ -1509,3 +1533,38 @@ svg.chart .hv{font:700 var(--fs-3) var(--f-mono);fill:var(--ink)}
 .key.g,.key.y,.key.r,.hkey .key{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--line);vertical-align:-1px}
 .key.g{background:var(--e-g)}.key.y{background:var(--e-y)}.key.r{background:var(--e-r)}
 .hsame{margin:0;color:var(--ink-2);font-size:var(--fs-3)}
+/* fazy boju z toru sztangi (25.12, TL.liftHTML; docs/wyglad.md „Fazy boju”): kolory faz z tokenów, karteczki --note */
+.lift{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}
+.lift .lfh{font:800 var(--fs-4) var(--f-display);margin:0 0 8px}
+.lift .lfs{display:block;width:100%;height:12px;margin:0}
+.lift .lfs .lfm{fill:var(--ink-2)}.lift .lfs .lfw{fill:none;stroke:var(--muted);stroke-dasharray:4 3}
+.lift .lfsl{font:500 12px var(--f-mono);color:var(--ink-2);margin:4px 0 14px}.lift .lfsl .lfwt{color:var(--muted)}
+.lift .lfw2{display:grid;gap:18px}
+@media (min-width:1024px){.lift .lfw2{grid-template-columns:repeat(auto-fit,minmax(420px,1fr))}}
+.lift .lfmv h3{font:800 var(--fs-5) var(--f-display);margin:0 0 6px;display:flex;align-items:center;gap:8px}
+.lift .lfmv h3 em{font:700 12px var(--f-mono);font-style:normal;width:24px;height:24px;border:2px solid currentColor;border-radius:50%;display:grid;place-items:center}
+.lift .lfb{display:flex;gap:14px;align-items:flex-end}
+.lift svg.lfp{width:190px;flex:0 0 auto;margin:0}
+.lift .lfp .ph{fill:none;stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round}
+.lift .lfp .num{font:700 13px var(--f-mono);fill:var(--ink)}
+.lift .lfp .hl{stroke:var(--ink-2);stroke-dasharray:2 3}.lift .lfp .hlt{font:500 12px var(--f-mono);fill:var(--ink-2)}
+.lift .lfp .dx{stroke:var(--bad);stroke-width:2.5}.lift .lfp .dxt{font:700 12px var(--f-mono);fill:var(--bad)}
+.lift .lfi{flex:1;min-width:0;padding-bottom:18px}
+.lift .lfposts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
+.lift .lfpost{background:var(--note);color:var(--note-ink);padding:8px;border-radius:var(--r-s);box-shadow:0 2px 3px rgba(0,0,0,.18);rotate:-1deg}
+.lift .lfpost:nth-child(2){rotate:.8deg}.lift .lfpost:nth-child(3){rotate:-.4deg}
+.lift .lfpost b{display:block;font:800 var(--fs-5)/1.05 var(--f-display)}.lift .lfpost span{font-size:12px}
+.lift .lft{display:block;width:100%;height:10px;border-radius:5px}
+.lift .lftl{display:flex;justify-content:space-between;font:500 12px var(--f-mono);color:var(--muted);margin:2px 0 6px}
+.lift .lfd{font-size:var(--fs-2);color:var(--ink-2);margin:6px 0 0}.lift .lfd b{color:var(--bad);font-weight:600}
+.lift .lfl{width:100%;border-collapse:collapse;margin-top:8px;font-size:var(--fs-2)}
+.lift .lfl th{font:500 12px var(--f-mono);color:var(--muted);text-align:right;padding:4px;white-space:nowrap;text-transform:none;letter-spacing:0}
+.lift .lfl td{font:500 13px var(--f-mono);color:var(--ink-2);text-align:right;padding:5px 4px;border-top:1px dashed var(--line)}
+.lift .lfl th:first-child,.lift .lfl td:first-child{text-align:left;font:inherit;color:var(--ink)}
+.lift .lfl i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:currentColor}
+.lift .lfn{font-size:12px;color:var(--muted);margin:12px 0 0}
+.lift .lf-dip{stroke:var(--k5);fill:var(--k5);color:var(--k5)}.lift .lf-ciag{stroke:var(--k1);fill:var(--k1);color:var(--k1)}
+.lift .lf-wyprost{stroke:var(--accent);fill:var(--accent);color:var(--accent)}.lift .lf-pod{stroke:var(--k4);fill:var(--k4);color:var(--k4)}
+.lift .lf-dol{stroke:var(--k6);fill:var(--k6);color:var(--k6)}.lift .lf-wstan{stroke:var(--k2);fill:var(--k2);color:var(--k2)}
+.lift .lfp path.ph{fill:none}
+@media (max-width:767px){.lift .lfb{flex-direction:column;align-items:stretch}.lift svg.lfp{margin:0 auto}.lift .lfi{padding:0}}

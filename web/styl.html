@@ -160,11 +160,19 @@
   .skg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
   .skg button{min-height:60px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);font:800 var(--fs-6)/1 var(--f-display);touch-action:manipulation}
   .skg [aria-pressed=true]{background:var(--ink);color:var(--surface)}
-/* kopia z app.css („ryś”) */
-.rys{position:relative;display:block;flex:none;width:154px;aspect-ratio:41/48;mix-blend-mode:multiply}
-.rys img,.rys video{position:absolute;inset:0;width:100%;height:100%;display:block;filter:brightness(1.03)}   /* 1.03: biel po kompresji filmu bywa 250, bez tego widać prostokąt */
-.rys.on picture{visibility:hidden}
-@media (prefers-color-scheme:dark){.rys{mix-blend-mode:screen}.rys img,.rys video{filter:none}}
+/* kopia z app.css („zwierzak”) */
+.zwk{position:relative;display:block;flex:none;width:168px;aspect-ratio:16/17;overflow:hidden}
+.zwk[hidden]{display:none}
+.zwk img,.zwk video{position:absolute;inset:0;width:100%;height:100%;display:block;mix-blend-mode:multiply;filter:brightness(1.03)}   /* 1.03: biel po kompresji filmu bywa 250, bez tego widać prostokąt */
+.zwk.on img{visibility:hidden}
+@media (prefers-color-scheme:dark){.zwk{background:var(--light-white);border-radius:var(--r);isolation:isolate}}
+.zwl{display:grid;gap:6px}
+.zwl p{margin:0;display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3)}
+.zwl b{font:800 var(--fs-5)/1.1 var(--f-display);color:var(--ink)}
+.zwl span{font:600 var(--fs-3)/1.3 var(--f-body);color:var(--ink-2)}
+.sh-in .zwl .sub{margin:0}
+.td-pb{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}
+.td-pb i{display:block;height:100%;background:var(--ok)}
 .dn-r{display:flex;align-items:center;gap:var(--s3)}
 .dn-r > div{min-width:0}
 .dn-big{margin:0;font:800 var(--fs-6)/1.08 var(--f-display);color:var(--ink)}
@@ -173,6 +181,12 @@
 .dn-st .ik{flex:none;width:18px;height:18px}
 .dn-st[data-st="ok"]{color:var(--ok)}
 .dn-st[data-st="q"] .ik{color:var(--warn)}
+  .lift .lfposts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:420px;margin:0 0 12px}
+  .lift .lfpost{background:var(--note);color:var(--note-ink);padding:8px;border-radius:var(--r-s);box-shadow:0 2px 3px rgba(0,0,0,.18);rotate:-1deg}.lift .lfpost:nth-child(2){rotate:.8deg}
+  .lift .lfpost b{display:block;font:800 var(--fs-5)/1.05 var(--f-display)}.lift .lfpost span{font-size:12px}
+  .lift .lft{display:block;width:100%;max-width:420px;height:10px}.lift .lfd{font-size:13px;color:var(--ink-2)}.lift .lfd b{color:var(--bad);font-weight:600}
+  .lift .lf-dip{fill:var(--k5)}.lift .lf-ciag{fill:var(--k1)}.lift .lf-wyprost{fill:var(--accent)}.lift .lf-pod{fill:var(--k4)}.lift .lf-dol{fill:var(--k6)}.lift .lf-wstan{fill:var(--k2)}.lift .lf-c1{fill:var(--k1)}.lift .lf-tr{fill:var(--k5)}.lift .lf-c2{fill:var(--k0)}
+  .lift .kn-s{display:block;width:100%;height:74px}.lift .kn-l{fill:none;stroke:var(--ink);stroke-width:2;vector-effect:non-scaling-stroke}.lift .kn-m{stroke:var(--k5);stroke-dasharray:3 3;vector-effect:non-scaling-stroke}
 </style>
 </head>
 <body>
@@ -243,6 +257,17 @@
   </section>
 
   <section>
+    <h2>Fazy boju (panel i aplikacja)</h2>
+    <p class="lbl">Pod torem sztangi w bojach (R, P): przy każdym ruchu tor w kolorach faz, trzy karteczki, oś czasu faz i odchylenia od pionu</p>
+    <div class="lift"><div class="lfposts"><div class="lfpost"><b>0,27 s</b><span>czas fiksacji</span></div><div class="lfpost"><b>104 cm</b><span>wyniesienie</span></div><div class="lfpost"><b>26 cm</b><span>zejście · 25%</span></div></div>
+      <svg class="lft" viewBox="0 0 1000 10" preserveAspectRatio="none" role="img" aria-label="Fazy w czasie"><rect class="lf-c1" x="0" y="0" width="150" height="10"/><rect class="lf-tr" x="154" y="0" width="22" height="10"/><rect class="lf-c2" x="180" y="0" width="22" height="10"/><rect class="lf-pod" x="206" y="0" width="194" height="10"/><rect class="lf-dol" x="404" y="0" width="122" height="10"/><rect class="lf-wstan" x="530" y="0" width="470" height="10"/></svg>
+      <p class="lbl">Z policzonym szkieletem (panel): Pierwszy ciąg, Minięcie kolan, Drugi ciąg i kąt kolana w tej samej skali czasu</p>
+      <svg class="kn-s" viewBox="0 0 1000 74" preserveAspectRatio="none" role="img" aria-label="Kąt kolana w czasie"><line class="kn-m" x1="150" x2="150" y1="2" y2="72"/><line class="kn-m" x1="176" x2="176" y1="2" y2="72"/><path class="kn-l" d="M0,58L80,40L150,24L176,32L215,18L330,60L520,62L1000,14"/></svg>
+      <p class="lfd">od pionu: <b>X1 −1,3</b> · <b>X2 +6,9</b> · <b>pętla −7,0 cm</b></p></div>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Fazy boju”.</p>
+  </section>
+
+  <section>
     <h2>Duży film (okno kamery)</h2>
     <p class="lbl">Film od 300 MB: karta z kreską ostrzeżenia, rozmiar i długość, „Jak przyciąć film”, jeden główny przycisk</p>
     <div class="bigf"><b class="bt">Duży film: 640 MB · 1:12 min</b><p>Wysyłka potrwa dłużej, a bez Wi‑Fi zużyje ok. 640 MB internetu w telefonie.</p><p class="lbl">Jak przyciąć film ▸</p>
@@ -271,11 +296,12 @@
   </section>
 
   <section>
-    <h2>Ryś i stan wysyłki (koniec treningu)</h2>
-    <p class="lbl">Ryś (<code>web/rysiek.js</code>): rysunek wtapia się w kartkę (<code>multiply</code> / <code>screen</code>), obok fakty z treningu i stan wysyłki</p>
-    <div class="dn-r"><span class="rys" aria-hidden="true"><picture><source media="(prefers-color-scheme: dark)" srcset="img/rys-dol-ciemny.webp"><img src="img/rys-dol-jasny.webp" alt="" width="205" height="240"></picture></span><div><p class="dn-big">Cały plan tygodnia zrobiony</p><p class="dn-sm">8. tydzień z rzędu z treningiem</p></div></div>
+    <h2>Zwierzak i stan wysyłki (koniec treningu)</h2>
+    <p class="lbl">Zwierzak (<code>web/zwierzak.js</code>): rysunek wtapia się w kartkę (<code>multiply</code>), w ciemnym motywie leży na jasnej; pod nim poziom i punkty</p>
+    <div class="dn-r"><span class="zwk" aria-hidden="true"><img src="img/mis-025-przysiad.webp" alt="" width="240" height="255"></span><div><p class="dn-big">Cały plan tygodnia zrobiony</p><p class="dn-sm">8. tydzień z rzędu z treningiem</p></div></div>
+    <div class="zwl"><p><b>Poziom 25</b><span>Sportowiec</span></p><div class="td-pb"><i style="width:40%"></i></div><p class="sub">+150 pkt: trening 100 + cały tydzień 50 · do poziomu 26 brakuje 204</p></div>
     <p class="dn-st" data-st="ok"><b aria-hidden="true">✓</b> Trener ma Twój trening · 17:31</p>
-    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Ryś” i „Stan zapisu i stare dane”.</p>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Zwierzak” i „Stan zapisu i stare dane”.</p>
   </section>
 
   <section>

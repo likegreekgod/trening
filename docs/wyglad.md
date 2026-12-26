@@ -155,6 +155,15 @@ Sekcja „Szkielet: kąt kolana i tułowia” pod odtwarzaczem, jak „Tor sztan
 - Widok porównania zajmuje całą szerokość okna: dwa filmy obok siebie, na iPadzie w pionie jeden nad drugim, ale dwa filmy pionowe zawsze obok siebie (`.cmps.tall`). Lewy film = `--k3`, prawy = `--k1` (te same tokeny co kolory klientów w kalendarzu): kropka w plakietce `.ctag`, kolor małego paska i kropka w tabeli. Wspólny pasek w kolorze akcentu, jak w zwykłym odtwarzaczu; kreska `.cst0` na małym pasku = start filmu po „Wyrównaj start”.
 - Pod filmami tabela `.cmpt` (seria, ciężar, wysiłek słowem ze światłem, prędkość, gdy jest, Twoja uwaga). Bez rysowania i pełnego ekranu w porównaniu.
 
+## Fazy boju (25.12)
+
+- Pod „Tor sztangi i prędkość” (panel) i pod wynikiem analizy w oknie kamery (aplikacja, PRO), tylko boje R / P: sekcja `.lift` z `TL.liftHTML`, wspólna dla obu.
+- Podrzut = dwa ruchy (Zarzut, Bicie góry): nad nimi pasek `.lfs` ruchów i pauzy w czasie z podpisem `.lfsl`. Każdy ruch: kółko z numerem i nazwa (krój wyświetlacza), tor `svg.lfp` w kolorach faz (punkty z numerem fazy, linie „najwyżej” / „łapanie”, kreski X1 / X2 w `--bad`), trzy karteczki `.lfpost` (`--note`, lekko przekrzywione: czas fiksacji, wyniesienie, zejście), oś czasu faz `.lft`, „od pionu” i tabela faz `.lfl`.
+- Kolory faz tylko z tokenów: ugięcie `--k5`, ciągnięcie / wybicie `--k1`, wyprost / unoszenie `--accent`, wejście pod sztangę / w nożyce `--k4`, łapanie / ustalenie `--k6`, wstawanie / powrót `--k2`. Ten sam kolor = ta sama rola fazy w każdym boju.
+- Nazwy: zarzut = clean, bicie góry = jerk, podrzut = całość. Bez oceny w punktach.
+- Nazwy faz (26.12, za programem AWF Poznań, wybrał Damian): rwanie / zarzut = Ciąg, Poderwanie i przejście pod sztangę, Przyjęcie sztangi, Wstanie; bicie góry = Zamach, Wybicie, Unoszenie, Pozycja w nożycach, Pozycja końcowa, Powrót z nożyc.
+- Kolano ze szkieletu (panel, gdy szkielet filmu jest policzony): „Ciąg” dzieli się na Pierwszy ciąg `--k1`, Minięcie kolan `--k5`, Drugi ciąg `--k0`; pod osią czasu wykres `.kn` „Kąt kolana ze szkieletu” w tej samej skali czasu (linia `--ink`, kreski podziału `--k5` przerywane, 180° kropkami `--line`), podpisy w HTML pod wykresem (SVG jest rozciągnięte). Bez szkieletu albo bez ponownego ugięcia kolan = sam „Ciąg”.
+
 ## Raport z filmu (panel)
 
 - Pod „Tor sztangi i prędkość” w odtwarzaczu Filmów, po „Analizuj”: rozwijana sekcja `.rap` „Raport z filmu · n powtórzeń”. Najpierw zdanie, skąd liczby, potem 4 kafle `.kp` w dwóch kolumnach (MCV najlepsze, spadek prędkości, zejście, tor od pionu), potem lista kontroli `.rck`.
@@ -198,14 +207,14 @@ Wariant C z trzech (szkic `/mnt/project-files/powiadomienia-szkic/`, decyzja Dam
 - Panel: bez okienek przeglądarki (`prompt`, `alert`, `confirm`); napis na filmie wpisuje się w polu paska narzędzi rysowania (`#pvrx`, Enter = wstaw, Esc = anuluj; `RYS.editor` z `ask`).
 - Powiadomienie systemowe w tle (`notifyBg`) wygląda jak w telefonie, tego nie zmieniamy.
 
-## Ryś (23.12)
+## Zwierzak (26.12)
 
-Postać klienta w oknie „Trening zrobiony” i przy pierwszym ładowaniu planu. Styl wybrany przez Damiana 22.12: tusz i akwarela w jasnym motywie, kreda na tablicy w ciemnym; postać pod kątem.
-- Pliki `web/img/rys-<ruch>-<motyw>.webp` (rysunek, w `SHELL`) i `.mp4` (pętla 2 s, 60 kl./s, bez dźwięku), ruch: `dol`, `gora`, `taniec`. Odtwarza tylko `web/rysiek.js` (`RYSIEK.html(ruchy)`, `RYSIEK.play(root)`): najpierw rysunek, potem w jego miejscu film. Bez sieci, przy `prefers-reduced-motion` i gdy telefon blokuje odtwarzanie zostaje rysunek.
-- Rysunek ma białe (jasny) albo czarne (ciemny) tło, które znika przez `mix-blend-mode` (`multiply` / `screen`), więc stoi wprost na kartce, bez ramki. Szerokość 154 px w oknie, `aspect-ratio` 41/48.
-- Ruch jest mały (stawy o kilka stopni). Proporcje, kolory i cień stałe; żadnego mieszania kilku rysunków w jednym ruchu.
-- Ruch wybiera lib `petMoves` z zapisanych serii; po nim taniec, gdy jest rekord albo cały tydzień planu. Obok same fakty („Cały plan tygodnia zrobiony”, „8. tydzień z rzędu z treningiem”), bez haseł.
-- Rysunek jest ozdobą: `aria-hidden`, treść niosą napisy obok.
+Postać klienta w oknie „Trening zrobiony” i przy pierwszym ładowaniu planu, na razie miś w formach 1–50. Styl wybrany przez Damiana 22.12: tusz i akwarela, postać pod kątem; nowa forma co 5 poziomów.
+- Pliki `web/img/mis-<forma>-<ruch>.webp` (rysunek = pierwsza klatka) i `.mp4` (pętla ok. 4 s, bez dźwięku, ≤ 200 KB). Forma trzema cyframi (`001`, `005` … `050`), ruch: `przysiad`, `martwy-ciag`, `wyciskanie`, `wioslowanie`, `guma`, `taniec`. Odtwarza tylko `web/zwierzak.js` (`ZWIERZAK.html(forma, ruchy)`, `play(root)`, `warm(forma)`): najpierw rysunek, potem w jego miejscu film. Bez sieci, przy `prefers-reduced-motion` i gdy telefon blokuje odtwarzanie zostaje rysunek.
+- Białe tło znika przez `mix-blend-mode: multiply`. W ciemnym motywie zwierzak leży na jasnej kartce (`--light-white`, róg `--r`), dopóki nie ma wersji kredą. Szerokość 168 px, `aspect-ratio` 16/17.
+- Ruch wybiera lib `petMoves` z zapisanych serii (partie z bazy); główny ruch poniżej 60% pracy = pokazuje dwa. Guma dopiero, gdy korekcja to ponad połowa serii. Taniec po ruchu tylko przy nowym poziomie, rekordzie albo całym tygodniu planu.
+- Pod spodem `.zwl`: „Poziom 12 · Uczeń”, pasek (`.td-pb`) i „+150 pkt: trening 100 + rekord 50 · do poziomu 13 brakuje 60”. Punkty (lib `PET`) tylko za trening, cały tydzień planu i rekord w granicach sufitu, nigdy za kilogramy, serie ani RPE. Zwierzak nie choruje, poziom nie spada, nie ma rankingu.
+- Obok same fakty („Nowa forma: Siłacz”, „Cały plan tygodnia zrobiony”), bez haseł. Rysunek jest ozdobą: `aria-hidden`, treść niosą napisy.
 
 ## Stan zapisu i stare dane (23.12)
 

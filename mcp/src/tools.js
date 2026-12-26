@@ -193,10 +193,10 @@ export function karta(d, today, next, done) {
     filmy_bez_komentarza_14dni: films });
   // siła: ćwiczenia A z planu (najczęstsze w Logu), najlepsze e1RM w każdym tygodniu, 8 ostatnich punktów
   const A = {};
-  plan.forEach(r => { if (s(r.prio) === 'A' && r.section !== 'R') A[s(r.name).toLowerCase()] = s(r.name); });
+  plan.forEach(r => { if (s(r.prio) === 'A' && r.section !== 'R') { const n = wspolna(d, r.name); A[n.toLowerCase()] = n; } });
   const by = {};
   logs.filter(work).forEach(l => {
-    const n = s(l.cwiczenie).toLowerCase(); if (!A[n]) return;
+    const n = wspolna(d, l.cwiczenie).toLowerCase(); if (!A[n]) return;
     const e = e1rm(l.kg, l.powt, l.rpe); if (e === null) return;
     const w = Number(l.tydzien); (by[n] = by[n] || { n: 0, w: {} }).n++; by[n].w[w] = Math.max(by[n].w[w] || 0, e);
   });
@@ -361,16 +361,18 @@ TOOLS.push(
     annotations: RO, _meta: { ui: { resourceUri: UI_TOR } } },
 );
 
-const OLY_RE = /rwani|podrzut|zarzut|snatch|clean|jerk|ciąg rwan|ciąg podrz/i;
+/** nazwa wspólna ćwiczenia (trKlient.names z serwera): „Rwanie” i „EMOM Snatch” liczą się razem ze „Snatch” */
+const wspolna = (d, n) => s((d.names || {})[s(n).toLowerCase()] || n);
+const OLY_RE = /rwani|podrzut|zarzut|snatch|clean|jerk|(^|[^a-ząćęłńóśźż])bicie|ciąg rwan|ciąg podrz/i;
 /** Czysta: Log klienta (trKlient) → postęp prędkości i toru ćwiczenia. Tory (cm, co 2 klatki) tylko w _ui dla karty, Claude dostaje liczby. */
 export function tor(d, nazwa) {
   const logs = (d.logs || []).filter(l => num(l.vbt_ms) > 0 && s(l.seria) !== '0');
-  const by = {}; logs.forEach(l => { const n = s(l.cwiczenie); (by[n.toLowerCase()] = by[n.toLowerCase()] || { n, ile: 0, ost: '' }).ile++; const dd = d10(l.data); if (dd > by[n.toLowerCase()].ost) by[n.toLowerCase()].ost = dd; });
+  const by = {}; logs.forEach(l => { const n = wspolna(d, l.cwiczenie); (by[n.toLowerCase()] = by[n.toLowerCase()] || { n, ile: 0, ost: '' }).ile++; const dd = d10(l.data); if (dd > by[n.toLowerCase()].ost) by[n.toLowerCase()].ost = dd; });
   const lista = Object.values(by).sort((a, b) => b.ost.localeCompare(a.ost)).map(x => ({ cwiczenie: x.n, analiz: x.ile, ostatnia: x.ost }));
   const head = { klient: s(d.cfg && d.cfg.name) };
   if (!s(nazwa)) return Object.assign(head, { cwiczenia: lista, uwaga: lista.length ? 'Podaj „cwiczenie”, żeby zobaczyć postęp.' : 'Klient nie ma jeszcze analizy toru z filmu.' });
-  const key = s(nazwa).toLowerCase(), oly = OLY_RE.test(key);
-  const rows = logs.filter(l => s(l.cwiczenie).toLowerCase() === key).map(l => {
+  const key = wspolna(d, nazwa).toLowerCase(), oly = OLY_RE.test(key);
+  const rows = logs.filter(l => wspolna(d, l.cwiczenie).toLowerCase() === key).map(l => {
     let p = []; try { p = JSON.parse(s(l.sciezka) || '[]'); } catch (e) { p = []; }
     p = Array.isArray(p) ? p.filter(q => Array.isArray(q) && isFinite(q[0]) && isFinite(q[1])) : [];
     const dev = p.length ? Math.max(...p.map(q => Math.abs(q[0]))) : null;
@@ -383,7 +385,7 @@ export function tor(d, nazwa) {
   const byDay = {}; rows.forEach(r => { const v = num(r.l.vbt_ms); if (!byDay[r.data] || v > byDay[r.data].v) byDay[r.data] = { data: r.data, v, kg: num(r.l.kg) }; });
   const dni = Object.values(byDay).sort((a, b) => a.data.localeCompare(b.data));
   const tory = rows.filter(r => r.p.length > 1).slice(-4).map(r => ({ data: r.data, kg: num(r.l.kg), p: r.p.filter((q, i) => i % Math.ceil(r.p.length / 60) === 0) }));
-  return Object.assign(head, { cwiczenie: s(rows[rows.length - 1].l.cwiczenie), miara: oly ? 'v max (m/s), boje: szczytowa prędkość ciągu' : 'MCV (m/s), średnia prędkość koncentryczna',
+  return Object.assign(head, { cwiczenie: wspolna(d, rows[rows.length - 1].l.cwiczenie), miara: oly ? 'v max (m/s), boje: szczytowa prędkość ciągu' : 'MCV (m/s), średnia prędkość koncentryczna',
     serie: serie.slice(-20), najlepsza_dnia: dni.slice(-12).map(x => nz({ data: x.data, predkosc_ms: x.v, kg: x.kg })),
     _ui: { tory, dni: dni.slice(-12), oly } });
 }

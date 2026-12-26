@@ -13,7 +13,8 @@ test('groupOf_: rozpoznanie grup po nazwie', () => {
   const g = {
     'Rwanie': 'R', 'Power snatch + OHS': 'R', 'Ciąg rwaniowy': 'CR', 'Snatch pull': 'CR',
     'Zarzut i podrzut': 'P', 'Ciąg zarzutowy': 'CP', 'Clean pull': 'CP', 'Przysiad przedni': 'PS',
-    'Martwy ciąg rumuński': 'I', 'Wyciskanie żołnierskie': 'I', 'Hip thrust': 'I'
+    'Bicie góry': 'P', 'Bicie na nożyce': 'P', 'Bicie na unik': 'P', 'Bicie na unik bez rozbicia nóg': 'P', 'bicie do siadu': 'P', 'Zarzut + Bicie góry': 'P',
+    'Wejście pod sztangę z podbiciem': 'I', 'Martwy ciąg rumuński': 'I', 'Wyciskanie żołnierskie': 'I', 'Hip thrust': 'I'
   };
   for (const [n, exp] of Object.entries(g)) assert.equal(C.groupOf_('', n), exp, n);
   assert.equal(C.groupOf_('cp', 'Cokolwiek'), 'CP');
@@ -500,6 +501,27 @@ test('exFind_: dokładna nazwa, alias, nazwa podstawowa, te same słowa', () => 
   assert.deepEqual(['Clean', 'Jerk Dip', 'Power Jerk', 'Incline DB Press', '', null].map(f), Array(6).fill(null));   // podobne słowa to za mało
 });
 
+test('exFind_: „Clean + Power Jerk” to nie „Power Clean & Jerk” (te same słowa, inne ćwiczenie)', () => {
+  const ix = C.exIndex_([{ cwiczenie: 'Power Clean & Jerk', grupa: 'P' }, { cwiczenie: 'Clean', grupa: 'P' }, { cwiczenie: 'Power Jerk', grupa: 'P' }]), f = n => (C.exFind_(ix, n) || {}).name || null;
+  assert.equal(f('Clean + Power Jerk'), null);
+  assert.deepEqual(plain(C.exComplex_(ix, 'Clean + Power Jerk').parts.map(p => p.e.name)), ['Clean', 'Power Jerk']);
+  assert.deepEqual(['Power Clean + Jerk', 'power clean and jerk'].map(f), Array(2).fill('Power Clean & Jerk'));
+});
+
+test('namesMap_: jedna historia mimo różnych nazw, nazwa z ostatniego treningu, warianty osobno', () => {
+  const ix = C.exIndex_(CW), l = (cwiczenie, data, klient = 'anna') => ({ cwiczenie, data, klient });
+  const m = plain(C.namesMap_(ix, [l('Back Squat', '2026-10-01'), l('Przysiad tylny', '2026-11-01'), l('EMOM siad', '2026-10-05'), l('SL RDL', '2026-10-01'), l('Hang Clean + Jerk', '2026-10-01')], ['Back Squat (do skrzyni)']));
+  assert.deepEqual(m, { 'back squat': 'Przysiad tylny', 'przysiad tylny': 'Przysiad tylny', 'emom siad': 'Przysiad tylny', 'back squat (do skrzyni)': 'Przysiad tylny' });
+  // sam „EMOM …” traci przedrostek; nazwa spoza bazy różniąca się tylko wielkością liter to też jedno ćwiczenie
+  assert.deepEqual(plain(C.namesMap_(ix, [l('EMOM Front Squat', '2026-10-01'), l('Lu raises', '2026-10-01'), l('Lu Raises', '2026-10-02')])), { 'emom front squat': 'Front Squat', 'lu raises': 'Lu Raises' });
+  // pauza, z kolan, 1¼ bez aliasu = osobna historia
+  assert.deepEqual(plain(C.namesMap_(ix, ['Front Squat', 'Front Squat (pauza 2 s)', 'Front Squat z pauzą 3 s', 'Front Squat 1¼', 'Front Squat (z kolan)'].map(n => l(n, '2026-10-01')))), {});
+  // podsumowania: każdy klient ma własną mapę, a Log się nie zmienia
+  const log = [l('Back Squat', '2026-10-01'), l('siad', '2026-10-02'), l('Back Squat', '2026-10-02', 'bartek')];
+  assert.deepEqual(plain(C.canonLog_(log, CW).map(x => x.cwiczenie)), ['siad', 'siad', 'Back Squat']);
+  assert.deepEqual(log.map(x => x.cwiczenie), ['Back Squat', 'siad', 'Back Squat']);
+});
+
 test('exInfo_ i missingExercises_: kompleksy składają się z części', () => {
   const ix = C.exIndex_(CW);
   assert.deepEqual(plain(C.exInfo_(ix, 'Hang Clean (nad kolanem) + Jerk')), { found: true, infos: [{ n: 'Hang Clean', u: 'https://example.test/hc' }, { n: 'Jerk', u: 'https://example.test/jerk' }], parts: [], swaps: [], group: '', fx: [] });
@@ -580,10 +602,10 @@ test('CW_BAZA, CW_ALIASY, CW_DODATKI: baza ćwiczeń do wczytania', () => {
   assert.deepEqual(['Przysiad tylny', 'Ciąg rwaniowy (z podłogi, do pełnego wyprostu)', 'Wykroki bułgarskie (hantle), tempo 3-1-X', 'Sotts Press', 'Wypychanie na suwnicy', 'Power jerk z rack — 2 s pauza w dipie + 3 s fiksacja'].map(f),
     ['Back Squat', 'Snatch Pull', 'Bulgarian Split Squat', 'Press In Snatch (Sots Press)', 'Leg Press', 'Pause Power Jerk']);
   // polskie nazwy (punkt 5 przeglądu v80): plan po polsku trafia w ćwiczenie z bazy
-  assert.deepEqual(['Martwy ciąg', 'Rwanie siłowe z zawisu', 'Zarzut z bloków', 'Wybicie nożycowe', 'Podciąganie podchwytem', 'Wyciskanie francuskie leżąc', 'Spacer farmera', 'Martwy robak', 'Deska', 'Przysiad z hantlą przy klatce', 'Szrugsy z hantlami'].map(f),
+  assert.deepEqual(['Martwy ciąg', 'Rwanie siłowe z zawisu', 'Zarzut z bloków', 'Bicie na nożyce', 'Podciąganie podchwytem', 'Wyciskanie francuskie leżąc', 'Spacer farmera', 'Martwy robak', 'Deska', 'Przysiad z hantlą przy klatce', 'Szrugsy z hantlami'].map(f),
     ['Deadlift', 'Hang Power Snatch', 'Block Clean', 'Split Jerk', 'Chin-up', 'Skullcrusher', 'Farmer Carry', 'Dead Bug', 'Plank', 'Goblet Squat', 'Dumbbell Shrug']);
   assert.deepEqual(['Ring Dips', 'Hanging Knee Raise', 'Pin OHS', 'Pushup Hold (jak najgłębiej)', 'Pause Clean (2 s pod kolanem)'].map(f), ['Ring Dip', 'Hanging Knee Raise', 'Pin Overhead Squat', 'Push-Up Hold', 'Segment Clean']);   // regresja i inny sprzęt to osobne ćwiczenia
-  Object.keys(C.CW_WYCOFANE).forEach(k => { assert.ok(names.includes(k)); C.CW_WYCOFANE[k].split(';').forEach(a => assert.ok(!((C.CW_ALIASY[k] || '').split(';').map(C.exKey_).includes(C.exKey_(a))), a)); });
+  Object.keys(C.CW_WYCOFANE).forEach(k => { const x = D.find(d => d[0] === k); assert.ok(x || names.includes(k), k); C.CW_WYCOFANE[k].split(';').forEach(a => assert.ok(!((x ? x[1] : C.CW_ALIASY[k] || '').split(';').map(C.exKey_).includes(C.exKey_(a))), a)); });
   const old = rows.map(r => r.cwiczenie === 'Dip' ? Object.assign({}, r, { aliasy: 'Ring Dips; Dipy' }) : r);
   assert.deepEqual(plain(C.cwSync_(all, old, C.CW_WYCOFANE)), { add: [], aliases: [{ i: old.findIndex(r => r.cwiczenie === 'Dip'), value: 'Dipy; Pompki na poręczach; Parallel Bar Dip' }], drop: [], merged: 0, kept: [] });
   const own = names.concat(D.map(x => x[0]), F.map(x => x[0])).map(C.exKey_);                       // scalone duplikaty: zostaje nazwa z bazy, dawna jest tylko aliasem
@@ -594,6 +616,9 @@ test('CW_BAZA, CW_ALIASY, CW_DODATKI: baza ćwiczeń do wczytania', () => {
   assert.deepEqual(['Slow Snatch', 'Single Arm Cable Pull (fixed on bench)', 'Barbell Squat', 'Jerk from blocks (cluster)', 'Dumbbell Bench Press'].map(f), ['Slow-Motion Snatch', 'Single-Arm Pulldown', 'Back Squat', 'Jerk From Blocks', 'Dumbbell Bench Press']);
   assert.deepEqual(['Snatch Pull z haka', 'Rot. wewn. biodra z gumą (siad na skrzyni)'].map(f), Array(2).fill(null));   // bez zgadywania: alias albo własny wiersz
   assert.deepEqual(C.exInfo_(ix, 'Hang Clean (nad kolanem) + Jerk').infos.map(i => i.n), ['Hang Clean', 'Split Jerk']);   // „Jerk” to alias Split Jerk
+  // nazwy bojów wg Damiana (25.12.2026): jerk = bicie góry, podrzut = cały bój; dawne „Wybicie…” wycofane
+  assert.deepEqual(['Bicie góry', 'Bicie na nożyce', 'Bicie na unik', 'Bicie na unik bez rozbicia nóg', 'Bicie do siadu', 'Bicie góry z bloków', 'Podrzut', 'Bicie na unik zza karku', 'Wybicie nożycowe', 'Podrzut nożycowy'].map(f),
+    ['Split Jerk', 'Split Jerk', 'Power Jerk', 'Push Jerk', 'Squat Jerk', 'Jerk From Blocks', 'Clean & Jerk', 'Power Jerk Behind The Neck', null, null]);
   assert.deepEqual([C.exInfo_(ix, 'Snatch').parts.length, C.exInfo_(ix, 'Back Squat').parts.length > 0, C.exInfo_(ix, 'Suwnica').infos.length], [0, true, 0]);   // boje bez partii, dodatki bez filmu
 });
 
@@ -2619,6 +2644,7 @@ test('agent: zapis serii (limity serii, stare pola zostają)', () => {
   assert.equal(S({ seria: 'r1', swiatlo: 'czerwone' }).set.rpe, '');             // rozgrzewka bez oceny
   assert.equal(S({ kg: 110 }).ponad, true);
   assert.equal(S({ swiatlo: 'nieudana' }).set.typ, 'FAIL');
+  assert.equal(S({ swiatlo: 'nieudana' }).set.done, true);                       // jak w aplikacji: nieudana jest odhaczona, inaczej podsumowanie jej nie liczy
   r = S({}, { film_link: 'https://x', uwagi: 'kolano ok', zamiana: 'Przysiad → Przysiad przedni | sprzęt', cwiczenie: 'Przysiad przedni' });
   assert.equal(r.set.video, 'https://x'); assert.equal(r.set.note, 'kolano ok'); assert.equal(r.set.name, 'Przysiad przedni');
   assert.match(S({ nr: 9 }).error, /Nie ma takiego/);
@@ -3293,6 +3319,14 @@ test('cwiczenia w Claude: szukanie w bazie (cwSzukaj_), propozycje, alias (cwAli
   assert.equal(d.i, undefined);
   assert.match(d.warn.join(' '), /klata/);
   assert.equal(C.cwDodaj_(mini, { nazwa: 'Wyciskanie z gumą', partie: ['barki'] }).i, 2, 'zaślepka');
+  // sama nazwa też daje rozpoznawane ćwiczenie: bez grupy wiersz byłby zaślepką, którą exIndex_ pomija
+  const asRow = x => Object.fromEntries(C.CW_HEADERS.map((h, i) => [h, x.row[i]]));
+  [['Short Foot', 'I'], ['Tall Split Jerk', 'P']].forEach(([n, g]) => {
+    const row = asRow(C.cwDodaj_(mini, { nazwa: n }));
+    assert.equal(row.grupa, g, n);
+    assert.equal(C.exFind_(C.exIndex_(mini.concat([row])), n).name, n);
+  });
+  assert.equal(asRow(C.cwDodaj_(mini, { nazwa: 'Hip Hike', partie: ['barki'] })).grupa, '', 'z partią grupa dalej liczona z nazwy');
 
   // zmiana ćwiczenia: partie, grupa, film, usunięcie aliasu, nowa nazwa (stara zostaje aliasem)
   const z1 = C.cwZmien_(mini, { nazwa: 'wyciskanie żołnierskie', partie: ['Barki', 'triceps', 'barki'], grupa: 'i', film: '' });

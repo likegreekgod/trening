@@ -137,9 +137,10 @@ test('arkusz: logSet → getData oddaje serię tak, jak nakłada ją kolejka tel
   assert.ok(got && !isNaN(Date.parse(got.zapisano)), 'zapisano wraca jako ISO');
   // aplikacja przed świeżym getData nakłada qs_ / kolejkę (useData w web/app.js); te same pola muszą przyjść z serwera
   const src = fs.readFileSync(path.join(__dirname, '..', 'web', 'app.js'), 'utf8');
-  const m = src.match(/if \(it\.fn === 'logSet'\) \{ const id = \['local'[^;]*;\s*LOGS\[id\] = (\{[^}]*\});/);
-  assert.ok(m, 'w useData nie znaleziono nakładania logSet: zmieniono kod? popraw też ten test');
-  const local = new Function('p', 'id', 'return ' + m[1])(p, 'local');
+  const m = src.match(/\nfunction localLog\(p, id, t\)\{[\s\S]*?\n\}/);
+  assert.ok(m && /it\.fn === 'logSet'\)[^\n]*localLog\(/.test(src), 'w useData nie znaleziono nakładania logSet: zmieniono kod? popraw też ten test');
+  const local = new Function('p', 'id', m[0] + '\nreturn localLog(p, id);')(p, 'local');
+  delete local.zapisano;                                                       // chwila zapisu: telefon i serwer mają własną
   const keys = Object.keys(local).filter(k => k !== 'id');
   assert.deepEqual(keys.filter(k => LH.indexOf(k) < 0), [], 'każde pole nakładane w telefonie jest kolumną Logu');
   assert.deepEqual(keys.filter(k => local[k] === undefined), [], 'nakładanie czyta pole, którego aplikacja nie wysyła');
@@ -147,6 +148,20 @@ test('arkusz: logSet → getData oddaje serię tak, jak nakłada ją kolejka tel
   // seria wpisana przez klienta liczy się w aplikacji: jednostka tyg. 2 zrobiona
   const d = plain(S.getData(KA));
   assert.deepEqual(TL.doneUnits(d.plan, d.sessions, d.logs), { '1|A': 1, '2|A': 1 });
+});
+
+test('arkusz: getData łączy nazwy jednego ćwiczenia (names, 25.12), a Log zostaje bez zmian', () => {
+  const { S, F, LH } = setup();
+  assert.deepEqual(plain(S.getData(KA)).names, {}, 'jedna nazwa = nie ma czego łączyć');
+  const p = { week: 2, day: 'A', order: 1, set: 1, name: 'Back Squat', kg: 105, reps: '5', rpe: 8, done: true, date: dayRel(0) };
+  const id = S.logSet(KA, p).id, d = plain(S.getData(KA));
+  assert.deepEqual(d.names, { 'przysiad': 'Back Squat', 'back squat': 'Back Squat' }, 'wspólna nazwa = pisownia z ostatniego treningu');
+  assert.equal(logRow(F, LH, id).cwiczenie, 'Back Squat');
+  assert.equal(logRow(F, LH, 'anna|1|A|1|1').cwiczenie, 'Przysiad', 'dawna seria w arkuszu nietknięta');
+  assert.deepEqual(plain(S.getData(KB)).names, {}, 'drugi klient bez zmian');
+  // aplikacja widzi jedną historię
+  TL.setNames(d.names);
+  try { assert.equal(TL.exHistory(d.logs, 'Przysiad').length, 2); } finally { TL.setNames({}); }
 });
 
 test('arkusz: kolejka offline wysyła drugi raz tę samą serię = jeden wiersz, komentarz trenera zostaje', () => {
@@ -242,4 +257,32 @@ test('arkusz: setEmom (22.12) zmienia tryb i nazwę w Planie, a zapisane serie w
   S.setEmom(KA, { week: 2, day, order: 1, on: false });
   assert.deepEqual([row().name, row().mode || ''], ['Push Jerk', '']);
   assert.throws(() => S.setEmom(KA, { week: 2, day: 'A', order: 1, on: true }), /własnym treningu/);
+});
+
+test('arkusz: trener przestawił ćwiczenia, a telefon ma stary plan (25.12): seria i film trafiają do swojego ćwiczenia', () => {
+  const { S, F, LH } = setup();
+  const g = F.sheets.Plan.grid, H = g[0], nr = H.indexOf('nr'), nm = H.indexOf('cwiczenie'), t = H.indexOf('tydzien'), k = H.indexOf('klient');
+  const unit = g.filter(r => r[k] === 'anna' && r[t] === 2); unit.forEach(r => { r[nr] = r[nr] === 1 ? 2 : 1; });   // Pompki teraz pierwsze
+  const w = { week: 2, day: 'A', done: true, date: dayRel(0) };
+  const a = plain(S.logSet(KA, Object.assign({ order: 1, set: 1, name: 'Przysiad', kg: 100, reps: '5', rpe: 8 }, w)));
+  assert.deepEqual(a, { ok: true, id: 'anna|2|A|2|1', moved: 2 });
+  const row = logRow(F, LH, a.id); assert.deepEqual([row.nr_cw, row.cwiczenie, row.kg], [2, 'Przysiad', 100]);
+  const b = plain(S.logSet(KA, Object.assign({ order: 2, set: 1, name: 'Dipy', swap: 'Pompki → Dipy | sprzęt', kg: 'BW', reps: '10', rpe: 7 }, w)));
+  assert.deepEqual([b.id, b.moved], ['anna|2|A|1|1', 1], 'zamiana: szukane jest ćwiczenie z planu');
+  S.logVideo(KA, { week: 2, day: 'A', order: 1, set: 1, name: 'Przysiad', date: dayRel(0), link: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view' });
+  assert.ok(logRow(F, LH, a.id).film_link && !logRow(F, LH, b.id).film_link, 'film przy przysiadzie');
+  // aktualny plan w telefonie: bez „moved”; ćwiczenie z nową nazwą zostaje pod swoim numerem
+  assert.deepEqual(plain(S.logSet(KA, Object.assign({ order: 2, set: 2, name: 'Przysiad', kg: 100, reps: '5', rpe: 8 }, w))), { ok: true, id: 'anna|2|A|2|2' });
+  unit.find(r => r[nm] === 'Przysiad')[nm] = 'Przysiad z pauzą';
+  assert.deepEqual(plain(S.logSet(KA, Object.assign({ order: 2, set: 3, name: 'Przysiad', kg: 100, reps: '5', rpe: 8 }, w))), { ok: true, id: 'anna|2|A|2|3' });
+});
+
+test('planNr_: numer ćwiczenia po nazwie tylko wtedy, gdy trafienie jest pewne', () => {
+  const S = require('./load-code')(), R = [{ nr: 1, cwiczenie: 'Rwanie' }, { nr: 2, cwiczenie: 'Przysiad' }, { nr: 3, cwiczenie: 'Plank' }, { nr: 4, cwiczenie: 'plank' }, { nr: 5, cwiczenie: 'Dipy', zrodlo: 'usuniete' }];
+  const n = (order, name, swap) => S.planNr_(R, { order, name, swap });
+  assert.equal(n(1, 'przysiad'), 2); assert.equal(n(2, 'Przysiad'), 2); assert.equal(n('2', 'Przysiad'), '2');
+  assert.equal(n(1, 'EMOM Przysiad'), 2, 'dawny przedrostek EMOM nie przeszkadza');
+  assert.equal(n(1, 'Plank'), 1, 'dwa takie same: bez zgadywania');
+  assert.equal(n(1, 'Nieznane'), 1); assert.equal(n(1, 'Dipy'), 1, 'usunięte z planu nie jest celem'); assert.equal(n(1, ''), 1);
+  assert.equal(n(3, 'Goblet', 'Przysiad → Goblet | łatwiej'), 2);
 });

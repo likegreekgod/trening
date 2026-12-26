@@ -43,7 +43,40 @@ function squatAt(T) {
   }
   return { x: 0, y: 0 };
 }
-module.exports = { squat: () => sample(squatAt, 9.5), SQ_DOWN, SQ_DRIFT, SQ_ROM,
+/** dowolny punkt w px filmu (17.12.2026): ściąganie drążka wyciągu, 6 powtórzeń; uchwyt w dół o 200 px (y obrazu rośnie w dół),
+ *  ruch w dół (koncentryka) coraz wolniej, pauza 0,4 s, powrót 2,5 s, pauza 0,6 s; ang = kierunek ruchu (90° = pion, 0° = poziom) */
+const PD_CON = [0.9, 1.0, 1.0, 1.1, 1.3, 1.5], PD_HOLD = 0.4, PD_ECC = 2.5, PD_REST = 0.6;
+function pulldownAt(T, ang = 90) {
+  const c = Math.cos(ang * Math.PI / 180), s = Math.sin(ang * Math.PI / 180), at = d => ({ x: 640 + 200 * d * c, y: 300 + 200 * d * s });
+  let t = T - 0.5; if (t < 0) return at(0);
+  for (const con of PD_CON) {
+    if (t < con) return at(ss(t / con)); t -= con;
+    if (t < PD_HOLD) return at(1); t -= PD_HOLD;
+    if (t < PD_ECC) return at(1 - ss(t / PD_ECC)); t -= PD_ECC;
+    if (t < PD_REST) return at(0); t -= PD_REST;
+  }
+  return at(0);
+}
+const pxNoise = k => Math.sin(k * 1.7) * 0.8;
+const pulldown = (ang = 90) => Array.from({ length: 30 * 30 + 1 }, (_, k) => { const p = pulldownAt(k / 30, ang); return { t: k / 30, x: p.x + pxNoise(k), y: p.y + pxNoise(k + 5) }; });
+/** podrzut (25.12.2026): zarzut do 1,05 m, łapanie 0,78, wstanie 1,42, pauza na barkach 1,3 s, bicie góry: ugięcie 12 cm, wybicie do 1,92,
+ *  nożyce 1,84, pauza, powrót 1,98 (m, y w górę od startu); zarzut = clean, bicie góry = jerk */
+function cleanJerkAt(T) {
+  if (T < 0.9) { const u = T / 0.9; return { y: 1.05 * (1 - Math.cos(Math.PI * Math.pow(u, 1.6))) / 2, x: -0.03 * Math.sin(Math.PI * Math.min(1, u * 1.6)) + 0.045 * ss((u - 0.62) / 0.38) }; }
+  if (T < 1.12) { const u = (T - 0.9) / 0.22; return { y: 1.05 - 0.27 * ss(u), x: 0.045 - 0.075 * ss(u) }; }
+  if (T < 1.5) return { y: 0.78, x: -0.03 };
+  if (T < 2.7) { const u = (T - 1.5) / 1.2; return { y: 0.78 + 0.64 * ss(u), x: -0.03 + 0.02 * ss(u) }; }
+  if (T < 4.0) return { y: 1.42, x: -0.01 };
+  if (T < 4.35) { const u = (T - 4.0) / 0.35; return { y: 1.42 - 0.12 * ss(u), x: -0.01 }; }
+  if (T < 4.75) { const u = (T - 4.35) / 0.4; return { y: 1.30 + 0.62 * Math.sin(Math.PI / 2 * u), x: -0.01 + 0.025 * u }; }
+  if (T < 4.92) { const u = (T - 4.75) / 0.17; return { y: 1.92 - 0.08 * ss(u), x: 0.015 - 0.02 * ss(u) }; }
+  if (T < 5.5) return { y: 1.84, x: -0.005 };
+  if (T < 6.4) { const u = (T - 5.5) / 0.9; return { y: 1.84 + 0.14 * ss(u), x: -0.005 }; }
+  return { y: 1.98, x: -0.005 };
+}
+/** samo bicie góry ze stojaków: 0,3 s bezruchu na barkach, potem jak w podrzucie (y od barków) */
+const jerkAt = T => { const p = cleanJerkAt(T + 3.7); return { x: p.x + 0.01, y: p.y - 1.42 }; };
+module.exports = { cleanJerkAt, jerkAt, cleanJerk: () => sample(cleanJerkAt, 7.2), jerk: () => sample(jerkAt, 3.4), pulldown, pulldownAt, PD_CON, PD_HOLD, PD_ECC, PD_REST, squat: () => sample(squatAt, 9.5), SQ_DOWN, SQ_DRIFT, SQ_ROM,
   snatchAt, strengthAt, sample, trueVmax, UP, ROM,
   snatch: () => sample(snatchAt, 3.1), strength: () => sample(strengthAt, 0.3 + UP.reduce((s, u) => s + u + HOLD + DOWN + HOLD, 0))
 };

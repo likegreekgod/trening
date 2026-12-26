@@ -134,6 +134,8 @@ test('plates: talerze na stronę, gryf i zamki', () => {
 test('groupOf / isOly: boje rozpoznane po nazwie albo z kolumny grupa', () => {
   assert.deepEqual(['Rwanie', 'Zarzut i podrzut', 'Squat jerk zza karku', 'Ciąg rwaniowy', 'Przysiad przedni', 'Martwy ciąg'].map(n => L.groupOf('', n)),
     ['R', 'P', 'P', 'CR', 'PS', 'I']);
+  assert.deepEqual(['Bicie góry', 'Bicie na nożyce', 'Bicie na unik bez rozbicia nóg', 'Bicie do siadu'].map(n => L.isOly({ name: n })), Array(4).fill(true));   // jerk po polsku (25.12.2026)
+  assert.equal(L.groupOf('', 'Wejście pod sztangę z podbiciem'), 'I');
   assert.equal(L.groupOf('i', 'Rwanie z zawisu'), 'I');                       // kolumna planu wygrywa
   assert.deepEqual([{ name: 'Rwanie' }, { name: 'Przysiad' }, { name: 'X', group: 'P' }].map(L.isOly), [true, false, true]);
 });
@@ -254,6 +256,8 @@ test('doneUnits: ta sama reguła co unitsDone_ (sama korekcja K i wyzerowana ser
 test('stan ciała: klucz, ostatnie 14 dni, nadpisanie tego samego miejsca, usunięcie', () => {
   assert.equal(L.stanKey('2026-11-18', ' Czworoboczny  lędźwi ', 'L'), '2026-11-18|Czworoboczny lędźwi L');
   assert.equal(L.stanKey('2026-11-18', 'Inne: stopa', ''), '2026-11-18|Inne: stopa');
+  assert.ok(L.STAN_PLACES.includes('Czworoboczny lędźwi'));                                  // nazwa w arkuszu bez zmian
+  assert.deepEqual(['Czworoboczny lędźwi', 'Kolano', 'stopa', undefined].map(L.stanName), ['Dół pleców (czworoboczny)', 'Kolano', 'stopa', '']);
   const rows = [
     { data: '2026-11-18', miejsce: 'Kolano', strona: 'L', ocena: 3, zapisano: '2026-11-18T08:00:00Z' },
     { data: '2026-11-18', miejsce: 'Bark', strona: 'P', ocena: 2, zapisano: '2026-11-18T09:00:00Z' },
@@ -268,6 +272,16 @@ test('stan ciała: klucz, ostatnie 14 dni, nadpisanie tego samego miejsca, usuni
   assert.deepEqual(upd.filter(r => r.miejsce === 'Kolano').map(r => [r.strona, r.ocena, r.cwiczenie]), [['L', 6, 'Przysiad'], ['P', 0, '']]);
   assert.equal(L.stanRecent(upd, '2026-11-18')[0].strona, 'L');                                  // najnowszy zapis na górze
   assert.equal(L.stanDrop(upd, { date: '2026-11-18', place: 'Kolano', side: 'L' }).length, 5);
+});
+
+test('stanAsk: „Jak dziś?” tylko dla miejsc, które ostatnio bolały i nie mają dziś wpisu', () => {
+  const row = (data, miejsce, strona, ocena, kontekst = '') => ({ data, miejsce, strona, ocena, kontekst, zapisano: data + 'T10:00:00Z' });
+  const ask = rows => L.stanAsk(L.stanRecent(rows, '2026-12-23'), '2026-12-23').map(a => [a.place, a.side, a.score, a.ago]);
+  assert.deepEqual(ask([row('2026-12-21', 'Kolano', 'L', 3), row('2026-12-18', 'Kolano', 'L', 6), row('2026-12-22', 'stopa', '', 2)]), [['stopa', '', 2, 1], ['Kolano', 'L', 3, 2]]);
+  assert.deepEqual(ask([row('2026-12-21', 'Bark', 'P', 0), row('2026-12-18', 'Bark', 'P', 6)]), []);              // ostatnio już nie bolało
+  assert.deepEqual(ask([row('2026-12-23', 'Bark', 'P', 4), row('2026-12-18', 'Bark', 'P', 6)]), []);              // dziś już zapisane
+  assert.deepEqual(ask([row('2026-12-21', 'Kolano', 'L', 3), row('2026-12-21', 'Kolano', 'P', 5)]).length, 2);   // strony osobno
+  assert.deepEqual(L.stanAsk([], '2026-12-23'), []);
 });
 
 test('swapOptions, swapText, parseSwap: zamiana ćwiczenia', () => {
@@ -976,6 +990,19 @@ test('unitRecord: rekord w chwili zapisu – która seria i o ile, tylko ćwicze
   assert.deepEqual(L.unitRecord(d([S(1, 'Wiosłowanie', 60, 8)]), 'Wiosłowanie'), { set: '1', v: 80, kg: 60, reps: 8, was: 0, oly: false, first: true });   // 60 × (1 + 10/30); pierwszy raz = „★ Pierwszy wynik”
   // boje: najcięższe zaliczone kg, RPE niepotrzebne
   assert.deepEqual(L.unitRecord(d([S(1, 'Rwanie', 72, 1, { group: 'R', rpe: '' }), S(2, 'Rwanie', 75, 1, { group: 'R', fail: true })]), 'Rwanie'), { set: '1', v: 72, kg: 72, reps: 1, was: 70, oly: true });
+});
+
+test('setNames: „Ostatnio”, historia, siła, rekordy i kg do szablonu łączą nazwy z mapy serwera', () => {
+  const g = (tydzien, cwiczenie, kg) => ({ tydzien, jednostka: 'T1', nr_cw: 1, cwiczenie, seria: 1, kg, powt: 1, rpe: 8, wykonane: 'TAK', data: '2026-10-0' + tydzien, zapisano: '2026-10-0' + tydzien + 'T10:00:00Z' });
+  const logs = [g(1, 'Rwanie', 100), g(2, 'EMOM Snatch', 90), g(3, 'Snatch', 95)], plan = [1, 2, 3].map(week => ({ week, day: 'T1', order: 1, name: logs[week - 1].cwiczenie, prio: 'A', reps: '1', group: 'R' }));
+  const all = () => [L.records(L.doneSets(logs, plan)).map(r => [r.name, r.best, r.n]), L.exHistory(logs, 'Snatch', 9, 'T1').length, (L.lastTop(logs.slice(0, 2), 'Snatch', 9, 'T1') || {}).kg, L.histKg(logs.slice(0, 2), 'Snatch')];
+  try {
+    assert.deepEqual(all(), [[['EMOM Snatch', 90, 1], ['Rwanie', 100, 1], ['Snatch', 95, 1]], 1, undefined, '']);
+    L.setNames({ rwanie: 'Snatch', 'emom snatch': 'Snatch', snatch: 'Snatch' });
+    assert.deepEqual(all(), [[['Snatch', 100, 3]], 3, 90, 90]);
+    const now = { week: 9, day: 'T1', plan, logs, sets: [{ set: '1', name: 'Snatch', prio: 'A', group: 'R', kg: 98, reps: 1, rpe: 8 }] };
+    assert.equal(L.unitRecord(now, 'Snatch'), null, '98 kg to nie rekord, bo było „Rwanie” 100 kg');
+  } finally { L.setNames(null); }
 });
 
 test('exHistory: ostatnie jednostki z ćwiczeniem do okna „Historia”', () => {
@@ -1891,6 +1918,68 @@ test('histBars: słupki do okna „Historia” dla ćwiczeń bez ciężaru i na 
   assert.equal(L.histBars([U('2026-11-28', 100, 5, 8), U('2026-11-21', 'BW', 8, 7)]), null);   // z ciężarem: linia siły
   assert.equal(L.histBars([U('2026-11-28', 'BW', 8, 7), { date: '2026-11-21', day: 'T1', top: null }]), null);   // jeden punkt = bez wykresu
   assert.equal(L.histBars([]), null);
+  // na czas / dystans z ciężarem (26.12): równy dystans = słupki kg, różny = słupki dystansu z kg, wszystko równe = zdanie
+  const kgs = L.histBars([U('2026-11-28', 70, 20, 8), U('2026-11-21', 60, 20, 7)], 'm');
+  assert.deepEqual([kgs.by, kgs.reps, kgs.max, kgs.same, kgs.pts.map(p => p.v)], ['kg', 20, 70, false, [60, 70]]);
+  const ms = L.histBars([U('2026-11-28', 60, 30, 8), U('2026-11-21', 70, 20, 7)], 'm');
+  assert.deepEqual([ms.by, ms.same, ms.pts.map(p => [p.v, p.kg])], [undefined, false, [[20, 70], [30, 60]]]);
+  const eq = L.histBars([U('2026-11-28', 60, 20, 8), U('2026-11-21', 60, 20, 7)], 'm'); assert.deepEqual([eq.same, eq.kg, eq.max], [true, 60, 20]);
+});
+
+// --- talerz z jednego dotknięcia i koniec toru (15.12.2026) ---
+/** obraz syntetyczny: tło w pasy, ciemny talerz (elipsa) z jasną piastą i napisem, opcjonalnie ciemna podłoga pod talerzem */
+const plateImg = (E, floor) => {
+  const w = 360, h = 480, g = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let v = Math.floor(y / 10) % 2 ? 110 : 140; if (floor && y > E.cy + E.a * 0.6) v = 40 + (x * 3 + y * 5) % 17;
+    if (L.inEllipse(E, x, y)) { v = 30; if (L.inEllipse(Object.assign({}, E, { a: E.a / 4, b: E.b / 4 }), x, y)) v = 200; if (Math.abs(y - E.cy) < 3 && Math.abs(x - E.cx) < E.b * 0.6) v = 180; }
+    g[y * w + x] = v + (x * 7 + y * 13) % 5;
+  }
+  return { g, w, h };
+};
+test('ellipseFit / plateFind / plateView: talerz z jednego dotknięcia, okrąg i elipsa z ukosa, kąt kamery', () => {
+  const E = { cx: 120.3, cy: 95.7, a: 60, b: 38, ang: 1.45 }, f = L.ellipseFit(L.ellipsePts(E, 30));
+  assert.ok(Math.abs(f.cx - E.cx) < 1e-6 && Math.abs(f.a - 60) < 1e-6 && Math.abs(f.b - 38) < 1e-6);
+  assert.ok(Math.abs(Math.cos(2 * (f.ang - E.ang)) - 1) < 1e-9, 'kierunek dłuższej osi');
+  assert.equal(L.ellipseFit([[0, 0], [1, 1], [2, 2], [3, 3], [4, 4]]), null);    // prosta to nie elipsa
+  const cases = [[{ cx: 180, cy: 300, a: 60, b: 60, ang: 0 }, false, [185, 320]],          // dotknięcie obok piasty
+    [{ cx: 180, cy: 300, a: 60, b: 30, ang: Math.PI / 2 }, false, [178, 290]],              // mocno z ukosa
+    [{ cx: 180, cy: 300, a: 60, b: 40, ang: 1.3 }, true, [190, 300]],                       // ciemna podłoga pod talerzem
+    [{ cx: 180, cy: 300, a: 40, b: 35, ang: 0.4 }, true, [170, 295]]];
+  cases.forEach(([E, floor, [x, y]]) => {
+    const { g, w, h } = plateImg(E, floor), r = L.plateFind(g, w, h, x, y, 240);
+    assert.ok(r, 'znaleziony ' + JSON.stringify(E));
+    assert.ok(Math.hypot(r.cx - E.cx, r.cy - E.cy) <= 3, 'środek ' + r.cx.toFixed(1) + ',' + r.cy.toFixed(1));
+    assert.ok(Math.abs(r.a - E.a) <= 3 && Math.abs(r.b - E.b) <= 3, `osie ${r.a.toFixed(1)} / ${r.b.toFixed(1)} vs ${E.a} / ${E.b}`);
+    assert.ok(r.fit >= 0.7, 'kontrast ' + r.fit);
+  });
+  const flat = new Float32Array(100 * 100).fill(90);
+  assert.equal(L.plateFind(flat, 100, 100, 50, 50, 45), null);                  // bez krawędzi = ręcznie
+  const v = L.plateView({ a: 50, b: 50 * Math.cos(Math.PI / 6) });
+  assert.equal(v.deg, 30); assert.ok(Math.abs(v.fix - 1 / Math.cos(Math.PI / 6)) < 1e-9); assert.ok(Math.abs(v.mpp - 0.0045) < 1e-9);
+  assert.equal(L.plateView({ a: 50, b: 48 }).fix, 1);                             // 16°: w granicy błędu dopasowania, bez poprawki
+  assert.ok(L.plateView({ a: 50, b: 20 }).warn);                                 // ponad 60°: ostrzeżenie, bez poprawki
+});
+
+test('trackEnd / trackTrim: upuszczenie odcięte, koniec po bezruchu, start od pierwszego ruchu', () => {
+  const online = pts => { for (let n = 8; n <= pts.length; n++) { const r = L.trackEnd(pts.slice(0, n)); if (r) return Object.assign({ n }, r); } return null; };
+  // rwanie, wstanie, 0,5 s nad głową, upuszczenie z 1,65 m (spadek swobodny)
+  const dropAt = T => T < 3.4 ? SY.snatchAt(Math.min(T, 2.9)) : { x: -0.025, y: Math.max(0, 1.65 - 4.905 * (T - 3.4) * (T - 3.4)) };
+  const d = SY.sample(dropAt, 4.5), r = online(d);
+  assert.equal(r.why, 'drop');
+  assert.ok(d[r.n - 1].t < 3.8, 'wykryte po ' + d[r.n - 1].t.toFixed(2) + ' s');
+  assert.ok(Math.abs(d[r.at].t - 3.4) <= 0.1, 'odcięte od ' + d[r.at].t.toFixed(2) + ' s');
+  assert.equal(L.analyse(d.slice(0, r.at), 'R').reps.length, 1);
+  // wejście pod sztangę w rwaniu, przysiad i wyciskanie to nie upuszczenie
+  assert.equal(online(SY.snatch()), null); assert.equal(online(SY.squat()), null); assert.equal(online(SY.strength()), null);
+  const st = SY.sample(T => SY.snatchAt(Math.min(T, 2.9)), 5), s = online(st);
+  assert.equal(s.why, 'still'); assert.ok(st[s.n - 1].t <= 4.5 && st[s.at].t > 2.9);
+  // 1 s bezruchu przed ciągiem: start toru 0,2 s przed ruchem, wynik jak bez bezruchu
+  const pre = SY.sample(T => SY.snatchAt(Math.max(0, T - 1)), 3), tr = L.trackTrim(Object.assign(pre, { end: 'time', raw: pre.map(p => [p.x, p.y]) }));
+  assert.ok(tr.skip >= 0.8 && tr.skip <= 1, 'start ' + tr.skip); assert.deepEqual(tr[0], { t: 0, x: 0, y: 0 });
+  assert.equal(tr.end, 'time'); assert.equal(tr.raw.length, tr.length);
+  const a = L.analyse(tr, 'R'); assert.equal(a.reps.length, 1); assert.ok(Math.abs(a.h - 96) <= 2);
+  assert.equal(L.trackTrim(SY.snatch()).skip, 0);
 });
 
 test('omówienie u klienta (9.12): coachNotes z om (linia „🎙 Omówienie” zamiast tekstu, cichy bez linii, tylko przy filmie), notesMerge, omTime', () => {
@@ -1935,15 +2024,131 @@ test('emomLogs (22.12): „Ostatnio” i historia nie mieszają EMOM ze zwykłym
   assert.deepEqual(L.emomLogs(null, [], true), []);
 });
 
-test('petMoves: ruch rysia z zapisanych serii (dół / góra / oba), bez rozgrzewki i korekcji', () => {
+test('petMoves: ruch zwierzaka z zapisanych serii (6 ruchów), bez rozgrzewki; korekcja dopiero ponad połowę', () => {
   const e = (parts, sets, o) => Object.assign({ name: 'x', prio: 'B', parts: [parts], sets }, o);
-  assert.deepEqual(L.petMoves([]), ['dol']);
-  assert.deepEqual(L.petMoves([e('klatka', 4), e('plecy', 4), e('czworogłowe', 3)]), ['gora']);
-  assert.deepEqual(L.petMoves([e('klatka', 3, { prio: 'A' }), e('pośladki', 4)]), ['gora', 'dol']);        // 4,5 : 4
-  assert.deepEqual(L.petMoves([e('czworogłowe', 3), e('barki', 9, { prio: 'K' }), e('barki', 9, { section: 'R' })]), ['dol']);
-  assert.deepEqual(L.petMoves([e('', 4, { name: 'Rwanie', group: 'R' }), e('biceps', 2)]), ['dol']);
+  assert.deepEqual(L.petMoves([]), ['przysiad']);
+  assert.deepEqual(L.petMoves([e('klatka', 4), e('barki', 3), e('czworogłowe', 3)]), ['wyciskanie']);
+  assert.deepEqual(L.petMoves([e('plecy', 3, { prio: 'A' }), e('pośladki', 4)]), ['wioslowanie', 'martwy-ciag']);   // 4,5 : 4
+  assert.deepEqual(L.petMoves([e('czworogłowe', 6), e('barki', 5, { prio: 'K' }), e('barki', 9, { section: 'R' })]), ['przysiad']);
+  assert.deepEqual(L.petMoves([e('czworogłowe', 3), e('barki', 4, { section: 'K' })]), ['guma']);
+  assert.deepEqual(L.petMoves([e('', 4, { name: 'Rwanie', group: 'R' }), e('biceps', 2)]), ['przysiad']);
+  assert.deepEqual(L.petMoves([e('', 4, { name: 'Ciąg rwaniowy', group: 'CR' })]), ['martwy-ciag']);
+});
+test('fullWeeks: cały tydzień planu; własne, z trenerem i pominięte poza nim, plan bez dat dopiero po ostatnim z tygodnia', () => {
+  const u = (week, day, date, done, o) => Object.assign({ week, day, date, done }, o);
+  assert.deepEqual(L.fullWeeks([u(1, 'T1', '2026-11-02', true), u(1, 'T2', '2026-11-05', true), u(1, 'T3', '2026-11-06', false, { skip: 'wyjazd' }), u(2, 'T1', '2026-11-09', true), u(2, 'T2', '2026-11-12', false),
+    u(3, 'W1', '2026-11-16', true, { own: true }), u(3, 'P1', '2026-11-23', true, { led: true })]), ['2026-11-02']);
+  assert.deepEqual(L.fullWeeks([u(1, 'T1', '2026-11-02', true), u(1, 'T2', '', false)]), []);
+  assert.deepEqual(L.fullWeeks([u(1, 'T1', '2026-11-02', true), u(1, 'T2', '', false, { win: '2026-11-02' })]), []);
+  assert.deepEqual(L.fullWeeks([u(1, 'T1', '2026-11-02', true), u(1, 'T2', '2026-11-04', true), u(2, 'T1', '', false)]), ['2026-11-02']);
+});
+test('petPoints: trening 100, tydzień 50, dzień z rekordem 50; bez importu, pierwszego wyniku i rekordu ponad sufit', () => {
+  const plan = [1, 2, 3].map(w => ({ week: w, day: 'T1', order: 1, name: 'Przysiad', prio: 'A', sets: 1, reps: '5', kg: 100 }));
+  const units = [['2026-11-02', 1], ['2026-11-09', 2], ['2026-11-16', 3]].map(([date, week]) => ({ week, day: 'T1', date, done: true }));
+  const log = (w, date, kg, o) => Object.assign({ tydzien: w, jednostka: 'T1', nr_cw: 1, seria: 1, cwiczenie: 'Przysiad', data: date, kg, powt: 5, rpe: 8, wykonane: 'TAK', typ: '' }, o);
+  const d = logs => ({ units, plan, logs, dates: {}, sessions: [], today: '2026-11-20', ceil: { kg: null, frac: .05 } });
+  assert.deepEqual(L.petPoints(d([log(1, '2026-11-02', 100), log(2, '2026-11-09', 102.5), log(3, '2026-11-16', 102.5)])), { tr: 3, weeks: 3, rec: 1, pts: 500 });
+  assert.equal(L.petPoints(d([log(1, '2026-11-02', 100), log(2, '2026-11-09', 120)])).rec, 0);                 // 120 przy planie 100: ponad sufit
+  assert.equal(L.petPoints(d([log(1, '2026-11-02', 100), log(2, '2026-11-09', 105, { typ: 'FAIL' })])).rec, 0);
+  assert.equal(L.petPoints(Object.assign(d([]), { units: [{ week: 0, day: 'H261101', date: '2026-11-01', done: true }] })).pts, 0);
+});
+test('petLevel / petForm: próg rośnie o 10 pkt, 100 poziomów, forma co 5', () => {
+  assert.deepEqual([0, 99, 100, 209, 210].map(p => L.petLevel(p).level), [1, 1, 2, 2, 3]);
+  assert.deepEqual(L.petLevel(130), { level: 2, have: 30, need: 110 });
+  assert.equal(L.petLevel(58410).level, 100); assert.equal(L.petLevel(1e6).need, 0); assert.equal(L.petLevel(NaN).level, 1);
+  assert.deepEqual([1, 4, 5, 24, 25, 50, 80].map(l => L.petForm(l).at), [1, 1, 5, 20, 25, 50, 50]);
+  assert.equal(L.petForm(12).next, 15);
+});
+test('zwierzak: każda forma ma 6 ruchów (film ≤ 200 KB i rysunek o tej samej nazwie)', () => {
+  const fs = require('fs'), path = require('path'), dir = path.join(__dirname, '../web/img');
+  L.PET.forms.forEach(([n]) => ['przysiad', 'martwy-ciag', 'wyciskanie', 'wioslowanie', 'guma', 'taniec'].forEach(k => ['mp4', 'webp'].forEach(x => {
+    const f = `mis-${String(n).padStart(3, '0')}-${k}.${x}`; assert.ok(fs.existsSync(path.join(dir, f)), f); assert.ok(fs.statSync(path.join(dir, f)).size <= 200 * 1024, f + ' > 200 KB'); })));
 });
 test('cmpMin / cmpTon: porównanie z poprzednim treningiem słowami', () => {
   assert.deepEqual([null, 0, -7, 12, -53].map(L.cmpMin), ['', 'tyle samo', '7 min krócej', '12 min dłużej', '']);
   assert.deepEqual([null, 3, -5, -19, 8].map(L.cmpTon), ['', 'podobnie', 'podobnie', '19% mniej', '8% więcej']);
+});
+
+// --- dowolny punkt zamiast talerza (17.12.2026): bez skali, czasy faz z dokładnością ok. 0,1 s ---
+test('pointReps: ściąganie drążka → 6 powtórzeń, czasy faz, spadek prędkości', () => {
+  const r = L.pointReps(SY.pulldown(), { first: L.pointFirst('Ściąganie drążka wyciągu') });
+  assert.equal(r.first, 'con'); assert.ok(Math.abs(r.axis - 90) <= 3, 'oś ' + r.axis);
+  assert.equal(r.reps.length, 6);
+  r.reps.forEach((p, k) => {
+    assert.ok(Math.abs(p.con - SY.PD_CON[k]) <= 0.15, `podnoszenie ${k + 1}: ${p.con} vs ${SY.PD_CON[k]}`);
+    assert.ok(Math.abs(p.ecc - SY.PD_ECC) <= 0.15, `opuszczanie ${k + 1}: ${p.ecc}`);
+    assert.ok(Math.abs(p.hold - SY.PD_HOLD) <= 0.15, `pauza ${k + 1}: ${p.hold}`);
+  });
+  assert.equal(r.reps[5].rest, null);
+  const truth = Math.round((1 - SY.PD_CON[0] / SY.PD_CON[5]) * 100);           // 40%
+  assert.ok(Math.abs(r.loss - truth) <= 8, `spadek ${r.loss} vs ${truth}`);
+  assert.equal(Math.max(...r.reps.map(p => p.v)), 100);
+});
+test('pointReps: wiosłowanie w poziomie i z ukosa, ta sama liczba powtórzeń; za mały ruch = null', () => {
+  for (const ang of [0, 35, 150]) { const r = L.pointReps(SY.pulldown(ang), { first: 'con' }); assert.equal(r.reps.length, 6, 'kąt ' + ang); assert.ok(Math.abs(r.axis - Math.abs(ang > 90 ? 180 - ang : ang)) <= 3, 'oś ' + r.axis); }
+  assert.equal(L.pointReps(SY.pulldown().map(p => ({ t: p.t, x: 640 + (p.x - 640) / 40, y: 300 + (p.y - 300) / 40 }))), null);
+  assert.equal(L.pointReps([]), null);
+});
+test('pointReps: first = ecc zamienia fazy, pointFirst rozpoznaje ciągnięcia', () => {
+  const a = L.pointReps(SY.pulldown(), { first: 'con' }), b = L.pointReps(SY.pulldown(), { first: 'ecc' });
+  assert.deepEqual(b.reps.map(p => p.con), a.reps.map(p => p.ecc));
+  assert.equal(L.pointFirst('Wiosłowanie na wyciągu'), 'con'); assert.equal(L.pointFirst('Uginanie przedramion z hantlami'), 'con');
+  assert.equal(L.pointFirst('Prostowanie ramion na wyciągu (triceps)'), 'con');
+  assert.equal(L.pointFirst('Przysiad ze sztangą'), 'ecc'); assert.equal(L.pointFirst('Wyciskanie hantli na ławce'), 'ecc');
+  assert.deepEqual(L.tempoParts('31X1'), { ecc: 3, p1: 1, con: 1, p2: 1 }); assert.equal(L.tempoParts(''), null);
+});
+
+test('fazy boju z toru sztangi: rwanie, podrzut (zarzut + bicie góry), samo bicie góry', () => {
+  const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} zamiast ${b} ± ${e}`);
+  const sn = L.analyse(SY.snatch(), 'R'), a = L.liftPhases(sn, 'R');
+  assert.equal(a.title, 'Rwanie'); assert.equal(a.moves.length, 1);
+  const m = a.moves[0];
+  assert.deepEqual(m.phases.map(p => p.k), ['ciag', 'pod', 'dol', 'wstan']);
+  assert.deepEqual(m.phases.map(p => p.n), ['Ciąg', 'Poderwanie i przejście pod sztangę', 'Przyjęcie sztangi', 'Wstanie'], 'nazwy faz wg AWF Poznań');
+  near(m.m.hmax, 96, 2, 'wyniesienie');   // synth: ciąg do 96 cm
+  near(m.m.drop, 17, 2, 'zejście');       // −17 cm pod sztangę
+  near(m.m.fix, 0.23, 0.1, 'fiksacja');   // 0,95 → 1,18 s
+  assert.ok(m.m.x1 < 0 && m.m.x2 > 0 && m.m.loop < 0, 'X1 do siebie, X2 od siebie, pętla wstecz');
+  m.phases.forEach((p, i) => { assert.ok(p.b >= p.a); if (i) assert.equal(p.a, m.phases[i - 1].b); });
+  const cj = L.liftPhases(L.analyse(SY.cleanJerk(), 'P'), 'P');
+  assert.equal(cj.title, 'Podrzut'); assert.deepEqual(cj.moves.map(q => q.name), ['Zarzut', 'Bicie góry']);
+  near(cj.moves[0].m.hmax, 105, 2, 'zarzut wyniesienie'); near(cj.moves[0].m.drop, 27, 2, 'zarzut zejście');
+  assert.deepEqual(cj.moves[1].phases.map(p => p.k), ['dip', 'ciag', 'wyprost', 'pod', 'dol', 'wstan']);
+  assert.deepEqual(cj.moves[1].phases.map(p => p.n).slice(0, 2), ['Zamach', 'Wybicie']);
+  near(cj.moves[1].m.hmax, 50, 2, 'bicie góry od barków'); near(cj.moves[1].m.drop, 8, 2, 'nożyce');
+  const j = L.liftPhases(L.analyse(SY.jerk(), 'P'), 'P');
+  assert.equal(j.title, 'Bicie góry'); assert.equal(j.moves.length, 1); assert.equal(j.moves[0].kind, 'jerk');
+  assert.equal(L.liftPhases(L.analyse(SY.strength(), 'PS'), 'PS'), null, 'poza bojami bez faz');
+  assert.equal(L.liftPhases(sn, 'CR'), null, 'ciągi bez faz (nie ma łapania)');
+  assert.match(L.liftTxt(cj), /^Zarzut: fiksacja 0,\d\d s · wyniesienie \d+ cm/);
+  const h = L.liftHTML(sn, a);
+  assert.match(h, /class="lift"/); assert.match(h, /czas fiksacji/); assert.doesNotMatch(h, /style="/);
+  assert.doesNotMatch(L.liftHTML(L.analyse(SY.cleanJerk(), 'P'), cj), / (?:x|y|x1|x2|y1|y2|width|cx|cy)="[^"]*\d,\d/, 'liczby w atrybutach SVG z kropką');
+  assert.equal((L.liftSVG(sn, m).match(/class="ph lf-/g) || []).length, 4);
+});
+
+test('fazy boju: pierwszy ciąg, minięcie kolan i drugi ciąg z kąta kolana ze szkieletu', () => {
+  const res = L.analyse(SY.snatch(), 'R'); res.t0 = 2;                       // tor zaczyna się w 2. sekundzie filmu
+  const m0 = L.liftPhases(res, 'R').moves[0], c = m0.phases[0], t = res.t;
+  const at = cm => { let k = c.a; while (k < c.b && (res.y[k] - res.y[m0.base]) * 100 < cm) k++; return t[k]; };
+  // kolano: start 85° → wyprost 150° (sztanga 30 cm) → ugięcie 132° (42 cm) → 172° przy v max → przysiad 58° → wstanie 175°
+  const key = [[-1, 85], [t[c.a], 85], [at(30), 150], [at(42), 132], [t[c.b] + 0.03, 172], [t[c.b] + 0.4, 58], [9, 175]];
+  const f = T => { for (let i = 1; i < key.length; i++) if (T <= key[i][0]) { const [a, va] = key[i - 1], [b, vb] = key[i], u = (T - a) / (b - a); return va + (vb - va) * u * u * (3 - 2 * u); } return 175; };
+  const kn = { t: [], v: [] }; for (let T = 0; T < 6; T += 1 / 30) { kn.t.push(T + 2); kn.v.push(f(T)); }
+  const m = L.liftPhases(res, 'R', kn).moves[0];
+  assert.deepEqual(m.phases.map(p => p.k), ['c1', 'tr', 'c2', 'pod', 'dol', 'wstan']);
+  assert.deepEqual(m.phases.slice(0, 3).map(p => p.n), ['Pierwszy ciąg', 'Minięcie kolan', 'Drugi ciąg']);
+  assert.ok(Math.abs(m.knee.a1 - 150) <= 3 && Math.abs(m.knee.a2 - 132) <= 3, `kąty ${m.knee.a1} / ${m.knee.a2}`);
+  assert.ok(Math.abs(t[m.phases[0].b] - at(30)) <= 0.07, 'koniec pierwszego ciągu przy wyproście kolan');
+  assert.equal(m.phases[0].a, c.a); assert.equal(m.phases[2].b, c.b, 'drugi ciąg kończy się przy v max');
+  assert.ok(m.phases[2].vmax > m.phases[0].vmax, 'prędkość szczytowa osobno dla obu ciągów');
+  const h = L.liftHTML(res, { title: 'Rwanie', moves: [m] });
+  assert.match(h, /Kąt kolana ze szkieletu/); assert.match(h, /minięcie kolan 0,\d\d s/); assert.doesNotMatch(h, /style="/);
+  assert.doesNotMatch(h, / (?:x|y|x1|x2|y1|y2|width|cx|cy)="[^"]*\d,\d/, 'liczby w atrybutach SVG z kropką');
+  // bez ponownego ugięcia kolan, z dziurami w szkielecie albo przy bicie góry: bez podziału
+  const flat = { t: kn.t, v: kn.t.map(T => Math.min(172, 85 + (T - 2) * 200)) };
+  assert.equal(L.liftPhases(res, 'R', flat).moves[0].phases[0].k, 'ciag');
+  assert.equal(L.liftPhases(res, 'R', { t: kn.t, v: kn.v.map((q, i) => i % 2 ? null : null) }).moves[0].knee, null);
+  const j = L.analyse(SY.jerk(), 'P'); j.t0 = 2;
+  assert.equal(L.liftPhases(j, 'P', kn).moves[0].phases[0].k, 'dip');
 });

@@ -593,7 +593,7 @@ function renderFilmy(who){
         (hevc ? '<li>Film jest w HEVC (H.265). W Edge pomaga rozszerzenie „HEVC Video Extensions” ze Sklepu Microsoft.</li>' : '') + '<li>' + esc(VSRTIP) + '</li><li>' + esc(HWTIP) + '</li><li>„Otwórz na Dysku” zawsze pokaże film.</li></ul>'; };
     draw(null); draw(await filmFmt(cur.file, (FB[cur.file] || {}).size || 0)); };
   const pt = $('#pv-tor'); if (pt) pt.ontoggle = () => { if (!pt.open || pt.dataset.on) return; pt.dataset.on = '1'; let res = null;
-    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '' }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; if (r) r.t0 = t0; rapDraw(cur, who, r); });
+    torBind($('#pv-torb'), $('#pvv'), { name: cur.ex, group: '', knee: () => szkKnee(cur) }, null, r => { res = r; $('#pv-tors').hidden = !(r && r.reps.length); $('#pv-torm').textContent = ''; rapDraw(cur, who, r); });
     $('#pv-torsave').onclick = async () => { const o = res && TL.vbtOut(res); if (!o) return; const b = $('#pv-torsave'); b.disabled = true; $('#pv-torm').textContent = 'Zapisuję…';
       try { await guard(api('trFilmSeria', cur.id, { week: cur.week, day: cur.day, order: cur.order, set: cur.set, name: cur.ex, vbt: o.vbt, vbtPeak: o.vbtPeak, height: o.height, path: JSON.stringify(o.path) }));
         delete CK[cur.id]; $('#pv-torm').textContent = 'Zapisano: ' + torHead(res) + '. '; }
@@ -614,7 +614,7 @@ function rapPose(v, res){
   const S = SKL[v.file]; return S && S.ser && S.res ? TL.repPose(res, S.ser, res.t0) : null;
 }
 /** raport od nowa po zmianie szkieletu (policzony, poprawiony punkt, inna strona) */
-function rapRe(v){ const st = RAPS[vKey(v)]; if (st && st.res && VSEL === vKey(v)) rapDraw(v, st.who); }
+function rapRe(v){ const st = RAPS[vKey(v)]; if (st && st.res && VSEL === vKey(v)) rapDraw(v, st.who); const tb = $('#pv-torb'); if (tb && tb._re && VSEL === vKey(v)) tb._re(); }
 function rapHtml(v, rep, st){
   const n = x => x === null ? '–' : pl(x), s1 = x => x === null ? '–' : pl(x.toFixed(1)), k = rep.kpi, dis = st.busy ? ' disabled' : '';
   const kp = (b, l, sm) => '<div class="kp"><b>' + b + '</b><span>' + l + '</span>' + (sm ? '<small>' + sm + '</small>' : '') + '</div>';
@@ -2668,6 +2668,7 @@ async function renderKlient(id, tab){
   }
   CUR = CK[id];
   const d = CUR, today = PUL.today, dates = sesDates(d);
+  TL.setNames(d.names);
   const sets = TL.doneSets(d.logs || [], d.plan || [], dates);
   const rd = (d.readiness || []).slice().sort((a, b) => String(a.data).localeCompare(String(b.data))).pop();
   let body = '';
@@ -3691,60 +3692,66 @@ function szkBind(v){
   if (box.dataset.on) { draw(); return; }
   box.dataset.on = '1'; draw();
 }
-function torResHtml(res){
+/** grp R / P: pod torem fazy boju (TL.liftPhases, 25.12) */
+/** kąt kolana ze szkieletu tego filmu do podziału ciągu (TL.liftPhases): {t, v} albo null */
+function szkKnee(v){ const S = SKL[v.file]; return S && S.ser && S.res ? { t: S.ser.raw.map(x => x.t), v: S.ser.knee } : null; }
+function torResHtml(res, grp, kn){
   if (!res.reps.length) return '<p class="hint">Nie wykryłem powtórzenia (ruch w górę ≥ 15 cm). Sprawdź, czy talerz był widoczny przez cały fragment i czy kliknięty był jego środek.</p>';
   const M = (l, v, u) => '<div class="kp"><b>' + v + '</b><span>' + l + (u ? ' (' + u + ')' : '') + '</span></div>', f2 = v => pl(Math.round(v * 100) / 100);
   const m = res.kind === 'oly' ? M('v max', f2(res.vmax), 'm/s') + M('uniesienie', res.h, 'cm') + M('powt.', res.reps.length)
     : M('MCV najlepsze', f2(res.mcv), 'm/s') + M('spadek', Math.round(res.loss), '%') + M('powt.', res.reps.length);
   return '<div class="kpis wgm">' + m + '</div>' + TL.pathSVG(TL.vbtOut(res).path) +
     '<div class="tw"><table><thead><tr><th>Powt.</th><th>MCV m/s</th><th>v peak m/s</th><th>Zakres cm</th></tr></thead><tbody>' +
-    res.reps.map(r => '<tr><td>' + r.n + '</td><td>' + f2(r.mcv) + '</td><td>' + f2(r.peak) + '</td><td>' + Math.round(r.dy * 100) + '</td></tr>').join('') + '</tbody></table></div>';
+    res.reps.map(r => '<tr><td>' + r.n + '</td><td>' + f2(r.mcv) + '</td><td>' + f2(r.peak) + '</td><td>' + Math.round(r.dy * 100) + '</td></tr>').join('') + '</tbody></table></div>' +
+    TL.liftHTML(res, TL.liftPhases(res, grp, kn));
 }
 /** box: miejsce na kadr; video: odtwarzany film (ten sam element, analiza przewija go klatka po klatce); onRes(res) po analizie */
 function torBind(box, video, ex, res0, onRes){
-  const st = { c0: null, r0: null, ds: 1, busy: false, stop: false, done: !!res0 }, css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  box.innerHTML = '<p class="hint">Zatrzymaj film tuż przed startem powtórzenia (‹ › w odtwarzaczu albo suwak), kliknij środek talerza, potem jego krawędź (talerz 450 mm = skala). Analiza: najwyżej 20 s od tej chwili, w przeglądarce.</p>' +
-    '<canvas class="torc" width="480" height="270" role="img" aria-label="Klatka filmu: kliknij środek talerza, potem jego krawędź"></canvas>' +
+  const grp = TL.groupOf(ex.group, ex.name), st = { pl: null, ds: 1, busy: false, stop: false, done: !!res0 }, css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  box.innerHTML = '<p class="hint">Zatrzymaj film przed startem powtórzenia (nie musi być dokładnie) i kliknij talerz: brzeg znajdzie się sam, z ukosa jako elipsa (450 mm = skala, kształt = kąt kamery). Analiza w przeglądarce sama ustala start ruchu i kończy na upuszczeniu sztangi albo gdy sztanga stanie, najwyżej 20 s.</p>' +
+    '<canvas class="torc" width="480" height="270" role="img" aria-label="Klatka filmu: kliknij talerz"></canvas>' +
     '<p class="hint tor-h" aria-live="polite"></p><span class="ld tor-pg" hidden><b style="width:0"></b></span>' +
-    '<p class="row2"><button class="b" type="button" data-tor="reset">Od nowa</button><button class="b p" type="button" data-tor="go" disabled>Analizuj</button></p><div class="tor-res">' + (res0 ? torResHtml(res0) : '') + '</div>';
+    '<p class="row2"><button class="b" type="button" data-tor="reset">Od nowa</button><button class="b p" type="button" data-tor="go" disabled>Analizuj</button></p><div class="tor-res">' + (res0 ? torResHtml(res0, grp) : '') + '</div>';
+  const kn = () => ex.knee ? ex.knee() : null;
+  box._re = () => { if (st.res && !st.busy) box.querySelector('.tor-res').innerHTML = torResHtml(st.res, grp, kn()); };   // szkielet policzony po analizie
   const cv = box.querySelector('.torc'), cx = cv.getContext('2d'), hint = box.querySelector('.tor-h'), go = box.querySelector('[data-tor="go"]');
   const paint = () => { if (!video.videoWidth) return; st.ds = cv.width / video.videoWidth; const h = Math.round(video.videoHeight * st.ds); if (cv.height !== h) cv.height = h;
     cx.drawImage(video, 0, 0, cv.width, cv.height);
-    if (st.c0) { cx.strokeStyle = cx.fillStyle = css('--accent'); cx.lineWidth = 2; cx.beginPath(); cx.arc(st.c0.x * st.ds, st.c0.y * st.ds, (st.r0 || 4) * st.ds, 0, 7); cx.stroke(); cx.beginPath(); cx.arc(st.c0.x * st.ds, st.c0.y * st.ds, 3, 0, 7); cx.fill(); }
+    if (st.pl && !st.pl.a) { cx.fillStyle = css('--accent'); cx.beginPath(); cx.arc(st.pl.cx * st.ds, st.pl.cy * st.ds, 4, 0, 7); cx.fill(); }
+    else if (st.pl && !st.busy) plateDraw(cx, st.pl, st.ds, css('--accent'));
     if (st.trace && !st.busy) { cx.strokeStyle = css('--accent'); cx.lineWidth = 2.5; cx.beginPath(); st.trace.forEach((q, i) => i ? cx.lineTo(q[0] * st.ds, q[1] * st.ds) : cx.moveTo(q[0] * st.ds, q[1] * st.ds)); cx.stroke(); } };
-  const tip = () => { hint.textContent = !video.videoWidth ? 'Wczytuję film…' : !st.c0 ? 'Kliknij środek talerza na kadrze.' : !st.r0 ? 'Teraz kliknij krawędź talerza.' : 'Talerz: ' + Math.round(2 * st.r0) + ' px = 450 mm. Kliknij „Analizuj”.'; };
+  const tip = how => { hint.textContent = !video.videoWidth ? 'Wczytuję film…' : !st.pl ? 'Kliknij talerz na kadrze.'
+    : !st.pl.a ? 'Nie widzę brzegu talerza. Kliknij jego krawędź albo kliknij talerz w innym miejscu.'
+    : plateTxt(st.pl) + (how === 'find' ? ' Nie pasuje? Przeciągnij „+” albo brzeg.' : '') + ' Kliknij „Analizuj”.'; };
   const on = () => { if (!st.busy) { paint(); if (!st.trace) tip(); } };
   ['seeked', 'loadeddata', 'canplay', 'pause'].forEach(t => video.addEventListener(t, on));
   if (video.readyState < 2) video.addEventListener('loadedmetadata', () => { if (!video.currentTime) video.currentTime = 0.001; }, { once: true });   // pierwsza klatka na kadrze
   if (video.readyState >= 2) on(); else tip();
-  cv.onclick = ev => {
-    if (st.busy || !video.videoWidth) return; video.pause();
-    const b = cv.getBoundingClientRect(), px = (ev.clientX - b.left) * cv.width / b.width / st.ds, py = (ev.clientY - b.top) * cv.height / b.height / st.ds;
-    if (!st.c0 || st.r0) { st.c0 = { x: px, y: py }; st.r0 = null; st.trace = null; go.disabled = true; }
-    else { const r = Math.hypot(px - st.c0.x, py - st.c0.y); if (r < 6) { hint.textContent = 'Za blisko środka. Kliknij samą krawędź talerza.'; return; } st.r0 = r; go.disabled = false; }
-    paint(); tip();
-  };
-  box.querySelector('[data-tor="reset"]').onclick = () => { if (st.busy) return; st.c0 = null; st.r0 = null; st.trace = null; go.disabled = true; box.querySelector('.tor-res').innerHTML = ''; onRes(null); paint(); tip(); };
+  cv.addEventListener('pointerdown', () => { if (!st.busy) video.pause(); });
+  plateBind(cv, { video, ds: () => st.ds, busy: () => st.busy, get: () => st.pl,
+    set: (e, how) => { st.pl = e; st.trace = null; go.disabled = !e.a; paint(); tip(how); } });
+  box.querySelector('[data-tor="reset"]').onclick = () => { if (st.busy) return; st.pl = null; st.trace = null; st.res = null; go.disabled = true; box.querySelector('.tor-res').innerHTML = ''; onRes(null); paint(); tip(); };
   go.onclick = async () => {
-    if (!st.c0 || !st.r0) return;
+    if (!st.pl || !st.pl.a) return;
     st.trace = null; st.busy = true; go.disabled = true; video.pause();
-    const pg = box.querySelector('.tor-pg'), pts2 = [], t0 = video.currentTime; pg.hidden = false; hint.textContent = 'Śledzę talerz…';
+    const pg = box.querySelector('.tor-pg'), t0 = video.currentTime; pg.hidden = false; hint.textContent = 'Śledzę talerz…';
     try {
       await fixDuration(video); video.currentTime = t0;
-      const pts = await track(videoSource(video), st.c0, st.r0, (p, x, y) => { pts2.push([x, y]); pg.firstChild.style.width = Math.round(p * 100) + '%';
-        paint(); cx.fillStyle = css('--light-amber'); cx.beginPath(); cx.arc(x * st.ds, y * st.ds, 4, 0, 7); cx.fill(); }, st);
-      const res = TL.analyse(pts, TL.groupOf(ex.group, ex.name));
-      st.busy = false; st.trace = pts2; paint();
-      hint.textContent = 'Gotowe: ' + pts.length + ' klatek.';
-      box.querySelector('.tor-res').innerHTML = torResHtml(res); onRes(res);
+      const raw = await track(videoSource(video), { x: st.pl.cx, y: st.pl.cy }, st.pl.b, (p, x, y) => { pg.firstChild.style.width = Math.round(p * 100) + '%';
+        paint(); cx.fillStyle = css('--light-amber'); cx.beginPath(); cx.arc(x * st.ds, y * st.ds, 4, 0, 7); cx.fill(); }, st, TL.plateView(st.pl));
+      const pts = TL.trackTrim(raw), res = TL.analyse(pts, grp); res.t0 = t0; st.res = res;
+      st.busy = false; st.trace = pts.raw; paint();
+      hint.textContent = trackEndTxt(pts);
+      box.querySelector('.tor-res').innerHTML = torResHtml(res, grp, kn()); onRes(res);
     } catch (err) { hint.textContent = 'Analiza przerwana: ' + err.message; }
     pg.hidden = true; st.busy = false; go.disabled = false;
   };
 }
 /* ---------- postęp prędkości i toru ćwiczenia (Log: vbt_ms, wysokosc_cm, sciezka) ---------- */
 function wgProgress(d, e, x){
-  const name = e.name.toLowerCase(), oly = wgOly(e);
-  const rows = (d.logs || []).filter(l => sv(l.cwiczenie).toLowerCase() === name && nf(l.vbt_ms) > 0)
+  TL.setNames(d.names);
+  const name = TL.exKey(e.name), oly = wgOly(e);
+  const rows = (d.logs || []).filter(l => TL.exKey(l.cwiczenie) === name && nf(l.vbt_ms) > 0)
     .map(l => ({ l, date: sv(l.data).slice(0, 10) || sv(l.zapisano).slice(0, 10), kg: nf(l.kg) > 0 ? nf(l.kg) : null }))
     .sort((a, b) => a.date.localeCompare(b.date) || String(a.l.seria).localeCompare(String(b.l.seria)));
   const what = oly ? 'v max' : 'MCV';

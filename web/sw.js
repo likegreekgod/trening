@@ -3,10 +3,12 @@
 // więc każda publikacja ma nową pamięć i telefony pobierają nową wersję. Nie zmieniaj ręcznie.
 const VERSION = 'dev';
 const CACHE = 'trening-' + VERSION;
-const SHELL = ['./', 'index.html', 'tokens.css', 'app.css', 'zeszyt.css', 'pomoc.json', 'config.js', 'lib.js', 'vbt.js', 'rys.js', 'okno.js', 'ikony.js', 'rysiek.js', 'app.js', 'intro.js', 'para.html', 'para.css', 'para.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon.svg', 'icons/favicon-32.png',
+// Zwierzak (web/zwierzak.js): rysunki i filmy web/img/mis-… w osobnej pamięci, która zostaje po nowej wersji aplikacji, żeby telefon
+// nie pobierał ich od nowa po każdej publikacji. Plik zmieniony pod tą samą nazwą = nowy numer pamięci.
+const PETS = 'zwierzaki-1', isPet = url => /\/img\/mis-[^/]+\.(webp|mp4)$/.test(url.pathname);
+const SHELL = ['./', 'index.html', 'tokens.css', 'app.css', 'zeszyt.css', 'pomoc.json', 'config.js', 'lib.js', 'vbt.js', 'rys.js', 'okno.js', 'ikony.js', 'zwierzak.js', 'app.js', 'intro.js', 'para.html', 'para.css', 'para.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon.svg', 'icons/favicon-32.png',
   'icons/apple-touch-icon.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png', 'icons/icon-mono.svg',
-  // ryś: rysunki od razu, filmy mp4 dochodzą do pamięci przy pierwszym odtworzeniu
-  'img/rys-dol-jasny.webp', 'img/rys-dol-ciemny.webp', 'img/rys-gora-jasny.webp', 'img/rys-gora-ciemny.webp', 'img/rys-taniec-jasny.webp', 'img/rys-taniec-ciemny.webp',
+  'img/mis-001-przysiad.webp',   // zwierzak przy pierwszym ładowaniu; reszta w pamięci PETS
   'cw/opisy.json',   // opisy ćwiczeń bez filmu (zdjęcia w cw/<id>/ dochodzą do pamięci przy pierwszym otwarciu)
   // czcionki lokalne (OFL) – bez nich offline wróciłyby systemowe
   'fonts/big-shoulders-display-latin-ext-wght-normal.woff2',
@@ -47,7 +49,7 @@ self.addEventListener('message', e => {
   else if (t === 'ver' && e.ports && e.ports[0]) e.ports[0].postMessage(VERSION);   // numer wersji w Pomocy i oknie „Połączenie”
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== PETS).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
@@ -72,6 +74,13 @@ self.addEventListener('fetch', e => {
       if (DEV) e.waitUntil(net().catch(() => {}));   // bez publikacji: odśwież w tle na następne wczytanie
       return hit;
     }));
+    return;
+  }
+  if (isPet(url)) {   // najpierw pamięć, sieć tylko raz; bez pliku błąd (zostaje rysunek albo puste miejsce), nie strona aplikacji
+    e.respondWith(caches.open(PETS).then(c => c.match(e.request.url).then(hit => hit || fetch(e.request).then(r => {
+      if (r.ok && r.status === 200) e.waitUntil(c.put(e.request.url, r.clone()).catch(() => {}));
+      return r;
+    }))));
     return;
   }
   // reszta (panel trenera z jego plikami, zdjęcia ćwiczeń cw/<id>/): sieć najpierw (świeża wersja), pamięć gdy brak sieci

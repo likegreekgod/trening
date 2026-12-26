@@ -66,7 +66,7 @@ _Recenzja agenta <nazwa>_
 
 Wymagania techniczne grafik:
 
-- Formaty: **SVG** (rysunki, animacje CSS w środku pliku) albo **WebP** (zdjęcia, animacje rastrowe). Bez GIF, Lottie, JS i `<script>` w SVG. Ruch malowanej postaci (ryś) to MP4 (H.264, bez dźwięku, ≤ 200 KB) z rysunkiem WebP o tej samej nazwie, odtwarzany tylko przez `web/rysiek.js`: animowany WebP w tej samej jakości ważył ok. 5 razy więcej.
+- Formaty: **SVG** (rysunki, animacje CSS w środku pliku) albo **WebP** (zdjęcia, animacje rastrowe). Bez GIF, Lottie, JS i `<script>` w SVG. Ruch malowanej postaci (zwierzak klienta) to MP4 (H.264, bez dźwięku, ≤ 200 KB) z rysunkiem WebP o tej samej nazwie, odtwarzany tylko przez `web/zwierzak.js`: animowany WebP w tej samej jakości ważył ok. 5 razy więcej.
 - **Kolory z `web/tokens.css`.** Plik SVG wstawiany przez `<img>` nie widzi zmiennych CSS strony, więc wpisz wartości z `tokens.css` z komentarzem, z którego tokenu są (np. `/* --accent */ #a9542a`). Ciemny motyw: `@media (prefers-color-scheme: dark)` w `<style>` pliku SVG z wartościami z ciemnej części `tokens.css`.
 - **Ruch:** `@media (prefers-reduced-motion: reduce)` w pliku SVG zatrzymuje albo upraszcza animację. Animowany WebP ma obok statyczną wersję `<nazwa>-static.webp`.
 - **Rozmiar:** najwyżej 200 KB na plik (im mniej, tym lepiej, bo plik trafia do pamięci telefonu offline).

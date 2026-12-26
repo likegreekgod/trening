@@ -1,6 +1,8 @@
 {
   "_": "Pomoc klienta (ekran „Pomoc” pod ? w górnym pasku, docs/wyglad.md). Tekst zwykły, **pogrubienie** w gwiazdkach. t = oba tryby, prosty / pro = dopisek tylko w tym trybie. nowe: najnowsze na górze, id nie zmieniaj (pamięć „przeczytane” w telefonie).",
   "nowe": [
+    { "id": "2026-12-25-jedna-historia", "d": "2026-12-25", "h": "Jedna historia ćwiczenia", "t": ["To samo ćwiczenie zapisane pod różnymi nazwami ma teraz wspólną historię, rekordy i wykres. Zapisane serie zostają bez zmian."] },
+    { "id": "2026-12-23-bol", "d": "2026-12-23", "h": "Ból zgłosisz jednym dotknięciem", "t": ["W **Dyspozycji** przy miejscu, które ostatnio bolało, wybierz **Nie boli**, **Tak samo** albo **Zmień**. Nowe miejsce dodasz przyciskiem **+ Dodaj miejsce**."] },
     { "id": "2026-12-22-emom-tryb", "d": "2026-12-22", "h": "EMOM z każdego ćwiczenia", "t": ["We własnym treningu zaznacz **EMOM** przy ćwiczeniu albo włącz go później: **⋯** przy ćwiczeniu, potem **Zrób z tego EMOM**. Zapisane serie zostają. Nazwę wybierz zwykłą, bez słowa EMOM, wtedy masz też film i historię."] },
     { "id": "2026-12-22-skok", "d": "2026-12-22", "h": "Skok ciężaru do wyboru", "t": ["Dotknij **skok 2,5 kg** pod ciężarem między przyciskami − i + (także w EMOM) i wybierz 0,25, 0,5, 1, 1,25, 2,5 albo 5 kg. Wybór dotyczy tego ćwiczenia albo wszystkich. Domyślny skok zmienisz też pod **⋯** treningu."] },
     { "id": "2026-12-22-emom", "d": "2026-12-22", "h": "EMOM: odliczanie, pauza i cooldown", "t": ["Zegar EMOM rusza po odliczaniu, można go zatrzymać i wznowić od wybranej rundy, a po ostatniej rundzie włączyć spokojny cooldown. Kolejna runda bierze ciężar z poprzedniej. Strzałki przy pasku rund pozwalają poprawić zapisaną rundę w trakcie.", "Wibracje przy dotknięciu wyłączysz pod **⋯** treningu, w **Dźwięk i wibracje**."] },
@@ -58,7 +60,7 @@
     ] },
     { "h": "Zdrowie i trener", "tematy": [
       { "id": "bol", "h": "Ból i napięcie", "k": "ból napięcie kontuzja kolano bark",
-        "t": ["Ból w czasie treningu zaznaczasz na końcu treningu: miejsce i skala 0–10. Ból albo napięcie w inny dzień wpiszesz w **Dyspozycja**, karta **Ból / napięcie**. Trener widzi jedno i drugie."] },
+        "t": ["Ból w czasie treningu zaznaczasz na końcu treningu: miejsce i skala 0–10. Ból albo napięcie w inny dzień wpiszesz w **Dyspozycja**, karta **Ból / napięcie**: przycisk **+ Dodaj miejsce**. Gdy coś bolało w ostatnich 14 dniach, wystarczy **Nie boli**, **Tak samo** albo **Zmień**. Trener widzi jedno i drugie."] },
       { "id": "dyspozycja", "h": "Dyspozycja dnia", "k": "dyspozycja ankieta skok sen stres zmęczenie",
         "t": ["Przed treningiem odpowiedz na 4 pytania (sen, stres, zmęczenie, bolesność mięśni) i, jeśli chcesz, zrób 3 skoki w górę. Po 5 dniach aplikacja porównuje dzień z Twoją średnią."],
         "pro": ["Skok wpiszesz w cm albo zmierzysz z filmu slow-mo. Prędkość na rozgrzewce dopisuje porównanie z urządzenia VBT."] },

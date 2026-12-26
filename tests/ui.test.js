@@ -991,18 +991,23 @@ test('Okno kamery: „Film + ścieżka + VBT” na nagranym pliku → wynik, zap
     const dt = new DataTransfer(); dt.items.add(new File([new Blob(parts, { type: 'video/webm' })], 'rwanie.webm', { type: 'video/webm' }));
     const inp = document.querySelector('#cam-file'); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true }));
   }, { draw: DRAW_PLATE, pos: Array.from({ length: 61 }, (_, k) => { const q = SY.snatchAt(Math.max(0, k / 30 - 0.5)); return [180 + q.x * 133.3, 520 - q.y * 133.3]; }) });
-  await p.waitForFunction(() => /dotknij środka talerza/.test(document.querySelector('#vhint').textContent), null, { timeout: 15000 });
+  await p.waitForFunction(() => /dotknij talerza/.test(document.querySelector('#vhint').textContent), null, { timeout: 15000 });
   const box = await p.$eval('#vc', c => ({ k: c.getBoundingClientRect().width / c.width }));
-  await p.click('#vc', { position: { x: 180 * box.k, y: 520 * box.k } });
-  assert.match(await p.textContent('#vhint'), /krawędzi talerza/);
-  await p.click('#vc', { position: { x: 210 * box.k, y: 520 * box.k } });
-  assert.match(await p.textContent('#vhint'), /(59|60|61) px = 450 mm/);
+  // jedno dotknięcie blisko środka (nie w punkt): brzeg talerza (r = 30 px) znajduje się sam (15.12.2026)
+  await p.click('#vc', { position: { x: 188 * box.k, y: 514 * box.k } });
+  assert.match(await p.textContent('#vhint'), /Talerz (5[8-9]|6[0-3]) px = 450 mm · kamera z boku\. Nie pasuje\? Przeciągnij/);
+  // przeciągnięcie „+” przesuwa talerz (i z powrotem na miejsce)
+  const rc = await p.$eval('#vc', c => { const b = c.getBoundingClientRect(); return { x: b.left, y: b.top }; }), at = (x, y) => [rc.x + x * box.k, rc.y + y * box.k];
+  await p.mouse.move(...at(180, 520)); await p.mouse.down(); await p.mouse.move(...at(200, 520), { steps: 4 }); await p.mouse.up();
+  assert.match(await p.textContent('#vhint'), /Talerz \d+ px = 450 mm · kamera z boku\. Dotknij „Analizuj”/);
+  await p.mouse.move(...at(200, 520)); await p.mouse.down(); await p.mouse.move(...at(180, 520), { steps: 4 }); await p.mouse.up();
   await p.click('#vgo');
   await p.waitForSelector('#vsave', { timeout: 60000 });
   const m = await p.$$eval('.metric b', b => b.map(x => parseFloat(x.textContent.replace(',', '.'))));
   assert.ok(m[0] > 1.2 && m[0] < 3.2, 'v max ' + m[0]);                          // nagranie w czasie rzeczywistym: tylko rząd wielkości
   assert.ok(m[1] > 80 && m[1] < 112, 'uniesienie ' + m[1]);
   assert.ok(await p.$('#vres svg.path .trace'));
+  assert.match(await p.textContent('#vhint'), /^Gotowe: \d+ klatek, start ruchu po 0,\d s, /);   // 0,5 s bezruchu przycięte
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'vbt.png'), fullPage: false }); }
   await p.click('#vsave'); await p.waitForSelector('#sheet', { state: 'hidden', timeout: 15000 });
@@ -1642,8 +1647,8 @@ test('kolejka offline: zapis w trakcie wysyłania zostaje, jedna wysyłka naraz,
   await ctx.close();
 });
 
-// 23.12: okno otwiera się przed odpowiedzią serwera, linia #dn-st mówi, czy trener już ma trening; ryś z ruchem wg treningu
-for (const scheme of ['light', 'dark']) for (const simple of [true, false]) test(`Trening zrobiony od razu (${simple ? 'PROSTY' : 'PRO'}, ${scheme}): „Wysyłam…” → „Trener ma…”, ryś w ruchu, jedno zapytanie`, async () => {
+// 23.12: okno otwiera się przed odpowiedzią serwera, linia #dn-st mówi, czy trener już ma trening; zwierzak z ruchem wg treningu
+for (const scheme of ['light', 'dark']) for (const simple of [true, false]) test(`Trening zrobiony od razu (${simple ? 'PROSTY' : 'PRO'}, ${scheme}): „Wysyłam…” → „Trener ma…”, miś w ruchu, poziom, jedno zapytanie`, async () => {
   const calls = [], { ctx, p } = await page(calls, false, { scheme, motion: true, data: Object.assign({}, PROG, { cfg: Object.assign({}, PROG.cfg, { simple }) }) });
   try {
     await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
@@ -1654,27 +1659,29 @@ for (const scheme of ['light', 'dark']) for (const simple of [true, false]) test
     await p.evaluate(() => { const b = document.querySelector('#saveSess'); b.click(); if (document.querySelector('.s-warn')) b.click(); b.click(); });
     await p.waitForSelector('#sheet #dn-st[data-st="go"]');
     assert.match(await p.textContent('#dn-st'), /Wysyłam do trenera…/);
-    assert.equal(await p.getAttribute('#sheet .rys', 'data-rys'), 'dol taniec');     // przysiad, potem taniec, bo jest rekord
-    await p.waitForSelector('#sheet .rys.on video');
+    assert.equal(await p.getAttribute('#sheet .zwk', 'data-moves'), 'przysiad taniec');     // przysiad, potem taniec, bo jest rekord
+    await p.waitForSelector('#sheet .zwk.on video');
+    assert.match(await p.textContent('#sheet .zwl'), /Poziom \d+.*\+\d+ pkt: trening 100.*rekord 50.*do poziomu \d+ brakuje \d+/s);
+    assert.ok(await p.evaluate(() => +localStorage.getItem('pet_kabc') >= 100));
     assert.deepEqual(await a11y(p), []);
     go(); await p.waitForSelector('#dn-st[data-st="ok"]');
     assert.match(await p.textContent('#dn-st'), /Trener ma Twój trening · \d\d:\d\d/);
     assert.equal(calls.filter(c => c.fn === 'logSession').length, 1);
     if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true });
-      await p.screenshot({ path: path.join(SCREENS, `zrobiony-rys-${simple ? 'prosty' : 'pro'}-${scheme}.png`) }); }
+      await p.screenshot({ path: path.join(SCREENS, `zrobiony-mis-${simple ? 'prosty' : 'pro'}-${scheme}.png`) }); }
     assert.deepEqual(p.errors, []);
   } finally { await ctx.close(); }
 });
 
-test('ryś: telefon nie odtwarza filmu albo ograniczony ruch = zostaje rysunek', async () => {
+test('zwierzak: telefon nie odtwarza filmu albo ograniczony ruch = zostaje rysunek', async () => {
   for (const motion of [true, false]) {
     const { ctx, p } = await page([], false, { data: PROG, motion });
     await ctx.addInitScript(() => { HTMLMediaElement.prototype.play = () => Promise.reject(new Error('NotAllowedError')); });   // np. iPhone w oszczędzaniu baterii
     await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]'); await p.evaluate(() => stopRest());
-    await light(p, '.set[data-o="1"][data-s="1"]', 'S'); await endSess(p); await p.waitForSelector('#sheet .rys img');
+    await light(p, '.set[data-o="1"][data-s="1"]', 'S'); await endSess(p); await p.waitForSelector('#sheet .zwk img');
     await p.waitForTimeout(600);
-    assert.equal(await p.$('#sheet .rys video'), null); assert.equal(await p.$('#sheet .rys.on'), null);
-    assert.ok(await p.$eval('#sheet .rys img', i => i.complete && i.naturalWidth > 0));
+    assert.equal(await p.$('#sheet .zwk video'), null); assert.equal(await p.$('#sheet .zwk.on'), null);
+    assert.ok(await p.$eval('#sheet .zwk img', i => i.complete && i.naturalWidth > 0));
     assert.deepEqual(p.errors, []); await ctx.close();
   }
 });
@@ -2005,7 +2012,7 @@ test('nowa publikacja dociera: nowa VERSION w sw.js = komplet świeżych plików
     SRV.ovr['/sw.js'] = swPub('v2-test');
     await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
     await p.waitForSelector('#nv:not([hidden])');                                // pasek „Jest nowa wersja · Odśwież”
-    const keys = () => p.evaluate(async () => (await caches.keys()).sort().join());
+    const keys = () => p.evaluate(async () => (await caches.keys()).filter(k => /^trening-/.test(k)).sort().join());   // bez pamięci zwierzaka, która zostaje
     assert.equal(await keys(), 'trening-v1-test,trening-v2-test', 'nowa wersja czeka, stara jeszcze działa');
     assert.equal(await p.$('#nowa-wersja'), null);
     // przy otwartej klawiaturze pasek znika (nie zasłania wpisywania)
@@ -2025,6 +2032,29 @@ test('nowa publikacja dociera: nowa VERSION w sw.js = komplet świeżych plików
     assert.deepEqual(p.errors, []);
   } finally { SRV.ovr = {}; await ctx.close(); }
 });
+test('zwierzak bez sieci: rysunki formy w osobnej pamięci, która zostaje po nowej wersji; brak pliku = puste miejsce', async () => {
+  SRV.ovr = { '/sw.js': swPub('v1-test') };
+  const { ctx, p } = await page([], false, { data: PROG });
+  try {
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]'); await swReady(p);
+    await p.reload(); await p.waitForSelector('.set[data-o="1"]');                 // stronę obsługuje już service worker
+    const pets = () => p.evaluate(async () => (await (await caches.open('zwierzaki-1')).keys()).map(r => r.url.split('/').pop()).sort());
+    for (let i = 0; i < 100 && (await pets()).length < 6; i++) await p.waitForTimeout(100);
+    const have = await pets(); assert.ok(have.length >= 6 && have.every(f => /^mis-\d{3}-[a-z-]+\.webp$/.test(f)), have.join());
+    SRV.ovr['/sw.js'] = swPub('v2-test');
+    await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
+    await p.waitForSelector('#nv:not([hidden])'); await Promise.all([p.waitForEvent('load'), p.click('#nv-go')]); await p.waitForSelector('.set[data-o="1"]');
+    for (let i = 0; i < 100 && await p.evaluate(() => caches.has('trening-v1-test')); i++) await p.waitForTimeout(100);
+    assert.equal(await p.evaluate(() => caches.has('trening-v1-test')), false);
+    have.forEach(f => assert.ok(f)); assert.deepEqual((await pets()).filter(f => have.includes(f)), have, 'rysunki zostały po nowej wersji');
+    await ctx.setOffline(true);
+    const form = +have[0].slice(4, 7), show = f => p.evaluate(f => { openSheet(ZWIERZAK.html(f, ['przysiad'])); ZWIERZAK.play(document.querySelector('#sheet')); }, f);
+    await show(form); await p.waitForFunction(() => { const i = document.querySelector('#sheet .zwk img'); return i.complete && i.naturalWidth > 0; });
+    assert.equal(await p.$eval('#sheet .zwk', e => e.hidden), false);
+    await show(form === 45 ? 40 : 45); await p.waitForSelector('#sheet .zwk[hidden]', { state: 'attached' });
+  } finally { SRV.ovr = {}; await ctx.close(); }
+});
+
 test('nowa publikacja po starym sw.js bez paska „Jest nowa wersja”: wchodzi od razu jak dawniej', async () => {
   const old = swPub('v1-stary').replace('c.put(PROMPT, new Response(\'1\'))', 'Promise.resolve()');   // jak sw.js sprzed 3.12: bez znacznika PROMPT
   assert.notEqual(old, swPub('v1-stary'));
@@ -2715,7 +2745,7 @@ test('EMOM: liczba rund = serie robocze (− / +), pełny ekran po starcie, ocen
   assert.equal(await p.$eval('#emfs', e => e.className), '');
   assert.equal(await p.textContent('#emfs .ef-m'), '5');
   assert.equal(await p.textContent(box + ' .em-of'), '/ 5');
-  await p.click('#emfs [data-emrate="L"]');
+  await p.click('#emfs [data-emrate="L"]'); await p.clock.runFor(700);
   await p.click('#emfs [data-emrate="L"]');
   assert.equal(await p.textContent(box + ' .em-n'), '5');
   await p.click('#emfs .ef-x');                                                  // zmniejsz
@@ -4323,7 +4353,8 @@ test(`Stan ciała (${mode}, ${scheme}): ból / napięcie poza sesją, lista 14 d
   assert.equal(await p.$$eval('#dysp .stan .st-r', r => r.length), 1);                         // starsze niż 14 dni nie pokazujemy
   assert.match(await p.textContent('#dysp .stan .st-r'), /Biodro P 2\/10 · po treningu/);
   assert.equal(await p.$('#st-save'), null);
-  await p.click('#dysp [data-st="Kolano L"]'); await p.click('#dysp [data-st="Bark P"]');
+  assert.equal(await p.$('#dysp [data-st]'), null);                                             // lista miejsc zwinięta, dopóki klient jej nie otworzy
+  await p.click('#st-add'); await p.click('#dysp [data-st="Kolano L"]'); await p.click('#dysp [data-st="Bark P"]');
   assert.equal(await p.isDisabled('#st-save'), true);
   const E = k => `#dysp .st-e[data-k="${k}"]`;
   await p.click(E('Kolano L') + ' .pv[data-v="3"]'); await p.click(E('Kolano L') + ' [data-ctx="w ćwiczeniu"]');
@@ -4340,8 +4371,33 @@ test(`Stan ciała (${mode}, ${scheme}): ból / napięcie poza sesją, lista 14 d
   assert.equal(await p.$('#dysp .st-e'), null);                                                 // formularz wyczyszczony
   assert.equal(await p.$$eval('#dysp .stan .st-r', r => r.length), 3);
   assert.match(await p.textContent('#dysp .stan .st-list'), /Kolano L 3\/10 · w ćwiczeniu: Przysiad tylny · kłuje przy zejściu/);
+  assert.equal(await p.$('#dysp [data-st]'), null);                                             // po zapisie lista znów zwinięta
+  // „Jak dziś?”: Biodro P sprzed 5 dni; „Zmień” podstawia poprzednie wartości, „Tak samo” zapisuje od razu, kosz cofa
+  const A = '#dysp [data-ask="Biodro P"] ';
+  assert.equal(await p.$$eval('#dysp [data-ask]', a => a.length), 1);
+  assert.match(await p.textContent(A), /Biodro P 2\/10.*5 dni temu/);
+  await p.click(A + '[data-sa="chg"]');
+  assert.deepEqual(await p.$$eval(E('Biodro P') + ' .on', a => a.map(x => x.textContent)), ['2', 'po treningu']);
+  if (process.env.SCREENS !== '0') { await p.$eval('#dysp .stan', e => e.scrollIntoView()); await p.screenshot({ path: path.join(SCREENS, `stan-jak-dzis-${mode}-${scheme}.png`) }); }
+  assert.deepEqual(await a11y(p), []);
+  await p.click(A + '[data-sa="chg"]'); assert.equal(await p.$('#dysp .st-e'), null);
+  await p.click(A + '[data-sa="="]');
+  assert.deepEqual((await callsOf(calls, 'saveStan', 2))[1], [{ date: today, place: 'Biodro', side: 'P', score: 2, context: 'po treningu', exercise: '', note: '' }]);
+  assert.equal(await p.$('#dysp [data-ask]'), null);
+  const undo = '#dysp [data-del="' + today + '|Biodro P"]'; await p.click(undo); await p.click(undo);
+  await p.waitForSelector(A); await p.click(A + '[data-sa="0"]');
+  assert.deepEqual((await callsOf(calls, 'saveStan', 3))[2], [{ date: today, place: 'Biodro', side: 'P', score: 0, context: '', exercise: '', note: '' }]);
+  await p.click(undo); await p.click(undo); await p.waitForSelector(A);
+  // nazwa dla klienta „Dół pleców (czworoboczny)”, do arkusza dalej „Czworoboczny lędźwi”
+  await p.click('#st-add'); await p.click('#dysp [data-st="Czworoboczny lędźwi L"]'); await p.click(E('Czworoboczny lędźwi L') + ' .pv[data-v="3"]');
+  assert.doesNotMatch(await p.textContent('#dysp .stan'), /lędźwi/);
+  assert.deepEqual(await a11y(p), []);
+  await p.click('#st-save');
+  assert.deepEqual((await callsOf(calls, 'saveStan', 4))[3], [{ date: today, place: 'Czworoboczny lędźwi', side: 'L', score: 3, context: '', exercise: '', note: '' }]);
+  assert.match(await p.textContent('#dysp .stan .st-list'), /Dół pleców \(czworoboczny\) L 3\/10/);
+  const undoC = '#dysp [data-del="' + today + '|Czworoboczny lędźwi L"]'; await p.click(undoC); await p.click(undoC);
   // „Inne” z własną nazwą: bez nazwy nie da się zapisać
-  await p.click('#dysp [data-st="inne"]'); await p.click(E('inne') + ' .pv[data-v="4"]');
+  await p.click('#st-add'); await p.click('#dysp [data-st="inne"]'); await p.click(E('inne') + ' .pv[data-v="4"]');
   assert.equal(await p.isDisabled('#st-save'), true);
   await p.fill(E('inne') + ' .st-place', 'stopa'); await p.click(E('inne') + ' [data-side="L"]');
   assert.equal(await p.isDisabled('#st-save'), false);
@@ -4349,6 +4405,7 @@ test(`Stan ciała (${mode}, ${scheme}): ból / napięcie poza sesją, lista 14 d
   await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
   await p.click('#st-save'); await p.waitForTimeout(200);
   const del = '#dysp [data-del="' + week + '|Biodro P"]';
+  await p.click('#dysp .st-old summary');
   await p.click(del); assert.match(await p.textContent(del), /usuń\?/); await p.click(del); await p.waitForTimeout(200);
   assert.deepEqual((await p.evaluate(() => JSON.parse(localStorage.getItem('q_kabc')))).map(x => x.fn + ':' + JSON.stringify(x.payload)),
     ['saveStan:' + JSON.stringify([{ date: today, place: 'stopa', side: 'L', score: 4, context: '', exercise: '', note: '' }]),
@@ -6097,4 +6154,172 @@ test('Popraw albo usuń serie (15.12): kosz przy serii z planu, ostatnia = skró
     assert.deepEqual(p.errors, []);
     await ctx.close();
   }
+});
+
+// przegląd 25.12, PR 1 (docs/zmiany/2026-12-25-przeglad-pr1-dane.md)
+const P1 = (o) => Object.assign({ week: 2, day: 'T1', title: 'Siła', date: dayRel(0), prio: 'A', sets: 2, reps: '5', pct: null, kg: 100, rpe: 8, note: '', extra: 1, drop: 0, block: 'B1' }, o);
+const P1L = (w, o, name, s, kg) => ({ id: 'ola|' + w + '|T1|' + o + '|' + s, tydzien: w, jednostka: 'T1', data: dayRel(-7), nr_cw: o, cwiczenie: name, seria: s, kg, powt: 5, rpe: 8, wykonane: 'TAK', typ: '', zapisano: dayRel(-7) + 'T10:00:00.000Z' });
+
+test('Postęp i „Ostatnio” widzą trening zaraz po „Gotowe”, bez pobierania danych i po ponownym otwarciu bez sieci', async () => {
+  const D = { cfg: { name: 'Ola', pain: false, simple: false, extra: 1, scale: 'RPE' }, sessions: [{ id: 'ola|1|T1', tydzien: 1, jednostka: 'T1', data: dayRel(-7), start: dayRel(-7) + 'T10:00:00.000Z', czas_min: 50, rpe_sesji: 6 }],
+    plan: [P1({ week: 1, date: dayRel(-7), order: 1, name: 'Przysiad' }), P1({ order: 1, name: 'Przysiad' }), P1({ week: 3, date: dayRel(7), order: 1, name: 'Przysiad' })], logs: [P1L(1, 1, 'Przysiad', 1, 90)] };
+  const calls = []; const { ctx, p } = await page(calls, false, { data: D });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-s="2"]', { state: 'attached' });
+  await p.fill('.set[data-s="1"] .kg', '105'); await p.click('.set[data-s="1"] .ok'); await p.click('.set[data-s="2"] .ok');
+  await callsOf(calls, 'logSet', 2); await endSess(p); await p.click('#sheet .btn.p[data-close]');
+  const n0 = calls.filter(c => c.fn === 'getData').length;
+  const see = () => p.evaluate(() => { const L = dLogs(); return { rows: L.map(l => l.id.split('|').slice(1).join('|') + '=' + l.kg), ses: dSess().map(s => s.tydzien + '|' + s.jednostka), top: lastTop(L, 'Przysiad', 3, 'T1').kg,
+    ton: weekSummary(mondayOf(localDate()), { units: unitList(), plan: PLAN, sets: doneSets(L, PLAN, unitDays()), sessions: dSess(), dates: unitDays(), logs: vLogs(), ready: [], notes: [] }).ton }; });
+  const a = await see();
+  assert.deepEqual([a.rows, a.ses, a.top], [['1|T1|1|1=90', '2|T1|1|1=105', '2|T1|1|2=105'], ['1|T1', '2|T1'], 105]);
+  await p.click('#nav [data-tab="postep"]'); await p.waitForSelector('#postep .card');
+  assert.equal(await p.$('.wk-hint'), null, 'bez „W tym tygodniu jeszcze nic”');
+  assert.equal(calls.filter(c => c.fn === 'getData').length, n0, 'bez dodatkowego pobierania');
+  // ponowne otwarcie bez sieci: kopia z telefonu sprzed treningu + to, co wysłano
+  await p.waitForFunction(() => qsGet().length === 3);   // odpowiedzi na 2 serie i podsumowanie doszły (na CI później niż kliknięcia)
+  await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
+  await p.reload(); await p.waitForFunction(() => typeof DATA === 'object' && DATA);
+  const b = await see(); assert.deepEqual([b.rows.sort(), b.ses], [a.rows.sort(), a.ses]);
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
+test('Skrócone ćwiczenie: ostrzeżenie przy „Zakończ i zapisz” i usuwanie serii z planu, gdy jest dodatkowa', async () => {
+  const D = { cfg: { name: 'Ola', pain: false, simple: false, extra: 1, scale: 'RPE' }, sessions: [],
+    plan: [P1({ order: 1, name: 'Przysiad', sets: 4 }), P1({ order: 2, name: 'Wiosłowanie', prio: 'B', sets: 3, reps: '8', kg: 60 })],
+    logs: [1, 2].map(s => P1L(2, 1, 'Przysiad', s, 100)).concat([{ id: 'ola|2|T1|1|0', tydzien: 2, jednostka: 'T1', nr_cw: 1, cwiczenie: 'Przysiad', seria: 0, wykonane: '', typ: 'SKIP', uwagi: 'skrócone do 3 z 4 serii' }], [1, 2, 3, 4].map(s => P1L(2, 2, 'Wiosłowanie', s, 60))) };
+  const calls = []; const { ctx, p } = await page(calls, false, { data: D });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"][data-s="3"]', { state: 'attached' });
+  if (await p.$('#fx-list')) await p.click('#fx-list');
+  await p.click('#saveSess');
+  assert.match(await p.textContent('.s-warn'), /Przysiad: 1 z 3 serii/); assert.doesNotMatch(await p.textContent('.s-warn'), /Wiosłowanie/);
+  await p.evaluate(() => { endUnarm(); setFold(2, false, false); fixOn(curExs()[1]); });
+  const del = '.set[data-o="2"][data-s="3"] .del'; await p.click(del); await p.click(del); await callsOf(calls, 'deleteSet', 1);
+  assert.deepEqual(await p.$$eval('.set[data-o="2"]', a => a.map(r => r.dataset.s + r.dataset.k + r.dataset.st)), ['1pok', '2pok', '4xok'], 'bez pustego wiersza po usuniętej');
+  await p.click('[data-unskip="2"]');
+  assert.deepEqual(await p.$$eval('.set[data-o="2"]', a => a.map(r => r.dataset.s + r.dataset.k + r.dataset.st)), ['1pok', '2pok', '3p', '4xok']);
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
+test('Trener przestawił ćwiczenia w trakcie: po zapisie serii ze starego planu telefon sam pobiera nowy', async () => {
+  let swapped = false; const calls = [];
+  const plan = () => [P1({ order: swapped ? 2 : 1, name: 'Przysiad' }), P1({ order: swapped ? 1 : 2, name: 'Rwanie', reps: '2', kg: 60 })];
+  const data = () => ({ cfg: { name: 'Ola', pain: false, simple: false, extra: 1, scale: 'RPE' }, sessions: [], plan: plan(), logs: swapped ? [P1L(2, 2, 'Przysiad', 1, 100)] : [] });
+  const { ctx, p } = await page(calls, false, { data, ar: true, api: b => b.fn === 'logSet' ? { ok: true, id: 'ola|2|T1|2|1', moved: 2 } : null });
+  await p.clock.install(); await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"][data-s="1"]', { state: 'attached' });
+  if (await p.$('#fx-list')) await p.click('#fx-list');
+  swapped = true;
+  await p.click('.set[data-o="1"][data-s="1"] .ok'); await callsOf(calls, 'logSet', 1);
+  await p.waitForFunction(() => qsGet().length);   // callsOf widzi wysłane zapytanie, a numer przychodzi dopiero z odpowiedzią
+  assert.equal(await p.evaluate(() => qsGet()[0].payload.order), 2, 'pamięć telefonu też zna właściwy numer');
+  await p.evaluate(() => { stopRest(); document.activeElement.blur(); });
+  await p.clock.fastForward(16000);
+  await p.waitForFunction(() => curExs()[1].name === 'Przysiad');
+  assert.deepEqual(await p.$$eval('.set', a => a.filter(r => r.dataset.st).map(r => r.dataset.o + '|' + r.dataset.s)), ['2|1'], 'seria przy przysiadzie, nie przy rwaniu');
+  assert.equal(await p.evaluate(() => PLAN_OLD), false);
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
+// przegląd 25.12, PR 2 (docs/zmiany/2026-12-26-przeglad-pr2-widok-klienta.md)
+test('EMOM: podwójne dotknięcie = jedna runda, po ostatniej rundzie bez ocen, drugi EMOM zwalnia kartę pierwszego, „Zakończ” zatrzymuje zegar', async () => {
+  const D = { cfg: { name: 'Ola', pain: false, simple: false, extra: 1, scale: 'RPE' }, sessions: [], logs: [],
+    plan: [P1({ order: 1, name: 'Clean', mode: 'EMOM', sets: 2, reps: '2', kg: 50, group: 'P' }), P1({ order: 2, name: 'Przysiad', mode: 'EMOM', sets: 2, reps: '3', kg: 80 })] };
+  const { ctx, p } = await page([], false, { data: D });
+  await p.clock.install(); await p.goto(base + '?k=kabc'); await p.waitForSelector('.emom[data-emom="1"]', { state: 'attached' });
+  if (await p.$('#fx-list')) await p.click('#fx-list');
+  const box = o => p.$eval(`.emom[data-emom="${o}"]`, b => [b.querySelector('.em-go').textContent.trim(), b.querySelector('.em-t').textContent]);
+  const n = o => p.$$eval(`.set[data-o="${o}"]`, a => a.filter(r => r.dataset.st).length);
+  await p.click('.emom[data-emom="1"] .em-go'); await p.click('#emfs [data-emgo="now"]');
+  await p.$eval('#emfs [data-emrate="S"]', b => { b.click(); document.querySelector('#emfs [data-emrate="S"]').click(); });
+  assert.equal(await n(1), 1, 'podwójne dotknięcie nie zapisuje drugiej rundy');
+  await p.clock.runFor(700); await p.click('#emfs [data-emrate="S"]');
+  assert.equal(await n(1), 2);
+  assert.match(await p.textContent('#emfs'), /Wszystkie rundy zrobione.*Dodaj rundę/s); assert.equal(await p.$('#emfs [data-emrate]'), null);
+  assert.deepEqual(await a11y(p), []);
+  await p.click('#emfs .ef-x'); assert.match((await box(1))[0], /Pauza/);
+  // drugi EMOM: karta pierwszego nie stoi na „Pauza”
+  await p.evaluate(() => setFold(1, false, false)); await p.click('.emom[data-emom="2"] .em-go'); await p.click('#emfs [data-emgo="now"]'); await p.click('#emfs .ef-x');
+  assert.deepEqual(await box(1), ['Start minut', '–']); assert.match((await box(2))[0], /Pauza/);
+  // koniec treningu: zegar minut staje, bez sygnałów na ekranie „Trening zrobiony”
+  await endSess(p); await p.waitForSelector('#sheet .btn.p[data-close]');
+  assert.equal(await p.evaluate(() => EM), null); assert.equal(await p.evaluate(() => localStorage.getItem('em_kabc')), 'null');
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
+test('Tryb skupienia: karty „Trener pominął…” i „Trening z trenerem” widoczne; skok ciężaru po zamianie dotyczy zamiennika', async () => {
+  const D = o => ({ cfg: { name: 'Ola', pain: false, simple: false, extra: 1, scale: 'RPE', swap: 'DOWOLNA' }, sessions: [], logs: [],
+    plan: [P1(Object.assign({ order: 1, name: 'Przysiad', step: 5, swaps: ['Hack przysiad'] }, o)), P1(Object.assign({ order: 2, name: 'Rwanie', reps: '2', kg: 60 }, o))] });
+  for (const [o, re] of [[{ uskip: 'regeneracja' }, /Trener pominął ten trening/], [{ led: true, day: 'P1' }, /Trening z trenerem/]]) {
+    const { ctx, p } = await page([], false, { data: D(o) });
+    await p.addInitScript(() => localStorage.setItem('fx_kabc', '1'));
+    await p.goto(base + '?k=kabc'); await p.waitForFunction(() => typeof DATA === 'object' && DATA);
+    await p.evaluate(d => { cur.week = 2; cur.day = d; HOME = null; render(); }, o.day || 'T1'); await p.waitForSelector('#fx');
+    assert.match(await p.innerText('.ledro'), re); assert.ok(await p.$eval('.ledro', e => e.offsetHeight) > 40);
+    await p.evaluate(() => fxGo(1)); assert.equal(await p.$eval('.ledro', e => e.offsetHeight), 0, 'na kolejnym ćwiczeniu już nie zasłania');
+    assert.deepEqual(p.errors, []); await ctx.close();
+  }
+  const { ctx, p } = await page([], false, { data: D({}) });
+  await p.addInitScript(() => localStorage.setItem('sw_kabc', JSON.stringify({ '2|T1|1': { to: 'Hack przysiad', why: '' } })));
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.step[data-o="1"]', { state: 'attached' });
+  assert.equal(await p.evaluate(() => unitEx(1).name), 'Hack przysiad');
+  assert.match(await p.textContent('.step[data-o="1"] .skb'), /skok 2,5 kg/);          // 5 kg z Biblioteki dotyczy przysiadu, nie zamiennika
+  await p.evaluate(() => document.querySelector('.step[data-o="1"] .skb').click());
+  assert.match(await p.textContent('#sheet .sub'), /^Hack przysiad/);
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
+test('Koniec przerwy z jednostką serii, stan połączenia po ostatnim filmie i „Odśwież dane” z zapisem w kolejce, archiwum od dnia treningu', async () => {
+  const D = { cfg: { name: 'Ola', pain: false, simple: false, extra: 1, scale: 'RPE' }, sessions: [{ id: 'ola|1|T1', tydzien: 1, jednostka: 'T1', data: dayRel(-20), start: dayRel(-2) + 'T10:00:00.000Z' }],
+    logs: [Object.assign(P1L(1, 1, 'Farmer', 1, 60), { data: dayRel(-20), powt: 20, komentarz_trenera: 'Krótszy krok' })],
+    plan: [P1({ week: 1, date: dayRel(-20), order: 1, name: 'Farmer', reps: '20 m', kg: 60 }), P1({ order: 1, name: 'Farmer', reps: '20 m', kg: 60 }), P1({ order: 2, name: 'Deska', reps: '45 s', kg: 'BW' }),
+      P1({ order: 3, name: 'Wiosłowanie', reps: '10/str', kg: 30 }), P1({ day: 'T2', date: dayRel(1), order: 1, name: 'Rwanie', reps: '2', kg: 50 })] };
+  const { ctx, p } = await page([], false, { data: D });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="3"]', { state: 'attached' });
+  const now = o => p.evaluate(o => restNow({ o, u: '2|T1', next: '' }), o);
+  assert.deepEqual([await now(1), await now(2), await now(3)], ['Seria 1 · 60 kg × 20 m', 'Seria 1 · BW × 45 s', 'Seria 1 · 30 kg × 10/str']);
+  await p.evaluate(() => { cur.day = 'T2'; HOME = null; render(); }); assert.equal(await now(1), 'Czas na serię', 'inna jednostka na ekranie: bez jej serii');
+  // ostatni film wysłany
+  await p.evaluate(() => { setSync('film 94%'); VQ_NOW = null; return vqMarks(); }); assert.equal(await p.getAttribute('#sync', 'data-st'), 'ok');
+  // serwer odpowiada, ale jedna pozycja czeka
+  await p.evaluate(() => { const it = qPush('logNote', { week: 2, day: 'T1', order: 1, note: 'x' }); QBAD.add(it.id); window._f = flush; flush = () => Promise.resolve(); return syncTry(); });
+  assert.match(await p.textContent('#toast'), /Dane odświeżone. 1 zapis czeka dalej/);
+  await p.evaluate(() => { flush = window._f; qSet([]); });
+  // trening z planem sprzed 20 dni, zrobiony przedwczoraj: przeczytany komentarz zostaje na górze
+  await p.click('#nav [data-tab="trener"]'); await p.click('#nav [data-tab="trening"]'); await p.evaluate(() => CNEW.clear()); await p.click('#nav [data-tab="trener"]');
+  assert.equal(await p.$('#cn-arch'), null);
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
+test('Historia ćwiczenia na czas / dystans z ciężarem: słupki kg przy tym samym dystansie, dystansu z kg pod datą, minuty podpisane', async () => {
+  const run = async (reps, tops) => {
+    const D = { cfg: { name: 'Ola', pain: false, simple: false, extra: 1, scale: 'RPE' }, sessions: [],
+      plan: [P1({ week: 5, order: 1, name: 'Farmer', reps, kg: 60 }), ...tops.map((t, i) => P1({ week: i + 1, date: dayRel(-28 + 7 * i), order: 1, name: 'Farmer', reps, kg: 60 }))],
+      logs: tops.map(([kg, r], i) => Object.assign(P1L(i + 1, 1, 'Farmer', 1, kg), { powt: r, data: dayRel(-28 + 7 * i), zapisano: dayRel(-28 + 7 * i) + 'T10:00:00.000Z' })) };
+    const { ctx, p } = await page([], false, { data: D });
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.last', { state: 'attached' }); await p.evaluate(() => openHist(curExs()[0]));
+    const out = [await p.textContent('#sheet .dn-s, #sheet .hsame'), await p.$$eval('#sheet .hb .hv', a => a.map(x => x.textContent)), await p.$$eval('#sheet .hb text', a => a.map(x => x.textContent).filter(x => / kg$/.test(x)))];
+    assert.deepEqual(p.errors, []); await ctx.close(); return out;
+  };
+  assert.deepEqual(await run('20 m', [[60, 20], [65, 20], [70, 20]]), ['Najlepsza seria (kg, zawsze 20 m)', ['60', '65', '70'], []]);
+  assert.deepEqual(await run('20 m', [[60, 20], [60, 30]]), ['Najlepsza seria (m)', ['20', '30'], ['60 kg', '60 kg']]);
+  assert.match((await run('2 min', [['BW', 2], ['BW', 2]]))[0], /^Bez zmian: 2 min w każdym z 2 treningów/);
+  assert.match((await run('20 m', [[60, 20], [60, 20]]))[0], /^Bez zmian: 60 kg × 20 m w każdym/);
+});
+
+test('Omówienie głosem: przycisk przy uwadze wspólnej dla kilku serii z jednym filmem; film, którego nie da się wczytać, kończy czekanie komunikatem', async () => {
+  const FL = 'https://drive.google.com/file/d/abcdefghijklmnopqrstuv/view', om = JSON.stringify({ v: 1, f: 'glosabcdefghijklmnopq', dur: 2.5, mime: 'audio/wav', at: '2026-12-08T20:00:00.000Z', ev: [{ t: 0, k: 'play', at: 0, r: 1 }] });
+  const data = Object.assign({}, PROG, { logs: PROG.logs.map((l, i) => i > 1 ? l : Object.assign({}, l, { tydzien: PROG.logs[0].tydzien, jednostka: PROG.logs[0].jednostka, nr_cw: PROG.logs[0].nr_cw, cwiczenie: PROG.logs[0].cwiczenie, seria: i + 1,
+    id: PROG.logs[0].id.split('|').slice(0, 4).join('|') + '|' + (i + 1), komentarz_trenera: 'Kolano do środka' + (i ? '\n🎙 Omówienie 0:03' : '') }, i ? { film_link: FL, omowienie: om } : { film_link: '' })) });
+  const wav = Buffer.alloc(44 + 16000); wav.write('RIFF', 0); wav.writeUInt32LE(36 + 16000, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);   // 1 s ciszy
+  wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(16000, 40);
+  let fail; const api = b => b.fn === 'glosPart' ? { b64: wav.toString('base64'), start: 0, size: wav.length, type: 'audio/wav' } : null;
+  const { ctx, p } = await page([], false, { data, api });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.cnote'); await notesOpen(p);
+  assert.equal(await p.$$eval('.cnote .cn-l > li', a => a.length), 1);
+  assert.equal((await p.textContent('.cnote .cn-ob')).trim(), 'Omówienie · 0:03');
+  await p.route('**/macros/**', async (r, q) => { const b = JSON.parse(q.postData() || '{}'); if (b.fn !== 'filmPart') return r.fallback(); await new Promise(z => { fail = z; }); r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'Dysk nie odpowiada' }) }); });
+  await p.click('.cnote .cn-ob'); await p.waitForFunction(() => /Czekam na film/.test(document.querySelector('#fv-os').textContent));
+  assert.equal(await p.isDisabled('#fv-op'), true, 'przycisk czeka też na film');
+  fail(); await p.waitForFunction(() => /Film się nie wczytał/.test(document.querySelector('#fv-os').textContent));
+  assert.equal(await p.isDisabled('#fv-op'), false);
+  assert.deepEqual(p.errors, []); await ctx.close();
 });
