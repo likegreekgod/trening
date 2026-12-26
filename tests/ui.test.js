@@ -6070,3 +6070,64 @@ test('Popraw albo usuń serie (15.12): kosz przy serii z planu, ostatnia = skró
     await ctx.close();
   }
 });
+
+// przegląd 25.12, PR 1 (docs/zmiany/2026-12-25-przeglad-pr1-dane.md)
+const P1 = (o) => Object.assign({ week: 2, day: 'T1', title: 'Siła', date: dayRel(0), prio: 'A', sets: 2, reps: '5', pct: null, kg: 100, rpe: 8, note: '', extra: 1, drop: 0, block: 'B1' }, o);
+const P1L = (w, o, name, s, kg) => ({ id: 'ola|' + w + '|T1|' + o + '|' + s, tydzien: w, jednostka: 'T1', data: dayRel(-7), nr_cw: o, cwiczenie: name, seria: s, kg, powt: 5, rpe: 8, wykonane: 'TAK', typ: '', zapisano: dayRel(-7) + 'T10:00:00.000Z' });
+
+test('Postęp i „Ostatnio” widzą trening zaraz po „Gotowe”, bez pobierania danych i po ponownym otwarciu bez sieci', async () => {
+  const D = { cfg: { name: 'Ola', pain: false, simple: false, extra: 1, scale: 'RPE' }, sessions: [{ id: 'ola|1|T1', tydzien: 1, jednostka: 'T1', data: dayRel(-7), start: dayRel(-7) + 'T10:00:00.000Z', czas_min: 50, rpe_sesji: 6 }],
+    plan: [P1({ week: 1, date: dayRel(-7), order: 1, name: 'Przysiad' }), P1({ order: 1, name: 'Przysiad' }), P1({ week: 3, date: dayRel(7), order: 1, name: 'Przysiad' })], logs: [P1L(1, 1, 'Przysiad', 1, 90)] };
+  const calls = []; const { ctx, p } = await page(calls, false, { data: D });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-s="2"]', { state: 'attached' });
+  await p.fill('.set[data-s="1"] .kg', '105'); await p.click('.set[data-s="1"] .ok'); await p.click('.set[data-s="2"] .ok');
+  await callsOf(calls, 'logSet', 2); await endSess(p); await p.click('#sheet .btn.p[data-close]');
+  const n0 = calls.filter(c => c.fn === 'getData').length;
+  const see = () => p.evaluate(() => { const L = dLogs(); return { rows: L.map(l => l.id.split('|').slice(1).join('|') + '=' + l.kg), ses: dSess().map(s => s.tydzien + '|' + s.jednostka), top: lastTop(L, 'Przysiad', 3, 'T1').kg,
+    ton: weekSummary(mondayOf(localDate()), { units: unitList(), plan: PLAN, sets: doneSets(L, PLAN, unitDays()), sessions: dSess(), dates: unitDays(), logs: vLogs(), ready: [], notes: [] }).ton }; });
+  const a = await see();
+  assert.deepEqual([a.rows, a.ses, a.top], [['1|T1|1|1=90', '2|T1|1|1=105', '2|T1|1|2=105'], ['1|T1', '2|T1'], 105]);
+  await p.click('#nav [data-tab="postep"]'); await p.waitForSelector('#postep .card');
+  assert.equal(await p.$('.wk-hint'), null, 'bez „W tym tygodniu jeszcze nic”');
+  assert.equal(calls.filter(c => c.fn === 'getData').length, n0, 'bez dodatkowego pobierania');
+  // ponowne otwarcie bez sieci: kopia z telefonu sprzed treningu + to, co wysłano
+  await ctx.unroute('**/macros/**'); await ctx.route('**/macros/**', r => r.abort());
+  await p.reload(); await p.waitForFunction(() => typeof DATA === 'object' && DATA);
+  const b = await see(); assert.deepEqual([b.rows, b.ses], [a.rows, a.ses]);
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
+test('Skrócone ćwiczenie: ostrzeżenie przy „Zakończ i zapisz” i usuwanie serii z planu, gdy jest dodatkowa', async () => {
+  const D = { cfg: { name: 'Ola', pain: false, simple: false, extra: 1, scale: 'RPE' }, sessions: [],
+    plan: [P1({ order: 1, name: 'Przysiad', sets: 4 }), P1({ order: 2, name: 'Wiosłowanie', prio: 'B', sets: 3, reps: '8', kg: 60 })],
+    logs: [1, 2].map(s => P1L(2, 1, 'Przysiad', s, 100)).concat([{ id: 'ola|2|T1|1|0', tydzien: 2, jednostka: 'T1', nr_cw: 1, cwiczenie: 'Przysiad', seria: 0, wykonane: '', typ: 'SKIP', uwagi: 'skrócone do 3 z 4 serii' }], [1, 2, 3, 4].map(s => P1L(2, 2, 'Wiosłowanie', s, 60))) };
+  const calls = []; const { ctx, p } = await page(calls, false, { data: D });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"][data-s="3"]', { state: 'attached' });
+  if (await p.$('#fx-list')) await p.click('#fx-list');
+  await p.click('#saveSess');
+  assert.match(await p.textContent('.s-warn'), /Przysiad: 1 z 3 serii/); assert.doesNotMatch(await p.textContent('.s-warn'), /Wiosłowanie/);
+  await p.evaluate(() => { endUnarm(); setFold(2, false, false); fixOn(curExs()[1]); });
+  const del = '.set[data-o="2"][data-s="3"] .del'; await p.click(del); await p.click(del); await callsOf(calls, 'deleteSet', 1);
+  assert.deepEqual(await p.$$eval('.set[data-o="2"]', a => a.map(r => r.dataset.s + r.dataset.k + r.dataset.st)), ['1pok', '2pok', '4xok'], 'bez pustego wiersza po usuniętej');
+  await p.click('[data-unskip="2"]');
+  assert.deepEqual(await p.$$eval('.set[data-o="2"]', a => a.map(r => r.dataset.s + r.dataset.k + r.dataset.st)), ['1pok', '2pok', '3p', '4xok']);
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
+test('Trener przestawił ćwiczenia w trakcie: po zapisie serii ze starego planu telefon sam pobiera nowy', async () => {
+  let swapped = false; const calls = [];
+  const plan = () => [P1({ order: swapped ? 2 : 1, name: 'Przysiad' }), P1({ order: swapped ? 1 : 2, name: 'Rwanie', reps: '2', kg: 60 })];
+  const data = () => ({ cfg: { name: 'Ola', pain: false, simple: false, extra: 1, scale: 'RPE' }, sessions: [], plan: plan(), logs: swapped ? [P1L(2, 2, 'Przysiad', 1, 100)] : [] });
+  const { ctx, p } = await page(calls, false, { data, ar: true, api: b => b.fn === 'logSet' ? { ok: true, id: 'ola|2|T1|2|1', moved: 2 } : null });
+  await p.clock.install(); await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"][data-s="1"]', { state: 'attached' });
+  if (await p.$('#fx-list')) await p.click('#fx-list');
+  swapped = true;
+  await p.click('.set[data-o="1"][data-s="1"] .ok'); await callsOf(calls, 'logSet', 1);
+  assert.equal(await p.evaluate(() => qsGet()[0].payload.order), 2, 'pamięć telefonu też zna właściwy numer');
+  await p.evaluate(() => { stopRest(); document.activeElement.blur(); });
+  await p.clock.fastForward(16000);
+  await p.waitForFunction(() => curExs()[1].name === 'Przysiad');
+  assert.deepEqual(await p.$$eval('.set', a => a.filter(r => r.dataset.st).map(r => r.dataset.o + '|' + r.dataset.s)), ['2|1'], 'seria przy przysiadzie, nie przy rwaniu');
+  assert.equal(await p.evaluate(() => PLAN_OLD), false);
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
