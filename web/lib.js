@@ -381,14 +381,27 @@
   /**
    * Stan obwodu z liczby zrobionych serii: members [{order, sets, done}] w kolejności ćwiczeń.
    * → {round, rounds, next, after, fresh, done}: next = ćwiczenie do zrobienia teraz, after = następne w tej rundzie,
-   * fresh = wszyscy na tym samym etapie (runda właśnie się zamknęła albo jeszcze się nie zaczęła) → pora na przerwę.
+   * fresh = nikt nie jest dalej niż next (runda właśnie się zamknęła albo jeszcze się nie zaczęła) → pora na przerwę;
+   * liczą się też ćwiczenia już skończone, inaczej w ostatniej rundzie przerwa ruszała po A1 (błąd do 27.12.2026).
    */
   L.circuitState = members => {
     const rounds = Math.max(0, ...members.map(m => m.sets)), act = members.filter(m => m.done < m.sets);
     if (!act.length) return { round: rounds, rounds, next: null, after: null, fresh: true, done: true };
     const min = Math.min(...act.map(m => m.done)), now = act.filter(m => m.done === min);
-    return { round: min + 1, rounds, next: now[0].order, after: now[1] ? now[1].order : null, fresh: now.length === act.length, done: false };
+    return { round: min + 1, rounds, next: now[0].order, after: now[1] ? now[1].order : null, fresh: members.every(m => m.done <= min), done: false };
   };
+  /**
+   * Zegar obwodu (27.12.2026): o = {mode: 'rest' | 'every', rest, every} [s]. „rest” = stała przerwa po rundzie, „every” = nowa runda co `every` s.
+   * circuitOpt porządkuje zapis z pamięci telefonu; circuitStep przesuwa czas bieżącego trybu o jeden krok (d = ±1).
+   */
+  L.CIRCUIT_LIM = { rest: { step: 15, min: 15, max: 300, def: L.CIRCUIT_REST }, every: { step: 30, min: 60, max: 600, def: 180 } };
+  L.circuitOpt = o => {
+    const v = k => { const l = L.CIRCUIT_LIM[k], n = Number((o || {})[k]); return n >= l.min && n <= l.max ? n : l.def; };
+    return { mode: (o || {}).mode === 'every' ? 'every' : 'rest', rest: v('rest'), every: v('every') };
+  };
+  L.circuitStep = (o, d) => { const c = L.circuitOpt(o), l = L.CIRCUIT_LIM[c.mode]; return Object.assign(c, { [c.mode]: Math.max(l.min, Math.min(l.max, c[c.mode] + d * l.step)) }); };
+  /** odpoczynek po rundzie [s]: t0 = początek rundy (ms, 0 = nieznany → zwykła przerwa); runda dłuższa niż `every` = 0, czyli następna od razu */
+  L.circuitBreak = (o, t0, now) => { const c = L.circuitOpt(o); return c.mode === 'every' && t0 ? Math.max(0, Math.round((t0 + c.every * 1000 - now) / 1000)) : c.rest; };
   /** kreator: następna wolna litera obwodu */
   L.circuitLetter = list => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find(c => !(list || []).some(e => e.c === c)) || 'Z';
   /** kreator: litera zostaje tylko przy sąsiadach z tą samą literą; rundy (serie) wspólne = z pierwszego ćwiczenia obwodu */

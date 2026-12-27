@@ -69,8 +69,8 @@ const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FI
   isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, loadKind, bandOf, loadKg, bwPlan, bwDefault, bwSwitch, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
   PLATE_M, analyse, vbtOut, pathSVG, groupOf,
   cmjHeight, CMJ_PRESETS, HOOPER, readyBase, verdict, READY_ADVICE,
-  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, noteArch, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, CIRCUIT_REST, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, perSide, sidesOf, sidesTxt, sidesShow, tonReps, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
-  isEmom, emomName, emomLogs, SETS_MAX, emomSegs, emomKg, EMOM_PREP, EMOM_COOL, emomStart, emomAt, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, stripWeeks, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, stanName, STAN_CTX, stanKey, stanRecent, stanAsk, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
+  doneSets, strengthSeries, records, weeklyTonnage, ZONES, zoneReps, loadCalendar, readySeries, mean, hardSetsByPart, coachNotes, notesByWeek, notesMerge, noteArch, weekSummary, monthSummary, badges, unitSummary, unitRecord, ownWeek, ownNextDay, SECTION_NAMES, sectionRuns, volLogs, circuitGroups, circuitState, circuitLetter, circuitTidy, circuitLink, orderMove, isComplex, ownJoin, ownSplit, complexRepsOk, exSearch, exParts, exRegions, exBrowse, EX_REGIONS, EX_PART_SHORT, timeUnit, repsLabel, STW_PREP, stwGoal, stwAt, stwCues, stwResult, perSide, sidesOf, sidesTxt, sidesShow, tonReps, tempoNorm, tempoTxt, tempoTut, tempoPhases, tempoSay, tutTxt,
+  circuitOpt, circuitStep, circuitBreak, isEmom, emomName, emomLogs, SETS_MAX, emomSegs, emomKg, EMOM_PREP, EMOM_COOL, emomStart, emomAt, SKIP_WHY, skipText, parseSkip, cutPlan, SET_SEC, cmjSpread, mp4Fps, slowNameLowFps, cmjFlight, CMJ_FPS, CMJ_G, mondayOf, weekDays, stripWeeks, pickUnit, todayInfo, nextTip, focusSteps, focusStart, blockReport, icsFile, gcalUrl, STAN_PLACES, stanName, STAN_CTX, stanKey, stanRecent, stanAsk, stanApply, stanDrop, CIALO, cialoVal, cialoList, cialoApply, cialoDrop, cialoDelta, rpeCalc, byPos } = window.TL;
 /** słowo dla jednostki planu: klient widzi „trening”, trener w „Prowadź” „jednostkę” (jak panel i arkusz; przegląd po #195, T1). `t` = tekst dla klienta, `j` = dla trenera */
 const unitWord = (t, j) => LIVE ? j : t;
 
@@ -448,16 +448,23 @@ function startRest(ex, sec, label){
   wake(true);
   restTick(); embRest();
 }
-function stopRest(){ if (REST) clearTimeout(REST.to); clearTimeout(restDone.t); REST = null; $("#rest").hidden = true; $("#rest").classList.remove("end", "done"); document.body.classList.remove("resting"); embRest(); }
+function stopRest(){ if (REST) clearTimeout(REST.to); if (REST && REST.g) GRT = { k: REST.g, t0: Math.min(Date.now(), REST.end) };   // koniec przerwy w obwodzie = początek rundy
+  clearTimeout(restDone.t); REST = null; $("#rest").hidden = true; $("#rest").classList.remove("end", "done"); document.body.classList.remove("resting"); embRest(); gfDraw(); }
+/** wartość z pola serii (wpisana albo propozycja) i seria w skrócie: „24 kg × 10”, „BW × 8”, „20 m”, „45 s”, „8/str”, „10/8” */
+const rowVal = (row, c) => { const i = row && row.querySelector(c); return i ? fv(i) : ''; };
+const rowUnit = row => ({ 'sek.': 's', metry: 'm', min: 'min' })[(row.querySelector('.reps') || { dataset: {} }).dataset.u] || '';
+function rowTxt(row){
+  const kg = rowVal(row, '.kg'), u = rowUnit(row), a = rowVal(row, '.sdl'), b = rowVal(row, '.sdr'), n = a && b ? (a === b ? a : a + '/' + b) : rowVal(row, '.reps');
+  const reps = n && n + (u ? ' ' + u : '') + (a && a === b ? '/str' : '');
+  return kg && reps ? (/^\d/.test(kg) ? kg + ' kg' : kg) + ' × ' + reps : '';
+}
 /** co teraz (18.12): następna niezapisana seria ćwiczenia („Seria 3 · 110 kg × 5”), po ostatniej „Dalej: …”, w obwodzie runda */
 function restNow(r){
   if (r.round) return 'Runda ' + r.round.replace(/\D+/g, '');
   // w podglądzie innej jednostki numer ćwiczenia oznacza co innego: wtedy bez serii
   const row = r.u === cur.week + '|' + cur.day && [...document.querySelectorAll(`.set[data-o="${r.o}"]`)].find(x => /^[px]$/.test(x.dataset.k || '') && !x.dataset.st);
   if (row) {
-    const v = c => { const i = row.querySelector(c); return i ? fv(i) || i.dataset.ph || '' : ''; }, kg = v('.kg'), u = { 'sek.': 's', metry: 'm', min: 'min' }[(row.querySelector('.reps') || { dataset: {} }).dataset.u];
-    const a = v('.sdl'), b = v('.sdr'), n = a && b ? (a === b ? a : a + '/' + b) : v('.reps'), reps = n && n + (u ? ' ' + u : '') + (a && a === b ? '/str' : '');   // „20 m”, „45 s”, „8/str”, „10/8”
-    const w = kg && reps ? (/^\d/.test(kg) ? kg + ' kg' : kg) + ' × ' + reps : '';
+    const w = rowTxt(row);
     return 'Seria ' + row.dataset.s + (w ? ' · ' + w : '');
   }
   return r.next ? 'Dalej: ' + r.next : 'Czas na serię';
@@ -486,15 +493,16 @@ function restTick(){
   $("#rfill").style.width = Math.min(100, 100 * left / REST.total) + "%";
 }
 setInterval(restTick, 250);
-document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => {
+document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => restAdd(+b.dataset.r));
+/** −15 / +15 s przerwy, 0 = pomiń (pasek przerwy i pełny ekran obwodu) */
+function restAdd(d){
   if (!REST) return;
-  const d = +b.dataset.r;
   if (!d) { stopRest(); return; }
   REST.end += d * 1000; REST.total = Math.max(REST.total, (REST.end - Date.now()) / 1000);
   if ((REST.end - Date.now()) / 1000 > 10) REST.pre = false;
   clearTimeout(REST.to); REST.to = setTimeout(restTick, Math.max(0, REST.end - Date.now()) + 30);
   restTick(); embRest();
-});
+}
 $("#r-set").onclick = openSignal;
 /** ustawienia sygnału przerwy i EMOM + „Sprawdź sygnał” */
 function openSignal(){
@@ -528,7 +536,7 @@ let EMFS = null;                                   // otwarty pełny ekran: {o, 
 const emKey = ex => cur.week + '|' + cur.day + '|' + ex.order;
 const emSave = () => { try { localStorage.setItem(EMK, JSON.stringify(EM)); } catch (e) {} };
 /** koniec albo wyczyszczenie treningu: zegar minut tej jednostki nie sygnalizuje dalej */
-function emEnd(){ if (EM && EM.k.startsWith(cur.week + '|' + cur.day + '|')) { EM = null; emSave(); } emClose(); }
+function emEnd(){ if (EM && EM.k.startsWith(cur.week + '|' + cur.day + '|')) { EM = null; emSave(); } emClose(); GRT = null; }
 const emBox = o => document.querySelector(`.emom[data-emom="${o}"]`);
 const emSeg = (k, label, opts, txt) => `<div><span>${label}</span><div class="em-sg" role="group" aria-label="${label}">${opts.map(v => `<button type="button" data-emo="${k}" data-v="${v}" aria-pressed="${EMO[k] === v}">${txt(v)}</button>`).join('')}</div></div>`;
 function emomBox(ex){
@@ -577,11 +585,16 @@ function emTick(){
   fs.querySelector('.ef-bar i').style.width = Math.round(w * 100) + '%';
 }
 setInterval(emTick, 250);
-function emClose(){ const fs = $('#emfs'); if (fs) fs.remove(); EMFS = null; document.body.classList.remove('emfs-on'); scrollLockSync(); }
+function emClose(){ const fs = $('#emfs'); if (fs) fs.remove(); EMFS = null; GF = null; document.body.classList.remove('emfs-on'); scrollLockSync(); }
 // Bez powiększania dwoma palcami (26.11): Safari na iPhonie ignoruje user-scalable=no, a gest zatrzymuje dopiero gesturestart / gesturechange (tylko iOS).
 // Własne powiększanie (np. odtwarzacz w panelu) działa na zdarzeniach pointer, więc tego nie dotyczy.
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && EMFS && $('#sheet').hidden) emClose(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && (EMFS || GF) && !STWO && $('#sheet').hidden) emClose(); });
+/** cztery oceny na pełnym ekranie (EMOM i obwód): dotknięcie zapisuje serię; sel = ocena poprawianej serii (null = nowa) */
+const fsLbl = (k, oly) => (oly ? RATE : EFF)[k].label;
+const fsRates = (oly, sel) => `<div class="ef-ev">${['L', 'S', 'W', 'X'].map(k => `<button type="button" class="${{ L: 'g', S: 'y', W: 'r', X: 'x' }[k]}" data-emrate="${k}"${sel === null ? '' : ` aria-pressed="${k === sel}"`}>${k === 'X' ? '✖' : '●'} ${fsLbl(k, oly)}</button>`).join('')}</div>`;
+const fsSave = (row, k, oly) => row._save(k === 'X' ? 'x' : 'ok', oly ? k : '', k === 'X' ? '' : (oly ? RATE : EFF)[k].rpe);
+const rowRate = row => row.dataset.st === 'x' ? 'X' : row.dataset.rate || lightOf(row.dataset.rpe) || '';
 function bindEmom(ex, s0, h){
   const box = emBox(ex.order); if (!box) return;
   const o = ex.order, go = box.querySelector('.em-go'), oly = !!document.querySelector(`.set[data-o="${o}"] .lt`);
@@ -620,11 +633,10 @@ function bindEmom(ex, s0, h){
   const firstFree = () => { const i = rows().findIndex(r => !r.dataset.st); return i < 0 ? 1 : i + 1; };
   // następna do oceny: od rundy, od której ruszył zegar (pominięte wcześniejsze zostają puste), a gdy tam nic nie ma, pierwsza niezapisana
   const nextRow = () => { const l = rows(), from = on() && EM.from || 1; return l.slice(from - 1).find(r => !r.dataset.st) || l.find(r => !r.dataset.st); };
-  const kgOf = r => { const i = r && r.querySelector('.kg'); return i ? fv(i) || i.dataset.ph || '' : ''; };
-  const repsOf = r => { const i = r && r.querySelector('.reps'); return i ? fv(i) || i.dataset.ph || '' : ''; };
+  const kgOf = r => rowVal(r, '.kg'), repsOf = r => rowVal(r, '.reps');
   const load = r => `${esc(fmtKg(num(kgOf(r))) || '–')}${kgOf(r) !== '' && isNum(num(kgOf(r))) ? ' kg' : ''} × ${esc(String(repsOf(r) || '–'))}`;
   const like = r => { const l = rows(), i = l.indexOf(r), p = l[i - 1]; return p && p.dataset.st && kgOf(p) !== '' && num(kgOf(p)) === num(kgOf(r)) ? ' · jak runda ' + i : ' · zrobione ' + done().length; };
-  const KEYS = ['L', 'S', 'W', 'X'], LBL = k => oly ? RATE[k].label : EFF[k].label, CLS = { L: 'g', S: 'y', W: 'r', X: 'x' };
+  const LBL = k => fsLbl(k, oly);
   const fsDraw = () => {
     let fs = $('#emfs'); if (!EMFS || EMFS.o !== o) return;
     if (!fs) { document.body.insertAdjacentHTML('beforeend', '<div id="emfs" role="dialog" aria-modal="true" aria-label="EMOM na pełnym ekranie"></div>'); fs = $('#emfs'); document.body.classList.add('emfs-on'); }
@@ -636,8 +648,8 @@ function bindEmom(ex, s0, h){
     const seg = `<div class="ef-seg" style="--n:${rs.length}" aria-label="Zrobione rundy: ${nd} z ${rs.length}">${segs.map((c, i) => `<i class="${c}${fx && rs[i] === fx ? ' sel' : ''}"></i>`).join('')}</div>`;
     const arr = (d, t, off) => `<button type="button" data-emfx="${d}" aria-label="${t}" ${off ? 'disabled' : ''}>${d < 0 ? '‹' : '›'}</button>`;
     const bar = nav ? `<div class="ef-nav">${arr(-1, 'Wcześniejsza runda', pi <= 0)}${seg}${arr(1, 'Późniejsza runda', !fx)}</div>` : seg;
-    const fixQ = fx ? (fx.dataset.st === 'x' ? 'X' : fx.dataset.rate || lightOf(fx.dataset.rpe) || '') : null, fixN = fx ? rs.indexOf(fx) + 1 : 0;
-    const rates = `<div class="ef-ev">${KEYS.map(k => `<button type="button" class="${CLS[k]}" data-emrate="${k}"${fx ? ` aria-pressed="${k === fixQ}"` : ''}>${k === 'X' ? '✖' : '●'} ${LBL(k)}</button>`).join('')}</div>`;
+    const fixQ = fx ? rowRate(fx) : null, fixN = fx ? rs.indexOf(fx) + 1 : 0;
+    const rates = fsRates(oly, fixQ);
     const sk = stepFor(ex), emKg = (r, d) => `<button type="button" data-emkg="${d}" aria-label="Runda ${rs.indexOf(r) + 1}: ${fmtKg(sk)} kg ${d < 0 ? 'mniej' : 'więcej'}">${d < 0 ? '−' : '+'}${fmtKg(sk)}</button>`;
     const kgRow = (r, t) => `<div class="ef-r">${emKg(r, -sk)}<button type="button" class="t skb" aria-label="${esc(load(r).replace(/<[^>]*>/g, ''))}, skok ${fmtKg(sk)} kg: zmień skok">${t}<b>${load(r)}</b>${stepLink(ex)}</button>${emKg(r, sk)}</div>`;
     const fixBox = fx ? kgRow(fx, 'Poprawiasz rundę ' + fixN) + rates : '';
@@ -698,8 +710,7 @@ function bindEmom(ex, s0, h){
       const k = b.dataset.emrate, r = fx || nextRow(); if (!r) return;
       EMFS.tap = Date.now();
       if (fx) EMFS.fix = '';                                                     // poprawiona ocena = powrót do bieżącej rundy
-      if (oly) r._save(k === 'X' ? 'x' : 'ok', k, k !== 'X' ? RATE[k].rpe : '');
-      else r._save(k === 'X' ? 'x' : 'ok', '', k !== 'X' ? EFF[k].rpe : '');
+      fsSave(r, k, oly);
       toast((fx ? 'Poprawiona runda ' : 'Runda ') + (rows().indexOf(r) + 1) + ': ' + LBL(k) + '.');
     });
     const fm = fs.querySelector('.em-minus'), fp = fs.querySelector('.em-plus');
@@ -763,7 +774,7 @@ function stwOpen(ex, set){
   }
   STWO = true; stwDraw();
 }
-function stwClose(){ STWO = false; const d = $('#stfs'); if (d) d.remove(); document.body.classList.remove('emfs-on'); scrollLockSync(); stwBtn(); }
+function stwClose(){ STWO = false; const d = $('#stfs'); if (d) d.remove(); document.body.classList.toggle('emfs-on', !!$('#emfs')); scrollLockSync(); stwBtn(); }
 function stwDrop(){ STW = null; stwSave(); stwClose(); }
 /** przycisk w wierszu: w trakcie pokazuje bieżący czas (pełny ekran zamknięty, stoper dalej idzie) */
 function stwBtn(){
@@ -3413,21 +3424,145 @@ const grpTag = (g, o) => g.id + (g.orders.indexOf(o) + 1);
 function grpDraw(id){
   const g = CIRC.find(x => x.id === id), box = document.querySelector(`.grp[data-grp="${id}"]`); if (!g || !box) return null;
   const st = grpState(g), nm = o => { const c = document.querySelector(`.card[data-card="${o}"] .cn`); return grpTag(g, o) + ' · ' + (c ? c.textContent : ''); };
-  box.querySelector('.grp-r').textContent = st.done ? 'zrobione ✓' : 'runda ' + st.round + ' z ' + st.rounds + ' · przerwa po rundzie';
+  box.querySelector('.grp-r').textContent = st.done ? 'zrobione ✓' : 'runda ' + st.round + ' z ' + st.rounds + (GRO.mode === 'every' ? ' · co ' + fmtClock(GRO.every) : ' · przerwa po rundzie');
   box.querySelector('.grp-now').innerHTML = st.done ? 'Wszystkie rundy zrobione.' : 'Teraz: <b>' + esc(nm(st.next)) + '</b>.' + (st.after ? ' Potem ' + esc(nm(st.after)) + '.' : ' Potem przerwa.');
   document.querySelectorAll('.set.nowrow').forEach(r => { if (grpOf(r.dataset.o) === g) r.classList.remove('nowrow'); });
   const row = st.next && work(st.next).find(r => !r.dataset.st); if (row) row.classList.add('nowrow');
+  const gs = box.querySelector('.gs'); if (gs) gs.hidden = st.done;
+  gfDraw();
   return { st, row };
 }
 /** po zaliczonej serii w obwodzie: koniec rundy → przerwa, inaczej bez przerwy i przejście do następnego ćwiczenia */
 function grpAfter(ex){
   const g = grpOf(ex.order), d = g && grpDraw(g.id); if (!d) return;
-  if (d.st.fresh) { startRest(ex, CIRCUIT_REST, (g.orders.length === 2 ? 'Superseria ' : 'Obwód ') + g.id + (d.st.done ? '' : ' · przed rundą ' + d.st.round)); return; }
+  if (d.st.fresh) {
+    const k = grpKey(g), sec = d.st.done ? GRO.rest : circuitBreak(GRO, GRT && GRT.k === k ? GRT.t0 : 0, Date.now());
+    if (sec < 1) { stopRest(); GRT = { k, t0: Date.now() }; beep(2, 988, 0.2); vib([250, 120, 250]); toast('Runda ' + d.st.round + ' od razu: poprzednia trwała ponad ' + fmtClock(GRO.every) + '.'); gfDraw(); return; }
+    startRest(ex, sec, grpName(g) + (d.st.done ? '' : ' · przed rundą ' + d.st.round));
+    if (!d.st.done) REST.g = k;
+    gfDraw(); return;
+  }
+  if (REST && REST.g === grpKey(g)) stopRest();               // seria zapisana w trakcie przerwy: runda już trwa
+  if (GF) return;                                             // pełny ekran sam pokazuje następne ćwiczenie
   if (d.row && +d.row.dataset.o !== ex.order) setTimeout(() => {
     setFold(+d.row.dataset.o, false);
     d.row.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' });
   }, 350);
 }
+/* ---------- superseria / obwód na pełnym ekranie (27.12, docs/zmiany/2026-12-27-superseria-pelny-ekran.md): lista ćwiczeń rundy z podświetlonym bieżącym,
+   ocena = zapis serii i następne ćwiczenie, po rundzie zegar. Zegar: stała przerwa albo „runda co n min” (lib circuitBreak); przerwę liczy zwykłe REST.
+   Ekran nie ma własnego stanu serii: rysuje się z wierszy kart po każdym zapisie (grpDraw), jak EMOM. ---------- */
+const GROK = 'gro_' + KEY;
+let GRO = (() => { try { return circuitOpt(JSON.parse(localStorage.getItem(GROK) || 'null')); } catch (e) { return circuitOpt(null); } })();   // {mode, rest, every}, pamięć telefonu
+let GRT = null;                                                               // początek bieżącej rundy {k: tydz|jedn|litera, t0}
+let GF = null;                                                                // otwarty pełny ekran {k, id, fix: 'nr|seria' poprawianej serii, tap}
+const grpKey = g => cur.week + '|' + cur.day + '|' + g.id;
+const grpName = g => (g.orders.length === 2 ? 'Superseria ' : 'Obwód ') + g.id;
+/** w ramce obwodu: wejście na pełny ekran i wybór zegara */
+const gsHtml = g => `<div class="gs" data-gs="${g.id}"><button type="button" class="btn go gs-go">${ik('play')} Prowadź ${g.orders.length === 2 ? 'superserię' : 'obwód'}</button>
+    <div class="gs-o" role="group" aria-label="Zegar rundy"><div class="gs-sg">${[['rest', 'Przerwa'], ['every', 'Runda co']].map(([m, t]) => `<button type="button" data-gsm="${m}" aria-pressed="${GRO.mode === m}">${t}</button>`).join('')}</div>
+      <div class="gs-t"><button type="button" data-gsd="-1" aria-label="Krócej">−</button><b aria-live="polite">${fmtClock(GRO[GRO.mode])}</b><button type="button" data-gsd="1" aria-label="Dłużej">+</button></div></div></div>`;
+function gsBind(){
+  const set = o => {
+    GRO = o; try { localStorage.setItem(GROK, JSON.stringify(GRO)); } catch (e) {}
+    document.querySelectorAll('.gs').forEach(x => {
+      x.querySelectorAll('[data-gsm]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.gsm === GRO.mode)));
+      x.querySelector('.gs-t b').textContent = fmtClock(GRO[GRO.mode]);
+    });
+    CIRC.forEach(g => grpDraw(g.id));
+  };
+  document.querySelectorAll('[data-gsm]').forEach(b => b.onclick = () => set(circuitOpt(Object.assign({}, GRO, { mode: b.dataset.gsm }))));
+  document.querySelectorAll('[data-gsd]').forEach(b => b.onclick = () => set(circuitStep(GRO, +b.dataset.gsd)));
+  document.querySelectorAll('.gs-go').forEach(b => b.onclick = () => gfOpen(b.closest('.gs').dataset.gs));
+}
+function gfOpen(id){
+  const g = CIRC.find(x => x.id === id); if (!g) return;
+  const k = grpKey(g), st = grpState(g);
+  audioUnlock(); askNotify(); wake(true); markStart();
+  if (REST && REST.g !== k) stopRest();                                       // przerwa po poprzednim ćwiczeniu kończy się startem superserii
+  if (!REST && st.fresh && !(GRT && GRT.k === k)) GRT = { k, t0: Date.now() };
+  GF = { k, id, fix: '', tap: 0 }; gfDraw();
+  const b = $('#emfs [data-emrate], #emfs .ef-ok'); if (b) b.focus({ preventScroll: true });
+}
+function gfDraw(){
+  if (!GF) return;
+  const g = CIRC.find(x => x.id === GF.id);
+  if (!g || grpKey(g) !== GF.k) { emClose(); return; }
+  let fs = $('#emfs');
+  if (!fs) { document.body.insertAdjacentHTML('beforeend', '<div id="emfs" role="dialog" aria-modal="true"></div>'); fs = $('#emfs'); document.body.classList.add('emfs-on'); }
+  fs.setAttribute('aria-label', grpName(g) + ' na pełnym ekranie');
+  const st = grpState(g), L = g.orders.map(o => ({ o, ex: unitEx(o), tag: grpTag(g, o), rows: st.rounds && !document.querySelector(`.card[data-card="${o}"].skip`) ? work(o) : [] }));
+  const fx = GF.fix ? L.flatMap(x => x.rows).find(r => r.dataset.o + '|' + r.dataset.s === GF.fix && r.dataset.st) || null : null;
+  const rest = REST && REST.g === GF.k && !fx, nx = st.next ? work(st.next).find(r => !r.dataset.st) : null, at = fx || (rest ? null : nx);
+  const me = at && L.find(x => x.o === +at.dataset.o), ri = fx ? me.rows.indexOf(fx) : st.round - 1, oly = !!at && !!at.querySelector('.lt');
+  const segOf = r => !r ? 'off' : r === fx ? emomSegs([r.dataset])[0] + ' sel' : r.dataset.st ? emomSegs([r.dataset])[0] : r === nx ? 'now' : '';
+  const nm = x => esc(x.ex ? x.ex.name : ''), id = r => r.dataset.o + '|' + r.dataset.s, txt = r => esc(rowTxt(r) || [rowVal(r, '.reps') || (r.querySelector('.reps') || { dataset: {} }).dataset.rr || '–', rowUnit(r) || 'powt.'].join(' '));
+  const seg = `<div class="ef-seg gf-seg" style="--n:${st.rounds}" role="group" aria-label="Rundy">${Array.from({ length: st.rounds }, (_, i) => `<span style="--k:${L.length}">${L.map(x => { const r = x.rows[i], c = segOf(r);
+    return r && r.dataset.st ? `<button type="button" data-gfx="${id(r)}" aria-label="Popraw: runda ${i + 1}, ${x.tag}, ${txt(r)}"><i class="${c}"></i></button>` : `<i class="${c}"></i>`; }).join('')}</span>`).join('')}</div>`;
+  const step = (c, d, t, big, unit) => `<div><button type="button" data-gfv="${c}" data-d="${-d}" aria-label="${t}: ${fmtKg(d)} mniej">−${fmtKg(d)}</button>${big}<button type="button" data-gfv="${c}" data-d="${d}" aria-label="${t}: ${fmtKg(d)} więcej">+${fmtKg(d)}</button></div>`;
+  const panel = x => {
+    const kg = rowVal(at, '.kg'), n = num(kg), sk = stepFor(x.ex), u = rowUnit(at), ru = { s: 5, m: 5 }[u] || 1, i = at.querySelector('.reps');
+    const kgBox = kg !== '' && !isNum(n) ? `<p class="gf-bw">${loadKind(kg) === 'bw' ? 'masa ciała' : esc(kg)}</p>`
+      : step('kg', sk, 'Ciężar', `<button type="button" class="skb" aria-label="${esc(kg || 'brak')} kg, skok ${fmtKg(sk)} kg: zmień skok"><b>${kg === '' ? '–' : esc(fmtKg(n))}<small>kg</small></b>${stepLink(x.ex)}</button>`);
+    const one = (c, t, l) => step(c, ru, t, `<p><b>${esc(rowVal(at, '.' + c) || i.dataset.rr || '–')}<small>${l}</small></b></p>`);
+    const lab = u || 'powt.', reps = at.querySelector('.sdl') ? one('sdl', 'Lewa strona', lab + ' L') + one('sdr', 'Prawa strona', lab + ' P') : one('reps', { s: 'Sekundy', m: 'Metry', min: 'Minuty' }[u] || 'Powtórzenia', lab);
+    return `<div class="gf-i on" aria-current="step"><span>${x.tag}</span><b>${nm(x)}</b><div class="gf-v">${kgBox}${reps}${!at.dataset.st && at.querySelector('.stw') ? `<button type="button" class="ef-go gf-stw">${ik('play')} Stoper</button>` : ''}</div></div>`;
+  };
+  const list = `<div class="gf-l">${L.map(x => {
+    const r = x.rows[ri]; if (at && r === at) return panel(x);
+    const c = !r ? 'off' : r.dataset.st ? 'dn' : r === nx ? 'nx' : '', body = `<span>${x.tag}</span><b>${nm(x)}</b><i>${!r ? (x.rows.length ? 'bez tej rundy' : 'pominięte') : (r.dataset.st === 'x' ? '✖ ' : r.dataset.st ? '✓ ' : '') + txt(r)}</i>`;
+    return c === 'dn' ? `<button type="button" class="gf-i dn${r.dataset.st === 'x' ? ' x' : ''}" data-gfx="${id(r)}">${body}</button>` : `<div class="gf-i ${c}">${body}</div>`;
+  }).join('')}</div>`;
+  const mn = (a, b) => `<div class="ef-mn"><span>${a}</span><span>${b}</span></div>`, head = `<div class="ef-h"><b>${grpName(g)}</b><button type="button" class="ef-x">${ik('close')} Zmniejsz</button></div>`;
+  const every = GRO.mode === 'every' && GRT && GRT.k === GF.k && !fx, y = fs.scrollTop;
+  if (fx) {
+    fs.className = 'gf';
+    fs.innerHTML = head + mn('Poprawiasz', `runda <b>${ri + 1}</b> z ${st.rounds}`) + seg + list + fsRates(oly, rowRate(fx)) + '<button type="button" class="ef-go gf-back">Wróć bez zmiany oceny</button>';
+  } else if (st.done) {
+    fs.className = 'gf end';
+    const sum = x => { const w = x.rows.filter(r => r.dataset.st), kg = emomKg(w.map(r => num(rowVal(r, '.kg')))) || (w[0] ? esc(rowVal(w[0], '.kg')) : ''), u = w[0] && rowUnit(w[0]); return w.length ? [kg, w.map(r => esc(rowVal(r, '.reps') || '–')).join('/') + (u ? ' ' + u : '')].filter(Boolean).join(' × ') : 'pominięte'; };
+    fs.innerHTML = head + mn('Koniec', `<b>${st.rounds}</b> z ${st.rounds}`) + seg + `<div class="gf-l"><p class="gf-end">${grpName(g)} zrobion${g.orders.length === 2 ? 'a' : 'y'}</p>${L.map(x => `<div class="gf-i"><span>${x.tag}</span><b>${nm(x)}</b><i>${sum(x)}</i></div>`).join('')}</div><button type="button" class="ef-ok">Gotowe</button>`;
+  } else if (rest) {
+    fs.className = 'gf rest';
+    fs.innerHTML = head + mn(GRO.mode === 'every' ? 'Odpoczynek' : 'Przerwa', `przed rundą <b>${st.round}</b> z ${st.rounds}`) + seg + `<div class="ef-clk" aria-live="off"></div><div class="ef-bar"><i></i></div>${list}
+      <div class="gf-2"><button type="button" class="ef-go" data-gfr="-15">−15 s</button><button type="button" class="ef-go" data-gfr="15">+15 s</button></div><button type="button" class="ef-ok" data-gfr="0">Zacznij rundę ${st.round}</button>`;
+  } else {
+    fs.className = 'gf';
+    const af = L.find(x => x.o === st.after);
+    fs.innerHTML = head + mn(`Runda <b>${st.round}</b> z ${st.rounds}`, every ? 'następna za <b class="gf-t"></b>' : 'potem ' + (af ? af.tag : st.round < st.rounds ? 'przerwa' : 'koniec')) + seg + list + fsRates(oly, null);
+  }
+  fs.scrollTop = y; gfTick();
+  const again = sel => { const b = fs.querySelector(sel); if (b) b.focus({ preventScroll: true }); };
+  fs.querySelector('.ef-x').onclick = emClose;
+  fs.querySelectorAll('[data-gfx]').forEach(b => b.onclick = () => { GF.fix = b.dataset.gfx; gfDraw(); again('[data-emrate]'); });
+  fs.querySelectorAll('[data-gfr]').forEach(b => b.onclick = () => { if (+b.dataset.gfr) { restAdd(+b.dataset.gfr); gfTick(); } else restAdd(0); });
+  const back = fs.querySelector('.gf-back'); if (back) back.onclick = () => { GF.fix = ''; gfDraw(); };
+  const ok = fs.querySelector('.ef-ok:not([data-gfr])'); if (ok) ok.onclick = emClose;
+  const skb = fs.querySelector('.skb'); if (skb) skb.onclick = () => openStep(me.ex, gfDraw);
+  const sw = fs.querySelector('.gf-stw'); if (sw) sw.onclick = () => stwOpen(me.ex, at.dataset.s);
+  fs.querySelectorAll('[data-gfv]').forEach(b => b.onclick = () => {
+    const c = b.dataset.gfv, d = +b.dataset.d, i = at.querySelector('.' + c), v = num(rowVal(at, '.' + c)), rr = (i.dataset.rr || '').split('–').map(num);
+    // puste powtórzenia przy zakresie „8–12”: pierwsze dotknięcie ustawia brzeg zakresu
+    i.value = fmtKg(c === 'kg' ? stepKg(isNum(v) ? v : 0, d) : isNum(v) ? Math.max(0, v + d) : rr.length === 2 ? (d < 0 ? rr[0] : rr[1]) : Math.max(0, d));
+    i.classList.remove('ph'); i.dispatchEvent(new Event('change', { bubbles: true }));
+    gfDraw(); again(`[data-gfv="${c}"][data-d="${b.dataset.d}"]`);
+  });
+  fs.querySelectorAll('[data-emrate]').forEach(b => b.onclick = () => {
+    if (!fx && Date.now() - GF.tap < EM_TAP) return;                          // drugie dotknięcie tej samej oceny nie zapisuje następnego ćwiczenia
+    const i = at.querySelector('.reps');
+    if (b.dataset.emrate !== 'X' && i && i.dataset.rr && !rowVal(at, '.reps')) { toast('Ustaw liczbę powtórzeń przyciskiem − albo + (plan ' + i.dataset.rr + ').'); return; }
+    GF.tap = Date.now(); GF.fix = '';
+    fsSave(at, b.dataset.emrate, oly); gfDraw();
+  });
+}
+/** sam zegar pełnego ekranu: przerwa albo czas do następnej rundy (po czasie „zaraz”: runda czeka na ocenę ostatniego ćwiczenia) */
+function gfTick(){
+  const fs = GF && $('#emfs'); if (!fs) return;
+  const c = fs.querySelector('.ef-clk'), t = fs.querySelector('.gf-t');
+  if (c && REST) { const left = Math.max(0, (REST.end - Date.now()) / 1000); c.textContent = fmtClock(left); fs.classList.toggle('last', left <= REST_END); fs.querySelector('.ef-bar i').style.width = Math.min(100, 100 * left / REST.total) + '%'; }
+  if (t && GRT) { const left = (GRT.t0 - Date.now()) / 1000 + GRO.every; t.textContent = left > 0 ? fmtClock(left) : 'zaraz'; }
+}
+setInterval(gfTick, 250);
 const curExs = () => PLAN.filter(r => r.week === cur.week && r.day === cur.day).sort(byPos).map(withSwap).map(withSkip);
 /** notatka trenera do całej jednostki (Plan.uwagi_jedn, pierwszy wiersz z treścią) */
 function unoteCard(exs){
@@ -3487,7 +3622,7 @@ function renderTrening(){
     const g = gOf(ex.order), i = g ? g.orders.indexOf(ex.order) : -1;
     const sk = sks.find(r => r.orders[0] === ex.order);
     if (sk) h += `<button type="button" class="sek-h" data-sek="${sk.i}" aria-expanded="true"><span class="sek-n">${esc(sk.name)}</span><span class="sek-m"></span><i class="chev" aria-hidden="true"></i></button>`;
-    if (i === 0) h += `<section class="grp" data-grp="${g.id}" aria-label="Obwód ${g.id}"><div class="grp-h"><b>${g.orders.length === 2 ? 'Superseria' : 'Obwód'} ${g.id}</b><span class="grp-r"></span></div><div class="grp-now" aria-live="polite"></div>`;
+    if (i === 0) h += `<section class="grp" data-grp="${g.id}" aria-label="Obwód ${g.id}"><div class="grp-h"><b>${g.orders.length === 2 ? 'Superseria' : 'Obwód'} ${g.id}</b><span class="grp-r"></span></div><div class="grp-now" aria-live="polite"></div>${ro || (ledC && sessDone(cur.week, cur.day)) ? '' : gsHtml(g)}`;
     h += card(ex, g ? g.id + (i + 1) : '');
     if (g && i === g.orders.length - 1) h += '</section>';
   });
@@ -3498,7 +3633,7 @@ function renderTrening(){
   $('#main').innerHTML = h;
   $('#main').classList.toggle('ro', ro); $('#main').classList.toggle('ledc', ledC); $('#main').classList.toggle('ledd', ledC && sessDone(cur.week, cur.day));   // sesję zamknął trener: klient jej nie nadpisuje
   CIRC = grps; SKS = sks; bind(exs, s0);
-  grps.forEach(g => grpDraw(g.id));
+  grps.forEach(g => grpDraw(g.id)); gsBind(); if (!grps.length) gfDraw();
   bindNotes();
   const oa = $('#own-add'); if (oa) oa.onclick = addGo;
   const ea = $('#ed-add'); if (ea) ea.onclick = addGo;

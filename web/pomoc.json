@@ -1,6 +1,7 @@
 {
   "_": "Pomoc klienta (ekran „Pomoc” pod ? w górnym pasku, docs/wyglad.md). Tekst zwykły, **pogrubienie** w gwiazdkach. t = oba tryby, prosty / pro = dopisek tylko w tym trybie. nowe: najnowsze na górze, id nie zmieniaj (pamięć „przeczytane” w telefonie).",
   "nowe": [
+    { "id": "2026-12-27-superseria", "d": "2026-12-27", "h": "Superseria na pełnym ekranie", "t": ["W ramce superserii dotknij **Prowadź superserię**. Widzisz wszystkie ćwiczenia, a to, które robisz, jest podświetlone. Ocena zapisuje serię i przechodzi do następnego.", "Zegar wybierasz sam: **Przerwa** to zawsze ten sam odpoczynek po rundzie, **Runda co** to nowa runda równo co np. 3 minuty."] },
     { "id": "2026-12-25-jedna-historia", "d": "2026-12-25", "h": "Jedna historia ćwiczenia", "t": ["To samo ćwiczenie zapisane pod różnymi nazwami ma teraz wspólną historię, rekordy i wykres. Zapisane serie zostają bez zmian."] },
     { "id": "2026-12-23-bol", "d": "2026-12-23", "h": "Ból zgłosisz jednym dotknięciem", "t": ["W **Dyspozycji** przy miejscu, które ostatnio bolało, wybierz **Nie boli**, **Tak samo** albo **Zmień**. Nowe miejsce dodasz przyciskiem **+ Dodaj miejsce**."] },
     { "id": "2026-12-22-emom-tryb", "d": "2026-12-22", "h": "EMOM z każdego ćwiczenia", "t": ["We własnym treningu zaznacz **EMOM** przy ćwiczeniu albo włącz go później: **⋯** przy ćwiczeniu, potem **Zrób z tego EMOM**. Zapisane serie zostają. Nazwę wybierz zwykłą, bez słowa EMOM, wtedy masz też film i historię."] },
@@ -86,7 +87,7 @@
     { "s": "Seria robocza", "t": "Seria z planu. Liczy się do postępu, rozgrzewka nie." },
     { "s": "Rozgrzewka", "t": "Lżejsze serie przed roboczymi." },
     { "s": "Drop set", "t": "Zaraz po serii ta sama praca z mniejszym ciężarem, zwykle ok. 80%." },
-    { "s": "Superseria (obwód)", "t": "Dwa albo więcej ćwiczeń na zmianę. Przerwa dopiero po całej rundzie." },
+    { "s": "Superseria (obwód)", "t": "Dwa albo więcej ćwiczeń na zmianę. Przerwa dopiero po całej rundzie. „Runda co” = nowa runda równo co kilka minut, odpoczywasz przez resztę czasu." },
     { "s": "Tempo, np. 3010", "t": "Sekundy kolejnych faz: w dół, pauza na dole, w górę, pauza na górze. X = jak najszybciej." },
     { "s": "Blok", "t": "Kilka tygodni planu z jednym celem. Po bloku trener pisze podsumowanie." },
     { "s": "Dyspozycja", "t": "Jak dziś czuje się Twoje ciało: ankieta i skoki przed treningiem." },

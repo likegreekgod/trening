@@ -3070,6 +3070,60 @@ for (const scheme of ['light', 'dark']) test(`Obwód ${scheme}: ramka A1–A3, �
   await ctx.close();
 });
 
+for (const scheme of ['light', 'dark']) test(`Obwód na pełnym ekranie ${scheme}: lista z bieżącym ćwiczeniem, ocena zapisuje i prowadzi dalej, przerwa, poprawka, koniec`, async () => {
+  const calls = [], { ctx, p } = await page(calls, false, { data: CIRC, scheme }), F = '#emfs ';
+  const shot = async n => { if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `obwod-pelny-${n}-${scheme}.png`) }); } };
+  const on = () => p.$eval(F + '.gf-i.on', x => x.querySelector('span').textContent + ' ' + x.querySelector('b').textContent);
+  const rate = async k => { await p.click(F + `[data-emrate="${k}"]`); await p.clock.runFor(700); };
+  await p.clock.install({ time: new Date('2026-10-06T16:00:00') });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.gs-go');
+  assert.ok(await p.evaluate(() => { const g = document.querySelector('.grp').getBoundingClientRect(); return [...document.querySelectorAll('.grp .gl')].every(x => x.getBoundingClientRect().left - g.left >= 8); }), 'A1 nie dotyka ramki');
+  await p.click('.gs-go');
+  assert.equal(await on(), 'A1 Pompki'); assert.match(await p.textContent(F + '.ef-mn'), /Runda 1 z 2potem A2/);
+  assert.match(await p.textContent(F + '.gf-i.on'), /masa ciała/); assert.equal((await p.$$(F + '.gf-i')).length, 3);
+  assert.deepEqual(await a11y(p), []); await shot('a1');
+  await p.click(F + '[data-gfv="reps"][data-d="-1"]'); assert.match(await p.textContent(F + '.gf-i.on'), /9powt\./);
+  await p.$eval(F + '[data-emrate="S"]', b => { b.click(); document.querySelector('#emfs [data-emrate="S"]').click(); });   // podwójne dotknięcie nie ocenia A2
+  await callsOf(calls, 'logSet', 1); await p.clock.runFor(700); assert.equal(calls.filter(c => c.fn === 'logSet').length, 1);
+  const s1 = calls.find(c => c.fn === 'logSet').args[0]; assert.deepEqual([s1.order, s1.set, s1.reps, s1.kg, s1.rpe], [2, 1, 9, 'BW', 8]);
+  assert.equal(await on(), 'A2 Wiosłowanie hantlem'); assert.match(await p.textContent(F + '.gf-i.dn'), /✓ BW × 9/);
+  await p.click(F + '[data-gfv="kg"][data-d="2.5"]'); assert.match(await p.textContent(F + '.gf-i.on'), /22,5kg/); await shot('a2');
+  await rate('L'); assert.equal(await on(), 'A3 Plank');
+  await p.click(F + '.gf-stw'); await p.waitForSelector('#stfs'); await p.click('#stfs [data-sw="drop"], #stfs [data-sw="close"]'); assert.ok(await p.$('#emfs'));
+  await rate('L');
+  assert.equal(await p.$eval('#emfs', e => e.className), 'gf rest'); assert.match(await p.textContent(F + '.ef-clk'), /^1:(30|29)$/);
+  assert.match(await p.textContent(F + '.gf-i.nx'), /A1Pompki/); assert.deepEqual(await a11y(p), []); await shot('przerwa');
+  await p.click(F + '[data-gfr="15"]'); assert.match(await p.textContent(F + '.ef-clk'), /^1:4\d$/);
+  await p.click(F + '.gf-seg [data-gfx="3|1"]'); assert.match(await p.textContent(F + '.ef-mn'), /Poprawiasz/);              // poprawka A2 z rundy 1 w trakcie przerwy
+  assert.equal(await p.getAttribute(F + '[data-emrate="L"]', 'aria-pressed'), 'true'); await rate('W');
+  assert.equal(await p.$eval('#emfs', e => e.className), 'gf rest');
+  assert.equal(calls.filter(c => c.fn === 'logSet').pop().args[0].rpe, 9);
+  await p.clock.runFor(110000); assert.equal(await on(), 'A1 Pompki'); assert.match(await p.textContent(F + '.ef-mn'), /Runda 2 z 2/);   // koniec przerwy = następna runda sama
+  await rate('L'); await rate('X'); await rate('L');
+  await p.waitForSelector('#emfs.end'); assert.match(await p.textContent('#emfs'), /Obwód A zrobiony.*BW × 9\/9.*22,5 kg × 10\/10/s); await shot('koniec');
+  await p.click(F + '.ef-ok'); assert.equal(await p.$('#emfs'), null); assert.equal(await p.isHidden('.gs'), true);
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
+test('Obwód „runda co n min”: odpoczynek = reszta czasu rundy, za długa runda = następna od razu, wybór zapamiętany', async () => {
+  const calls = [], plan = CIRC.plan.filter(r => r.order !== 4).map(r => Object.assign({}, r, { sets: 3 }));
+  const { ctx, p } = await page(calls, false, { data: Object.assign({}, CIRC, { plan }) }), F = '#emfs ';
+  const rate = async () => { await p.click(F + '[data-emrate="L"]'); await p.clock.runFor(700); };
+  await p.clock.install({ time: new Date('2026-10-06T16:00:00') });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.gs-go');
+  await p.click('[data-gsm="every"]'); assert.equal(await p.textContent('.gs-t b'), '3:00');
+  await p.click('[data-gsd="-1"]'); await p.click('[data-gsd="-1"]'); assert.equal(await p.textContent('.gs-t b'), '2:00');
+  assert.equal(await p.textContent('.grp-r'), 'runda 1 z 3 · co 2:00');
+  await p.click('.gs-go'); await p.clock.runFor(40000); assert.match(await p.textContent(F + '.gf-t'), /^1:(19|2\d)$/);
+  await rate(); await rate(); assert.match(await p.textContent(F + '.ef-clk'), /^1:1\d$/);
+  await p.clock.runFor(82000); assert.match(await p.textContent(F + '.ef-mn'), /Runda 2 z 3następna za 1:5\d/);
+  await p.clock.runFor(130000); assert.equal(await p.textContent(F + '.gf-t'), 'zaraz');
+  await rate(); assert.match(await p.textContent(F + '.ef-mn'), /Runda 2 z 3/);                       // zegar czeka na ocenę A2
+  await rate(); assert.match(await p.textContent(F + '.ef-mn'), /Runda 3 z 3następna za|Runda 3 z 3/); assert.equal(await p.isHidden('#rest'), true);
+  await p.reload(); await p.waitForSelector('.gs-go'); assert.equal(await p.textContent('.gs-t b'), '2:00'); assert.equal(await p.getAttribute('[data-gsm="every"]', 'aria-pressed'), 'true');
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
 test('Obwód: superseria z 2 ćwiczeń, tryb PROSTY i „Wszystko jak w planie”; litera przy jednym ćwiczeniu = zwykłe', async () => {
   const calls = [], plan = CIRC.plan.filter(r => r.order !== 4).map(r => r.order === 5 ? Object.assign({}, r, { circuit: 'B' }) : r);
   const { ctx, p } = await page(calls, false, { data: Object.assign({}, CIRC, { cfg: DATA.cfg, plan }) });

@@ -341,3 +341,9 @@ Kontrast WCAG 2.2, 1.4.3 (tekst ≥ 4,5:1, duży ≥ 3:1), litery ≥ 12 px, cel
 
 - EMOM to cecha ćwiczenia, nie jego nazwa. Znacznik `.badge.emb` „EMOM” na początku recepty, w kreatorze przełącznik `[data-em]` (jak „na czas”), w „⋯” pozycja „Zrób z tego EMOM” / „Zwykłe serie”.
 - Przy EMOM mówimy „rundy”, nie „serie”. W obwodzie EMOM nie ma.
+
+## Superseria / obwód na pełnym ekranie (27.12)
+
+- W ramce `.grp`: `.gs` z przyciskiem „Prowadź superserię / obwód” i zegarem: przełącznik `.gs-sg` „Przerwa / Runda co” oraz czas z − / + (`.gs-t`). Znika, gdy wszystkie rundy są zrobione.
+- Pełny ekran = ten sam `#emfs` co EMOM z klasą `.gf`: pasek rund (jedna kratka = seria, dotknięcie zapisanej = poprawka), lista `.gf-i` wszystkich ćwiczeń rundy. Bieżące `.on` ma ramkę akcentu, większą nazwę i przyciski kg / powt.; zrobione `.dn` to jedna linia z ✓; w przerwie następne `.nx`.
+- Na dole zawsze cztery oceny albo „Zacznij rundę n” (przyklejone, przewija się lista). Bez samej nazwy ćwiczenia na środku ekranu: Damian odrzucił ten układ.

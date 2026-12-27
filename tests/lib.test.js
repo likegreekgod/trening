@@ -899,6 +899,18 @@ test('ownJoin, ownSplit, complexRepsOk: kompleks we własnym treningu', () => {
     [true, true, false, false, true, false, false]);
 });
 
+test('zegar obwodu: circuitOpt, circuitStep, circuitBreak (stała przerwa albo runda co n min)', () => {
+  assert.deepEqual(L.circuitOpt(null), { mode: 'rest', rest: 90, every: 180 });
+  assert.deepEqual(L.circuitOpt({ mode: 'x', rest: 5, every: '120' }), { mode: 'rest', rest: 90, every: 120 });   // śmieci z pamięci telefonu = domyślne
+  assert.equal(L.circuitStep({ mode: 'rest' }, 1).rest, 105); assert.equal(L.circuitStep({ mode: 'rest', rest: 15 }, -1).rest, 15);
+  assert.equal(L.circuitStep({ mode: 'every' }, -1).every, 150); assert.equal(L.circuitStep({ mode: 'every', every: 600 }, 1).every, 600);
+  const e = { mode: 'every', every: 180 }, t = 1e6;
+  assert.equal(L.circuitBreak({ mode: 'rest' }, t, t + 80000), 90);              // stała: bez względu na długość rundy
+  assert.equal(L.circuitBreak(e, t, t + 80000), 100);                            // runda 1:20 → odpoczynek 1:40
+  assert.equal(L.circuitBreak(e, t, t + 200000), 0);                             // runda dłuższa niż 3:00 → następna od razu
+  assert.equal(L.circuitBreak(e, 0, t), 90);                                     // nieznany początek rundy → zwykła przerwa
+});
+
 test('circuitGroups, circuitState, circuitLetter, circuitTidy: obwód / superseria', () => {
   const E = (order, circuit, mode) => ({ order, circuit, mode });
   assert.deepEqual(L.circuitGroups([E(1), E(2, 'A'), E(3, 'A'), E(4, 'A'), E(5), E(6, 'B'), E(7, 'B')]), [{ id: 'A', orders: [2, 3, 4] }, { id: 'B', orders: [6, 7] }]);
@@ -906,6 +918,8 @@ test('circuitGroups, circuitState, circuitLetter, circuitTidy: obwód / superser
   assert.deepEqual(L.circuitGroups([E(1, 'A'), E(2, 'A', 'EMOM'), E(3, 'A')]), []);   // EMOM przerywa obwód
   assert.deepEqual(L.circuitGroups([E(1, 'A'), E(2, 'A'), E(3), E(4, 'A'), E(5, 'A')]).map(g => g.orders), [[1, 2], [4, 5]]);
   const S = (...d) => L.circuitState(d.map((x, i) => ({ order: i + 1, sets: x[1], done: x[0] })));
+  assert.equal(S([2, 2], [1, 2], [1, 2]).fresh, false);                          // ostatnia runda po A1: jeszcze bez przerwy (27.12)
+  assert.equal(S([2, 2], [2, 4]).fresh, true);                                   // krótsze ćwiczenie skończone, runda zamknięta
   assert.deepEqual(S([0, 3], [0, 3], [0, 3]), { round: 1, rounds: 3, next: 1, after: 2, fresh: true, done: false });
   assert.deepEqual(S([1, 3], [0, 3], [0, 3]), { round: 1, rounds: 3, next: 2, after: 3, fresh: false, done: false });
   assert.deepEqual(S([1, 3], [1, 3], [0, 3]), { round: 1, rounds: 3, next: 3, after: null, fresh: false, done: false });
