@@ -506,6 +506,12 @@ test('cwiczenia: szukanie (odczyt), alias i nowe ćwiczenie (zapisy), propozycje
   const z = await run('zmien_plan', { id: 'ania', tydzien: 3, jednostka: 'B', zmiany: [{ nr: 1, cwiczenie: 'wyciskanie stjąc' }] }, api);
   assert.deepEqual(calls[calls.length - 1], ['trPlan', 'ania', { week: 3, day: 'B', ex: [{ order: 1, name: 'wyciskanie stjąc' }] }]);
   assert.equal(z.nie_w_bazie[0].propozycje[0].nazwa, 'Press');
+  // inne ćwiczenie w zrobionym treningu (27.12): było → jest, liczba serii, serie z zamianą
+  const zr = await run('zmien_plan', { id: 'ania', tydzien: 15, jednostka: 'P1', zmiany: [{ nr: 7, cwiczenie: 'Snatch High-Pull' }] },
+    async () => ({ n: 1, weeks: [15], rows: [], ren: [{ order: 7, from: 'Clean High-Pull', to: 'Snatch High-Pull', sets: 2, skipped: 1 }], warn: [], unknown: [] }));
+  assert.deepEqual(zr.zmienione_cwiczenia, [{ nr: 7, bylo: 'Clean High-Pull', jest: 'Snatch High-Pull', poprawione_serie: 2 }]);
+  assert.match(zr.uwaga, /przeliczeniu/); assert.match(zr.ostrzezenia[0], /nr 7: serie z zamianą zostały bez zmian \(1\)/);
+  assert.match(TOOLS.find(x => x.name === 'zmien_plan').description, /W jednostce zrobionej \(też zamkniętej P…\).*cwiczenie, obwod, emom i uwagi/);
   const pc = await run('prowadzony_cwiczenie', { id: 'ania', tydzien: 3, jednostka: 'P1', cwiczenia: [{ cwiczenie: 'X', serie: [{ powt: '5' }] }] }, api);
   assert.deepEqual(pc.nie_w_bazie, [{ cwiczenie: 'X', propozycje: [{ nazwa: 'Press' }] }]);
   calls.filter(c => c[0] !== 'trCwSzukaj').forEach(c => assert.ok(ZAPIS.includes(c[0]), c[0]));

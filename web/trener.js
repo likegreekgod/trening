@@ -2244,12 +2244,13 @@ async function renderKalendarz(a, b){
   if (KW) { const j = KW.k ? KLIST.findIndex(u => kKey(u) === KW.k) : KW.i; if (KLIST[j]) kwOpen(j); else kwClose(); }
 }
 /* okno jednostki: nad kalendarzem, ← → poprzednia / następna z kalendarza, Esc zamyka */
-function kwClose(){ KW = null; KE = null; const o = $('#kw'); if (o) { o.remove(); document.body.classList.remove('kwon'); scrollLockSync(); } const f = KW_BACK; KW_BACK = null; if (f && document.contains(f)) f.focus(); }
+function kwClose(){ KW = null; KE = null; KZ = null; const o = $('#kw'); if (o) { o.remove(); document.body.classList.remove('kwon'); scrollLockSync(); } const f = KW_BACK; KW_BACK = null; if (f && document.contains(f)) f.focus(); }
 let KW_BACK = null;
 async function kwOpen(i){
   const u = KLIST[i]; if (!u) return;
   KW = { i, k: kKey(u) };
   if (KE && KE.k !== KW.k) KE = null;
+  if (KZ && KZ.k !== KW.k) KZ = null;
   let o = $('#kw');
   if (!o) { KW_BACK = document.activeElement; o = document.createElement('div'); o.id = 'kw'; o.className = 'kwo'; document.body.append(o); document.body.classList.add('kwon'); }
   const near = j => KLIST[j] ? '<button type="button" class="b" data-kwgo="' + j + '">' + (j < i ? '‹ ' : '') + esc((KLIST[j].date ? DOW[new Date(KLIST[j].date + 'T12:00:00Z').getUTCDay()] + ': ' : '') + KLIST[j].name + ' · ' + KLIST[j].title) + (j > i ? ' ›' : '') + '</button>' : '<span></span>';
@@ -2266,6 +2267,7 @@ async function kwOpen(i){
   CUR = CK[u.id]; CID = u.id;               // komentarz do sesji (komBox) pracuje na bieżącym kliencie
   o.innerHTML = shell(KE ? '' : kwBody(u, CUR));
   if (KE) keDraw();
+  kzDraw();
   const x = o.querySelector('[data-kwx]'); if (x && !o.contains(document.activeElement)) x.focus();
 }
 function kwBody(u, d){
@@ -2280,9 +2282,9 @@ function kwBody(u, d){
       [u.done + '/' + u.sets, 'serii'], [ton ? Math.round(ton).toLocaleString('pl-PL') + ' kg' : '–', 'tonaż']].concat(isFinite(p[1]) && p[1] > 0 ? [[(p[0] ? p[0] + ' ' : '') + pl(p[1]) + '/10', 'ból']] : [])
       .map(x => '<div class="st"><b>' + esc(x[0]) + '</b><span>' + x[1] + '</span></div>').join('') + '</div>';
   }
-  if (ex.length) h += '<div class="card"><h3>' + (s ? 'Wykonanie' : 'Zapisane serie') + '</h3>' + ex.map(e => { const r = Object.values(P).find(x => x.name === e.name || (e.swap && x.name === e.swap.from)) || {};
-    return '<div class="kwe"><div><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio + (e.mode ? ' · ' + e.mode : '')) + '</span>' + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + (e.note ? '<small>„' + esc(e.note) + '”</small>' : '') + '</div>' +
-      '<span class="mono muted">' + esc(r.name ? [r.sets + ' × ' + r.reps, nf(r.kg) > 0 ? pl(r.kg) + ' kg' : r.kg || '', r.rpe ? 'RPE ≤ ' + pl(r.rpe) : ''].filter(Boolean).join(' · ') : '') + '</span><span class="sets">' + setsShort(e.sets) + '</span></div>'; }).join('') + ndNote(ex) + '</div>';
+  if (ex.length) h += '<div class="card"><h3>' + (s ? 'Wykonanie' : 'Zapisane serie') + '</h3><p class="saved kzok" role="status">' + (KZ && KZ.ok ? esc(KZ.ok) : '') + '</p>' + ex.map(e => { const r = Object.values(P).find(x => x.name === e.name || (e.swap && x.name === e.swap.from)) || {};
+    return '<div class="kwe"><div><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio + (e.mode ? ' · ' + e.mode : '')) + '</span>' + (P[e.order] ? '<button type="button" class="sren" data-kzopen="' + e.order + '" aria-label="Zmień ćwiczenie: ' + esc(P[e.order].name) + '" title="Zmień ćwiczenie">' + ik('edit') + '</button>' : '') + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + (e.note ? '<small>„' + esc(e.note) + '”</small>' : '') + '</div>' +
+      '<span class="mono muted">' + esc(r.name ? [r.sets + ' × ' + r.reps, nf(r.kg) > 0 ? pl(r.kg) + ' kg' : r.kg || '', r.rpe ? 'RPE ≤ ' + pl(r.rpe) : ''].filter(Boolean).join(' · ') : '') + '</span><span class="sets">' + setsShort(e.sets) + '</span><div class="kz" data-kz="' + e.order + '"></div></div>'; }).join('') + ndNote(ex) + '</div>';
   const left = rows.filter(r => !ex.some(e => e.name === r.name || (e.swap && e.swap.from === r.name)));
   if (!s && left.length) h += '<div class="card"><h3>' + (ex.length ? 'Jeszcze do zrobienia' : 'Plan') + '</h3>' + left.map(puLine).join('') + (rows[0] && rows[0].unote ? '<p class="note"><span class="eb">Notatka do jednostki</span><br>' + esc(rows[0].unote) + '</p>' : '') + '</div>';
   if (!rows.length && !ex.length) h += '<div class="card es">Brak ćwiczeń w planie tej jednostki.</div>';
@@ -2344,11 +2346,70 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => {
   if (!KW || !$('#kw')) return;
+  if (e.key === 'Escape' && KZ && !KZ.ok) { e.preventDefault(); kzClose(); return; }
   if (e.key === 'Escape') { e.preventDefault(); if (KE && keChanges()) { KE.err = 'Masz niezapisane zmiany: Zapisz albo Anuluj.'; keFoot(); return; } kwClose(); return; }
   if (KE) return;
   if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || '')) || e.target.isContentEditable) return;
   if (e.key === 'ArrowLeft' && KLIST[KW.i - 1]) { e.preventDefault(); kwOpen(KW.i - 1); }
   if (e.key === 'ArrowRight' && KLIST[KW.i + 1]) { e.preventDefault(); kwOpen(KW.i + 1); }
+});
+/* ---------- „Zmień ćwiczenie” przy zapisanych seriach (27.12.2026, docs/zmiany/2026-12-27-zmiana-cwiczenia-po-treningu.md) ----------
+ * ✎ w „Wykonanie”: szukaj w bazie → potwierdzenie → trPlan z samą nazwą (serwer: Plan + zapisane serie). Kg, serie i RPE bez zmian.
+ * Stan KZ = {k, id, order, q, to, next, busy, err} albo {k, ok} tylko w pamięci strony. */
+let KZ = null;
+function kzOpen(order){
+  const u = KW && KLIST[KW.i]; if (!u) return;
+  KZ = KZ && KZ.order === order ? null : { k: KW.k, id: u.id, week: u.week, day: u.day, order, q: '', to: '', next: false, busy: false, err: '' };
+  if (!CWN) api('trCwNazwy').then(x => { CWN = x || []; if (KZ) kzRes(); }).catch(() => { CWN = []; });
+  kzDraw('#kz-q');
+}
+function kzClose(){ const n = KZ && KZ.order; KZ = null; kzDraw(); const b = $('#kw [data-kzopen="' + n + '"]'); if (b) b.focus(); }
+function kzRes(){ const b = $('#kz-res'); if (b && KZ) b.innerHTML = KZ.q.trim() ? exResHtml(KZ.id, KZ.q.trim(), 'data-kzpick') : ''; }
+function kzHtml(){
+  const z = KZ, rows = (CUR.plan || []).filter(r => r.day === z.day), r = rows.find(x => x.week === z.week && x.order === z.order); if (!r) return '';
+  if (!z.to) return '<div class="snm"><label class="eb" for="kz-q">Zmień ćwiczenie · teraz: ' + esc(r.name) + '</label>' +
+    '<div class="keq"><input id="kz-q" type="search" autocomplete="off" placeholder="wpisz nazwę ćwiczenia" value="' + esc(z.q) + '"><div class="kes" id="kz-res" role="listbox"></div></div>' +
+    '<div class="snr"><button type="button" class="b" data-kzx>Anuluj</button></div></div>';
+  const done = TL.doneUnits(CUR.plan, CUR.sessions, CUR.logs), later = r.own || r.led ? [] : [...new Set(rows.filter(x => x.week > z.week && (x.block || '') === (r.block || '') && x.name === r.name && !x.own && !x.led && !x.uskip && !done[x.week + '|' + x.day]).map(x => x.week))];
+  const L = (CUR.logs || []).filter(l => uKey(l.tydzien, l.jednostka) === uKey(z.week, z.day) && +l.nr_cw === z.order && logged(l)), sw = L.filter(l => sv(l.zamiana)).length, n = L.length - sw, dis = z.busy ? ' disabled' : '';
+  return '<div class="snm"><span class="eb">Zmień ćwiczenie</span><p class="kzn"><s>' + esc(r.name) + '</s> → <b>' + esc(z.to) + '</b> <button type="button" class="txl" data-kzback' + dis + '>wybierz inne</button></p>' +
+    '<p class="muted">Zmieni się nazwa w planie' + (n ? ' i w ' + n + ' ' + plN(n, 'zapisanej serii', 'zapisanych seriach', 'zapisanych seriach') + ', więc historia, rekordy i grupa ćwiczenia też' : '') + '. Kg, powtórzenia, RPE, filmy i komentarze zostają.' +
+    (sw ? ' Serie z zamianą (' + sw + ') zostają bez zmian.' : '') + '</p>' +
+    (later.length ? '<label class="pnx"><input type="checkbox" data-kznext' + (z.next ? ' checked' : '') + dis + '><span><b>Także kolejne tygodnie: ' + esc(z.day) + ' w tyg. ' + esc(later.join(', ')) + '</b> (niezrobione)</span></label>' : '') +
+    (z.err ? '<p class="err" role="alert">' + esc(z.err) + '</p>' : '') +
+    '<div class="snr"><button type="button" class="b p" data-kzgo' + dis + '>' + (z.busy ? 'Zapisuję…' : 'Zmień ćwiczenie') + '</button><button type="button" class="b" data-kzx' + dis + '>Anuluj</button></div></div>';
+}
+function kzDraw(focus){
+  document.querySelectorAll('#kw .kz').forEach(b => { b.innerHTML = KZ && !KZ.ok && +b.dataset.kz === KZ.order ? kzHtml() : ''; });
+  document.querySelectorAll('#kw [data-kzopen]').forEach(b => b.setAttribute('aria-expanded', String(!!KZ && !KZ.ok && +b.dataset.kzopen === KZ.order)));
+  if (KZ && !KZ.ok) { const o = $('#kw .kzok'); if (o) o.textContent = ''; }
+  kzRes(); const el = focus && $('#kw ' + focus); if (el) el.focus();
+}
+function kzPick(name){ KZ.to = String(name).trim().replace(/\s+/g, ' ').slice(0, 80); KZ.err = ''; if (KZ.to) kzDraw('[data-kzgo]'); }
+async function kzSave(){
+  const z = KZ; if (!z || !z.to || z.busy) return;
+  z.busy = true; z.err = ''; kzDraw();
+  try {
+    const r = await guard(api('trPlan', z.id, { week: z.week, day: z.day, next: z.next, ex: [{ order: z.order, name: z.to }] })), x = (r.ren || [])[0];
+    CK[z.id] = await guard(api('trKlient', z.id));
+    Object.keys(KAL).forEach(k => delete KAL[k]);
+    if (KZ === z) KZ = { k: z.k, ok: (x ? '✓ ' + x.from + ' → ' + x.to + ' · poprawione serie: ' + x.sets + (x.skipped ? ' · z zamianą bez zmian: ' + x.skipped : '') : '✓ Zapisano') +
+      ((r.weeks || []).length > 1 ? ' · tyg. ' + r.weeks.join(', ') : '') + '. Podsumowania odświeżą się przy najbliższym przeliczeniu.' + ((r.warn || []).length ? ' Uwaga: ' + r.warn.join('; ') + '.' : '') };
+    if (KW) KW.k = z.k;
+    await KREDRAW();
+  } catch (e) { z.busy = false; if (!e.auth) z.err = e.message; if (KZ === z) kzDraw(); }
+}
+document.addEventListener('input', e => { if (e.target.id === 'kz-q' && KZ) { KZ.q = e.target.value; kzRes(); } });
+document.addEventListener('change', e => { if (e.target.matches('[data-kznext]') && KZ) KZ.next = e.target.checked; });
+document.addEventListener('keydown', e => { if (e.target.id === 'kz-q' && KZ && e.key === 'Enter') { e.preventDefault(); const on = $('#kz-res .on'); if (on) kzPick(on.dataset.kzpick); } });
+document.addEventListener('click', e => {
+  const t = e.target.closest('#kw [data-kzopen], #kw [data-kzpick], #kw [data-kzback], #kw [data-kzx], #kw [data-kzgo]'); if (!t) return;
+  if (t.dataset.kzopen) { if (!(KZ && KZ.busy)) kzOpen(+t.dataset.kzopen); }
+  else if (!KZ) return;
+  else if (t.dataset.kzpick) kzPick(t.dataset.kzpick);
+  else if ('kzback' in t.dataset) { KZ.to = ''; kzDraw('#kz-q'); }
+  else if ('kzx' in t.dataset) kzClose();
+  else kzSave();
 });
 /* ---------- edycja w oknie jednostki i przeciąganie w kalendarzu (panel v2 PR 3, 27.11.2026) ----------
  * „✎ Edytuj” w oknie niezrobionej jednostki trenera: cała lista ćwiczeń (kolejność przez ⋮⋮, ↑ ↓ albo Alt + ↑ ↓, nowe z bazy, ✕, A/B/K,
@@ -2445,10 +2506,14 @@ function keFoot(){
 function keRes(){
   const box = $('#ke-res'); if (!box || !KE) return;
   const q = KE.q.trim(); if (!q) { box.innerHTML = ''; return; }
-  const mine = [...new Set((CK[KE.id].plan || []).map(r => r.name))];
+  box.innerHTML = exResHtml(KE.id, q, 'data-keadd');
+}
+/** wyniki wyszukiwarki ćwiczeń w oknie jednostki (dodawanie w „Edytuj” i „Zmień ćwiczenie”): plan klienta, potem baza, na końcu własna nazwa */
+function exResHtml(id, q, attr){
+  const mine = [...new Set((CK[id].plan || []).map(r => r.name))];
   const hits = TL.exSearch(mine, CWN || [], q, 7);
-  box.innerHTML = hits.map((h, i) => '<button type="button" role="option" data-keadd="' + esc(h.name) + '"' + (i ? '' : ' class="on"') + '><b>' + esc(h.name) + '</b>' + (h.film ? ' ' + ik('play') : '') + '<small>' + esc(h.mine ? 'z planu klienta' : h.alias ? h.alias : '') + '</small></button>').join('') +
-    (hits.some(h => h.name.toLowerCase() === q.toLowerCase()) ? '' : '<button type="button" role="option" data-keadd="' + esc(q) + '"' + (hits.length ? '' : ' class="on"') + '>+ „' + esc(q) + '” <small>własna nazwa</small></button>') +
+  return hits.map((h, i) => '<button type="button" role="option" ' + attr + '="' + esc(h.name) + '"' + (i ? '' : ' class="on"') + '><b>' + esc(h.name) + '</b>' + (h.film ? ' ' + ik('play') : '') + '<small>' + esc(h.mine ? 'z planu klienta' : h.alias ? h.alias : '') + '</small></button>').join('') +
+    (hits.some(h => h.name.toLowerCase() === q.toLowerCase()) ? '' : '<button type="button" role="option" ' + attr + '="' + esc(q) + '"' + (hits.length ? '' : ' class="on"') + '>+ „' + esc(q) + '” <small>własna nazwa</small></button>') +
     (CWN ? '' : '<p class="hint">Wczytuję bazę ćwiczeń…</p>');
 }
 function keAdd(name){
@@ -2767,7 +2832,7 @@ function setsOf(d, u){
   const P = {}; (d.plan || []).forEach(r => { P[uKey(r.week, r.day) + '|' + r.order] = r; });
   const by = {};
   (d.logs || []).filter(l => uKey(l.tydzien, l.jednostka) === u && logged(l)).forEach(l => {
-    const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null, tempo: r.tempo || '', reps: r.reps || '', mode: r.mode || '', section: String(r.section || '').toUpperCase(), tmiss: false };
+    const k = l.nr_cw, r = P[u + '|' + k] || {}; const e = by[k] = by[k] || { order: +k, name: String(l.cwiczenie || r.name || ''), prio: r.prio || '', sets: [], note: String(l.uwagi || ''), swap: null, tempo: r.tempo || '', reps: r.reps || '', mode: r.mode || '', section: String(r.section || '').toUpperCase(), tmiss: false };
     e.sets.push(l); if (sv(l.tempo) === '-' && !/^R/i.test(sv(l.seria))) e.tmiss = true; const z = sv(l.zamiana) ? TL.parseSwap(l.zamiana) : null;
     if (z && z.why === TL.EASY_WHY) { const n = +sv(l.seria); if (n > 0 && (!e.easy || n < e.easy.from)) e.easy = { to: z.to, from: n }; }   // łatwiejsza wersja od serii n (nazwa ćwiczenia z planu zostaje)
     else if (!e.swap && z) { e.swap = z; e.name = z.to; } });

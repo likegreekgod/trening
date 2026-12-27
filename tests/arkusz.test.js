@@ -299,3 +299,94 @@ test('arkusz: „EMOM …” w planie i Logu: getData podaje partie nazwy wspól
   assert.equal(F.sheets.Plan.grid[i][PH.indexOf('cwiczenie')], 'Back Squat');
   assert.equal(logRow(F, LH, id).cwiczenie, 'Back Squat');
 });
+
+// ---------- inne ćwiczenie w zrobionym treningu (27.12.2026, docs/zmiany/2026-12-27-zmiana-cwiczenia-po-treningu.md) ----------
+/** jednostka „day” Anny w tyg. 15: nr 6 Przysiad, nr 7 „Clean High-Pull” (grupa CP, 3 × 12 @ 20 kg), zamknięta Sesją; o.swap = seria 3 z zamianą, o.src = zrodlo */
+function zlaNazwa(day, o) {
+  o = o || {};
+  const x = setup(), { S, F, LH } = x, row = (H, v) => Array.from(H).map(h => v[h] === undefined ? '' : v[h]);
+  const cw = F.sheets['Ćwiczenia'], C = v => cw.grid.push(row(S.CW_HEADERS, v));
+  C({ cwiczenie: 'Snatch High-Pull', aliasy: 'Ciąg rwaniowy wysoki', instruktaz: 'https://example.test/shp', partia: 'plecy', grupa: 'CR' });
+  C({ cwiczenie: 'Clean High-Pull', instruktaz: 'https://example.test/chp', partia: 'plecy', grupa: 'CP' });
+  const P = v => F.sheets.Plan.grid.push(row(S.PLAN_HEADERS, Object.assign({ klient: 'anna', tydzien: 15, jednostka: day, data: dayRel(-3), tytul: 'Zarzut + FS', prio: 'A', serie: 3, powt: '12', kg: 20, zrodlo: o.src || '', blok: o.blok || '' }, v)));
+  P({ nr: 6, cwiczenie: 'Przysiad' });
+  P({ nr: 7, cwiczenie: 'Clean High-Pull', prio: 'B', grupa: 'CP', zamienniki: 'Clean Pull', uwagi: 'Łokcie wysoko' });
+  [6, 7].forEach(nr => [1, 2, 3].forEach(s => F.sheets.Log.grid.push(row(LH, { id: ['anna', 15, day, nr, s].join('|'), zapisano: new Date(), klient: 'anna', tydzien: 15, jednostka: day, data: dayRel(-3), nr_cw: nr,
+    cwiczenie: nr === 6 ? 'Przysiad' : o.swap && s === 3 ? 'Face pull' : 'Clean High-Pull', zamiana: nr === 7 && o.swap && s === 3 ? 'Clean High-Pull → Face pull | bark' : '', seria: s, kg: 20, powt: 12, rpe: 7, wykonane: 'TAK', film_link: s === 1 ? 'https://drive.google.com/file/d/film7/view' : '', komentarz_trenera: s === 2 ? 'Wyżej łokcie' : '' }))));
+  if (!o.open) F.sheets.Sesje.grid.push(row(S.SES_HEADERS, { id: 'anna|15|' + day, klient: 'anna', tydzien: 15, jednostka: day, data: dayRel(-3), start: dayRel(-3) + 'T08:00:00.000Z', czas_min: 60, rpe_sesji: 7 }));
+  x.log7 = () => F.sheets.Log.grid.filter(r => String(r[0]).indexOf('anna|15|' + day + '|7|') === 0).map(r => Object.fromEntries(LH.map((h, i) => [h, r[i] === undefined ? '' : r[i]])));
+  x.plan7 = w => F.sheets.Plan.grid.map(r => Object.fromEntries(Array.from(S.PLAN_HEADERS).map((h, i) => [h, r[i]]))).find(r => r.klient === 'anna' && r.tydzien === (w || 15) && r.jednostka === day && r.nr === 7);
+  return x;
+}
+const bezNazwy = L => L.map(l => Object.assign({}, l, { cwiczenie: '' }));
+
+for (const [day, src] of [['P1', 'prowadzony'], ['S1', ''], ['W1', 'klient']]) test('arkusz: inne ćwiczenie w zamkniętej jednostce ' + day + ': Plan, 3 serie i grupa, reszta bez zmian', () => {
+  const { S, F, log7, plan7 } = zlaNazwa(day, { src }), was = log7();
+  const sum = () => plain(S.computeSummary_(S.tableOf_('Plan'), S.readRows_('Log', S.LOG_HEADERS, 'anna'), S.readRows_('Sesje', S.SES_HEADERS, 'anna'), [{ klient_id: 'anna', aktywny: 'TAK' }]).rows).map(r => ['tonaz_kg', 'serie_rob', 'serie_twarde'].map(h => r[Array.from(S.SUM_HEADERS).indexOf(h)]));
+  const tot = () => log7().reduce((a, l) => a + l.kg * l.powt, 0), t0 = tot(), s0 = sum();
+  assert.ok(s0.some(r => r[0] >= 1440 && r[1] >= 6), 'tydzień liczy 6 serii 20 × 12: ' + JSON.stringify(s0));
+  const r = plain(S.trPlan('anna', { week: 15, day, ex: [{ order: 7, name: 'ciąg rwaniowy wysoki' }] }));      // alias → nazwa z bazy
+  assert.deepEqual(r.ren, [{ order: 7, from: 'Clean High-Pull', to: 'Snatch High-Pull', sets: 3, skipped: 0 }]);
+  assert.deepEqual([r.warn, r.unknown], [[], []]);
+  const p = plan7(); assert.deepEqual([p.cwiczenie, p.grupa, p.zamienniki, p.nr, p.kg, p.serie, p.powt, p.uwagi], ['Snatch High-Pull', '', '', 7, 20, 3, '12', 'Łokcie wysoko']);
+  assert.deepEqual(log7().map(l => l.cwiczenie), Array(3).fill('Snatch High-Pull'));
+  assert.deepEqual(plain(bezNazwy(log7())), plain(bezNazwy(was)), 'id, kg, powtórzenia, RPE, film i komentarz zostają');
+  assert.equal(S.getData(KA).plan.find(x => x.week === 15 && x.day === day && x.order === 7).group, 'CR');
+  assert.equal(tot(), t0); assert.deepEqual(sum(), s0, 'tonaż i serie tygodnia bez zmian');
+  assert.ok(!F.sheets.Log.grid.some(l => l[LHi(S, 'cwiczenie')] === 'Clean High-Pull'));
+  assert.deepEqual(F.sheets.Log.grid.filter(l => String(l[0]).indexOf('anna|15|' + day + '|6|') === 0).map(l => l[LHi(S, 'cwiczenie')]), Array(3).fill('Przysiad'), 'inne ćwiczenie nietknięte');
+  // kg, serie, powt. i % dalej zablokowane, także razem z nazwą
+  for (const ch of [{ kg: '25' }, { sets: '4' }, { reps: '10' }, { pct: '70' }, { name: 'Clean High-Pull', kg: '25' }]) assert.throws(() => S.trPlan('anna', { week: 15, day, ex: [Object.assign({ order: 7 }, ch)] }), /tylko ćwiczenie \(nazwę\)/);
+  assert.equal(plan7().cwiczenie, 'Snatch High-Pull');
+});
+const LHi = (S, h) => Array.from(S.LOG_HEADERS).indexOf(h);
+
+test('arkusz: inne ćwiczenie po treningu: seria z zamianą zostaje, nazwa spoza bazy z ostrzeżeniem, klient nie zmieni', () => {
+  const { S, log7, plan7 } = zlaNazwa('S1', { swap: true });
+  assert.throws(() => S.editUnit(KA, { week: 15, day: 'S1', names: [{ order: 7, name: 'Snatch High-Pull' }] }), /tylko we własnym treningu/);
+  let r = plain(S.trPlan('anna', { week: 15, day: 'S1', ex: [{ order: 7, name: 'Snatch High-Pull' }] }));
+  assert.deepEqual(r.ren, [{ order: 7, from: 'Clean High-Pull', to: 'Snatch High-Pull', sets: 2, skipped: 1 }]);
+  assert.deepEqual(log7().map(l => [l.cwiczenie, l.zamiana]), [['Snatch High-Pull', ''], ['Snatch High-Pull', ''], ['Face pull', 'Clean High-Pull → Face pull | bark']]);
+  r = plain(S.trPlan('anna', { week: 15, day: 'S1', ex: [{ order: 7, name: 'Snatch High Pul z gumą' }] }));
+  assert.equal(r.unknown.length, 1); assert.match(r.warn[0], /nie ma w bazie/);
+  assert.equal(plan7().cwiczenie, 'Snatch High Pul z gumą');
+});
+
+test('arkusz: inne ćwiczenie po treningu: kolejne tygodnie tylko niezrobione, „Prowadź” i zmiana w trakcie też poprawiają serie i grupę', () => {
+  const { S, F, log7, plan7 } = zlaNazwa('S1', { blok: 'B3' }), H = Array.from(S.PLAN_HEADERS);
+  const add = w => F.sheets.Plan.grid.push(H.map(h => ({ klient: 'anna', tydzien: w, jednostka: 'S1', nr: 7, cwiczenie: 'Clean High-Pull', grupa: 'CP', prio: 'A', serie: 3, powt: '12', kg: 22.5, blok: 'B3' })[h] ?? ''));
+  add(16); add(17);
+  F.sheets.Sesje.grid.push(Array.from(S.SES_HEADERS).map(h => ({ id: 'anna|16|S1', klient: 'anna', tydzien: 16, jednostka: 'S1' })[h] ?? ''));
+  const r = plain(S.trPlan('anna', { week: 15, day: 'S1', next: true, ex: [{ order: 7, name: 'Snatch High-Pull' }] }));
+  assert.deepEqual(r.weeks, [15, 17]); assert.equal(r.ren.length, 1);
+  assert.deepEqual([16, 17].map(w => [plan7(w).cwiczenie, plan7(w).grupa]), [['Clean High-Pull', 'CP'], ['Snatch High-Pull', '']]);
+
+  const live = zlaNazwa('S1');
+  live.S.LIVE_ = true;
+  try { live.S.editUnit(KA, { week: 15, day: 'S1', names: [{ order: 7, name: 'Ciąg rwaniowy wysoki' }] }); } finally { live.S.LIVE_ = false; }
+  assert.deepEqual([live.plan7().cwiczenie, live.plan7().grupa, live.plan7().zamienniki], ['Snatch High-Pull', '', '']);
+  assert.deepEqual(live.log7().map(l => l.cwiczenie), Array(3).fill('Snatch High-Pull'));
+
+  const st = zlaNazwa('S1', { open: true });                                    // zaczęta, bez Sesji: w_trakcie z Claude (dawniej serie zostawały pod starą nazwą)
+  st.S.trPlan('anna', { week: 15, day: 'S1', started: true, ex: [{ order: 7, name: 'Snatch High-Pull', kg: '22.5' }] });
+  assert.equal(st.plan7().kg, 22.5); assert.deepEqual(st.log7().map(l => l.cwiczenie), Array(3).fill('Snatch High-Pull'));
+});
+
+test('arkusz: seria z telefonu ze starą nazwą po zmianie ćwiczenia trafia pod nową, a po podmianie planu zostaje', () => {
+  const { S, log7, F } = zlaNazwa('S1');
+  S.trPlan('anna', { week: 15, day: 'S1', ex: [{ order: 7, name: 'Snatch High-Pull' }] });
+  const set = (n, x) => S.logSet(KA, Object.assign({ week: 15, day: 'S1', order: 7, set: n, name: 'Clean High-Pull', kg: 20, reps: 12, rpe: 7, done: true }, x));
+  set(4); assert.equal(log7().find(l => l.seria === 4).cwiczenie, 'Snatch High-Pull');
+  set(5, { name: 'Face pull', swap: 'Clean High-Pull → Face pull | bark' }); assert.equal(log7().find(l => l.seria === 5).cwiczenie, 'Face pull');
+  const b = zlaNazwa('S1'), i = Array.from(b.S.PLAN_HEADERS).indexOf('cwiczenie');
+  b.F.sheets.Plan.grid.find(r => r[0] === 'anna' && r[i] === 'Clean High-Pull')[i] = 'Wykroki';     // plan podmieniony plikiem, Log bez zmian
+  b.S.logSet(KA, { week: 15, day: 'S1', order: 7, set: 4, name: 'Clean High-Pull', kg: 20, reps: 12, done: true });
+  assert.equal(b.log7().find(l => l.seria === 4).cwiczenie, 'Clean High-Pull');
+});
+
+test('trUnitEdit_: inne ćwiczenie w niezrobionej jednostce czyści grupę i zamienniki, zapisana seria dostaje nową nazwę', () => {
+  const S = require('./load-code')(), R = (w, x) => Object.assign({ klient: 'ania', tydzien: w, jednostka: 'A', nr: 1, cwiczenie: 'Clean High-Pull', grupa: 'CP', zamienniki: 'Clean Pull', prio: 'K', serie: 3, powt: '5', kg: 40, blok: 'B1', zrodlo: '' }, x);
+  const r = plain(S.trUnitEdit_([R(1), R(2)], {}, { '1|1': 1 }, 'ania', { week: 1, day: 'A', next: true, items: [{ order: 1, name: 'Snatch High-Pull' }] }));
+  assert.deepEqual(r.set.map(x => x[1]), Array(2).fill({ cwiczenie: 'Snatch High-Pull', grupa: '', zamienniki: '' }));
+  assert.deepEqual(r.ren, [{ week: 1, order: 1, name: 'Snatch High-Pull' }]);
+});
