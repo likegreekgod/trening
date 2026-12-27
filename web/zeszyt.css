@@ -9,6 +9,7 @@ h1{text-transform:none}
 header .stats span{text-transform:none;letter-spacing:0}
 .nav{gap:4px;padding:0 6px max(6px,env(safe-area-inset-bottom));align-items:flex-end;overflow:visible}
 .nav button{flex:1 1 0;min-width:0;border-radius:10px 10px 0 0;background:color-mix(in srgb,var(--flag-a) 55%,var(--paper));color:var(--flag-ink);min-height:52px;box-shadow:0 -2px 3px rgba(0,0,0,.25);text-transform:none;letter-spacing:0;font-weight:700}
+body:not(.pside) #rest{padding-bottom:16px}   /* wybrana fiszka wystaje 12 px nad menu: cyfry przerwy nad nią (27.12) */
 @media (max-width:399px){.nav button{flex:1 1 auto;padding-inline:2px}}   /* 320 px: szerokość wg podpisu, inaczej „Dyspozycja” jest ucięta */
 .nav svg{padding:2px;color:var(--flag-ink)}
 .nav button[aria-current="page"]{background:var(--flag-a);color:var(--flag-ink);min-height:64px;margin-top:-12px;font-weight:800}
@@ -167,6 +168,7 @@ body.zs :is(#main,.fx-gl) .card[data-card]:not(.fold) > .ch{margin-left:0;margin
 body.zs main > .card, body.zs :is(#main,.fx-gl) > .card, body.zs :is(#main,.fx-gl) > .grp, body.zs .dz, body.zs .dz-ok, body.zs .dz-nx{margin-top:0;padding-top:var(--s4);padding-bottom:var(--s4)}
 body.zs main > .card + .card, body.zs :is(#main,.fx-gl) > .card + .card{margin-top:0}
 body.zs :is(#main,.fx-gl) > .grp{padding-left:0;padding-right:0}
+body.zs :is(#main,.fx-gl) .grp > .card[data-card]{padding-left:var(--s2);padding-right:var(--s2)}   /* A1, A2 i strzałki nie dotykają ramki (27.12) */
 /* 3. karteczka: 24 nad i pod, w środku 16 */
 body.zs .unote, body.zs .cnote{margin-top:var(--s5);margin-bottom:var(--s5);padding:var(--s4)}
 body.zs .unote + .card, body.zs .cnote + .card{border-top:0}
