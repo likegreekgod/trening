@@ -107,7 +107,7 @@ function rannyMail_(c, units, o) {
   const fixed = units.filter(u => !u.win), week = units.filter(u => u.win), sun = o.day ? winRange_(o.day).to : '';
   const groups = [fixed.length ? { h: 'Dziś · ' + day, u: fixed } : null,
     week.length ? { h: 'W tym tygodniu · do ' + plDay_(sun), sub: week.length + ' ' + mailTr_(week.length) + ' w dowolne dni. Zacznij od pierwszego, aplikacja podpowie kolejny.', u: week } : null].filter(Boolean);
-  const line = x => [x.sets && x.reps ? x.sets + ' × ' + x.reps : x.sets ? x.sets + ' serie' : '', kgTxt(x.kg), !c.simple && x.pct !== null ? mailPl_(x.pct <= 1.5 ? x.pct * 100 : x.pct) + '%' : '', effort(x.rpe)].filter(Boolean).join(' · ');
+  const line = x => [x.sets && x.reps ? x.sets + ' × ' + repsTxt_(x.reps) : x.sets ? x.sets + ' serie' : '', kgTxt(x.kg), !c.simple && x.pct !== null ? mailPl_(x.pct <= 1.5 ? x.pct * 100 : x.pct) + '%' : '', effort(x.rpe)].filter(Boolean).join(' · ');
   const unitHtml = u => '<div style="font:800 24px/1.15 Arial,sans-serif;color:' + C.ink + ';margin-top:2px">' + e(u.title) + '</div>' +
     '<div style="font:14px Arial,sans-serif;color:' + C.muted + ';margin-top:4px">' + e(u.meta) + '</div>' +
     (u.note ? '<div style="margin:16px 0 0;padding:12px 14px;border-left:4px solid ' + C.ink2 + ';background:' + C.bg + ';border-radius:6px;font:15px/1.4 Arial,sans-serif;color:' + C.ink + '">' +

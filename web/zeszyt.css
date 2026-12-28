@@ -43,7 +43,7 @@ body.zs :is(#main > .fx-mv, .fx-gl > *){background-color:var(--paper);box-shadow
 body.zs #main > :is(.fx,.fx-nav){position:relative;z-index:calc(var(--z-tresc) + 1);background-color:var(--paper);background-image:radial-gradient(var(--zs-dot) 1.1px,transparent 1.3px);background-size:19px 19px;background-attachment:fixed}
 @media (prefers-color-scheme:dark){
   body.zs .cn{color:var(--chalk)}   /* nazwa ćwiczenia białą kredą jak tekst (5.12) */
-  body.zs .set input,body.zs .set .reps,body.zs header .stats b{color:var(--chalk-num)}
+  body.zs .set input,body.zs .set .reps,body.zs .cx:not(.ph),body.zs header .stats b{color:var(--chalk-num)}
 }
 
 /* ---------- seria = linijka, odhaczenie = kwadrat (zasada 3) ---------- */

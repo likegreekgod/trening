@@ -41,14 +41,16 @@ function ledEffort_(x, simple) {
   return { rpe: rpe, typ: typ };
 }
 
-/** Czysta: powtórzenia serii → {reps, timed} albo {error}: liczba 1–200 albo „30 s” (ćwiczenie na czas, sekundy). */
+/** Czysta: powtórzenia serii → {reps, timed, layout?} albo {error}: liczba 1–200, kompleks „5+5” / „(1+1+1)x3” (reps = suma, layout = układ) albo „30 s” (sekundy). */
 function ledReps_(v) {
   const t = String(v === undefined || v === null ? '' : v).trim().replace(',', '.');
   let m = /^(\d{1,3})$/.exec(t);
   if (m && +m[1] >= 1 && +m[1] <= 200) return { reps: +m[1], timed: false };
+  const c = cxParse_(t);
+  if (c && cxSum_(c) <= 200) return { reps: cxSum_(c), timed: false, layout: cxTxt_(c) };
   m = /^(\d{1,4})\s*(s|sek|sek\.)$/i.exec(t);
   if (m && +m[1] >= 1) return { reps: +m[1], timed: true };
-  return { error: 'powt: liczba powtórzeń (albo „30 s” na czas)' };
+  return { error: 'powt: liczba powtórzeń (kompleks „5+5” albo „(1+1+1)x3”, na czas „30 s”)' };
 }
 /** Czysta: ciężar serii → {kg, bw} albo {error}: liczba ≥ 0, „BW” / puste = bez ciężaru. */
 function ledKg_(v) {
@@ -61,7 +63,7 @@ function ledKg_(v) {
 /** Czysta: seria w skrócie do odpowiedzi: „30×12 🔴”, „R1 20×10”, „D1 25×8 drop”. */
 function ledSetTxt_(x) {
   const l = /FAIL/.test(x.typ) ? '✖' : x.rpe === '' || x.rpe === undefined ? '' : x.rpe <= 7.5 ? '🟢' : x.rpe < 9 ? '🟡' : '🔴';
-  return ((/^\d+$/.test(x.set) ? '' : x.set + ' ') + (x.kg !== '' ? String(x.kg).replace('.', ',') + '×' : '') + (x.sides ? x.sides.replace(' ', ' / ') : x.reps) + (x.timed ? ' s' : '') + (l ? ' ' + l : '') + (/^D/.test(x.set) ? ' drop' : '')).trim();
+  return ((/^\d+$/.test(x.set) ? '' : x.set + ' ') + (x.kg !== '' ? String(x.kg).replace('.', ',') + '×' : '') + (x.sides ? x.sides.replace(' ', ' / ') : x.layout || x.reps) + (x.timed ? ' s' : '') + (l ? ' ' + l : '') + (/^D/.test(x.set) ? ' drop' : '')).trim();
 }
 
 /** Czysta: serie z MCP → [{set, kg, reps, rpe, typ, timed, bw}] albo {error}. Seria domyślnie 1…n, „R1” rozgrzewka, „D1” drop. */
@@ -81,7 +83,7 @@ function ledSets_(list, simple) {
     seen[lab] = 1;
     let typ = e.typ;
     if (/^D/.test(lab) && !/DROP/.test(typ)) typ = typ ? 'DROP+' + typ : 'DROP';
-    out.push({ set: lab, kg: k.kg, bw: k.bw, reps: r.reps, timed: r.timed, rpe: e.rpe, typ: typ });
+    out.push({ set: lab, kg: k.kg, bw: k.bw, reps: r.reps, timed: r.timed, rpe: e.rpe, typ: typ, ...(r.layout ? { layout: r.layout } : {}) });
   }
   return out;
 }
@@ -110,7 +112,7 @@ function ledExRows_(clientId, u, list, ix, simple, sug) {
     const r = ledExRow_(base, x, { klient: clientId, tydzien: u.week, jednostka: u.day, tytul: u.title, data: u.date, nr: nr, blok: '', zrodlo: 'prowadzony', prio: x.prio || (x.sek === 'K' ? 'K' : 'A') });
     const em = ledEmomErr_(r); if (em) return { error: em };
     if (base) rows[rows.indexOf(base)] = r; else rows.push(r);
-    x.S.forEach(z => sets.push({ order: nr, name: x.name, set: z.set, kg: z.kg, reps: z.reps, rpe: z.rpe, typ: z.typ }));
+    x.S.forEach(z => sets.push({ order: nr, name: x.name, set: z.set, kg: z.kg, reps: z.reps, rpe: z.rpe, typ: z.typ, ...(z.layout ? { layout: z.layout } : {}) }));
     out.push(nr + ' ' + x.name + ': ' + x.S.map(ledSetTxt_).join(', '));
   }
   if (rows.length > LED_EX_MAX) return { error: 'Najwyżej ' + LED_EX_MAX + ' ćwiczeń w jednostce.' };
@@ -150,8 +152,8 @@ function ledExOne_(e, ix, simple, sug, warn, unknown) {
 function ledExRow_(base, x, f) {
   const r = {};
   PLAN_HEADERS.forEach(k => { const v = base ? base[k] : ''; r[k] = v === undefined || v === null || v instanceof Date ? '' : v; });
-  const rs = x.work.map(z => z.reps + (z.timed ? ' s' : '')), kgs = x.work.map(z => z.kg).filter(k => k !== '');
-  return Object.assign(r, { cwiczenie: x.name, serie: x.work.length, powt: rs.every(v => v === rs[0]) ? rs[0] : rs.join(','),
+  const rs = x.work.map(z => (z.layout || z.reps) + (z.timed ? ' s' : '')), kgs = x.work.map(z => z.kg).filter(k => k !== '');
+  return Object.assign(r, { cwiczenie: x.name, serie: x.work.length, powt: x.work[0].layout || rs.every(v => v === rs[0]) ? rs[0] : rs.join(','),   // kompleks: układ pierwszej serii, bo lista układów nie jest kompleksem
     kg: kgs.length ? Math.max(...kgs) : x.work.some(z => z.bw) ? 'BW' : '', procent: '', rpe_max: '', grupa: x.grp,
     uwagi: x.note === null ? r.uwagi : x.note, obwod: x.ob, sekcja: x.sek || '', tryb: x.emom === null || x.emom === undefined ? r.tryb : x.emom ? 'EMOM' : '', ciecie: '', serie_min: '', dod_serie: '', drop: '', pominieta: '',
     tempo: x.tmp ? x.tmp.t : r.tempo }, f);
@@ -236,6 +238,7 @@ function trSerieRows_(rows, list, all, simple) {
     let typ = e.typ; if (/^D/.test(x.set) && !/DROP/.test(typ)) typ = typ ? 'DROP+' + typ : 'DROP';
     const s = { order: x.nr, name: name, set: x.set, kg: kg.kg, reps: reps.reps, timed: reps.timed, rpe: e.rpe, typ: typ, note: ledBlank_(x.uwagi) ? null : String(x.uwagi).trim().slice(0, LED_NOTE_MAX) };
     if (sd) s.sides = sd;
+    if (reps.layout || cxParse_(pr)) s.layout = reps.layout || '';                 // kompleks: układ „(5+5)”; sama liczba czyści dawny
     sets.push(s);
     (out[x.nr] = out[x.nr] || { n: name, s: [] }).s.push(ledSetTxt_(s));
   }
@@ -304,7 +307,8 @@ function ledLogWrite_(clientId, week, day, date, sets, when) {
   if (!sets.length) return;
   const sh = sheet_('Log', LOG_HEADERS), n = sh.getLastRow();
   const at = {}; if (n > 1) sh.getRange(2, 1, n - 1, 1).getValues().forEach((r, i) => { at[String(r[0])] = i + 2; });
-  const add = [], now = when || new Date(), sc = LOG_HEADERS.indexOf('strony') + 1, side = [];
+  const add = [], now = when || new Date(), side = [];
+  const put = (row, s) => [['strony', s.sides], ['uklad', s.layout]].forEach(([k, v]) => { if (v !== undefined) side.push([row, LOG_HEADERS.indexOf(k) + 1, v]); });
   sets.forEach(s => {
     const id = [clientId, week, day, s.order, s.set].join('|');
     const head = [id, now, clientId, week, day, date, s.order, s.name, s.set, s.kg, s.reps, s.rpe];
@@ -314,11 +318,11 @@ function ledLogWrite_(clientId, week, day, date, sets, when) {
       sh.getRange(i, 14).setValue(plain_('TAK'));
       sh.getRange(i, 17).setValue(plain_(s.typ || ''));
       if (s.note !== null && s.note !== undefined) sh.getRange(i, 16).setValue(plain_(s.note));
-      if (s.sides !== undefined) side.push([i, s.sides]);
-    } else { if (s.sides !== undefined) side.push([n + 1 + add.length, s.sides]); add.push(head.concat(['', 'TAK', '', s.note || '', s.typ || '']).concat(logV2_({}))); }
+      put(i, s);
+    } else { put(n + 1 + add.length, s); add.push(head.concat(['', 'TAK', '', s.note || '', s.typ || '']).concat(logV2_({}))); }
   });
   if (add.length) sh.getRange(n + 1, 1, add.length, add[0].length).setValues(plainRows_(add));
-  side.forEach(([row, v]) => sh.getRange(row, sc).setNumberFormat('@').setValue(plain_(v)));   // strony L/P („L10 P8”) na końcu wiersza
+  side.forEach(([row, col, v]) => sh.getRange(row, col).setNumberFormat('@').setValue(plain_(v)));   // strony L/P („L10 P8”) i układ kompleksu („(5+5)”) na końcu wiersza
 }
 /** Ćwiczenia z seriami w jednostce prowadzonej (Plan: cała jednostka od nowa, Log: serie). */
 function ledWrite_(c, plan, u, list) {
@@ -536,7 +540,7 @@ function dopisz_(plan, done, logged, logs, closed, clientId, e, ix, simple, sug)
       upd.push({ x: hit, row: row });
       if (pos) place.push({ s: seq.find(z => z.x === hit), pos: pos, name: x.name, move: true });
     } else place.push({ s: { row: row, nr: nr, live: true }, pos: pos, name: x.name, sek: x.sek });
-    x.S.forEach(z => sets.push({ order: nr, name: x.name, set: z.set, kg: z.kg, reps: z.reps, rpe: z.rpe, typ: z.typ }));
+    x.S.forEach(z => sets.push({ order: nr, name: x.name, set: z.set, kg: z.kg, reps: z.reps, rpe: z.rpe, typ: z.typ, ...(z.layout ? { layout: z.layout } : {}) }));
   }
   const fresh = place.filter(p => !p.move);
   if (cur.length - del.length + fresh.length > TR_UNIT_MAX) return { error: 'Najwyżej ' + TR_UNIT_MAX + ' ćwiczeń w jednostce.' };

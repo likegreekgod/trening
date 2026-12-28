@@ -5789,6 +5789,59 @@ test('Stoper: ▶ przy serii „45 s”, przygotowanie, odliczanie, dalej na plu
   await ctx.close();
 });
 
+// --- 28.12: kompleks w nawiasie ---
+test('Kompleks: „(1+1)” zamiast sumy, okienko − / + z rundami, zapis sumy i układu, stara suma, kolejne serie, Historia, superseria na pełnym ekranie (PROSTY i PRO)', async () => {
+  for (const simple of [true, false]) {
+    const R = (o, name, reps, kg, x) => Object.assign({ week: 2, day: 'T1', title: 'Boje', date: '2026-10-13', order: o, name, prio: 'B', sets: 3, reps, pct: null, kg, rpe: 8, note: '', extra: 2, drop: 1, block: 'B1', group: '', swaps: [], infos: [] }, x || {});
+    const lg = (w, nr, s, name, powt, x) => Object.assign({ id: 'r|' + w + '|T1|' + nr + '|' + s, tydzien: w, jednostka: 'T1', data: w === 1 ? '2026-10-06' : '2026-10-13', nr_cw: nr, cwiczenie: name, seria: s, kg: 60, powt, rpe: 8, wykonane: 'TAK', typ: '', uwagi: '' }, x || {});
+    const A = 'Clean + Power Jerk', T = 'Clean Pull + Hang Clean + Jerk';
+    const D = Object.assign({}, DATA, { cfg: Object.assign({}, DATA.cfg, { simple }), sessions: [], logs: [lg(1, 1, 1, A, 10, { uklad: '(5+5)' }), lg(2, 1, 1, A, 10)],
+      plan: [R(1, A, '1+1', 60, { week: 1, date: '2026-10-06' }), R(1, A, '1+1', 60), R(2, T, '(1+1+1)x3', 40, { group: 'I' }), R(3, 'Przysiad', '5', 80), R(4, 'Zarzut + Wiosłowanie', '2+3', 50, { circuit: 'A' }), R(5, 'Plank', '30 s', 'BW', { circuit: 'A' })] });
+    const calls = []; const { ctx, p } = await page(calls, false, { data: D });
+    await p.goto(base + '?k=kabc#w2'); await p.waitForSelector('.card[data-card="2"]');
+    const s = (o, n) => `.set[data-o="${o}"][data-s="${n}"]`, cx = (o, n) => p.textContent(s(o, n) + ' .cx');
+    const open = o => p.evaluate(x => setFold(x, false, false), o); await open(1); await open(2);
+    assert.match(await p.textContent('.card[data-card="2"]'), /\(1\+1\+1\)×3/);
+    assert.equal(await p.$(s(3, 1) + ' .cx'), null, 'zwykłe ćwiczenie: pole jak dotąd');
+    assert.match(await p.textContent('.card[data-card="1"] .last'), /\(5\+5\)/);
+    // propozycja z planu szara; ✓ zapisuje sumę i układ
+    assert.equal(await cx(2, 1), '(1+1+1)×3'); assert.ok(await p.$(s(2, 1) + ' .cx.ph'));
+    // okienko: 1 → 2 w pierwszej części, rundy 3 → 2, wiersz zmienia się na żywo, nic się jeszcze nie zapisuje
+    await p.click(s(2, 1) + ' .cx');
+    assert.deepEqual(await p.$$eval('.cxe .cxr > span', x => x.map(y => y.firstChild.textContent)), ['Clean Pull', 'Hang Clean', 'Jerk', 'Rundy w serii']);
+    await p.click('.cxe [data-cxk="0"][data-d="1"]'); await p.click('.cxe [data-cxk="n"][data-d="-1"]');
+    assert.equal(await cx(2, 1), '(2+1+1)×2'); assert.match(await p.textContent('.cxs'), /= 8 powtórzeń/);
+    assert.ok(await p.evaluate(() => [...document.querySelectorAll('.set .cx')].every(b => b.scrollWidth <= b.clientWidth + 1)), 'układ mieści się w kolumnie');
+    await p.click('.cxs .btn'); assert.equal(await p.$('.cxe'), null);
+    assert.equal(calls.filter(c => c.fn === 'logSet').length, 0);
+    assert.equal(await cx(2, 2), '(2+1+1)×2', 'następna seria przejmuje układ');
+    await p.evaluate(q => document.querySelector(q)._save('ok'), s(2, 1));
+    let a = (await callsOf(calls, 'logSet'))[0]; assert.deepEqual([a.set, a.reps, a.layout, a.kg], [1, 8, '(2+1+1)×2', 40]);
+    // zapisana seria ze starą sumą: liczba zostaje, okienko proponuje podział po równo, „Gotowe” zapisuje układ raz
+    assert.equal(await cx(1, 1), '10');
+    await p.click(s(1, 1) + ' .cx'); assert.match(await p.textContent('.cxs'), /\(5\+5\) = 10/); await p.click('.cxs .btn');
+    a = (await callsOf(calls, 'logSet', 2))[1]; assert.deepEqual([a.order, a.set, a.reps, a.layout, a.rpe], [1, 1, 10, '(5+5)', 8]);
+    // zapisana: kilka dotknięć = jeden zapis
+    await p.click(s(1, 1) + ' .cx'); for (let i = 0; i < 3; i++) await p.click('.cxe [data-cxk="1"][data-d="-1"]'); await p.click('.cxs .btn');
+    await callsOf(calls, 'logSet', 3); await p.waitForTimeout(900);
+    const all = await callsOf(calls, 'logSet', 3); assert.equal(all.length, 3); assert.deepEqual([all[2].reps, all[2].layout], [7, '(5+2)']);
+    // zera we wszystkich częściach nie da się ustawić
+    await p.click(s(2, 3) + ' .cx'); for (const k of ['0', '1', '2']) for (let i = 0; i < 3; i++) await p.evaluate(q => { const b = document.querySelector(q); if (!b.disabled) b.click(); }, `.cxe [data-cxk="${k}"][data-d="-1"]`);
+    assert.equal(await cx(2, 3), '(0+0+1)×2'); await p.click('.cxs .btn');
+    // „+ seria” bierze układ ostatniej serii
+    const ex = await p.$('[data-extra="2"]:not([disabled])'); if (ex) { await ex.click(); assert.equal(await cx(2, 4), '(0+0+1)×2'); }
+    // Historia
+    await p.click('.card[data-card="1"] .last'); assert.match(await p.textContent('#sheet'), /60 × \(5\+5\)/); await p.click('#sheet [data-close]');
+    // superseria na pełnym ekranie: kroki każdej części
+    await p.click('.gs-go'); await p.waitForSelector('#emfs [data-gfv="cx0"]');
+    await p.click('#emfs [data-gfv="cx1"][data-d="1"]'); await p.click('#emfs [data-gfv="cxn"][data-d="1"]');
+    await p.click('#emfs [data-emrate="S"], #emfs [data-emrate="y"]');
+    const g = (await callsOf(calls, 'logSet', 4))[3]; assert.deepEqual([g.order, g.reps, g.layout], [4, 12, '(2+4)×2']);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
+
 // --- 1.12: strony L/P przy „/str” ---
 test('Strony L/P: „10/str” = dwa pola w serii, ✓ pusty wpisuje plan na obie strony, powt = słabsza strona, Log.strony; tonaż L + P (PROSTY i PRO)', async () => {
   for (const simple of [true, false]) {
