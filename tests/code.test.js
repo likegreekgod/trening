@@ -2236,6 +2236,28 @@ test('NL_prob: spalona dwójka w R nie zmienia NL_R, NL_prob_R +2 (też bez wpis
   assert.equal(O.indexOf('NL_prob_R'), O.indexOf('sygnaly') + 1);                 // nowe kolumny na końcu
 });
 
+test('kompleks bojów: osobna grupa w Podsumowanie_OLY i w Blokach, sumy i sygnały razem (28.12)', () => {
+  assert.deepEqual([['', 'Clean + Power Jerk'], ['', 'Clean + Front Squat'], ['', 'Snatch Pull + Snatch'], ['', 'Romanian Deadlift + Clean'], ['P', 'A + B'], ['', 'Clean & Jerk'], ['', 'Zarzut i podrzut'],
+    ['', 'Snatch (pauza + zwis)'], ['I', 'Clean + Front Squat'], ['PS', 'Front Squat + Jerk'], ['', 'Front Squat + Back Squat']].map(x => C.cxLift_(...x)),
+  [true, true, true, true, true, false, false, false, false, false, false]);
+  const a = OLYW('ola', 1, 'Clean', '', 0.9, 90, [{}, {}]);                                          // 4 powt. na 90%
+  const b = OLYW('ola', 2, 'Clean + Front Squat', '', 0.95, 95, [{ powt: 5 }, { powt: 5 }, { typ: 'FAIL' }]);   // 10 powt. na 95%
+  const c = OLYW('ola', 3, 'Snatch Pull + Snatch', '', 0.7, 60, [{}]);
+  const run = l => C.computeSummary_([a, b, c].map(x => x.plan), l, [], []), r = run(a.log.concat(b.log, c.log)), O = C.OLY_HEADERS, row = r.olyRows[0], v = h => row[O.indexOf(h)];
+  assert.equal(row.length, O.length);
+  assert.deepEqual(['NL_R', 'NL_P', 'NL_CR', 'NL_PS', 'NL_kompleksy', 'NL_razem'].map(v), ['', 4, '', '', 12, 16]);
+  assert.deepEqual(['int_P_%', 'int_kompleksy_%', 'NL>90', 'NL_kompleksy>90', 'NL_prob_P'].map(v), [90, 90.8, 4, 10, 4]);
+  assert.equal(v('max_P'), '90 kg · 90% (Clean)');
+  assert.equal(v('max_kompleks'), '95 kg · 95% (Clean + Front Squat)');
+  assert.equal(v('z61-70'), '', 'strefy bez kompleksów');
+  assert.equal(v('skut_≥85_%'), 80, 'skuteczność razem z kompleksami: 4 z 5');
+  assert.equal(r.rows[0][C.SUM_HEADERS.indexOf('tonaz_kg')], 4 * 90 + 10 * 95 + 2 * 60);
+  assert.deepEqual(['NL_kompleksy', 'max_kompleks'].map(h => run(a.log).olyRows[0][O.indexOf(h)]), ['', '']);
+  assert.equal(O.indexOf('NL_kompleksy'), O.indexOf('ost_P_100') + 1, 'nowe kolumny na końcu');
+  const bl = C.computeBlocks_([a, b, c].map(x => x.plan), a.log.concat(b.log, c.log), [], [], [], {});
+  assert.equal(bl[0][C.BLOK_HEADERS.indexOf('najlepsze_boje')], 'P 90 kg (Clean); kompleks 95 kg (Clean + Front Squat)');
+});
+
 test('ponad plan: 102,5 przy 100 kg = ponad plan; BW, rozgrzewka, drop set i zamiana pominięte; 🟠 przy ≥ 10% albo boju', () => {
   const P = (nr, name, kg, serie) => ({ klient: 'ola', tydzien: 1, jednostka: 'T1', data: d(1, 0), nr, cwiczenie: name, prio: 'A', serie, powt: '5', kg });
   const L = (nr, name, s, kg, x) => Object.assign({ klient: 'ola', tydzien: 1, jednostka: 'T1', data: d(1, 0), nr_cw: nr, cwiczenie: name, seria: s, kg, powt: 5, rpe: 8, wykonane: 'TAK', typ: '' }, x || {});

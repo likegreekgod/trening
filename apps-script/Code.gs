@@ -1357,6 +1357,8 @@ function go(e){e.preventDefault();var f=e.target,b=document.getElementById('b'),
  * Spadek e1RM: 🟠 ≤ −5%, 🔴 ≤ −8% albo ≤ −5% drugi tydzień z rzędu (jedno światło ≈ 3,3% e1RM, więc mniejsze spadki to szum oceny).
  * Ciężarowcy: grupy R rwanie, P podrzut/zarzut, CR ciąg rwaniowy, CP ciąg podrzutowy, PS przysiad, I inne
  * (kolumna Plan „grupa” albo rozpoznanie po nazwie). NL w strefach intensywności jak u Torokhtiya / Miedwiediewa,
+ * Kompleksy bojów „A + B” (cxLift_, 28.12.2026) mają własne kolumny i nie wchodzą do NL_R … NL_I, int_*, stref ani max_R / max_P:
+ * Clean w kompleksie to inny wysiłek niż sam Clean. NL_razem, spec_%, skuteczność, spalone, skok NL > 90%, K-value i taper liczą je dalej.
  * skuteczność ≥ 85%, spalone < 85%, prędkość VBT w strefie 80–90%. e1RM nie jest liczone dla R i P.
  * fail_% w Podsumowaniu = serie spalone BEZ bojów (R, P); boje ocenia „spal_<85_%” w Podsumowanie_OLY.
  * Klienci, kolumna I „masters” = TAK → ostrzejsze progi (skok obciążenia ACWR > 1,2 zamiast 1,3; spalone < 85%: 7/15%).
@@ -1373,7 +1375,7 @@ const SUM_HEADERS = ['klient', 'tydzien_od', 'tyg_planu', 'jednostki', 'wykonani
 const OLY_HEADERS = ['klient', 'tydzien_od', 'masters', 'NL_R', 'NL_P', 'NL_CR', 'NL_CP', 'NL_PS', 'NL_I', 'NL_razem', 'spec_%',
   'int_R_%', 'int_P_%', 'int_CR_%', 'int_CP_%', 'int_PS_%', 'z≤60', 'z61-70', 'z71-80', 'z81-90', 'z91-100', 'z>100', 'z>80_%', 'NL>90',
   'max_R', 'max_P', 'skut_≥85_%', 'spal_<85_%', 'VBT_80-90_zm_ms', 'sygnaly', 'NL_prob_R', 'NL_prob_P', 'K_value',
-  'dni_do_startu', 'ost_R_100', 'ost_P_100'];
+  'dni_do_startu', 'ost_R_100', 'ost_P_100', 'NL_kompleksy', 'int_kompleksy_%', 'NL_kompleksy>90', 'max_kompleks'];
 /** Zapas na błąd zaokrąglenia przy %1RM: 90 kg przy planie 90% ze 100 kg daje rel 0,8999999… albo 0,9000000…1 (25.11.2026). */
 const REL_EPS = 1e-9;
 /** Ciężar ponad plan: seria liczy się, gdy kg wykonane > kg z planu + PONAD_PLAN_KG; 🟠 przy ≥ PONAD_PLAN_PCT % serii
@@ -1712,6 +1714,13 @@ function groupOf_(g, name) {
   if (/przysiad|squat/.test(n)) return 'PS';
   return 'I';
 }
+/** Czysta: kompleks „A + B” z bojem albo ciągiem w środku (28.12.2026) = osobna grupa w Podsumowanie_OLY i w najlepszych bojach Bloków.
+ *  „Clean & Jerk” (bez plusa) to cały podrzut, nie kompleks; grupa I albo PS wpisana w planie wygrywa (kompleks pomocniczy, przysiady). */
+function cxLift_(g, name) {
+  const p = String(name || '').replace(/\([^)]*\)/g, ' ').split(/\s\+\s/).map(x => x.trim()).filter(Boolean), G = String(g || '').trim().toUpperCase();
+  const lift = x => ['R', 'P', 'CR', 'CP'].indexOf(x) >= 0;
+  return p.length > 1 && G !== 'I' && G !== 'PS' && (lift(G) || p.some(x => lift(groupOf_('', x))));
+}
 /** Strefa %1RM: ≤60, 61–70, 71–80, 81–90, 91–100, >100. Granica należy do niższej strefy, z zapasem REL_EPS na zaokrąglenie. */
 const zoneIx_ = rel => { const L = [0.6, 0.7, 0.8, 0.9, 1]; for (let i = 0; i < L.length; i++) if (rel <= L[i] + REL_EPS) return i; return 5; };
 const avg_ = a => a.length ? a.reduce((s2, v) => s2 + v, 0) / a.length : NaN;
@@ -1829,7 +1838,7 @@ function computeSummary_(plan, log, ses, klienci, opts) {
     ton: 0, nl: 0, intSum: 0, fail: 0, addDrop: 0, e1: {}, rpeDiff: [], feel: [], pain: NaN, srpe: 0, srpeN: 0, ex: {},
     strWork: 0, strFail: 0, olyAny: false, optPlan: 0, optDone: {}, ppN: 0, ppOver: 0, ppLift: false, ppMax: 0, ppName: '',
     o: { nl: g0(), int: g0(), intN: g0(), zones: [0, 0, 0, 0, 0, 0], nl90: 0, nlTry: { R: 0, P: 0 }, kSum: 0, kN: 0, maxKg: { R: 0, P: 0 }, maxName: { R: '', P: '' }, maxRel: { R: 0, P: 0 },
-         hiSets: 0, hiMade: 0, loSets: 0, loMiss: 0 } });
+         hiSets: 0, hiMade: 0, loSets: 0, loMiss: 0, cx: { nl: 0, int: 0, intN: 0, nl90: 0, kg: 0, rel: 0, name: '' } } });
 
   plan.forEach(r => {
     const c = String(r.klient).toLowerCase(), u = key(c, r.tydzien, r.jednostka);
@@ -1881,17 +1890,19 @@ function computeSummary_(plan, log, ses, klienci, opts) {
     const rel = pct > 0 && pkg > 0 && kg > 0 ? kg / (pkg / pct) : NaN;       // %1RM rzeczywisty z 1RM zakodowanego w planie
     if (rel > 0 && reps > 0 && !fail) { a.nl += reps; a.intSum += reps * rel; x.nl += reps; x.intSum += reps * rel; }
     // ciężarowcy: NL (zaliczone), strefy, skuteczność, VBT
-    if (lift || grp === 'CR' || grp === 'CP') a.olyAny = true;
+    const cx = cxLift_(pr.grupa, name), X = o.cx;                            // kompleks bojów: osobne kolumny
+    if (lift || cx || grp === 'CR' || grp === 'CP') a.olyAny = true;
     if (!fail && reps > 0) {
-      o.nl[grp] += reps;
+      if (cx) X.nl += reps; else o.nl[grp] += reps;
       if (rel > 0) {
-        o.int[grp] += reps * rel; o.intN[grp] += reps;
-        if (grp !== 'I') { o.zones[zoneIx_(rel)] += reps; if (rel >= 0.9 - REL_EPS) o.nl90 += reps; }
+        if (cx) { X.int += reps * rel; X.intN += reps; if (rel >= 0.9 - REL_EPS) X.nl90 += reps; }
+        else { o.int[grp] += reps * rel; o.intN[grp] += reps; }
+        if (!cx && grp !== 'I') { o.zones[zoneIx_(rel)] += reps; if (rel >= 0.9 - REL_EPS) o.nl90 += reps; }
         if (K_GROUPS.indexOf(grp) >= 0 && kg > 0 && rel >= K_REL_MIN - REL_EPS) { o.kSum += kg * reps; o.kN += reps; }
       }
     }
     // NL prób (R, P): zaliczone + spalone; spalona bez wpisanych powtórzeń liczy się powtórzeniami z planu
-    if (lift) o.nlTry[grp] += reps > 0 ? reps : fail ? repsOf_(pr.powt) : 0;
+    if (lift && !cx) o.nlTry[grp] += reps > 0 ? reps : fail ? repsOf_(pr.powt) : 0;
     // ciężar ponad plan: serie robocze (bez rozgrzewki i drop setów), liczbowe kg w planie, bez zamiany ćwiczenia
     if (/^\d+$/.test(s) && +s > 0 && !drop && !offPlan_(pr) && blank_(l.zamiana) && /^\s*\d+(?:[.,]\d+)?\s*$/.test(String(pr.kg === undefined || pr.kg === null ? '' : pr.kg)) && pkg > 0 && kg > 0) {
       a.ppN++;
@@ -1908,7 +1919,8 @@ function computeSummary_(plan, log, ses, klienci, opts) {
     if (lift && rel > 0) {
       if (rel >= 0.85 - REL_EPS) { o.hiSets++; if (!fail) o.hiMade++; } else { o.loSets++; if (fail) o.loMiss++; }
     }
-    if (lift && !fail && kg > 0) {
+    if (cx && !fail && kg > X.kg) { X.kg = kg; X.rel = rel > 0 ? rel : 0; X.name = name; }
+    if (lift && !cx && !fail && kg > 0) {
       if (kg > o.maxKg[grp]) { o.maxKg[grp] = kg; o.maxName[grp] = name; }
       if (rel > o.maxRel[grp]) o.maxRel[grp] = rel;
     }
@@ -1953,7 +1965,9 @@ function computeSummary_(plan, log, ses, klienci, opts) {
       const now = w === wkNow, dLeft = now && ST[c] ? daysBetween_(today, ST[c]) : NaN;
       return [o ? o.nlTry.R || '' : '', o ? o.nlTry.P || '' : '',
         o && o.kN && KM[c] ? r1_(100 * (o.kSum / o.kN) / KM[c]) : '',
-        dLeft >= 0 ? dLeft : '', last100('R', w), last100('P', w)];
+        dLeft >= 0 ? dLeft : '', last100('R', w), last100('P', w)].concat(!o || !o.cx.nl ? ['', '', '', ''] : [o.cx.nl,
+        o.cx.intN ? r1_(100 * o.cx.int / o.cx.intN) : '', o.cx.nl90 || '',
+        o.cx.kg ? o.cx.kg + ' kg' + (o.cx.rel ? ' · ' + Math.round(100 * o.cx.rel) + '%' : '') + ' (' + o.cx.name + ')' : '']);
     };
     let nowRow = false;
     weeks.forEach((a, i) => {
@@ -1999,8 +2013,8 @@ function computeSummary_(plan, log, ses, klienci, opts) {
         if (cur > 0 && pv.length) vd.push(cur - avg_(pv));
       });
       const vbtChg = avg_(vd);
-      const nl90prev = avg_(prev3.map(p => p.o.nl90));
-      const nl90jump = nl90prev > 0 && o.nl90 > 1.5 * nl90prev && o.nl90 - nl90prev >= 4;
+      const n90 = x => x.nl90 + x.cx.nl90, nl90prev = avg_(prev3.map(p => n90(p.o)));   // sygnał razem z kompleksami
+      const nl90jump = nl90prev > 0 && n90(o) > 1.5 * nl90prev && n90(o) - nl90prev >= 4;
       const OS = [];
       const lowFeel = a.feel.filter(f => f <= 2).length;
       const feelAvg = a.feel.length ? a.feel.reduce((s, v) => s + v, 0) / a.feel.length : NaN;
@@ -2010,7 +2024,7 @@ function computeSummary_(plan, log, ses, klienci, opts) {
         if (missPct > T.mR) OS.push('R', 'spalone < 85%: ' + r1_(missPct) + '%');
         else if (missPct > T.mO) OS.push('O', 'spalone < 85%: ' + r1_(missPct) + '%');
         if (vbtChg <= -0.05) OS.push('O', 'VBT 80–90% ' + r2_(vbtChg) + ' m/s');
-        if (nl90jump) OS.push('O', 'NL > 90% +' + Math.round(100 * (o.nl90 / nl90prev - 1)) + '%');
+        if (nl90jump) OS.push('O', 'NL > 90% +' + Math.round(100 * (n90(o) / nl90prev - 1)) + '%');
         for (let k = 0; k < OS.length; k += 2) (OS[k] === 'R' ? R : O).push(OS[k + 1]);
       }
       const ppPct = a.ppN ? 100 * a.ppOver / a.ppN : NaN;
@@ -2039,7 +2053,7 @@ function computeSummary_(plan, log, ses, klienci, opts) {
         a.optPlan ? Object.keys(a.optDone).length + '/' + a.optPlan : '', a.work ? a.near : '',
         a.ppN ? r1_(ppPct) : '', a.ppOver ? '+' + String(Math.round(a.ppMax * 100) / 100).replace('.', ',') + ' kg (' + a.ppName + ')' : '']);
       if (a.olyAny) {
-        const nlAll = GROUPS.reduce((s2, g) => s2 + o.nl[g], 0), spec = nlAll - o.nl.I, zAll = o.zones.reduce((s2, v) => s2 + v, 0);
+        const nlAll = GROUPS.reduce((s2, g) => s2 + o.nl[g], 0) + o.cx.nl, spec = nlAll - o.nl.I, zAll = o.zones.reduce((s2, v) => s2 + v, 0);
         const mx = g => o.maxKg[g] ? o.maxKg[g] + ' kg' + (o.maxRel[g] ? ' · ' + Math.round(100 * o.maxRel[g]) + '%' : '') + ' (' + o.maxName[g] + ')' : '';
         const sig = a.w === wkNow ? taper.slice() : []; for (let k = 0; k < OS.length; k += 2) sig.push(OS[k + 1]);
         if (a.w === wkNow) nowRow = true;
@@ -2061,7 +2075,7 @@ function computeSummary_(plan, log, ses, klienci, opts) {
     if (TS[c] && !nowRow) {
       const row = OLY_HEADERS.map(() => '');
       row[0] = c; row[1] = wkNow; row[2] = M[c] ? 'TAK' : ''; row[OLY_HEADERS.indexOf('sygnaly')] = taper.join('; ');
-      olyTail(wkNow, null).forEach((v, k) => { row[OLY_HEADERS.length - 6 + k] = v; });
+      olyTail(wkNow, null).forEach((v, k) => { row[OLY_HEADERS.indexOf('NL_prob_R') + k] = v; });
       olyRows.push(row);
     }
   });
@@ -2088,7 +2102,7 @@ function computeBlocks_(plan, log, ses, dys, sumRows, opts) {
     const u = key(c, r.tydzien, r.jednostka), b = blockOf(r);
     P[key(c, r.tydzien, r.jednostka, r.nr)] = r;
     const x = X[c + '|' + b] || (X[c + '|' + b] = { c, b, units: {}, weeks: [], planned: 0, donePlanned: 0, ton: 0,
-      e1: {}, best: { R: [0, ''], P: [0, ''] }, rpe: [], feel: [], pain: NaN, dates: [] });
+      e1: {}, best: { R: [0, ''], P: [0, ''], K: [0, ''] }, rpe: [], feel: [], pain: NaN, dates: [] });
     U[u] = x;
     if (own_(r)) { OWN[u] = 1; return; }                                    // własny: objętość tak, jednostki i wykonanie nie
     if (offPlan_(r)) return;                                                // dodane / usunięte przez klienta: poza planem trenera
@@ -2105,7 +2119,8 @@ function computeBlocks_(plan, log, ses, dys, sumRows, opts) {
     if (warmEx_(pr)) return;                                                 // sekcja Rozgrzewka: bez tonażu i e1RM
     if (kg > 0 && reps > 0) x.ton += kg * tonReps_(l, pr.powt);
     const name = String(l.cwiczenie), grp = groupOf_(pr.grupa, name);
-    if ((grp === 'R' || grp === 'P') && !fail && kg > x.best[grp][0]) x.best[grp] = [kg, name];
+    const bg = cxLift_(pr.grupa, name) ? 'K' : grp;                          // K = kompleks bojów, osobno od R i P
+    if (x.best[bg] && !fail && kg > x.best[bg][0]) x.best[bg] = [kg, name];
     if (grp !== 'R' && grp !== 'P' && String(pr.prio) === 'A' && !fail && rpe >= 5 && kg > 0 && reps > 0) {
       const e = e1rm_(kg, reps, rpe), w = n_(l.tydzien), m = x.e1[name] || (x.e1[name] = {});
       m[w] = Math.max(m[w] || 0, e);
@@ -2131,7 +2146,7 @@ function computeBlocks_(plan, log, ses, dys, sumRows, opts) {
       const a = x.e1[n][ws[0]], b = x.e1[n][ws[ws.length - 1]];
       return n + ' ' + Math.round(a) + '→' + Math.round(b) + ' (' + (b >= a ? '+' : '') + pl(100 * (b / a - 1)) + '%)';
     }).filter(Boolean).join('; ');
-    const best = ['R', 'P'].filter(g => x.best[g][0]).map(g => g + ' ' + x.best[g][0] + ' kg (' + x.best[g][1] + ')').join('; ');
+    const best = ['R', 'P', 'K'].filter(g => x.best[g][0]).map(g => (g === 'K' ? 'kompleks' : g) + ' ' + x.best[g][0] + ' kg (' + x.best[g][1] + ')').join('; ');
     const inRange = t => od && dd && t >= od && t <= dd;
     const verd = {};
     (dys || []).forEach(r => {
