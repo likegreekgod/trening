@@ -76,6 +76,13 @@
   L.sidesTxt = (l, p) => { const a = sideNum(l), b = sideNum(p); return isNaN(a) || isNaN(b) ? '' : 'L' + String(a).replace('.', ',') + ' P' + String(b).replace('.', ','); };
   /** widok „L10 / P8” albo '' */
   L.sidesShow = v => { const s = L.sidesOf(v); return s ? 'L' + String(s.l).replace('.', ',') + ' / P' + String(s.p).replace('.', ',') : ''; };
+  /** równe strony → jedna liczba „10”; różne albo bez stron → '' */
+  const sideEq = l => { const s = L.sidesOf(l && l.strony); return s && s.l === s.p ? String(s.l).replace('.', ',') : ''; };
+  /** wiersze planu „/str” → funkcja: czy powt tej serii jest na stronę (Log.strony albo plan tamtej jednostki; ta sama reguła co L.tonReps) */
+  const sideRows = plan => { const K = {}; (plan || []).forEach(r => { if (L.perSide(r.reps)) K[r.week + '|' + r.day + '|' + r.order] = true; });
+    return l => !!L.sidesOf(l.strony) || !!K[l.tydzien + '|' + l.jednostka + '|' + l.nr_cw]; };
+  /** pola najlepszej serii do „Ostatnio” i Historii: rt = gotowy zapis („(5+5)” albo „L10/P8” przy różnych stronach), side = powt na stronę */
+  const topReps = (l, side) => { const rt = L.cxOf(l) || (L.sidesOf(l.strony) && !sideEq(l) ? L.setReps(l) : ''); return { ...(rt ? { rt } : {}), ...(side(l) ? { side: true } : {}) }; };
   /** powtórzenia do tonażu: strony z Logu = L + P; plan „/str” bez stron (stare wpisy) = 2 × powt; inaczej powt (= tonReps_ w Code.gs) */
   // seria nieudana (FAIL) = 0: ✖ poza tonażem (15.12.2026, = tonReps_ w Code.gs)
   L.tonReps = (l, planReps) => { if (/FAIL/.test(String(l && l.typ || ''))) return 0; const s = L.sidesOf(l && l.strony); if (s) return s.l + s.p;
@@ -655,7 +662,7 @@
    * „Ostatnio”: najcięższa zaliczona seria robocza z ostatniej INNEJ jednostki z tym ćwiczeniem (po nazwie, bez wielkości liter).
    * logs = wpisy Logu z serwera (cwiczenie, tydzien, jednostka, seria, kg, powt, rpe, typ, wykonane, zapisano).
    */
-  L.lastTop = (logs, name, week, day) => {
+  L.lastTop = (logs, name, week, day, plan) => {
     const nm = L.exKey(name), by = {};
     logs.forEach(l => {
       if (L.exKey(l.cwiczenie) !== nm || l.wykonane !== 'TAK') return;
@@ -669,7 +676,7 @@
     if (!last) return null;
     const kgOf = l => parseFloat(String(l.kg).replace(',', '.'));
     const top = last.rows.slice().sort((a, b) => (kgOf(b) || 0) - (kgOf(a) || 0) || (+b.powt || 0) - (+a.powt || 0))[0];
-    return { kg: isNaN(kgOf(top)) ? String(top.kg) : kgOf(top), reps: top.powt, ...(L.cxOf(top) ? { rt: L.cxOf(top) } : {}), rpe: top.rpe, ocena: String(top.ocena || '').toUpperCase() };
+    return { kg: isNaN(kgOf(top)) ? String(top.kg) : kgOf(top), reps: top.powt, ...topReps(top, sideRows(plan)), rpe: top.rpe, ocena: String(top.ocena || '').toUpperCase() };
   };
 
   /* ---------- przerwa i talerze ---------- */
@@ -1514,10 +1521,11 @@
    * historia ćwiczenia do okna „Historia”: ostatnie n INNYCH jednostek z tym ćwiczeniem (po nazwie wykonanej, bez wielkości liter),
    * od najnowszej (kolejność jak w lastTop: po czasie zapisu, więc pierwsza pozycja = „Ostatnio”).
    * Każda: { week, day, date, top (najcięższa zaliczona seria, jak lastTop), runs: [{kg, reps: [..]}] – kolejne serie z tym samym
-   * ciężarem zebrane razem; nieudana seria ma reps „✕” }. Bez rozgrzewki. dates: {tydzień|jednostka → faktyczny dzień}.
+   * ciężarem zebrane razem; nieudana seria ma reps „✕”, równe strony jedną liczbę „10”, różne „L10/P8” }. Bez rozgrzewki.
+   * dates: {tydzień|jednostka → faktyczny dzień}; plan: wiersze planu, z nich top.side (seria na stronę) także dla wpisów sprzed Log.strony.
    */
-  L.exHistory = (logs, name, week, day, n = 5, dates = {}) => {
-    const nm = L.exKey(name), by = {};
+  L.exHistory = (logs, name, week, day, n = 5, dates = {}, plan = []) => {
+    const nm = L.exKey(name), by = {}, side = sideRows(plan);
     (logs || []).forEach(l => {
       if (L.exKey(l.cwiczenie) !== nm || l.wykonane !== 'TAK' || /^R/i.test(String(l.seria))) return;
       if (String(l.tydzien) === String(week) && String(l.jednostka) === String(day)) return;
@@ -1531,10 +1539,10 @@
       const rows = u.rows.slice().sort((a, b) => ord(a.seria) - ord(b.seria)), ok = rows.filter(l => !/FAIL/.test(l.typ || ''));
       const t = ok.slice().sort((a, b) => (nf(b.kg) || 0) - (nf(a.kg) || 0) || (nf(b.powt) || 0) - (nf(a.powt) || 0))[0];
       const runs = [];
-      rows.forEach(l => { const kg = kgOf(l), last = runs[runs.length - 1], r = /FAIL/.test(l.typ || '') ? '✕' : L.setReps(l);
+      rows.forEach(l => { const kg = kgOf(l), last = runs[runs.length - 1], r = /FAIL/.test(l.typ || '') ? '✕' : sideEq(l) || L.setReps(l);
         if (last && last.kg === kg) last.reps.push(r); else runs.push({ kg, reps: [r] }); });
       return { week: u.week, day: u.day, date: u.date, runs,
-        top: t ? { kg: kgOf(t), reps: t.powt, ...(L.cxOf(t) ? { rt: L.cxOf(t) } : {}), rpe: t.rpe, ocena: String(t.ocena || '').toUpperCase() } : null };
+        top: t ? { kg: kgOf(t), reps: t.powt, ...topReps(t, side), rpe: t.rpe, ocena: String(t.ocena || '').toUpperCase() } : null };
     });
   };
   /**
@@ -1548,14 +1556,14 @@
   L.histBars = (hist, unit) => {
     const h = (hist || []).filter(u => u.top), kgOf = u => typeof u.top.kg === 'number' && u.top.kg > 0 ? u.top.kg : 0;
     if (!unit && h.some(kgOf)) return null;
-    let pts = h.map(u => Object.assign({ date: u.date, day: u.day, v: nf(u.top.reps), q: L.lightOf(u.top.rpe) }, kgOf(u) ? { kg: kgOf(u) } : {})).filter(p => p.v > 0).reverse();
+    let pts = h.map(u => Object.assign({ date: u.date, day: u.day, v: nf(u.top.reps), q: L.lightOf(u.top.rpe) }, u.top.side ? { side: true } : {}, kgOf(u) ? { kg: kgOf(u) } : {})).filter(p => p.v > 0).reverse();
     if (pts.length < 2) return null;
-    const eq = f => pts.every(p => f(p) === f(pts[0])), sameV = eq(p => p.v), sameKg = eq(p => p.kg), reps = pts[0].v;
+    const eq = f => pts.every(p => f(p) === f(pts[0])), sameV = eq(p => p.v), sameKg = eq(p => p.kg), sameSide = eq(p => !!p.side), reps = pts[0].v;
     if (sameV && !sameKg && pts.every(p => p.kg)) {
       pts = pts.map(p => ({ date: p.date, day: p.day, v: p.kg, q: p.q }));
       return { pts, same: false, max: Math.max(...pts.map(p => p.v)), by: 'kg', reps };
     }
-    return Object.assign({ pts, same: sameV && sameKg, max: Math.max(...pts.map(p => p.v)) }, sameKg && pts[0].kg ? { kg: pts[0].kg } : {});
+    return Object.assign({ pts, same: sameV && sameKg && sameSide, max: Math.max(...pts.map(p => p.v)) }, sameSide && pts[0].side ? { side: true } : {}, sameKg && pts[0].kg ? { kg: pts[0].kg } : {});
   };
   /* ---------- postęp: siła, objętość, obciążenie (cała historia z Logu) ---------- */
   const mondayOf = d => L.addDays(d, -((new Date(utc(d)).getUTCDay() + 6) % 7));
