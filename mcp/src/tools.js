@@ -284,11 +284,11 @@ export const TOOLS = [
       okno: { type: 'boolean', description: 'true = okno tygodnia: dowolny dzień tygodnia z data (klient wybiera)' } }, required: ['id', 'tydzien', 'jednostka', 'data'], additionalProperties: false },
     annotations: RW },
   { name: 'zmien_plan', title: 'Zmień plan jednostki',
-    description: 'Zmienia ćwiczenia w niezrobionej jednostce (jak „Edytuj” w zakładce Plan panelu): ćwiczenie (inna nazwa), serie, powt., kg, % maksa, RPE max, tempo, sufit (podpowiedź ciężaru: „plan” = bez dokładania, liczba = plan + n kg), latwiej (łatwiejsza wersja na „Za trudno?”), uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu), obwod (superseria); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. '
-      + 'W jednostce zrobionej albo w trakcie i we własnym treningu klienta (W…) można zmienić tylko obwod, emom i uwagi. Wyjątek: w_trakcie: true = jednostka zaczęta, ale jeszcze nie zakończona (trener zmienia plan w czasie treningu, np. kg albo mniej serii); serii nie mniej niż zapisanych (zbędne najpierw usuń „zapisz_serie” z usun). Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
+    description: 'Zmienia ćwiczenia w jednostce (jak „Edytuj” w zakładce Plan panelu): ćwiczenie (inna nazwa), serie, powt., kg, % maksa, RPE max, tempo, sufit (podpowiedź ciężaru: „plan” = bez dokładania, liczba = plan + n kg), latwiej (łatwiejsza wersja na „Za trudno?”), uwagi, sekcja (Rozgrzewka / Główne / Korekcyjne; Rozgrzewka nie liczy się do tonażu), obwod (superseria); opcjonalnie notatka do całej jednostki i to samo w kolejnych tygodniach tej jednostki w bloku (kg i % o tę samą różnicę). Puste pole = bez zmian. '
+      + 'W jednostce zrobionej (też zamkniętej P…) albo w trakcie i we własnym treningu klienta (W…) można zmienić tylko cwiczenie, obwod, emom i uwagi. Nowe cwiczenie poprawia też nazwę w zapisanych seriach (kg, powtórzenia, RPE, filmy i komentarze zostają; serie z zamianą bez zmian): tak poprawiaj ćwiczenie zapisane pod złą nazwą. Wyjątek: w_trakcie: true = jednostka zaczęta, ale jeszcze nie zakończona (trener zmienia plan w czasie treningu, np. kg albo mniej serii); serii nie mniej niż zapisanych (zbędne najpierw usuń „zapisz_serie” z usun). Konwencje trenera: kg w dół do 2,5 kg, RPE max to sufit.',
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY,
       zmiany: { type: 'array', items: { type: 'object', properties: { nr: { type: 'integer' },
-        cwiczenie: { type: 'string', description: 'inne ćwiczenie pod tym numerem (nazwa jak w bazie; sprawdź „cwiczenia”); grupa i zamienniki z planu się czyszczą' }, serie: { type: 'integer' }, powt: { type: 'string' }, kg: { type: 'string', description: 'liczba albo BW / guma' },
+        cwiczenie: { type: 'string', description: 'inne ćwiczenie pod tym numerem (nazwa jak w bazie; sprawdź „cwiczenia”); grupa i zamienniki z planu się czyszczą, zapisane serie dostają nową nazwę; działa też w zrobionej jednostce' }, serie: { type: 'integer' }, powt: { type: 'string' }, kg: { type: 'string', description: 'liczba albo BW / guma' },
         procent: { type: 'number', description: '% maksa, np. 75' }, rpe_max: { type: 'number' }, uwagi: { type: 'string' },
         tempo: { type: 'string', description: TEMPO_D + '; pusty = bez tempa' },
         sufit: { type: 'string', description: SUFIT_D },
@@ -702,7 +702,11 @@ export async function run(name, a, api, o) {
       if (a.w_trakcie === true) e.started = true;
       if (!ex.length && e.unote === undefined) throw new Error('Nie ma czego zmienić: podaj „zmiany” albo „notatka_do_jednostki”.');
       const r = await api('trPlan', cid(a), e);
-      return nz({ zapisano: true, zmienionych_komorek: r.n, tygodnie: r.weeks, ostrzezenia: r.warn || [], nie_w_bazie: r.unknown || [] });
+      const ren = r.ren || [], skip = ren.filter(x => x.skipped);
+      return nz({ zapisano: true, zmienionych_komorek: r.n, tygodnie: r.weeks,
+        zmienione_cwiczenia: ren.map(x => ({ nr: x.order, bylo: x.from, jest: x.to, poprawione_serie: x.sets })),
+        uwaga: ren.some(x => x.sets) ? 'Historia, e1RM i rekordy liczą się już pod nową nazwą; podsumowania tygodnia i partii po najbliższym przeliczeniu.' : '',
+        ostrzezenia: skip.map(x => 'nr ' + x.order + ': serie z zamianą zostały bez zmian (' + x.skipped + '), bo mają nazwę wykonanego zamiennika').concat(r.warn || []), nie_w_bazie: r.unknown || [] });
     }
     case 'polacz': {
       const r = await api('trObwod', cid(a), { week: Number(need(a, 'tydzien')), day: s(need(a, 'jednostka')), nrs: [].concat(a.nr || []).map(Number), off: a.rozlacz === true });

@@ -297,6 +297,9 @@ async function page(calls, opt = {}) {
       else { st.kl = st.kl.filter(x => x !== k); out = { ok: true, result: { name: k.name, tabs: { Plan: 40, Log: 120, Klienci: 1 }, rows: 161, folder: 'kosz' } }; } }
     else if (b.fn === 'trMailProba') { await new Promise(res => setTimeout(res, 100)); out = { ok: true, result: { day: addDays(TODAY, 2), title: 'Trening A' } }; }
     else if (b.fn === 'trPlan') { await new Promise(res => setTimeout(res, 100)); const e = b.args[1];
+      if (e.ex[0] && e.ex[0].name) { const x = e.ex[0];                                                          // inne ćwiczenie w zrobionej jednostce (27.12)
+        if (x.name === 'Błąd') return r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'Nie ma takiego ćwiczenia w jednostce (nr 2).' }) });
+        st.ren = { week: e.week, day: e.day, order: x.order, to: x.name }; out = { ok: true, result: { n: 1, weeks: [e.week], rows: [], ren: [{ order: x.order, from: 'Wiosłowanie hantlą', to: x.name, sets: 3, skipped: 0 }], warn: [], unknown: [] } }; } else
       if (/błąd/.test(e.unote || '')) out = { ok: false, error: 'Ta jednostka jest już zrobiona (albo klient zaczął ją zapisywać) – zmiany tylko w niezrobionych.' };
       else out = { ok: true, result: { n: e.ex.reduce((a, o) => a + Object.keys(o).length - 1, 0) + (e.unote !== undefined ? 1 : 0), weeks: [e.week],
         rows: e.ex.map(o => ({ week: e.week, day: e.day, order: o.order, f: Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'order').map(([k, v]) => [k, /^\d+([.,]\d+)?$/.test(v) ? Number(v.replace(',', '.')) : v])) }))
@@ -311,6 +314,8 @@ async function page(calls, opt = {}) {
         out = { ok: true, result: { units: a.workouts.length, sets: a.workouts.reduce((x, w) => x + w.ex.reduce((y, e) => y + e.sets.length, 0), 0), prev: st.imp } }; }
       else { const n = st.imp ? st.imp.n : 0; st.imp = null; out = { ok: true, result: { units: n } }; } }
     else out = { ok: false, error: 'Nieznana funkcja: ' + b.fn };
+    if (b.fn === 'trKlient' && st.ren && out.ok) { const z = st.ren, d = out.result;
+      d.plan.forEach(q => { if (q.week === z.week && q.day === z.day && q.order === z.order) q.name = z.to; }); d.logs.forEach(l => { if (l.tydzien === z.week && l.jednostka === z.day && l.nr_cw === z.order) l.cwiczenie = z.to; }); }
     await r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }, body: JSON.stringify(out) });
   });
   await ctx.route('https://accounts.google.com/**', r => r.fulfill({ status: 200, headers: { 'Content-Type': 'text/javascript' }, body: GSI }));
@@ -2802,4 +2807,42 @@ test('panel, przegląd PR 3: wnioski pod wspólną nazwą, tonaż na początku t
     return [KE.items[0].mode, KE.items[0].name, keChanges()]; });
   assert.deepEqual(k, ['EMOM', 'EMOM Clean', 0]);
   assert.deepEqual(p.errors, []); await ctx.close();
+});
+
+test('panel: ✎ w oknie zrobionej jednostki zmienia ćwiczenie w planie i zapisanych seriach (komputer i telefon)', async () => {
+  for (const [vp, scheme, sfx] of [[null, 'light', 'komputer-jasny'], [{ width: 390, height: 844 }, 'dark', 'telefon-ciemny']]) {
+    const calls = [], { ctx, p } = await page(calls, { loggedIn: true, scheme, ...(vp ? { vp, touch: true } : {}) });
+    await p.goto(base + 'trener.html#kalendarz'); await p.waitForSelector('.ku');
+    await p.click('.ku:has-text("Ania"):has-text("Nogi")'); await p.waitForSelector('#kw .kwe');
+    assert.equal(await p.locator('#kw [data-kzopen]').count(), 2);
+    await p.click('#kw [data-kzopen="2"]'); await p.waitForSelector('#kz-q');
+    assert.match(await p.textContent('#kw [data-kz="2"]'), /teraz: Wiosłowanie hantlą/);
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'kz-q');
+    await p.fill('#kz-q', 'face'); await p.waitForSelector('#kz-res [data-kzpick="Face pull"]');
+    await shot(p, 'trener-zmien-cwiczenie-1-' + sfx + '.png');
+    await p.keyboard.press('Escape'); assert.equal(await p.$('#kz-q'), null); assert.ok(await p.$('#kw'), 'Esc zamyka najpierw pole');
+    // błąd serwera zostaje w polu
+    await p.click('#kw [data-kzopen="2"]'); await p.fill('#kz-q', 'Błąd'); await p.click('#kz-res [data-kzpick="Błąd"]'); await p.click('#kw [data-kzgo]');
+    await p.waitForSelector('#kw .kz .err'); assert.match(await p.textContent('#kw .kz .err'), /Nie ma takiego/);
+    await p.click('#kw [data-kzback]'); await p.fill('#kz-q', 'face'); await p.waitForSelector('#kz-res .on'); await p.keyboard.press('Enter');
+    await p.waitForSelector('#kw [data-kzgo]');
+    assert.match(await p.textContent('#kw [data-kz="2"]'), /Wiosłowanie hantlą → Face pull.*w 3 zapisanych seriach.*Kg, powtórzenia, RPE, filmy i komentarze zostają/s);
+    if (vp) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390));
+    assert.equal(await p.$('#kw [data-kznext]'), null, 'bez kolejnych niezrobionych tygodni nie pyta');
+    await shot(p, 'trener-zmien-cwiczenie-2-' + sfx + '.png');
+    await p.click('#kw [data-kzgo]'); await p.waitForFunction(() => /✓/.test((document.querySelector('#kw .kzok') || {}).textContent || ''));
+    const c = calls.filter(x => x.fn === 'trPlan').pop();
+    assert.deepEqual(c.args, ['ania', { week: 12, day: 'T1', next: false, ex: [{ order: 2, name: 'Face pull' }] }]);
+    assert.match(await p.textContent('#kw .kzok'), /Wiosłowanie hantlą → Face pull · poprawione serie: 3/);
+    assert.match(await p.textContent('#kw .kwe:has([data-kz="2"])'), /^Face pull/);
+    await shot(p, 'trener-zmien-cwiczenie-3-' + sfx + '.png');
+    // poprzedni tydzień: „Góra” zrobiona, ta sama jednostka w tyg. 12 jeszcze nie → pytanie o kolejne tygodnie
+    await p.keyboard.press('Escape'); await p.goto(base + 'trener.html#kalendarz/' + addDays(MON, -7)); await p.waitForSelector('.ku:has-text("Ania"):has-text("Góra")');
+    await p.click('.ku:has-text("Ania"):has-text("Góra")'); await p.click('#kw [data-kzopen="2"]'); await p.fill('#kz-q', 'face'); await p.waitForSelector('#kz-res .on'); await p.keyboard.press('Enter');
+    assert.match(await p.textContent('#kw .kz .pnx'), /T2 w tyg\. 12/); await p.check('#kw [data-kznext]');
+    await shot(p, 'trener-zmien-cwiczenie-4-' + sfx + '.png');
+    await p.click('#kw [data-kzgo]'); await p.waitForFunction(() => /✓/.test((document.querySelector('#kw .kzok') || {}).textContent || ''));
+    assert.equal(calls.filter(x => x.fn === 'trPlan').pop().args[1].next, true);
+    assert.deepEqual(p.errors, []); await ctx.close();
+  }
 });

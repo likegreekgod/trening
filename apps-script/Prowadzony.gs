@@ -359,7 +359,7 @@ function trProwadzonyStart(id, o) {
 /** Jednostka prowadzona do dopisania: z Planu, a bez wierszy (start bez ćwiczeń) z pamięci podręcznej; zamknięta = błąd. */
 function ledUnit_(c, plan, week, day) {
   if (!LED_DAY.test(day)) throw new Error('Jednostka prowadzona ma kod P1, P2… (z „prowadzony_start”). Serie w jednostce planu: „zapisz_serie”.');
-  if (readRows_('Sesje', SES_HEADERS, c.id).some(s => Number(s.tydzien) === week && String(s.jednostka).trim() === day)) throw new Error('Jednostka tydz. ' + week + ' ' + day + ' jest już zamknięta.');
+  if (readRows_('Sesje', SES_HEADERS, c.id).some(s => Number(s.tydzien) === week && String(s.jednostka).trim() === day)) throw new Error('Jednostka tydz. ' + week + ' ' + day + ' jest już zamknięta. Inne ćwiczenie pod tym samym numerem: „zmien_plan” z polem cwiczenie.');
   const r0 = plan.find(r => ledLc_(r.klient) === c.id && Number(r.tydzien) === week && String(r.jednostka).trim() === day);
   if (r0) return { week: week, day: day, date: ledD10_(r0.data) || today_(), title: String(r0.tytul || '').trim() || LED_TITLE };
   if (plan.some(r => ledLc_(r.klient) === c.id && String(r.jednostka).trim() === day)) throw new Error(day + ' jest w innym tygodniu (sprawdź „tydzien”).');

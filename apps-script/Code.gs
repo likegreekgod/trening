@@ -273,8 +273,10 @@ function blockNotes_(rows, clientId) {
 function logSet(key, s) {
   const client = mustClient_(key);
   if (!filmLink_(s.video)) throw new Error('Zły link do filmu.');
-  const nr = planNr_(unitPlan_(client.id, s), s), moved = String(nr) !== String(s.order);
+  const unit = unitPlan_(client.id, s), nr = planNr_(unit, s), moved = String(nr) !== String(s.order);
   if (moved) s = Object.assign({}, s, { order: nr });                          // trener przestawił ćwiczenia, telefon miał stary plan
+  const now = lateName_(unit, s, () => pgTable_('Log', ['id', 'cwiczenie', 'zamiana']), client.id);
+  if (now) s = Object.assign({}, s, { name: now });                            // trener zmienił ćwiczenie, telefon miał starą nazwę
   const who = ledSet_(client.id, s);   // trening z trenerem: klient dopisuje swoje serie, serii trenera nie zmienia
   const id = [client.id, s.week, s.day, s.order, s.set].join('|');
   const tmp = logTempo_(s.tempo), sd = sidesNorm_(s.sides), ly = cxNorm_(s.layout);
@@ -297,6 +299,21 @@ function planNr_(rows, s) {
   if (!want || rows.some(r => Number(r.nr) === Number(s.order) && nm(r.cwiczenie) === want)) return s.order;
   const hit = rows.filter(r => !removed_(r) && nm(r.cwiczenie) === want);
   return hit.length === 1 ? Number(hit[0].nr) : s.order;
+}
+/**
+ * Spóźniona seria ze starą nazwą (27.12.2026, docs/zmiany/2026-12-27-zmiana-cwiczenia-po-treningu.md): trener zmienił ćwiczenie w Planie
+ * i w zapisanych seriach (logRename_), a telefon wysyła serię z kolejki pod dawną nazwą. Zwraca nazwę z Planu, gdy tej z telefonu nie ma
+ * już w jednostce ani w Logu tego numeru, a inna seria ma tam nazwę z Planu; inaczej '' (np. nowy plan z pliku: seria zostaje pod tym, co klient zrobił).
+ * Seria z zamianą zostaje. rows = unitPlan_, readLog = () => Log (czytany tylko przy niezgodnej nazwie).
+ */
+function lateName_(rows, s, readLog, clientId) {
+  const nm = x => emomName_(x).toLowerCase(), want = nm(s.name);
+  if (!want || String(s.swap || '').trim() || rows.some(r => nm(r.cwiczenie) === want)) return '';
+  const row = rows.find(r => Number(r.nr) === Number(s.order) && !removed_(r));
+  if (!row) return '';
+  const pre = [clientId, s.week, s.day, s.order].join('|') + '|', now = nm(row.cwiczenie);
+  const L = readLog().filter(l => String(l.id).indexOf(pre) === 0);
+  return L.some(l => !String(l.zamiana || '').trim() && nm(l.cwiczenie) === now) && !L.some(l => nm(l.cwiczenie) === want) ? String(row.cwiczenie).trim() : '';
 }
 /** wiersze Planu jednej jednostki klienta, tylko kolumny potrzebne do planNr_ (zapis serii ma zostać szybki) */
 function unitPlan_(clientId, s) {
@@ -2723,7 +2740,7 @@ function unitEdit_(plan, done, logged, clientId, e, trainer) {
   if (!(week >= 0) || !day || !cur.length) return { error: 'Nie ma takiej jednostki w planie.' };
   if (!trainer && !cur.every(x => own_(x.r))) return { error: 'Kolejność i nazwy zmienisz tylko we własnym treningu.' };
   const byNr = {}; cur.forEach(x => { byNr[Number(x.r.nr)] = x; });
-  const set = {}, rows = {}, put = (x, col, v) => { (set[x.i] = set[x.i] || {})[col] = v; };
+  const set = {}, rows = {}, put = (x, col, v) => { (set[x.i] = set[x.i] || {})[col] = v; return true; };
   const row = x => rows[x.i] = rows[x.i] || { order: Number(x.r.nr), to: Number(x.r.nr), name: String(x.r.cwiczenie).trim() };
   let n = 0;
   if (e.seq !== undefined && e.seq !== null) {
@@ -2758,9 +2775,9 @@ function unitEdit_(plan, done, logged, clientId, e, trainer) {
     if (name.length > UNIT_NAME_MAX) return { error: 'Nazwa: najwyżej ' + UNIT_NAME_MAX + ' znaków.' };
     const old = String(x.r.cwiczenie).trim();
     if (name === old) continue;
-    put(x, 'cwiczenie', name); row(x).name = name; n++;
+    exRename_(put, x, name); row(x).name = name; n++;
     if (logged[Number(x.r.nr)]) logRen.push({ order: Number(x.r.nr), name });
-    later.filter(y => lc(y.r.cwiczenie) === lc(old)).forEach(y => { put(y, 'cwiczenie', name); weeks[Number(y.r.tydzien)] = 1; });
+    later.filter(y => lc(y.r.cwiczenie) === lc(old)).forEach(y => { exRename_(put, y, name); weeks[Number(y.r.tydzien)] = 1; });
   }
   return { set: Object.keys(set).map(i => [Number(i), set[i]]), logRen, rows: Object.keys(rows).map(k => rows[k]), n, weeks: Object.keys(weeks).map(Number).sort((a, b) => a - b) };
 }
@@ -2777,23 +2794,51 @@ function editUnit(key, e) {
     const logged = {};
     log.forEach(l => { if (String(l.klient).trim().toLowerCase() === client.id && Number(l.tydzien) === Number(e.week) && String(l.jednostka).trim() === String(e.day).trim()) logged[Number(l.nr_cw)] = 1; });
     const done = e.next && LIVE_ ? unitsDone_(plan, pgTable_('Sesje', ['klient', 'tydzien', 'jednostka']), log) : {};
-    const res = unitEdit_(plan, done, logged, client.id, e, LIVE_);
+    const names = LIVE_ ? exCanonNames_(e.names, cwRowsCached_) : { list: e.names };   // trener: alias = nazwa z bazy, spoza bazy = ostrzeżenie
+    const res = unitEdit_(plan, done, logged, client.id, Object.assign({}, e, { names: names.list }), LIVE_);
     if (res.error) throw new Error(res.error);
     if (res.set.length) trPlanSet_(res.set);
     if (res.logRen.length) logRename_(client.id, Number(e.week), String(e.day).trim(), res.logRen);
-    return { ok: true, n: res.n, rows: res.rows, weeks: res.weeks };
+    return Object.assign({ ok: true, n: res.n, rows: res.rows, weeks: res.weeks }, names.warn && names.warn.length ? { warn: names.warn } : {});
   } finally { lock.releaseLock(); }
 }
 
 /** nowa nazwa ćwiczenia w zapisanych seriach (Log.cwiczenie); serie z zamianą zostają (tam cwiczenie = zamiennik) */
 function logRename_(clientId, week, day, list) {
+  const out = list.map(x => ({ order: x.order, week: x.week === undefined ? week : x.week, n: 0, skipped: 0 }));
   const sh = sheet_('Log', LOG_HEADERS), last = sh.getLastRow();
-  if (last < 2) return;
+  if (last < 2) return out;
   const v = sh.getRange(2, 1, last - 1, LOG_HEADERS.length).getValues(), ci = LOG_HEADERS.indexOf('cwiczenie'), zi = LOG_HEADERS.indexOf('zamiana');
-  list.forEach(x => {
-    const pre = [clientId, week, day, x.order].join('|') + '|';
-    v.forEach((r, i) => { if (String(r[0]).indexOf(pre) === 0 && !String(r[zi] === undefined || r[zi] === null ? '' : r[zi]).trim()) sh.getRange(i + 2, ci + 1).setValue(plain_(x.name)); });
+  list.forEach((x, k) => {
+    const pre = [clientId, out[k].week, day, x.order].join('|') + '|';
+    v.forEach((r, i) => {
+      if (String(r[0]).indexOf(pre) !== 0) return;
+      if (String(r[zi] === undefined || r[zi] === null ? '' : r[zi]).trim()) { out[k].skipped++; return; }
+      if (String(r[ci]).trim() === x.name) return;
+      sh.getRange(i + 2, ci + 1).setValue(plain_(x.name)); out[k].n++;
+    });
   });
+  return out;
+}
+/** nowe ćwiczenie w wierszu Planu: nazwa, a grupa i zamienniki starego znikają (wracają z bazy); put(x, kolumna, wartość) → true, gdy zmiana */
+function exRename_(put, x, name) {
+  if (!put(x, 'cwiczenie', name)) return false;
+  ['grupa', 'zamienniki'].forEach(k => { if (!blank_(x.r[k])) put(x, k, ''); });
+  return true;
+}
+/** nazwy wpisane przez trenera [{…, name}] → alias zamieniony na nazwę z bazy; spoza bazy: warn i unknown z propozycjami (exWarn_) */
+function exCanonNames_(list, cwRows) {
+  const has = x => x && x.name !== undefined && x.name !== null && String(x.name).trim();
+  list = [].concat(list || []);
+  if (!list.some(has)) return { list: list };
+  const cw = cwRows(), ix = exIndex_(cw), warn = [], unknown = [];
+  const out = list.map(x => {
+    if (!has(x)) return x;
+    const raw = String(x.name).trim().replace(/\s+/g, ' '), hit = ix.k[exKey_(raw)], name = hit ? hit.name : raw;
+    exWarn_(ix, name, m => cwPropozycje_(cw, m, 3), warn, unknown);
+    return Object.assign({}, x, { name: name });
+  });
+  return { list: out, warn: warn, unknown: unknown };
 }
 
 /** Dopisuje wiersze na końcu Planu (format tekstowy dat, powtórzeń i kg ustawiony przed zapisem). */

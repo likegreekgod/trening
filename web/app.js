@@ -2634,6 +2634,7 @@ function swRename(ex, to){
   const b = $('#sw-ok'); b.disabled = true; b.textContent = 'Zapisuję…';
   const old = withSwap(ex).swap;
   call('editUnit', { week: cur.week, day: cur.day, names: [{ order: ex.order, name: to }], next: false }).then(r => {
+    to = ((r.rows || []).find(x => x.order === ex.order) || {}).name || to;   // alias → nazwa z bazy
     if (old) { setSwap(ex, null); resaveSwap(ex, to, null); }   // serie zapisane z zamianą: nazwa z nowego ćwiczenia, bez „zamiana”
     ordApply(r); closeSheet(); renderTrening(); toast('Zmieniono na: ' + to + '.');
   }).catch(e => { b.disabled = false; b.textContent = 'Zmień'; err(e.message); });
@@ -4173,7 +4174,7 @@ function ordApply(r){
   const rows = r.rows || [], mp = {};
   rows.forEach(x => { if (x.to !== x.order) mp[x.order] = x.to; });
   const unit = DATA.plan.filter(p => p.week === cur.week && p.day === cur.day);
-  rows.forEach(x => { const row = unit.find(p => p.order === x.order); if (row) { row._to = x.to; row.name = x.name; if ('pos' in x) { if (x.pos) row.pos = x.pos; else delete row.pos; } } });   // pos: kolejność z kolumny kolejnosc (nr zostają)
+  rows.forEach(x => { const row = unit.find(p => p.order === x.order); if (row) { row._to = x.to; if (x.name !== row.name) { row.name = x.name; row.group = ''; row.swaps = []; } if ('pos' in x) { if (x.pos) row.pos = x.pos; else delete row.pos; } } });   // pos: kolejność z kolumny kolejnosc (nr zostają)
   unit.forEach(p => { if ('_to' in p) { p.order = p._to; delete p._to; } });
   if (Object.keys(mp).length) {
     const pre = cur.week + '|' + cur.day + '|', remap = m => { const out = {}; Object.keys(m).forEach(k => { const o = k.indexOf(pre) === 0 ? Number(k.slice(pre.length)) : NaN; out[o in mp ? pre + mp[o] : k] = m[k]; }); return out; };

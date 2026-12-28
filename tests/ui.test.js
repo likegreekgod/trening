@@ -2068,7 +2068,7 @@ test('nowa publikacja po starym sw.js bez paska „Jest nowa wersja”: wchodzi 
     await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]'); await swReady(p);
     SRV.ovr['/sw.js'] = swPub('v2-test');
     await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
-    const keys = () => p.evaluate(async () => (await caches.keys()).join());
+    const keys = () => p.evaluate(async () => (await caches.keys()).filter(k => /^trening-/.test(k)).join());   // bez pamięci zwierzaka, która zostaje
     for (let i = 0; i < 100 && (await keys()) !== 'trening-v2-test'; i++) await p.waitForTimeout(100);
     assert.equal(await keys(), 'trening-v2-test', 'bez czekania: stara wersja nie umie pokazać paska');
   } finally { SRV.ovr = {}; await ctx.close(); }
