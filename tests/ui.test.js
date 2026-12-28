@@ -5867,6 +5867,27 @@ test('Strony L/P: „10/str” = dwa pola w serii, ✓ pusty wpisuje plan na obi
   }
 });
 
+test('Historia i „Ostatnio” na stronę (28.12): „10 na stronę” także dla serii sprzed pól L/P, „kg nie wpisane” zamiast pustego „×”, bez dopisku w K', async () => {
+  const N = 'Bulgarian Split Squat', K = '90/90 Hip Stretch', W = [[1, '2026-10-06'], [2, '2026-10-13'], [3, '2026-10-20']];
+  const R = (w, d, o, name, reps, prio) => ({ week: w, day: 'T1', title: 'Nogi', date: d, order: o, name, prio, sets: 2, reps, pct: null, kg: '', rpe: 8, note: '', extra: 1, drop: 0, block: 'B1', group: '', swaps: [], infos: [] });
+  const G = (w, d, o, name, powt, x) => Object.assign({ id: `kabc|${w}|T1|${o}|1`, zapisano: d + 'T16:00:00.000Z', cwiczenie: name, tydzien: w, jednostka: 'T1', data: d, nr_cw: o, seria: 1, kg: '', powt, rpe: 7, wykonane: 'TAK', typ: '' }, x);
+  const data = Object.assign({}, DATA, { sessions: [], plan: W.flatMap(([w, d]) => [R(w, d, 1, N, '10/str', 'B'), R(w, d, 2, K, '45 s/str', 'K')]),
+    logs: [G(1, W[0][1], 1, N, 10), G(2, W[1][1], 1, N, 10, { strony: 'L10 P10' }), G(1, W[0][1], 2, K, 45), G(2, W[1][1], 2, K, 45, { strony: 'L45 P45' })] });
+  const { ctx, p } = await page([], false, { data });
+  await p.clock.setFixedTime(new Date('2026-10-20T15:00:00')); await p.goto(base + '?k=kabc'); await p.waitForSelector('.last');
+  const txt = async s => (await p.textContent(s)).replace(/\s+/g, ' ').trim();
+  assert.match(await txt('.card[data-card="1"] .last'), /^Ostatnio: 10 na stronę/);
+  await p.click('.card[data-card="1"] .last'); await p.waitForSelector('#sheet .hx-r');
+  assert.match(await txt('#sheet .hsame'), /^Bez zmian: 10 powt\. na stronę w każdym z 2 treningów/);
+  const rows = await p.$$eval('#sheet .hx-r', a => a.map(x => [x.querySelector('small').textContent, (x.querySelector('.nk') || {}).textContent, x.querySelector('b').firstChild.data]));
+  assert.deepEqual(rows, [['10', 'kg nie wpisane', '10 na stronę'], ['10', 'kg nie wpisane', '10 na stronę']]);
+  await p.click('#sheet [data-close]');
+  assert.match(await txt('.card[data-card="2"] .last'), /^Ostatnio: 45 s na stronę/);
+  await p.click('.card[data-card="2"] .last'); await p.waitForSelector('#sheet .hx-r');
+  assert.equal(await p.$('#sheet .nk'), null);                                        // korekcyjne: brak kg jest normalny
+  assert.deepEqual(p.errors, []); await ctx.close();
+});
+
 test('Zakres powtórzeń i łatwiejsza wersja: „8–12” jako podpowiedź, ✓ bez liczby prosi o wpis, „Za trudno?” od następnej serii, „↶ Wróć” (PROSTY i PRO)', async () => {
   const R = (o, name, x) => Object.assign({ week: 1, day: 'T1', title: 'Góra', date: '2026-10-06', order: o, name, prio: 'B', sets: 3, reps: '8-12', pct: null, kg: 'BW', rpe: 8, note: '', extra: 0, drop: 0, group: '', block: 'B1', swaps: [] }, x || {});
   for (const simple of [true, false]) {

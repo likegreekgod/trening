@@ -3867,13 +3867,21 @@ function updateSug(ex, fresh){
     updateSug(ex);
   };
 }
+/** ciężar przed „×”: 105 → „105”, „BW” → „BW”, brak wpisu → '' (puste kg to nie zawsze masa ciała) */
+const kgLab = v => typeof v === 'number' ? fmtKg(v) : blank(v) || /^(|undefined|null|NaN)$/.test(String(v).trim()) ? '' : esc(v);
+/** najlepsza seria w „Ostatnio” i Historii: „24 kg × 10 na stronę”, „BW × 8”, „L10/P8”, bez kg samo „10 na stronę” */
+function topTxt(t, unit){
+  const kg = kgLab(t.kg);
+  return (kg ? kg + (typeof t.kg === 'number' ? ' kg' : '') + ' × ' : '') + esc(t.rt || t.reps) + (unit ? ' ' + unit : '') + (t.side && !t.rt ? ' na stronę' : '');
+}
+/** serie jednostki z exHistory w skrócie: „50 × 8 · 8”, „BW × 10 · 10”, bez kg samo „10 · 10” */
+const runsTxt = (runs, sep) => runs.map(r => (kgLab(r.kg) ? kgLab(r.kg) + ' × ' : '') + r.reps.map(esc).join(' · ')).join(sep);
 /** „Ostatnio: 105 kg × 5 · RPE 9” (PROSTY: słownie) – z poprzedniej jednostki z tym ćwiczeniem */
 function lastLine(ex){
-  const t = lastTop(emomLogs(dLogs(), PLAN, isEmom(ex)), ex.name, cur.week, cur.day);
+  const t = lastTop(emomLogs(dLogs(), PLAN, isEmom(ex)), ex.name, cur.week, cur.day, PLAN);
   if (!t) return '';
-  const kg = typeof t.kg === 'number' ? fmtKg(t.kg) + ' kg' : esc(t.kg);
   const eff = effTxt(ex, t);
-  return `<button type="button" class="last" data-hist="${ex.order}" aria-label="Historia ćwiczenia ${esc(ex.name)}"><span>Ostatnio: ${kg} × ${esc(t.rt || t.reps)}${timeUnit(ex.reps) ? ' ' + timeUnit(ex.reps) : ''}${eff ? ' · ' + eff : ''}</span></button>`;
+  return `<button type="button" class="last" data-hist="${ex.order}" aria-label="Historia ćwiczenia ${esc(ex.name)}"><span>Ostatnio: ${topTxt(t, timeUnit(ex.reps))}${eff ? ' · ' + eff : ''}</span></button>`;
 }
 /** wysiłek serii słownie: ocena podejścia w bojach, PROSTY słownie, PRO jako RPE albo RIR wg przełącznika */
 function effTxt(ex, t){
@@ -3882,19 +3890,19 @@ function effTxt(ex, t){
 }
 /** okno „Historia”: wykres siły (jak Postęp → Siła) i 5 ostatnich jednostek z tym ćwiczeniem, bez bieżącej */
 function openHist(ex){
-  const logs = emomLogs(dLogs(), PLAN, isEmom(ex)), dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 5, dates);
+  const logs = emomLogs(dLogs(), PLAN, isEmom(ex)), dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 5, dates, PLAN);
   if (!hist.length) return;
-  const oly = isOly(ex), unit = timeUnit(ex.reps), kgT = v => typeof v === 'number' ? fmtKg(v) : esc(v);
+  const oly = isOly(ex), unit = timeUnit(ex.reps), noKg = bwDefault(ex.prio, ex.reps);   // korekcyjne K, minuty i metry zwykle nie mają kg: bez dopisku
   // punkty wykresu z całej wcześniejszej historii (rekord = lepszy od wszystkiego przed nim), pokazane ostatnie 5
   const sets = doneSets(logs.filter(l => !(String(l.tydzien) === String(cur.week) && String(l.jednostka) === String(cur.day))), PLAN, dates);
   const all = unit ? [] : strengthSeries(sets, ex.name, SIMPLE), ser = all.slice(-5), pr = {}; all.forEach(p => { if (p.pr) pr[p.date] = 1; });
   const rows = hist.map(u => `<div class="hx-r"><div><span>${pr[u.date] ? '<i class="key pr"></i> ' : ''}${u.date ? weekday(u.date) + ' ' + ddmm(u.date) : esc(u.day)}</span>
-      <small>${u.runs.map(r => kgT(r.kg) + ' × ' + r.reps.map(esc).join(' · ')).join(' &nbsp; ')}${unit ? ' ' + unit : ''}</small></div>
-      ${u.top ? `<b>${kgT(u.top.kg)}${typeof u.top.kg === 'number' ? ' kg' : ''} × ${esc(u.top.rt || u.top.reps)}${unit ? ' ' + unit : ''}<br><i>${esc(effTxt(ex, u.top))}</i></b>` : '<b>–</b>'}</div>`).join('');
+      <small>${runsTxt(u.runs, ' &nbsp; ')}${unit ? ' ' + unit : ''}</small>${noKg && u.runs.some(r => kgLab(r.kg) === '') ? '<small class="nk">kg nie wpisane</small>' : ''}</div>
+      ${u.top ? `<b>${topTxt(u.top, unit)}<br><i>${esc(effTxt(ex, u.top))}</i></b>` : '<b>–</b>'}</div>`).join('');
   // bez ciężaru (BW, guma) i na czas: słupki najlepszej serii; wszystko równe = jedno zdanie zamiast płaskich słupków
-  const hb = ser.length > 1 ? null : histBars(hist, unit), uW = hb && hb.by === 'kg' ? 'kg' : unit === 's' ? 'sek.' : unit === 'm' ? 'm' : unit === 'min' ? 'min' : 'powt.', light = q => EFF[q] ? (SIMPLE ? EFF[q].label.toLowerCase() : effTxt(ex, { rpe: EFF[q].rpe })) : '';
-  const bars = !hb ? '' : hb.same ? `<p class="hsame">Bez zmian: ${hb.kg ? kgTxt(hb.kg) + ' kg × ' : ''}${kgTxt(hb.max)} ${uW} w każdym z ${hb.pts.length} ${plural(hb.pts.length, 'treningu', 'treningów', 'treningów')}${hb.pts.every(p => p.q === hb.pts[0].q) && hb.pts[0].q ? ' · zawsze ' + light(hb.pts[0].q) : ''}.</p>`
-    : `<div><div class="dn-s">Najlepsza seria (${uW}${hb.by === 'kg' ? ', zawsze ' + kgTxt(hb.reps) + ' ' + unit : ''})</div>${chartReps(hb.pts, { label: 'Najlepsza seria, ' + uW + ': ' + ex.name })}
+  const hb = ser.length > 1 ? null : histBars(hist, unit), uW = hb && hb.by === 'kg' ? 'kg' : unit === 's' ? 'sek.' : unit === 'm' ? 'm' : unit === 'min' ? 'min' : 'powt.', uS = hb && hb.side ? ' na stronę' : '', light = q => EFF[q] ? (SIMPLE ? EFF[q].label.toLowerCase() : effTxt(ex, { rpe: EFF[q].rpe })) : '';
+  const bars = !hb ? '' : hb.same ? `<p class="hsame">Bez zmian: ${hb.kg ? kgTxt(hb.kg) + ' kg × ' : ''}${kgTxt(hb.max)} ${uW}${uS} w każdym z ${hb.pts.length} ${plural(hb.pts.length, 'treningu', 'treningów', 'treningów')}${hb.pts.every(p => p.q === hb.pts[0].q) && hb.pts[0].q ? ' · zawsze ' + light(hb.pts[0].q) : ''}.</p>`
+    : `<div><div class="dn-s">Najlepsza seria (${uW}${uS}${hb.by === 'kg' ? ', zawsze ' + kgTxt(hb.reps) + ' ' + unit : ''})</div>${chartReps(hb.pts, { label: 'Najlepsza seria, ' + uW + uS + ': ' + ex.name })}
       <p class="sub hkey"><i class="key g"></i> lekko <i class="key y"></i> średnio <i class="key r"></i> ciężko <i class="key"></i> bez oceny</p></div>`;
   openSheet(`<h2 id="sheet-t" data-free>Historia</h2><p class="sub">${esc(ex.name)} · ${hist.length === 1 ? 'ostatni trening' : 'ostatnie ' + hist.length + ' ' + plural(hist.length, 'trening', 'treningi', 'treningów')}</p>
     ${bars}${ser.length > 1 ? `<div><div class="dn-s">${oly ? 'Najlepsze zaliczone (kg)' : SIMPLE ? 'Najcięższa seria (kg)' : 'Siła (e1RM, kg)'}</div>${chartLine(ser, { unit: 'kg', label: (oly || SIMPLE ? 'Najcięższy ciężar, kg: ' : 'e1RM: ') + ex.name })}
@@ -5168,11 +5176,11 @@ function tlDraw(steps, exs, done){
   const st = steps[FXI], ex = st ? byO(st.orders[0]) : null;
   let hx = '';
   if (ex && ex.name) {
-    const logs = emomLogs(dLogs(), PLAN, isEmom(ex)), dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 3, dates), unit = timeUnit(ex.reps);
+    const logs = emomLogs(dLogs(), PLAN, isEmom(ex)), dates = unitDays(), hist = exHistory(logs, ex.name, cur.week, cur.day, 3, dates, PLAN), unit = timeUnit(ex.reps);
     const all = unit ? [] : strengthSeries(doneSets(logs.filter(x => !(String(x.tydzien) === String(cur.week) && String(x.jednostka) === String(cur.day))), PLAN, dates), ex.name, SIMPLE);
     const best = all.reduce((m, x) => Math.max(m, x.v), 0);
     hx = `<section class="tr-c"><div class="tr-h">${esc(ex.name)} · ostatnio</div>` + (hist.length ? hist.map(u => `<div class="tr-r"><span>${u.date ? weekday(u.date) + ' ' + ddmm(u.date) : esc(u.day)}</span>
-        <b>${u.runs.map(x => (typeof x.kg === 'number' ? fmtKg(x.kg) : esc(x.kg)) + ' × ' + x.reps.map(esc).join(' · ')).join(' · ')}${unit ? ' ' + unit : ''}</b>${u.top && effTxt(ex, u.top) ? `<small>najlepsza: ${esc(effTxt(ex, u.top))}</small>` : ''}</div>`).join('')
+        <b>${runsTxt(u.runs, ' · ')}${unit ? ' ' + unit : ''}${u.top && u.top.side && !u.top.rt ? ' na stronę' : ''}</b>${u.top && effTxt(ex, u.top) ? `<small>najlepsza: ${esc(effTxt(ex, u.top))}</small>` : ''}</div>`).join('')
         : '<p class="sub">Pierwszy raz w historii klienta.</p>') +
       (best ? `<div class="tr-best"><span>${isOly(ex) ? 'najlepsze zaliczone' : SIMPLE ? 'najcięższa seria' : 'szac. maks. (e1RM)'}</span><b>${fmtKg(Math.round(best * 2) / 2)} kg</b></div>` : '') +
       (hist.length ? `<button type="button" class="tr-more" id="tr-hist">Cała historia ›</button>` : '') + '</section>';

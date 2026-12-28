@@ -1938,6 +1938,18 @@ test('cmpCands, cmpRange, cmpDrift: porównanie dwóch filmów w panelu', () => 
   assert.ok(Math.abs(L.cmpDrift(2, 1.3, 1, 0.4) - (-0.1)) < 1e-9);
 });
 
+test('Historia na stronę (28.12): stary wpis z planu „/str” ma side, równe strony jedną liczbą, różne L10/P8', () => {
+  const l = (w, s, x) => Object.assign({ id: 'a|' + w + '|S2|1|' + s, zapisano: '2026-12-0' + w + 'T10:0' + s + ':00Z', cwiczenie: 'Bulgarian Split Squat', tydzien: w, jednostka: 'S2', nr_cw: 1, seria: s, kg: '', powt: 10, rpe: 7, wykonane: 'TAK', typ: '' }, x);
+  const plan = [1, 2, 3, 4].map(w => ({ week: w, day: 'S2', order: 1, reps: w === 4 ? '10' : '10/str' }));
+  const logs = [l(1, 1), l(1, 2), l(2, 1, { strony: 'L10 P10' }), l(2, 2, { strony: 'L10 P8', powt: 8 }), l(3, 1, { kg: 24, powt: 8, strony: 'L10 P8' }), l(4, 1)];
+  const h = L.exHistory(logs, 'Bulgarian Split Squat', 9, 'S2', 5, {}, plan);
+  assert.deepEqual(h.map(u => [u.week, u.runs[0].reps, u.top.side, u.top.rt]), [[4, ['10'], undefined, undefined], [3, ['L10/P8'], true, 'L10/P8'], [2, ['10', 'L10/P8'], true, undefined], [1, ['10', '10'], true, undefined]]);
+  assert.equal(L.lastTop(logs.slice(0, 2), 'Bulgarian Split Squat', 9, 'S2', plan).side, true);
+  assert.equal(L.lastTop(logs.slice(0, 2), 'Bulgarian Split Squat', 9, 'S2').side, undefined);      // bez planu i bez Log.strony nie wiadomo
+  const same = L.histBars(L.exHistory(logs.slice(0, 3), 'Bulgarian Split Squat', 9, 'S2', 5, {}, plan)); assert.deepEqual([same.same, same.side, same.max], [true, true, 10]);
+  const mix = L.histBars(L.exHistory([logs[0], logs[5]], 'Bulgarian Split Squat', 9, 'S2', 5, {}, plan)); assert.deepEqual([mix.same, mix.side], [false, undefined]);   // 10 na stronę ≠ 10 razem
+});
+
 test('histBars: słupki do okna „Historia” dla ćwiczeń bez ciężaru i na czas', () => {
   const U = (date, kg, reps, rpe) => ({ date, day: 'T1', top: { kg, reps, rpe, ocena: '' } });
   // od najnowszej (jak exHistory) → słupki od najstarszej, światło z RPE

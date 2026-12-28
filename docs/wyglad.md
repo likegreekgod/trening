@@ -128,6 +128,7 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Plan „1+1” albo „(1+1+1)x3” (lib `cxParse`) daje w kolumnie powtórzeń przycisk `.cx` z układem „(5+5)”, „(1+1+1)×3” zamiast sumy; ponad 6 znaków = mniejsza cyfra `.cx.l`, propozycja szara `.cx.ph`. Pole `.reps` jest ukryte (`.sdh`) i trzyma sumę, jego `data-cx` układ.
 - Dotknięcie otwiera pod wierszem okienko `.cxe`: wiersz `.cxr` z − / + (44 px) na każde ćwiczenie, „Rundy w serii” `.cxr.n`, na dole `.cxs` „(5+5) = 10 powtórzeń” i „Gotowe”. Jedno okienko naraz, zamyka je też ✓ i ocena. W superserii na pełnym ekranie te same kroki są w ramce bieżącego ćwiczenia.
 - Wszędzie, gdzie widać powtórzenia kompleksu (recepta, „Ostatnio”, Historia, rekordy, panel, Claude, mail), jest ten sam zapis: lib `repsTxt` (plan) i `setReps` (Log). `docs/zmiany/2026-12-28-kompleks-w-nawiasie.md`.
+- Powtórzenia na stronę w „Ostatnio” i Historii: „10 na stronę”, a „L10/P8” tylko, gdy strony się różnią. Puste kg to „kg nie wpisane”, nie BW. `docs/zmiany/2026-12-28-historia-na-strone.md`.
 
 ## Pasek dni
 
