@@ -152,6 +152,14 @@
   .ldx i::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent 10%,var(--sk-hi) 50%,transparent 90%);animation:ladowanie 2.4s ease-in-out infinite}
   @keyframes ladowanie{to{transform:translateX(100%)}}
   @media (prefers-reduced-motion:reduce){.ldx i::after{display:none}}
+  .cx{min-height:44px;width:96px;border:0;background:transparent;padding:0;color:var(--ink);font:700 var(--fs-5)/1 var(--f-display);white-space:nowrap}
+  .cx.l{font-size:var(--fs-4)} .cx.ph{color:var(--muted)} .cx.open{outline:2px solid var(--accent);border-radius:var(--r)}
+  .cxr{display:grid;grid-template-columns:minmax(0,1fr) 48px 48px 48px;gap:6px;align-items:center;min-height:52px;font-size:var(--fs-4)}
+  .cxr small{display:block;font-size:var(--fs-1);color:var(--ink-2)} .cxr b{font:700 var(--fs-6)/1 var(--f-display);text-align:center}
+  .cxr button{height:44px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);color:var(--ink);font:700 var(--fs-5)/1 var(--f-body)}
+  .cxr.n{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+  .cxs{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px;color:var(--ink-2)}
+  .cxs b{font:700 var(--fs-5)/1 var(--f-display);color:var(--ink)} .cxs .btn{flex:none;width:auto;min-width:120px;margin:0}
   .step{display:grid;grid-template-columns:1fr 1fr 1.3fr 1fr 1fr;gap:6px;align-items:center;margin:2px 0 6px;padding:6px;border-radius:var(--r);background:var(--surface-2)}
   .step button{min-height:44px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);font:600 15px/1 var(--f-mono);touch-action:manipulation;-webkit-user-select:none;user-select:none}
   .step b{text-align:center;font:700 22px/1 var(--f-display);color:var(--ink)}
@@ -342,6 +350,17 @@
     <p class="lbl">Taśma dni · dziś na środku, większe, w ramce akcentu · dzień z treningiem na tle · kreska przed poniedziałkiem</p>
     <div class="wk-s"><span class="wk-d has"><span class="wk-wd">So</span><span class="wk-dd">28</span><span class="wk-u st-done">T2✓</span></span><span class="wk-d free"><span class="wk-wd">Nd</span><span class="wk-dd">29</span></span><span class="wk-d mon free"><span class="wk-wd">Pn</span><span class="wk-dd">30</span></span><span class="wk-d now has"><span class="wk-wd">Dziś</span><span class="wk-dd">01</span><span class="wk-u st-today">S1●</span></span><span class="wk-d has"><span class="wk-wd">Śr</span><span class="wk-dd">02</span><span class="wk-u">T1</span></span><span class="wk-d free"><span class="wk-wd">Cz</span><span class="wk-dd">03</span></span><span class="wk-d has"><span class="wk-wd">Pt</span><span class="wk-dd">04</span><span class="wk-u st-late">S2!</span></span></div>
     <p class="tip">Przewija się palcem (<code>scroll-snap</code>), strzałki = tydzień, „Dziś” wraca. Zasady: <code>docs/wyglad.md</code>, „Pasek dni”.</p>
+  </section>
+
+  <section>
+    <h2>Kompleks: powtórzenia w nawiasie</h2>
+    <p class="lbl">W kolumnie powtórzeń: zapisana, propozycja, otwarta</p>
+    <p><button type="button" class="cx">(5+5)</button><button type="button" class="cx ph">(1+1)</button><button type="button" class="cx l open">(1+1+1)×3</button></p>
+    <div class="cxr"><span>Clean</span><button type="button" aria-label="Clean: mniej">−</button><b>1</b><button type="button" aria-label="Clean: więcej">+</button></div>
+    <div class="cxr"><span>Power Jerk</span><button type="button" aria-label="Power Jerk: mniej">−</button><b>1</b><button type="button" aria-label="Power Jerk: więcej">+</button></div>
+    <div class="cxr n"><span>Rundy w serii<small>ile razy całość bez odkładania</small></span><button type="button" aria-label="Rundy: mniej">−</button><b>3</b><button type="button" aria-label="Rundy: więcej">+</button></div>
+    <div class="cxs"><span><b>(1+1)×3</b> = 6 powtórzeń</span><button type="button" class="btn p">Gotowe</button></div>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Wiersz serii: kompleks”.</p>
   </section>
 
   <section>

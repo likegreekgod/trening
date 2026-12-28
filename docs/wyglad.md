@@ -123,6 +123,12 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 
 - Plan „/str” (lib `perSide`: „8/str”, „30 s/str”, „8 na stronę”) daje w kolumnie powtórzeń dwa pola `.sdx` z literą **L** i **P** (`.sdp`, nagłówek „L · P”); kg zostaje jedno. Pole `.reps` jest ukryte (`.sdh`) i trzyma słabszą stronę. Seria na czas: przycisk stopera z dopiskiem „L → P”, na końcu dwie poprawki ±1 (Lewa, Prawa). Boje i rozgrzewka bez stron. `docs/zmiany/2026-12-01-strony-lp.md`.
 
+## Wiersz serii: kompleks (28.12)
+
+- Plan „1+1” albo „(1+1+1)x3” (lib `cxParse`) daje w kolumnie powtórzeń przycisk `.cx` z układem „(5+5)”, „(1+1+1)×3” zamiast sumy; ponad 6 znaków = mniejsza cyfra `.cx.l`, propozycja szara `.cx.ph`. Pole `.reps` jest ukryte (`.sdh`) i trzyma sumę, jego `data-cx` układ.
+- Dotknięcie otwiera pod wierszem okienko `.cxe`: wiersz `.cxr` z − / + (44 px) na każde ćwiczenie, „Rundy w serii” `.cxr.n`, na dole `.cxs` „(5+5) = 10 powtórzeń” i „Gotowe”. Jedno okienko naraz, zamyka je też ✓ i ocena. W superserii na pełnym ekranie te same kroki są w ramce bieżącego ćwiczenia.
+- Wszędzie, gdzie widać powtórzenia kompleksu (recepta, „Ostatnio”, Historia, rekordy, panel, Claude, mail), jest ten sam zapis: lib `repsTxt` (plan) i `setReps` (Log). `docs/zmiany/2026-12-28-kompleks-w-nawiasie.md`.
+
 ## Pasek dni
 
 - Plan i Trening mają nad listą pasek dni (`weekBar` / `bindWeekBar`): taśma `.wk-s` przewijana palcem w bok z dociąganiem do dnia (`scroll-snap-type: x mandatory`, `scroll-snap-align: center`), pełne tygodnie z lib `stripWeeks` (jednostki z planu, nie dalej niż pół roku wstecz, dziś ± 2 tyg.). Przed poniedziałkiem kreska przerywana (`.wk-d.mon`), brzegi przygaszone maską.

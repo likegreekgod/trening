@@ -32,7 +32,7 @@ const CHUNK = 4 * 1024 * 1024; // musi być wielokrotnością 256 KB
 
 const LOG_HEADERS = ['id', 'zapisano', 'klient', 'tydzien', 'jednostka', 'data', 'nr_cw', 'cwiczenie',
   'seria', 'kg', 'powt', 'rpe', 'vbt_ms', 'wykonane', 'film_link', 'uwagi', 'typ',
-  'ocena', 'vbt_peak', 'wysokosc_cm', 'sciezka', 'zamiana', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo', 'autor', 'rysunki', 'strony', 'omowienie'];
+  'ocena', 'vbt_peak', 'wysokosc_cm', 'sciezka', 'zamiana', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'notatka_trenera', 'tempo', 'autor', 'rysunki', 'strony', 'omowienie', 'uklad'];
 const SES_HEADERS = ['id', 'zapisano', 'klient', 'tydzien', 'jednostka', 'data',
   'bol_kolano', 'bol_bark', 'samopoczucie', 'czas_min', 'uwagi', 'start', 'koniec', 'bol', 'bol_max', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at', 'prowadzil'];
 const DYS_HEADERS = ['id', 'zapisano', 'klient', 'data', 'cmj1', 'cmj2', 'cmj3', 'cmj_sr',
@@ -248,7 +248,7 @@ function clientData_(client, t0) {
   if (idx('kolejnosc') >= 0) mineRows.filter(r => !/^usuniete/.test(src(r))).forEach((r, k) => { const v = Number(r[idx('kolejnosc')]); if (r[idx('kolejnosc')] !== '' && v > 0) rows[k].pos = v; });
   lap('wiersze');
   const sessions = readRows_('Sesje', SES_HEADERS, client.id), logs = readRows_('Log', LOG_HEADERS, client.id); lap('log');
-  logs.forEach(l => dxOf(l.cwiczenie));
+  logs.forEach(l => dxOf(l.cwiczenie)); cxFill_(logs, rows);
   rows.forEach(r => r.swaps.forEach(dxOf));
   const names = namesMap_(cwIx, logs, rows.map(r => r.name)); lap('nazwy');
   Object.keys(names).forEach(k => dxOf(names[k]));   // partie też dla nazwy wspólnej („EMOM Back Squat” w Logu → partie „back squat”), jak w podsumowaniach (canonLog_)
@@ -277,8 +277,8 @@ function logSet(key, s) {
   if (moved) s = Object.assign({}, s, { order: nr });                          // trener przestawił ćwiczenia, telefon miał stary plan
   const who = ledSet_(client.id, s);   // trening z trenerem: klient dopisuje swoje serie, serii trenera nie zmienia
   const id = [client.id, s.week, s.day, s.order, s.set].join('|');
-  const tmp = logTempo_(s.tempo), sd = sidesNorm_(s.sides);
-  const extra = Object.assign(tmp === undefined ? {} : { tempo: tmp }, sd === undefined ? {} : { strony: sd }, who || {});   // strony L/P („L10 P8”) na końcu wiersza
+  const tmp = logTempo_(s.tempo), sd = sidesNorm_(s.sides), ly = cxNorm_(s.layout);
+  const extra = Object.assign(tmp === undefined ? {} : { tempo: tmp }, sd === undefined ? {} : { strony: sd }, ly === undefined ? {} : { uklad: ly }, who || {});   // strony L/P („L10 P8”) na końcu wiersza
   upsert_('Log', LOG_HEADERS, id, [id, new Date(), client.id, s.week, s.day, s.date || today_(), s.order, s.name,
     s.set, s.kg, s.reps, s.rpe, s.vbt, s.done ? 'TAK' : '', s.video || '', s.note || '', s.typ || '']
     .concat(logV2_(s)), Object.keys(extra).length ? extra : null);   // tempo serii (wyjątek od planu) na końcu wiersza, bez ruszania komentarzy trenera
@@ -1620,8 +1620,36 @@ const r2_ = v => isFinite(v) ? Math.round(v * 100) / 100 : '';
 /** „2+1” → 3, „8” → 8, „8/str” → 8, „10 m” → 10 */
 function repsOf_(v) {
   const t = String(v === null || v === undefined ? '' : v).trim();
-  if (/^\d+(\s*\+\s*\d+)+$/.test(t)) return t.split('+').reduce((a, b) => a + (parseInt(b, 10) || 0), 0);
-  return parseInt(t, 10) || 0;
+  const c = cxParse_(t);
+  return c ? cxSum_(c) : parseInt(t, 10) || 0;
+}
+/* --- kompleks (28.12): układ serii w Log.uklad („(5+5)”, „(1+1+1)×3” = 3 rundy bez odkładania); Log.powt = suma (tonaż, NL i rekordy bez zmian) --- */
+/** „1+1”, „(5+5)”, „(1+1+1)x3” → {p: [1, 1, 1], n: 3}; inaczej null (= lib cxParse) */
+function cxParse_(v) {
+  const m = /^\(?\s*(\d{1,3}(?:\s*\+\s*\d{1,3})+)\s*\)?(?:\s*[x×*]\s*(\d{1,2}))?$/i.exec(String(v === undefined || v === null ? '' : v).trim());
+  if (!m) return null;
+  const p = m[1].split('+').map(Number), n = m[2] ? Number(m[2]) : 1;
+  return n > 0 && p.some(x => x > 0) ? { p: p, n: n } : null;
+}
+const cxSum_ = c => c.p.reduce((a, b) => a + b, 0) * c.n;
+const cxTxt_ = c => '(' + c.p.join('+') + ')' + (c.n > 1 ? '×' + c.n : '');
+/** Czysta: pole układu z aplikacji → „(5+5)”; zła wartość albo '' = '' (czyści), undefined = nie ruszaj */
+function cxNorm_(v) { if (v === undefined || v === null) return undefined; const c = cxParse_(v); return c ? cxTxt_(c) : ''; }
+/** Czysta: powtórzenia wpisane w panelu → Log.powt: kompleks „5+5” = suma, reszta jak wpisana (do 12 znaków) */
+const repsOfLog_ = v => { const c = cxParse_(v); return c ? cxSum_(c) : String(v === undefined || v === null ? '' : v).trim().slice(0, 12); };
+/** powtórzenia z planu do pokazania: „1+1” → „(1+1)” (= lib repsTxt) */
+const repsTxt_ = v => cxNorm_(v) || String(v === undefined || v === null ? '' : v);
+/** powtórzenia serii z Logu do pokazania: „L10/P8”, „(5+5)” (układ zgodny z powt) albo liczba (= lib setReps) */
+function setReps_(l) {
+  if (sidesOf_(l && l.strony)) return String(l.strony).trim().replace(' ', '/');
+  const c = cxParse_(l && l.uklad);
+  return c && cxSum_(c) === n_(l.powt) ? cxTxt_(c) : String(!l || l.powt === undefined || l.powt === null ? '' : l.powt);
+}
+/** Czysta: serie sprzed 28.12 mają samą sumę; gdy równa się planowi („1+1” i 2), układ jest pewny. Inna suma (10) zostaje liczbą: 5+5 i (1+1)×5 to nie to samo. */
+function cxFill_(logs, plan) {
+  const P = {}; plan.forEach(r => { const c = cxParse_(r.reps); if (c) P[r.week + '|' + r.day + '|' + r.order] = c; });
+  logs.forEach(l => { const c = P[Number(l.tydzien) + '|' + String(l.jednostka) + '|' + Number(l.nr_cw)];
+    if (c && blank_(l.uklad) && blank_(l.zamiana) && n_(l.powt) === cxSum_(c)) l.uklad = cxTxt_(c); });
 }
 /* --- strony L/P (1.12): seria „/str” zapisuje lewą i prawą osobno w Log.strony („L10 P8”); Log.powt = słabsza strona (e1RM, rekordy, światła bez zmian) --- */
 /** Plan.powt „8/str”, „30 s/str”, „8 na stronę”, „8 każda” (= lib perSide) */

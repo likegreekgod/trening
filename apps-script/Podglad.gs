@@ -22,7 +22,7 @@ const PODGLAD_STAN = 'Stan ciała';
 const PODGLAD_STAN_DNI = 28;
 const PODGLAD_STAN_HEADERS = ['data', 'klient', 'miejsce', 'strona', 'ocena', 'kontekst', 'cwiczenie', 'notatka'];
 const PG_LOG_COLS = ['zapisano', 'klient', 'tydzien', 'jednostka', 'data', 'nr_cw', 'cwiczenie', 'seria', 'kg', 'powt',
-  'rpe', 'wykonane', 'uwagi', 'typ', 'zamiana', 'tempo', 'strony'];   // bez „sciezka” (duży JSON)
+  'rpe', 'wykonane', 'uwagi', 'typ', 'zamiana', 'tempo', 'strony', 'uklad'];   // bez „sciezka” (duży JSON)
 
 /** Czysta funkcja: wiersze widoku (bez nagłówka). opts: { localDay, limit (sesji na osobę) }. */
 function podglad_(plan, log, ses, klienci, opts) {
@@ -96,14 +96,14 @@ function podglad_(plan, log, ses, klienci, opts) {
       // wykonanie
       const kgs = sets.map(l => n_(l.kg)).filter(isFinite);
       const wkg = kgs.length ? num(Math.max.apply(null, kgs)) : (sets[0] ? s_(sets[0].kg) : '');
-      const reps = sets.map(l => txt_(l.powt));
+      const reps = sets.map(l => setReps_({ powt: txt_(l.powt), uklad: l.uklad }));
       const wser = !sets.length ? '' : reps.every(r => r === reps[0]) ? sets.length + '×' + reps[0] : reps.join(', ');
       const rpes = sets.map(l => n_(l.rpe)).filter(isFinite);
       const lo = Math.min.apply(null, rpes), hi = Math.max.apply(null, rpes);
       const wrpe = !rpes.length ? '' : lo === hi ? num(lo) : num(lo) + '–' + num(hi);
       const det = sets.map(l => {
         const t = String(l.typ || ''), d = /^D/i.test(s_(l.seria)) || /DROP/.test(t);
-        return (d ? 'D ' : '') + num(l.kg) + '×' + (sidesOf_(l.strony) ? txt_(l.strony).replace(' ', '/') : txt_(l.powt)) + (/FAIL/.test(t) ? ' FAIL' : !blank_(l.rpe) ? ' @' + num(l.rpe) : '');
+        return (d ? 'D ' : '') + num(l.kg) + '×' + setReps_(Object.assign({}, l, { powt: txt_(l.powt) })) + (/FAIL/.test(t) ? ' FAIL' : !blank_(l.rpe) ? ' @' + num(l.rpe) : '');
       }).join('; ');
       // notatki
       const note = (e.l.find(l => !/SKIP/.test(String(l.typ || '')) && s_(l.uwagi)) || {}).uwagi;
