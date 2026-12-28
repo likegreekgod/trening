@@ -128,6 +128,7 @@ Stałe nazwy akcji (nowy przycisk bierze nazwę stąd; inna nazwa tej samej akcj
 - Plan „1+1” albo „(1+1+1)x3” (lib `cxParse`) daje w kolumnie powtórzeń przycisk `.cx` z układem „(5+5)”, „(1+1+1)×3” zamiast sumy; ponad 6 znaków = mniejsza cyfra `.cx.l`, propozycja szara `.cx.ph`. Pole `.reps` jest ukryte (`.sdh`) i trzyma sumę, jego `data-cx` układ.
 - Dotknięcie otwiera pod wierszem okienko `.cxe`: wiersz `.cxr` z − / + (44 px) na każde ćwiczenie, „Rundy w serii” `.cxr.n`, na dole `.cxs` „(5+5) = 10 powtórzeń” i „Gotowe”. Jedno okienko naraz, zamyka je też ✓ i ocena. W superserii na pełnym ekranie te same kroki są w ramce bieżącego ćwiczenia.
 - Wszędzie, gdzie widać powtórzenia kompleksu (recepta, „Ostatnio”, Historia, rekordy, panel, Claude, mail), jest ten sam zapis: lib `repsTxt` (plan) i `setReps` (Log). `docs/zmiany/2026-12-28-kompleks-w-nawiasie.md`.
+- Powtórzenia na stronę w „Ostatnio” i Historii: „10 na stronę”, a „L10/P8” tylko, gdy strony się różnią. Puste kg to „kg nie wpisane”, nie BW. `docs/zmiany/2026-12-28-historia-na-strone.md`.
 
 ## Pasek dni
 
@@ -231,6 +232,7 @@ Postać klienta w oknie „Trening zrobiony” i przy pierwszym ładowaniu planu
 ## Poprawki i bezpieczne zakończenie
 
 - Poprawka zapisanych serii ma jedno wejście: „⋯” karty → „Popraw albo usuń serie” (pierwsza pozycja, tylko gdy są zapisane serie). Tryb `.card.fix` = przerywana ramka akcentu na polach zapisanych serii i pasek `.fixb` (przerywany obrys akcentu, tło `--surface-2`) „Dotknij liczby, zmiana zapisze się od razu. Kosz usuwa serię.” ze zwykłym przyciskiem „Gotowe”. Kosz (`.del.fdel`, ten sam wygląd co `.del` przy seriach dodatkowych, dwa dotknięcia: „usuń?”) stoi w komórce numeru każdej zapisanej serii z planu i ostatniej serii z planu; ostatnia = skrócenie ćwiczenia o serię, wcześniejsza = sam zapis znika (od 15.12). Zapis bez zmian (od razu). W „Prowadź” druga pozycja „Zmień plan…” = to samo okno co „✎ zmień plan”.
+- Złe ćwiczenie w zrobionym treningu (panel, okno jednostki, 27.12): ✎ `.sren` przy nazwie → pole `.snm` pod wierszem z wyszukiwarką `.keq` / `.kes` → potwierdzenie „było → jest” z tym, co się zmieni i co zostaje; jeden przycisk główny „Zmień ćwiczenie”.
 - „Zakończ i zapisz” przy niezapisanych seriach z planu nie pyta okienkiem: nad przyciskiem karta `.s-warn` (kreska `--warn` z lewej jak `.wl-warn`) z listą i zwykłym „Wróć do: …”, a przycisk główny zmienia napis na „Zakończ mimo to”. Pominięte ćwiczenia się nie liczą.
 - Okno ze zmianami: dotknięcie obok i Esc nie zamykają (drgnięcie), „wstecz” telefonu najpierw ostrzega tym samym drgnięciem i komunikatem, drugie „wstecz” zamyka bez zapisu.
 - Napisy: przyciski zmieniające plan w „Prowadź” mówią „− seria w planie / + seria w planie”, żeby nie myliły się z „+ seria (n)” klienta.

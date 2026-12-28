@@ -1866,18 +1866,18 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
   const cur = unitOf(week);
   if (!(week >= 1) || !day || !cur.length) return { error: 'Nie ma takiej jednostki w planie.' };
   // live (3.12.2026) = trener w „Prowadź” zmienia też własny trening klienta (W…)
-  // soft = same obwody i uwagi ćwiczeń (28.11.2026, Claude: superserie po fakcie): także we własnym treningu klienta i w jednostce zrobionej / w trakcie
-  const soft = [].concat(e.ex || []).length > 0 && e.unote === undefined && [].concat(e.ex || []).every(ch => Object.keys(ch || {}).every(k => k === 'order' || k === 'circuit' || k === 'note' || k === 'mode'));
-  if (cur.some(x => own_(x.r)) && !soft && !e.live) return { error: 'To własny trening klienta – trener zmienia w nim tylko obwód, EMOM i uwagi.' };
+  // soft = same obwody, uwagi, EMOM i inne ćwiczenie (28.11.2026, Claude: superserie po fakcie; nazwa od 27.12.2026, docs/zmiany/2026-12-27-zmiana-cwiczenia-po-treningu.md): także we własnym treningu klienta i w jednostce zrobionej / w trakcie
+  const soft = [].concat(e.ex || []).length > 0 && e.unote === undefined && [].concat(e.ex || []).every(ch => Object.keys(ch || {}).every(k => k === 'order' || k === 'circuit' || k === 'note' || k === 'mode' || k === 'name'));
+  if (cur.some(x => own_(x.r)) && !soft && !e.live) return { error: 'To własny trening klienta – trener zmienia w nim tylko ćwiczenie (nazwę), obwód, EMOM i uwagi.' };
   const done = {}, dk = unitsDone_(plan, ses, log);                                   // zrobiona: Sesje albo seria A/B (unitsDone_)
   Object.keys(dk).forEach(k => { const p = k.split('|'); if (p[0] === clientId) done[Number(p[1]) + '|' + p.slice(2).join('|')] = 1; });
   // live = zmiana z prowadzonego treningu (aplikacja w trybie trenera): bieżąca jednostka może być zaczęta
   // started (15.12.2026, Claude „zmien_plan” z w_trakcie) = jednostka zaczęta, ale jeszcze bez Sesji (przed „Zakończ i zapisz”)
   if (e.started && (ses || []).some(s => lc(s.klient) === clientId && Number(s.tydzien) === week && String(s.jednostka).trim() === day))
     return { error: 'Ta jednostka jest już zakończona (zapisana sesja) – w trakcie zmienia się tylko jednostkę przed „Zakończ i zapisz”.' };
-  if (done[week + '|' + day] && !e.live && !e.started && !soft) return { error: 'Ta jednostka jest już zrobiona (albo klient zaczął ją zapisywać) – zmienić można tylko obwód, EMOM i uwagi; serie, powt., kg, % i ćwiczenie tylko w niezrobionych.' };
+  if (done[week + '|' + day] && !e.live && !e.started && !soft) return { error: 'Ta jednostka jest już zrobiona (albo klient zaczął ją zapisywać) – zmienić można tylko ćwiczenie (nazwę), obwód, EMOM i uwagi; serie, powt., kg i % tylko w niezrobionych.' };
   const blok = lc(cur[0].r.blok);
-  const later = !e.next ? [] : [...new Set(mine.filter(x => Number(x.r.tydzien) > week && String(x.r.jednostka).trim() === day && lc(x.r.blok) === blok && !own_(x.r) && !skip_(x.r) && !done[Number(x.r.tydzien) + '|' + day])
+  const later = !e.next ? [] : [...new Set(mine.filter(x => Number(x.r.tydzien) > week && String(x.r.jednostka).trim() === day && lc(x.r.blok) === blok && !own_(x.r) && !led_(x.r) && !skip_(x.r) && !done[Number(x.r.tydzien) + '|' + day])
     .map(x => Number(x.r.tydzien)))].sort((a, b) => a - b);
   const set = {}, rows = {}, weeks = {};
   const put = (x, col, v, f, c) => {
@@ -1889,7 +1889,7 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
     weeks[Number(x.r.tydzien)] = 1;
     return true;
   };
-  let n = 0; const renamed = [];                                                // renamed = nazwa bez „EMOM …” także w zapisanych seriach (trPlan → logRename_)
+  let n = 0; const renamed = [];                                                // renamed = nowa nazwa (inne ćwiczenie, bez „EMOM …”) także w zapisanych seriach (trPlan → logRename_)
   for (const ch of [].concat(e.ex || [])) {
     const hit = cur.find(x => Number(x.r.nr) === Number(ch.order));
     if (!hit) return { error: 'Nie ma takiego ćwiczenia w jednostce (nr ' + ch.order + ').' };
@@ -1905,9 +1905,10 @@ function trPlanEdit_(plan, ses, log, clientId, e) {
       }
       const col = TR_PLAN_F[f], oldN = n_(hit.r[col]);
       if (f === 'name') {                                                         // inne ćwiczenie: grupa i zamienniki z planu dotyczyły starego
-        const ren = x => { if (put(x, 'cwiczenie', val.v, 'name', val.c)) { put(x, 'grupa', '', 'group', ''); put(x, 'zamienniki', '', 'swaps', []); return true; } return false; };
+        const ren = x => exRename_((y, col, v) => put(y, col, v, { cwiczenie: 'name', grupa: 'group', zamienniki: 'swaps' }[col], col === 'zamienniki' ? [] : v), x, val.v);
         if (ren(hit)) n++;
-        later.forEach(w => unitOf(w).filter(x => lc(x.r.cwiczenie) === lc(hit.r.cwiczenie)).forEach(ren));
+        renamed.push({ order: Number(hit.r.nr), name: val.v, from: String(hit.r.cwiczenie).trim() });
+        later.forEach(w => unitOf(w).filter(x => lc(x.r.cwiczenie) === lc(hit.r.cwiczenie)).forEach(x => { if (ren(x)) renamed.push({ week: w, order: Number(x.r.nr), name: val.v }); }));
         continue;
       }
       if (f === 'mode' && !('name' in ch) && nm !== String(hit.r.cwiczenie)) {
@@ -1949,20 +1950,20 @@ function trPlan(id, e) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const res = trPlanEdit_(tableOf_('Plan'), pgTable_('Sesje', ['klient', 'tydzien', 'jednostka']), pgTable_('Log', DONE_LOG_COLS), id, e);
+    const names = exCanonNames_(e && e.ex, cwRowsCached_);                       // alias = nazwa z bazy, spoza bazy = ostrzeżenie
+    const res = trPlanEdit_(tableOf_('Plan'), pgTable_('Sesje', ['klient', 'tydzien', 'jednostka']), pgTable_('Log', DONE_LOG_COLS), id, Object.assign({}, e, { ex: names.list }));
     if (res.error) throw new Error(res.error);
     trPlanSet_(res.set);
-    if (res.ren.length) logRename_(id, Number(e.week), String(e.day).trim(), res.ren);
-    return Object.assign({ n: res.n, weeks: res.weeks, rows: res.rows }, trPlanNames_(e, cwRowsCached_));
+    const lr = res.ren.length ? logRename_(id, Number(e.week), String(e.day).trim(), res.ren) : [];
+    // ren = zmienione ćwiczenia tej jednostki: było → jest, poprawione serie, serie z zamianą (zostają)
+    const ren = res.ren.map((x, i) => Object.assign({}, x, lr[i])).filter(x => x.from !== undefined && (x.from !== x.name || x.n)).map(x => ({ order: x.order, from: x.from, to: x.name, sets: x.n, skipped: x.skipped }));
+    return Object.assign({ n: res.n, weeks: res.weeks, rows: res.rows }, ren.length ? { ren: ren } : {}, names.warn ? { warn: names.warn, unknown: names.unknown } : {});
   } finally { lock.releaseLock(); }
 }
 /** Nowe nazwy ćwiczeń z trPlan (Claude: zmien_plan z „cwiczenie”) spoza bazy → {warn, unknown: [{cwiczenie, propozycje}]}; bez nazw {}. */
 function trPlanNames_(e, cwRows) {
-  const names = [].concat((e && e.ex) || []).filter(x => x && x.name !== undefined && String(x.name).trim()).map(x => String(x.name).trim().replace(/\s+/g, ' '));
-  if (!names.length) return {};
-  const cw = cwRows(), ix = exIndex_(cw), warn = [], unknown = [];
-  names.forEach(n => exWarn_(ix, n, m => cwPropozycje_(cw, m, 3), warn, unknown));
-  return { warn: warn, unknown: unknown };
+  const r = exCanonNames_(e && e.ex, cwRows);
+  return r.warn ? { warn: r.warn, unknown: r.unknown } : {};
 }
 /** Claude („polacz”): połącz sąsiednie ćwiczenia w obwód / superserię albo rozłącz. o = {week, day, nrs: [..], off}; każda jednostka (też zrobiona, własna, P). */
 function trObwod(id, o) {
@@ -2128,7 +2129,7 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
   }
   const inNr = its.every((o, k) => !k || its[k - 1].nr < o.nr);
   its.forEach((o, k) => { o.pos = inNr ? '' : k + 1; });
-  const set = {}, add = [], del = [], weeks = {};
+  const set = {}, add = [], del = [], weeks = {}, ren = [];                     // ren = nowa nazwa w zapisanych seriach (trJednostka → logRename_)
   let n = 0;
   const eq = (val, v) => { const o = norm(val); return typeof v === 'number' ? o !== '' && Number(o.replace(',', '.')) === v : o === String(v); };
   const put = (x, col, v) => {
@@ -2149,7 +2150,7 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
     let ch = false;
     ch = put(o.x, 'nr', o.nr) || ch;
     ch = put(o.x, 'kolejnosc', o.pos) || ch;
-    if (o.name !== String(o.x.r.cwiczenie).trim()) ch = put(o.x, 'cwiczenie', o.name) || ch;
+    if (o.name !== String(o.x.r.cwiczenie).trim()) { ch = exRename_(put, o.x, o.name) || ch; if (lg(week, o.x)) ren.push({ week: week, order: Number(o.x.r.nr), name: o.name }); }
     Object.keys(o.v).forEach(f => { ch = put(o.x, TR_PLAN_F[f], o.v[f]) || ch; });
     ch = put(o.x, 'obwod', o.c) || ch;
     if (ch) n++;
@@ -2190,7 +2191,7 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
         }
         const old = String(o.x.r.cwiczenie).trim();
         left.filter(y => lc(y.r.cwiczenie) === lc(old)).forEach(y => {
-          if (o.name !== old) put(y, 'cwiczenie', o.name);
+          if (o.name !== old) { exRename_(put, y, o.name); if (lg(w, y)) ren.push({ week: w, order: Number(y.r.nr), name: o.name }); }
           Object.keys(o.v).forEach(f => {
             const col = TR_PLAN_F[f], was = n_(o.x.r[col]), v = o.v[f];
             if (eq(o.x.r[col], v)) return;                              // pole bez zmiany w tej jednostce
@@ -2210,7 +2211,7 @@ function trUnitEdit_(plan, done, logged, clientId, e) {
       }
     });
   }
-  return { set: Object.keys(set).map(i => [Number(i), set[i]]), add, del: [...new Set(del)].sort((a, c) => c - a), n, weeks: Object.keys(weeks).map(Number).sort((a, c) => a - c) };
+  return { set: Object.keys(set).map(i => [Number(i), set[i]]), add, del: [...new Set(del)].sort((a, c) => c - a), n, ren, weeks: Object.keys(weeks).map(Number).sort((a, c) => a - c) };
 }
 
 /** Zapis całej jednostki z okna kalendarza (trUnitEdit_): komórki, nowe wiersze na końcu Planu, potem usunięte od dołu. */
@@ -2226,6 +2227,7 @@ function trJednostka(id, e) {
     const res = trUnitEdit_(plan, done, logged, id, e);
     if (res.error) throw new Error(res.error);
     trPlanSet_(res.set);
+    if (res.ren.length) logRename_(id, Number(e.week), String(e.day).trim(), res.ren);
     const sh = SpreadsheetApp.getActive().getSheetByName('Plan');
     if (res.add.length) { const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(x => String(x).trim()); PLAN_HEADERS.forEach(k => { if (h.indexOf(k) < 0) { sh.getRange(1, h.length + 1).setValue(plain_(k)); h.push(k); } }); planAppend_(sh, h, res.add); }
     res.del.forEach(i => sh.deleteRow(i + 2));                      // od dołu, więc wcześniejsze indeksy się nie przesuwają
