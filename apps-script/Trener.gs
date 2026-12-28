@@ -196,7 +196,7 @@ function ustawPanel() {
 function trPulpit() {
   const tz = Session.getScriptTimeZone(), localDay = t => Utilities.formatDate(new Date(t), tz, 'yyyy-MM-dd');
   const log = pgTable_('Log', ['klient', 'zapisano', 'tydzien', 'jednostka', 'nr_cw', 'cwiczenie', 'seria', 'kg', 'powt', 'rpe', 'film_link',
-    'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana', 'notatka_trenera', 'rysunki', 'strony', 'tempo', 'omowienie']);
+    'uwagi', 'typ', 'ocena', 'komentarz_trenera', 'komentarz_dysk', 'odpowiedz_klienta', 'odpowiedz_at', 'wykonane', 'zamiana', 'notatka_trenera', 'rysunki', 'strony', 'tempo', 'omowienie', 'uklad']);
   const ses = pgTable_('Sesje', ['klient', 'tydzien', 'jednostka', 'start', 'czas_min', 'rpe_sesji', 'komentarz_trenera', 'odpowiedz_klienta', 'odpowiedz_at']);
   const plan = pgTable_('Plan', ['klient', 'tydzien', 'jednostka', 'tytul', 'data', 'nr', 'cwiczenie', 'serie', 'zrodlo', 'pominieta', 'okno', 'tempo', 'grupa']);
   const pk = pkgAll_(tableOf_('Pakiety')), kl = tableOf_('Klienci');
@@ -306,7 +306,7 @@ function trPulpit_(t, o) {
   const groupOfLog = l => (blank_(l.zamiana) && grp[[lc(l.klient), Number(l.tydzien), String(l.jednostka || '').trim(), Number(l.nr_cw)].join('|')]) || String((exFind_(gx, String(l.cwiczenie || '')) || {}).group || '').toUpperCase();
   const videos = (t.log || []).filter(l => !blank_(l.film_link) && fileIdOf_(l.film_link)).map(l => ({
     id: lc(l.klient), name: names[lc(l.klient)] || String(l.klient), at: d10(l.zapisano), week: l.tydzien, day: String(l.jednostka || ''),
-    order: l.nr_cw, ex: String(l.cwiczenie || ''), set: String(l.seria), kg: l.kg === '' ? '' : l.kg, reps: sidesOf_(l.strony) ? String(l.strony).replace(' ', '/') : String(l.powt === undefined ? '' : l.powt),
+    order: l.nr_cw, ex: String(l.cwiczenie || ''), set: String(l.seria), kg: l.kg === '' ? '' : l.kg, reps: setReps_(l),
     rpe: l.rpe === '' ? '' : l.rpe, ocena: String(l.ocena || ''), typ: String(l.typ || ''), note: String(l.uwagi || ''), swap: String(l.zamiana || ''),
     file: fileIdOf_(l.film_link), link: String(l.film_link), kom: [l.komentarz_dysk, l.komentarz_trenera].filter(x => !blank_(x)).map(String).join('\n'),
     komT: blank_(l.komentarz_trenera) ? '' : String(l.komentarz_trenera), komD: blank_(l.komentarz_dysk) ? '' : String(l.komentarz_dysk),
@@ -653,7 +653,7 @@ function wnioski_(logs, opt) {
     if (q && ex.toLowerCase() !== q) return;
     const k = ex.toLowerCase(), g = by[k] = by[k] || { ex: ex, last: '', items: [] };
     g.items.push({ date: dd, week: Number(l.tydzien), day: String(l.jednostka || ''), order: Number(l.nr_cw), set: String(l.seria),
-      kg: l.kg === '' || l.kg === undefined ? '' : l.kg, reps: String(l.powt === undefined ? '' : l.powt), film: !blank_(l.film_link), text: t });
+      kg: l.kg === '' || l.kg === undefined ? '' : l.kg, reps: setReps_(l), film: !blank_(l.film_link), text: t });
     if (dd > g.last) g.last = dd;
   });
   return Object.keys(by).map(k => by[k]).map(g => Object.assign(g, { items: g.items.sort((a, b) => b.date.localeCompare(a.date) || a.week - b.week || String(a.set).localeCompare(String(b.set))) }))
@@ -702,7 +702,8 @@ function trFilmSeria_(s) {
     if (!isFinite(n) || n < lo || n > hi) throw new Error(what); return n; };
   const out = { key: { week: week, day: day, order: order, set: set }, set: {} };
   try {
-    out.base = { date: date, name: name, kg: s.kg === 'BW' ? 'BW' : num(s.kg, 0, 600, 'Zły ciężar.'), reps: str(s.reps).slice(0, 12), rpe: num(s.rpe, 1, 10, 'Złe RPE (1–10).') };
+    out.base = { date: date, name: name, kg: s.kg === 'BW' ? 'BW' : num(s.kg, 0, 600, 'Zły ciężar.'), reps: repsOfLog_(s.reps), rpe: num(s.rpe, 1, 10, 'Złe RPE (1–10).') };
+    if (cxNorm_(s.reps)) out.set.uklad = cxNorm_(s.reps);                     // kompleks wpisany jako „5+5”: suma do powt, układ osobno
     if (s.link !== undefined) {
       if (!/^https:\/\/drive\.google\.com\//.test(str(s.link))) return { error: 'Zły link do filmu.' };
       out.set.film_link = str(s.link);
@@ -836,7 +837,7 @@ function trSzkicCtx_(d, week, day) {
   const OC = { L: 'łatwo', S: 'średnio', W: 'walka', X: 'spalone' };
   const setTxt = l => {
     const kg = str(l.kg), rp = str(l.rpe), oc = OC[str(l.ocena).toUpperCase()];
-    return (/^D/i.test(str(l.seria)) || /DROP/.test(str(l.typ)) ? 'drop ' : '') + (kg && kg !== '0' ? numTxt(kg) + (isFinite(Number(kg.replace(',', '.'))) ? ' kg' : '') + '×' : '') + (sidesOf_(l.strony) ? str(l.strony).replace(' ', '/') : str(l.powt)) +
+    return (/^D/i.test(str(l.seria)) || /DROP/.test(str(l.typ)) ? 'drop ' : '') + (kg && kg !== '0' ? numTxt(kg) + (isFinite(Number(kg.replace(',', '.'))) ? ' kg' : '') + '×' : '') + setReps_(l) +
       (oc ? ' (' + oc + ')' : rp ? ' @' + numTxt(rp) : '') + (/FAIL/.test(str(l.typ)) ? ' nieudana' : '') +
       (trTicked_(l) ? '' : str(l.kg) || str(l.powt) ? ' (nieodhaczona)' : 'seria ' + str(l.seria) + ' tylko z filmem, bez wpisu');
   };
@@ -947,7 +948,7 @@ function trRaportCtx_(d, week, day, order, set, raport) {
     (str(r.rpe) ? ', RPE do ' + num(r.rpe) : '') + (str(r.tempo) ? ', tempo ' + str(r.tempo).split('').join('-') : '') : 'poza planem';
   const name = str(l.zamiana) ? str(l.zamiana).split('|')[0].split('→').pop().trim() : str(l.cwiczenie) || str(r.name);
   const out = ['Ćwiczenie: ' + name + ' · ' + plan + '.',
-    'Seria ' + S + ': ' + (str(l.kg) ? num(l.kg) + (isFinite(Number(str(l.kg).replace(',', '.'))) ? ' kg' : '') + ' × ' : '') + str(l.powt) +
+    'Seria ' + S + ': ' + (str(l.kg) ? num(l.kg) + (isFinite(Number(str(l.kg).replace(',', '.'))) ? ' kg' : '') + ' × ' : '') + setReps_(l) +
       (str(l.rpe) ? ' @RPE ' + num(l.rpe) : '') + (/FAIL/.test(str(l.typ)) ? ' (nieudana)' : '') + '.'];
   if (str(l.uwagi)) out.push('Komentarz klienta: „' + str(l.uwagi) + '”.');
   out.push('', 'Pomiary z filmu (każde powtórzenie po kolei, → wniosek programu):', rap);
@@ -1170,7 +1171,7 @@ function trBlokCtx_(d, blok) {
         (rp.length ? ', RPE sesji śr. ' + avg(rp) : '') + (fe.length ? ', samopoczucie ' + avg(fe) + '/5' : '') + (pm.length && Math.max(...pm) > 0 ? ', ból max ' + num(Math.max(...pm)) + '/10' : ''));
     });
   }
-  const setTxt = l => num(l.kg) + (isFinite(Number(str(l.kg).replace(',', '.'))) ? ' kg' : '') + '×' + str(l.powt) + (str(l.rpe) ? ' @' + num(l.rpe) : '');
+  const setTxt = l => num(l.kg) + (isFinite(Number(str(l.kg).replace(',', '.'))) ? ' kg' : '') + '×' + setReps_(l) + (str(l.rpe) ? ' @' + num(l.rpe) : '');
   const e1 = l => { const kg = Number(str(l.kg).replace(',', '.')), r = Number(str(l.powt).replace(',', '.')), rp = Number(str(l.rpe).replace(',', '.')) || 10; return kg > 0 && r > 0 ? e1rm_(kg, r, rp) : 0; };
   const kn = n => str(sameName_(d.names, n));
   const A = {}; plan.filter(r => str(r.prio) === 'A').forEach(r => { A[kn(r.name)] = 1; });

@@ -1373,7 +1373,7 @@ async function renderSzablony(){
   szDraw();
 }
 const szDl = () => (CWN || []).slice(0, 2000).map(x => '<option value="' + esc(Array.isArray(x) ? x[0] : x) + '">').join('');
-const szLine = e => esc(e.name) + ' <span class="mono">' + e.sets + ' × ' + esc(e.reps) + '</span>' + (e.circuit ? ' <span class="pill">obwód ' + esc(e.circuit) + '</span>' : '') +
+const szLine = e => esc(e.name) + ' <span class="mono">' + e.sets + ' × ' + esc(TL.repsTxt(e.reps)) + '</span>' + (e.circuit ? ' <span class="pill">obwód ' + esc(e.circuit) + '</span>' : '') +
   (e.prio || e.rpe ? ' <small class="muted">' + [e.prio, nf(e.rpe) > 0 ? 'RPE ≤ ' + pl(e.rpe) : ''].filter(Boolean).join(' · ') + '</small>' : '');
 /** Czysta (jak tplRows_): błąd szkicu albo '' */
 function szBad(e, list){
@@ -1457,7 +1457,7 @@ const szwClients = () => ((PUL && PUL.clients) || []).filter(c => c && c.id).sli
 function szwHtml(t){
   const w = SZW, cs = szwClients(), p = w.prev, dis = w.busy ? ' disabled' : '';
   const opts = '<option value="">Wybierz klienta…</option>' + cs.map(c => '<option value="' + esc(c.id) + '"' + (c.id === w.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('');
-  const lines = p ? '<div class="szwp">' + p.ex.map(x => '<div><b>' + esc(x.name) + ' <small class="muted">' + esc(x.prio) + '</small></b><span class="mono">' + x.sets + ' × ' + esc(x.reps) +
+  const lines = p ? '<div class="szwp">' + p.ex.map(x => '<div><b>' + esc(x.name) + ' <small class="muted">' + esc(x.prio) + '</small></b><span class="mono">' + x.sets + ' × ' + esc(TL.repsTxt(x.reps)) +
       (nf(x.kg) > 0 ? ' · ' + pl(x.kg) + ' kg <small class="muted">z historii' + (x.kgDate ? ' ' + esc(dm(x.kgDate)) : '') + '</small>' : '') + '</span></div>').join('') + '</div>' : '';
   return '<div class="szw" id="szw"><h3>Wstaw „' + esc(t.name) + '” do planu klienta</h3>' +
     '<div class="szwr"><label class="szl">Klient<select class="inp" id="szw-k"' + dis + '>' + opts + '</select></label>' +
@@ -2284,7 +2284,7 @@ function kwBody(u, d){
   }
   if (ex.length) h += '<div class="card"><h3>' + (s ? 'Wykonanie' : 'Zapisane serie') + '</h3><p class="saved kzok" role="status">' + (KZ && KZ.ok ? esc(KZ.ok) : '') + '</p>' + ex.map(e => { const r = Object.values(P).find(x => x.name === e.name || (e.swap && x.name === e.swap.from)) || {};
     return '<div class="kwe"><div><b>' + esc(e.name) + '</b> <span class="muted">' + esc(e.prio + (e.mode ? ' · ' + e.mode : '')) + '</span>' + (P[e.order] ? '<button type="button" class="sren" data-kzopen="' + e.order + '" aria-label="Zmień ćwiczenie: ' + esc(P[e.order].name) + '" title="Zmień ćwiczenie">' + ik('edit') + '</button>' : '') + (e.swap ? '<br>' + swapTxt(e.swap) : '') + (e.easy ? '<br>' + easyTxt(e) : '') + tmpTxt(e) + (e.note ? '<small>„' + esc(e.note) + '”</small>' : '') + '</div>' +
-      '<span class="mono muted">' + esc(r.name ? [r.sets + ' × ' + r.reps, nf(r.kg) > 0 ? pl(r.kg) + ' kg' : r.kg || '', r.rpe ? 'RPE ≤ ' + pl(r.rpe) : ''].filter(Boolean).join(' · ') : '') + '</span><span class="sets">' + setsShort(e.sets) + '</span><div class="kz" data-kz="' + e.order + '"></div></div>'; }).join('') + ndNote(ex) + '</div>';
+      '<span class="mono muted">' + esc(r.name ? [r.sets + ' × ' + TL.repsTxt(r.reps), nf(r.kg) > 0 ? pl(r.kg) + ' kg' : r.kg || '', r.rpe ? 'RPE ≤ ' + pl(r.rpe) : ''].filter(Boolean).join(' · ') : '') + '</span><span class="sets">' + setsShort(e.sets) + '</span><div class="kz" data-kz="' + e.order + '"></div></div>'; }).join('') + ndNote(ex) + '</div>';
   const left = rows.filter(r => !ex.some(e => e.name === r.name || (e.swap && e.swap.from === r.name)));
   if (!s && left.length) h += '<div class="card"><h3>' + (ex.length ? 'Jeszcze do zrobienia' : 'Plan') + '</h3>' + left.map(puLine).join('') + (rows[0] && rows[0].unote ? '<p class="note"><span class="eb">Notatka do jednostki</span><br>' + esc(rows[0].unote) + '</p>' : '') + '</div>';
   if (!rows.length && !ex.length) h += '<div class="card es">Brak ćwiczeń w planie tej jednostki.</div>';
@@ -2839,11 +2839,11 @@ function setsOf(d, u){
   const pos = k => { const r = P[u + '|' + k]; return r && r.pos ? r.pos : +k; };   // kolejność wyświetlania (Plan „kolejnosc”), bez niej nr
   return Object.keys(by).sort((a, b) => pos(a) - pos(b) || a - b).map(k => by[k]);
 }
-const setTxt = l => { const t = (nf(l.kg) > 0 ? pl(l.kg) + '×' : '') + esc(TL.sidesShow(l.strony) || l.powt) + (l.ocena ? ' ' + esc(l.ocena) : nf(l.rpe) >= 0 ? ' @' + pl(l.rpe) : '') + (/FAIL/.test(l.typ || '') ? ' ✕' : '');
+const setTxt = l => { const t = (nf(l.kg) > 0 ? pl(l.kg) + '×' : '') + esc(TL.sidesShow(l.strony) || TL.setReps(l)) + (l.ocena ? ' ' + esc(l.ocena) : nf(l.rpe) >= 0 ? ' @' + pl(l.rpe) : '') + (/FAIL/.test(l.typ || '') ? ' ✕' : '');
   return ticked(l) ? t + (l.film_link ? ' ' + ik('play') : '') : '<span class="nd" title="Seria nie odhaczona w aplikacji">' + (t || 's. ' + esc(sv(l.seria))) + (l.film_link ? ' ' + ik('play') : '') + '</span>'; };
 /** serie w skrócie: ten sam ciężar i powtórzenia co poprzednia = sama ocena („84×5 @7,5 · @8 · @8,5”) */
 const setsShort = ss => ss.map((l, i) => { const p = ss[i - 1];
-  if (!p || sv(p.kg) !== sv(l.kg) || sv(p.powt) !== sv(l.powt) || !(l.ocena || nf(l.rpe) >= 0)) return setTxt(l);
+  if (!p || sv(p.kg) !== sv(l.kg) || TL.setReps(p) !== TL.setReps(l) || !(l.ocena || nf(l.rpe) >= 0)) return setTxt(l);
   const t = (l.ocena ? esc(l.ocena) : '@' + pl(l.rpe)) + (/FAIL/.test(l.typ || '') ? ' ✕' : '') + (l.film_link ? ' ' + ik('play') : '');
   return ticked(l) ? t : '<span class="nd" title="Seria nie odhaczona w aplikacji">' + t + '</span>'; }).join(' · ');
 /** tempo z planu w Sesjach: „⏱ 3-1-X-0”, „· nie wyszło”, gdy klient zaznaczył (Log tempo = „-”) */
@@ -3027,7 +3027,7 @@ function wnGroups(logs, od){
   (logs || []).forEach(l => { const t = sv(l.notatka_trenera).trim(); if (!t) return;
     const ex = TL.exName(sv(l.cwiczenie).trim()), dd = sv(l.data).slice(0, 10) || sv(l.zapisano).slice(0, 10); if (od && dd && dd < od) return;
     const g = by[ex.toLowerCase()] = by[ex.toLowerCase()] || { ex, last: '', items: [] };
-    g.items.push({ dd, w: l.tydzien, day: sv(l.jednostka), set: sv(l.seria), kg: sv(l.kg), reps: sv(l.powt), film: sv(l.film_link), t }); if (dd > g.last) g.last = dd; });
+    g.items.push({ dd, w: l.tydzien, day: sv(l.jednostka), set: sv(l.seria), kg: sv(l.kg), reps: TL.setReps(l), film: sv(l.film_link), t }); if (dd > g.last) g.last = dd; });
   return Object.values(by).map(g => (g.items.sort((a, b) => b.dd.localeCompare(a.dd) || a.set.localeCompare(b.set)), g)).sort((a, b) => b.last.localeCompare(a.last) || a.ex.localeCompare(b.ex));
 }
 function wnCard(d, b){
@@ -3070,12 +3070,12 @@ function nbCell(r, w){
   if (!r) return '<td class="nbe">' + lb + '–</td>';
   const kg = r.kg === '' || r.kg === undefined ? '' : typeof r.kg === 'number' ? pl(r.kg) + ' kg' : esc(r.kg);
   const pct = r.procent ? ' · ' + pl(Math.round(r.procent * 1000) / 10) + '%' : '';
-  return '<td>' + lb + '<b>' + esc(r.serie) + '×' + esc(r.powt) + '</b>' + (kg || pct ? '<br>' + kg + pct : '') + (r.rpe_max ? '<br><span class="muted">RPE ' + pl(r.rpe_max) + '</span>' : '') + '</td>';
+  return '<td>' + lb + '<b>' + esc(r.serie) + '×' + esc(TL.repsTxt(r.powt)) + '</b>' + (kg || pct ? '<br>' + kg + pct : '') + (r.rpe_max ? '<br><span class="muted">RPE ' + pl(r.rpe_max) + '</span>' : '') + '</td>';
 }
 const LIGHT = { L: '🟢', S: '🟡', W: '🔴', X: '✖' };
 function nbPrev(p){
   if (!p) return '<td class="nbp muted"><i class="lb">Ostatnio</i>nowe</td>';
-  return '<td class="nbp"><i class="lb">Ostatnio</i>' + esc(p.sets) + '×' + esc(p.reps) + (p.kg !== '' && p.kg !== undefined ? ' · ' + (typeof p.kg === 'number' ? pl(p.kg) + ' kg' : esc(p.kg)) : '') +
+  return '<td class="nbp"><i class="lb">Ostatnio</i>' + esc(p.sets) + '×' + esc(TL.repsTxt(p.reps)) + (p.kg !== '' && p.kg !== undefined ? ' · ' + (typeof p.kg === 'number' ? pl(p.kg) + ' kg' : esc(p.kg)) : '') +
     (p.lights ? '<br><span class="lt" aria-label="wysiłek serii">' + p.lights.split('').map(c => LIGHT[c] || '·').join('') + '</span>' : '') + '</td>';
 }
 function nbDiff(r, p){
@@ -3360,7 +3360,7 @@ function planList(d, dates, today){
 }
 /** ćwiczenie w widoku (bez edycji): „3 × 5 · 47 kg · 75% · RPE ≤ 8” w jednej linii, uwagi pod spodem */
 function puLine(r){
-  const t = f => peTxt(r, f), sr = [t('sets'), t('reps')].filter(Boolean).join(' × ');
+  const t = f => peTxt(r, f), sr = [t('sets'), TL.repsTxt(t('reps'))].filter(Boolean).join(' × ');
   const rx = [r.mode ? 'EMOM' : '', sr, t('kg') && t('kg') !== '0' ? t('kg') + (/^[\d,.]+$/.test(t('kg')) ? ' kg' : '') : '', t('pct') ? t('pct') + '%' : '', t('rpe') ? 'RPE ≤ ' + t('rpe') : '', r.tempo ? { ik: 'timer', t: TL.tempoTxt(r.tempo) + tutPl(r) } : '', r.ceil === 'plan' ? 'bez dokładania' : r.ceil ? 'sufit +' + pl(r.ceil) + ' kg' : ''].filter(Boolean).map(escI).join(' · ');
   return '<div class="pxl"><span class="pp pp-' + esc(String(r.prio || '').toUpperCase()) + '">' + esc(r.prio || '') + '</span><div class="pxt"><b>' + esc(r.name) + (r.appended ? ' <span class="muted">· dopisane przez Ciebie · poza planem</span>' : r.added ? ' <span class="muted">· dodane przez klienta</span>' : '') + (r.coach ? ' <span class="muted">· dodane przez Ciebie</span>' : '') + '</b>' +
     '<span class="mono">' + (rx || '–') + '</span>' + (t('note') ? '<small>' + esc(t('note')) + '</small>' : '') + '</div></div>';
@@ -3497,7 +3497,7 @@ function wgSets(d, x, e){
   Object.keys(L).filter(k => !/^\d+$/.test(k)).sort().forEach(k => out.push({ set: k, log: L[k] }));
   return { list: out, next: String(mx + 1) };
 }
-const wgSetTxt = l => !l ? 'bez wpisu' : [(nf(l.kg) > 0 ? pl(l.kg) + ' kg' : sv(l.kg)) + (sv(l.powt) ? ' × ' + esc(TL.sidesShow(l.strony) || l.powt) : ''), l.ocena ? esc(l.ocena) : nf(l.rpe) >= 0 ? 'RPE ' + pl(l.rpe) : '', /FAIL/.test(l.typ || '') ? 'nieudana' : ''].filter(Boolean).join(' · ') + (l.film_link ? ' ' + ik('play') : '') + (nf(l.vbt_ms) > 0 ? ' · ' + pl(l.vbt_ms) + ' m/s' : '');
+const wgSetTxt = l => !l ? 'bez wpisu' : [(nf(l.kg) > 0 ? pl(l.kg) + ' kg' : sv(l.kg)) + (sv(l.powt) ? ' × ' + esc(TL.sidesShow(l.strony) || TL.setReps(l)) : ''), l.ocena ? esc(l.ocena) : nf(l.rpe) >= 0 ? 'RPE ' + pl(l.rpe) : '', /FAIL/.test(l.typ || '') ? 'nieudana' : ''].filter(Boolean).join(' · ') + (l.film_link ? ' ' + ik('play') : '') + (nf(l.vbt_ms) > 0 ? ' · ' + pl(l.vbt_ms) + ' m/s' : '');
 const wgMB = n => pl((n / 1048576).toFixed(n < 104857600 ? 1 : 0)) + ' MB';
 function renderWgraj(who){
   if (!WG) WG = { id: '', file: null, url: '', u: '', order: 0, set: '', nw: {}, res: null, note: '', fc: '', st: '', pct: 0, msg: '', kg: '' };
@@ -3596,7 +3596,7 @@ async function wgSend(d, x, e, pick, redraw){
     await guard(api('trFilmSeria', id, s));
     const fid = (/\/d\/([\w-]+)/.exec(link) || [])[1] || '', c = PUL.clients.find(q => q.id === id) || {}, l = pick.log || {};
     PUL.videos = PUL.videos.filter(q => !(q.id === id && Number(q.week) === x.week && q.day === x.day && Number(q.order) === e.order && q.set === set));
-    if (fid) PUL.videos.unshift({ id: id, name: c.name || id, at: PUL.today, week: x.week, day: x.day, order: e.order, ex: e.name, set: set, kg: pick.log ? sv(l.kg) : s.kg || '', reps: pick.log ? sv(l.powt) : s.reps || '',
+    if (fid) PUL.videos.unshift({ id: id, name: c.name || id, at: PUL.today, week: x.week, day: x.day, order: e.order, ex: e.name, set: set, kg: pick.log ? sv(l.kg) : s.kg || '', reps: pick.log ? TL.setReps(l) : s.reps || '',
       rpe: pick.log ? sv(l.rpe) : s.rpe || '', ocena: sv(l.ocena), typ: sv(l.typ), note: sv(l.uwagi), swap: sv(l.zamiana), file: fid, link: link,
       kom: [sv(l.komentarz_dysk), WG.fc.trim()].filter(Boolean).join('\n'), komT: WG.fc.trim(), komD: sv(l.komentarz_dysk), rep: '', repAt: '' });
     delete CK[id];
@@ -3844,7 +3844,7 @@ function wgProgress(d, e, x){
   return '<div class="card wgp"><div class="hrow"><h2>Postęp: ' + esc(e.name) + '</h2><span class="muted">' + what + ', najlepsza seria dnia' + (sel !== null ? ' · ' + pl(sel) + ' kg' : '') + '</span></div>' + chips +
     '<div class="wgpc"><div>' + speedChart(pts, what) + '</div><div>' + pathsSVG(paths) + '</div></div>' +
     '<div class="tw"><table><thead><tr><th>Dzień</th><th>Seria</th><th>Ciężar</th><th>' + what + ' m/s</th><th>v peak</th><th>' + (oly ? 'Uniesienie' : 'Zakres') + '</th><th><span class="vh">Akcja</span></th></tr></thead><tbody>' +
-    list.slice().reverse().slice(0, 12).map(r => '<tr><td>' + esc(dowDm(r.date)) + '</td><td>' + esc(r.l.seria) + '</td><td>' + (r.kg !== null ? pl(r.kg) + ' kg' : esc(sv(r.l.kg))) + (sv(r.l.powt) ? ' × ' + esc(r.l.powt) : '') + '</td><td><b>' + pl(r.l.vbt_ms) + '</b></td><td>' + (nf(r.l.vbt_peak) > 0 ? pl(r.l.vbt_peak) : '–') + '</td><td>' + (nf(r.l.wysokosc_cm) > 0 ? pl(r.l.wysokosc_cm) + ' cm' : '–') + '</td><td>' +
+    list.slice().reverse().slice(0, 12).map(r => '<tr><td>' + esc(dowDm(r.date)) + '</td><td>' + esc(r.l.seria) + '</td><td>' + (r.kg !== null ? pl(r.kg) + ' kg' : esc(sv(r.l.kg))) + (sv(r.l.powt) ? ' × ' + esc(TL.setReps(r.l)) : '') + '</td><td><b>' + pl(r.l.vbt_ms) + '</b></td><td>' + (nf(r.l.vbt_peak) > 0 ? pl(r.l.vbt_peak) : '–') + '</td><td>' + (nf(r.l.wysokosc_cm) > 0 ? pl(r.l.wysokosc_cm) + ' cm' : '–') + '</td><td>' +
       (r.l.film_link ? '<a href="' + esc(r.l.film_link) + '" target="_blank" rel="noopener">film</a>' : '') + (sv(r.l.notatka_trenera) ? ' <span class="muted" title="' + esc(sv(r.l.notatka_trenera)) + '">' + ik('edit') + '</span>' : '') + '</td></tr>').join('') + '</tbody></table></div></div>';
 }
 function speedChart(pts, what){

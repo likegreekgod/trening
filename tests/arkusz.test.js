@@ -127,7 +127,7 @@ test('arkusz: logSet → getData oddaje serię tak, jak nakłada ją kolejka tel
   const { S, F, LH } = setup();
   // wszystkie pola, które wysyła aplikacja (payloadOf), wypełnione: pole pominięte przy porównaniu nie mogłoby się rozjechać po cichu
   const p = { week: 2, day: 'A', order: 1, set: 1, name: 'Przysiad bułgarski', kg: 102.5, reps: '5', rpe: 9, done: true, date: dayRel(0), note: 'Ciężko', typ: 'DROP', ocena: 'S', vbt: 0.42,
-    video: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view', vbtPeak: 1.1, height: 42, path: '[[0,0],[1,40]]', swap: 'Przysiad → Przysiad bułgarski | sprzęt', tempo: '-', sides: 'L5 P6' };
+    video: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view', vbtPeak: 1.1, height: 42, path: '[[0,0],[1,40]]', swap: 'Przysiad → Przysiad bułgarski | sprzęt', tempo: '-', sides: 'L5 P6', layout: '(2+3)' };
   const r = S.logSet(KA, p);
   assert.equal(r.id, 'anna|2|A|1|1');
   const row = logRow(F, LH, r.id);

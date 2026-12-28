@@ -17,10 +17,23 @@
   /** numer serii: „3” → 3, „R1” / „D2” bez zmian */
   L.setKey = s => /^\d+$/.test(String(s)) ? +s : String(s);
   /** kompleks „2+1” = 3 podniesienia; „8/str”, „10 m”, „6-8” → pierwsza liczba */
-  L.repsDefault = v => {
-    const t = String(v).trim();
-    return /^\d+(\s*\+\s*\d+)+$/.test(t) ? t.split('+').reduce((a, b) => a + (parseInt(b) || 0), 0) : parseInt(t);
-  };
+  L.repsDefault = v => { const c = L.cxParse(v); return c ? L.cxSum(c) : parseInt(String(v).trim()); };
+  /* ---------- kompleks (28.12): układ serii „(5+5)”, „(1+1+1)×3” = 3 rundy bez odkładania; Log.uklad, a Log.powt = suma ---------- */
+  /** „1+1”, „(5+5)”, „(1+1+1)x3” → {p: [1, 1, 1], n: 3}; inaczej null (= cxParse_ w Code.gs) */
+  L.cxParse = v => { const m = /^\(?\s*(\d{1,3}(?:\s*\+\s*\d{1,3})+)\s*\)?(?:\s*[x×*]\s*(\d{1,2}))?$/i.exec(String(v === undefined || v === null ? '' : v).trim());
+    if (!m) return null;
+    const p = m[1].split('+').map(Number), n = m[2] ? +m[2] : 1;
+    return n > 0 && p.some(x => x > 0) ? { p, n } : null; };
+  L.cxSum = c => c.p.reduce((a, b) => a + b, 0) * c.n;
+  L.cxTxt = c => '(' + c.p.join('+') + ')' + (c.n > 1 ? '×' + c.n : '');
+  /** powtórzenia z planu do pokazania: „1+1” → „(1+1)”, reszta bez zmian */
+  L.repsTxt = v => { const c = L.cxParse(v); return c ? L.cxTxt(c) : String(v === undefined || v === null ? '' : v); };
+  /** układ serii z Logu, tylko gdy zgadza się z powt (układ po poprawce samej liczby jest nieaktualny); inaczej '' */
+  L.cxOf = l => { const c = L.cxParse(l && l.uklad); return c && L.cxSum(c) === nf(l.powt) ? L.cxTxt(c) : ''; };
+  /** powtórzenia serii z Logu do pokazania: „L10/P8”, „(5+5)” albo liczba (= setReps_ w Code.gs) */
+  L.setReps = l => L.sidesShow(l && l.strony).replace(' / ', '/') || L.cxOf(l) || String(!l || l.powt === undefined || l.powt === null ? '' : l.powt);
+  /** nazwy części kompleksu: „Clean + Jerk” → ['Clean', 'Jerk']; nazwa bez podziału na n części → „Ćwiczenie 1”, … */
+  L.cxNames = (name, n) => { const a = String(name || '').split(/\s+\+\s+/); return a.length === n ? a : Array.from({ length: n }, (_, i) => 'Ćwiczenie ' + (i + 1)); };
   /** ćwiczenie na czas: „30 s”, „45 sek” → 's', „2 min” → 'min', inaczej '' (wtedy w polu serii zamiast powtórzeń wpisuje się czas) */
   // jednostka ćwiczenia bez powtórzeń: „30 s” → 's', „2 min” → 'min', „20 m” (dystans, od 1.12) → 'm'; '' = powtórzenia.
   // Każda niepusta = bez tonażu, e1RM, wykresu siły i rekordu (serie liczą się normalnie); stoper tylko przy 's'.
@@ -121,6 +134,9 @@
     if (r <= 3 && W >= 100) add(L.floor25(W * 0.9), 1);
     return out;
   };
+  /** krok rozgrzewki w kompleksie: n powtórzeń → układ z planu powiększony tak, żeby łącznie wyszło ok. n („1+1”, 5 → (3+3)); inaczej null */
+  L.cxWarm = (planReps, n) => { const c = L.cxParse(planReps); if (!c) return null;
+    const k = Math.max(1, Math.round(n / L.cxSum({ p: c.p, n: 1 }))); return { p: c.p.map(x => x * k), n: 1 }; };
   /**
    * Jedna skala wysiłku serii w całej aplikacji (17.11.2026): światło = widok liczby RPE z Logu.
    * Lekko 7 · Średnio 8 · Ciężko 9 · Nieudana = FAIL bez RPE. Brak światła = puste RPE (brak danych, nigdy 7).
@@ -324,17 +340,17 @@
   L.isComplex = name => /\S\s+\+\s+\S/.test(String(name || ''));
   /** połączenie dwóch pozycji kreatora: serie i kg z pierwszej, każda nowa część 1 powt. (część będąca już kompleksem zachowuje swoje) */
   L.ownJoin = (a, b) => {
-    const r = e => L.isComplex(e.name) && /^\d+(\s*\+\s*\d+)+$/.test(String(e.reps).trim()) ? String(e.reps).replace(/\s/g, '') : '1';
-    return { name: a.name + ' + ' + b.name, sets: a.sets, reps: r(a) + '+' + r(b), kg: a.kg || b.kg || '', t: false };
+    const c = e => L.isComplex(e.name) && L.cxParse(e.reps) || { p: [1], n: 1 }, x = c(a), y = c(b), n = Math.max(x.n, y.n), t = x.p.concat(y.p);
+    return { name: a.name + ' + ' + b.name, sets: a.sets, reps: n > 1 ? L.cxTxt({ p: t, n }) : t.join('+'), kg: a.kg || b.kg || '', t: false };
   };
   /** rozłączenie kompleksu na osobne ćwiczenia (serie i kg wspólne, powt. z części); null, gdy to nie kompleks */
   L.ownSplit = e => {
     if (!L.isComplex(e.name)) return null;
-    const n = String(e.name).split(/\s+\+\s+/), r = String(e.reps).split('+').map(x => x.trim());
-    return n.map((name, i) => ({ name, sets: e.sets, reps: n.length === r.length && /^\d+$/.test(r[i]) ? r[i] : '1', kg: e.kg, t: false }));
+    const n = String(e.name).split(/\s+\+\s+/), c = L.cxParse(e.reps), r = c ? c.p.map(x => x * c.n) : [];
+    return n.map((name, i) => ({ name, sets: e.sets, reps: n.length === r.length ? String(r[i]) : '1', kg: e.kg, t: false }));
   };
-  /** powtórzenia kompleksu: liczba na każdą część („1+2” dla dwóch części) */
-  L.complexRepsOk = (name, reps) => { const t = String(reps).trim(); return /^\d+(\s*\+\s*\d+)+$/.test(t) && t.split('+').length === String(name).split(/\s+\+\s+/).length; };
+  /** powtórzenia kompleksu: liczba na każdą część („1+2”, „(1+2)x3” dla dwóch części) */
+  L.complexRepsOk = (name, reps) => { const c = L.cxParse(reps); return !!c && c.p.length === String(name).split(/\s+\+\s+/).length; };
   /* ---------- obwód / superseria: sąsiednie ćwiczenia z tą samą literą (Plan.obwod), robione na zmianę ---------- */
   L.CIRCUIT_REST = 90;                                                           // przerwa po całej rundzie [s]
   /** grupy obwodów w jednostce: [{id: 'A', orders: [2, 3, 4]}]; sama litera przy jednym ćwiczeniu albo EMOM = zwykłe ćwiczenie */
@@ -653,7 +669,7 @@
     if (!last) return null;
     const kgOf = l => parseFloat(String(l.kg).replace(',', '.'));
     const top = last.rows.slice().sort((a, b) => (kgOf(b) || 0) - (kgOf(a) || 0) || (+b.powt || 0) - (+a.powt || 0))[0];
-    return { kg: isNaN(kgOf(top)) ? String(top.kg) : kgOf(top), reps: top.powt, rpe: top.rpe, ocena: String(top.ocena || '').toUpperCase() };
+    return { kg: isNaN(kgOf(top)) ? String(top.kg) : kgOf(top), reps: top.powt, ...(L.cxOf(top) ? { rt: L.cxOf(top) } : {}), rpe: top.rpe, ocena: String(top.ocena || '').toUpperCase() };
   };
 
   /* ---------- przerwa i talerze ---------- */
@@ -1515,10 +1531,10 @@
       const rows = u.rows.slice().sort((a, b) => ord(a.seria) - ord(b.seria)), ok = rows.filter(l => !/FAIL/.test(l.typ || ''));
       const t = ok.slice().sort((a, b) => (nf(b.kg) || 0) - (nf(a.kg) || 0) || (nf(b.powt) || 0) - (nf(a.powt) || 0))[0];
       const runs = [];
-      rows.forEach(l => { const kg = kgOf(l), last = runs[runs.length - 1], r = /FAIL/.test(l.typ || '') ? '✕' : L.sidesShow(l.strony).replace(' / ', '/') || String(l.powt === undefined || l.powt === null ? '' : l.powt);
+      rows.forEach(l => { const kg = kgOf(l), last = runs[runs.length - 1], r = /FAIL/.test(l.typ || '') ? '✕' : L.setReps(l);
         if (last && last.kg === kg) last.reps.push(r); else runs.push({ kg, reps: [r] }); });
       return { week: u.week, day: u.day, date: u.date, runs,
-        top: t ? { kg: kgOf(t), reps: t.powt, rpe: t.rpe, ocena: String(t.ocena || '').toUpperCase() } : null };
+        top: t ? { kg: kgOf(t), reps: t.powt, ...(L.cxOf(t) ? { rt: L.cxOf(t) } : {}), rpe: t.rpe, ocena: String(t.ocena || '').toUpperCase() } : null };
     });
   };
   /**
@@ -1579,18 +1595,19 @@
       const p = P[l.tydzien + '|' + l.jednostka + '|' + l.nr_cw] || {}, kg = nf(l.kg), reps = nf(l.powt), rpe = nf(l.rpe);
       const name = L.exName(l.cwiczenie || p.name || ''), date = dates[l.tydzien + '|' + l.jednostka] || String(l.data || '').slice(0, 10);
       const one = p.pct > 0 && typeof p.kg === 'number' && p.kg > 0 ? p.kg / p.pct : NaN;
-      return { name, date, week: +l.tydzien, block: p.block || '', prio: p.prio || '', grp: L.groupOf(p.group, name), kg, reps, rpe, tr: L.tonReps(l, p.reps), timed: !!L.timeUnit(p.reps),
+      return { name, date, week: +l.tydzien, block: p.block || '', prio: p.prio || '', grp: L.groupOf(p.group, name), kg, reps, rpe, tr: L.tonReps(l, p.reps), timed: !!L.timeUnit(p.reps), ...(L.cxOf(l) ? { rt: L.cxOf(l) } : {}),
         fail: /FAIL/.test(l.typ || ''), drop: /DROP/.test(l.typ || '') || /^D/i.test(String(l.seria)), plan: String(p.name || ''),
         rel: kg > 0 && one > 0 ? kg / one : NaN };
     }).filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s.date));
   };
   /** siła w czasie dla ćwiczenia: boje (R/P) = najlepsze zaliczone kg dnia, pozostałe = najlepsze e1RM dnia; pr = rekord do tego dnia */
+  const rt = x => x.rt ? { rt: x.rt } : {};                          // układ kompleksu („(1+1)”) idzie razem z powtórzeniami
   L.strengthSeries = (sets, name, kgOnly) => {   // kgOnly: najcięższy zaliczony ciężar dnia (tryb PROSTY, jak w bojach)
     const by = {}, nm = L.exKey(name);
     sets.filter(s => L.exKey(s.name) === nm && !s.fail && !s.timed).forEach(s => {   // na czas / dystans: bez siły
       const v = kgOnly || s.grp === 'R' || s.grp === 'P' ? s.kg : L.e1rm(s.kg, s.reps, s.rpe);
       if (!(v > 0)) return;
-      if (!by[s.date] || v > by[s.date].v || (v === by[s.date].v && s.reps > by[s.date].reps)) by[s.date] = { date: s.date, v, block: s.block, kg: s.kg, reps: s.reps };
+      if (!by[s.date] || v > by[s.date].v || (v === by[s.date].v && s.reps > by[s.date].reps)) by[s.date] = { date: s.date, v, block: s.block, kg: s.kg, reps: s.reps, ...rt(s) };
     });
     let best = 0;
     return Object.values(by).sort((a, b) => a.date.localeCompare(b.date)).map(p => { const pr = p.v > best; if (pr) best = p.v; return Object.assign(p, { v: Math.round(p.v * 10) / 10, pr }); });
@@ -1600,7 +1617,7 @@
     const names = [...new Set(sets.filter(s => s.prio === 'A').map(s => s.name))];
     return names.map(name => {
       const ser = L.strengthSeries(sets, name, kgOnly), top = ser.filter(p => p.pr).pop();
-      return top ? { name, oly: sets.some(s => s.name === name && (s.grp === 'R' || s.grp === 'P')), best: top.v, date: top.date, n: ser.length, kg: top.kg, reps: top.reps } : null;
+      return top ? { name, oly: sets.some(s => s.name === name && (s.grp === 'R' || s.grp === 'P')), best: top.v, date: top.date, n: ser.length, kg: top.kg, reps: top.reps, ...rt(top) } : null;
     }).filter(Boolean).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
   };
   /** tonaż tygodniowy (pon–niedz), ostatnie n tygodni do tygodnia z dziś włącznie, tygodnie bez treningu = 0 */
@@ -1877,7 +1894,7 @@
       const ser = L.strengthSeries(d.sets || [], name), before = ser.filter(p => p.date < mon), now = ser.filter(p => inW(p.date) && p.pr);
       if (!before.length || !now.length) return;
       const top = now[now.length - 1], was = Math.max(...before.map(p => p.v));
-      recs.push({ name, v: top.v, kg: top.kg, reps: top.reps, delta: Math.round((top.v - was) * 10) / 10, date: top.date, oly: (d.sets || []).some(x => x.name === name && (x.grp === 'R' || x.grp === 'P')) });
+      recs.push({ name, v: top.v, kg: top.kg, reps: top.reps, ...rt(top), delta: Math.round((top.v - was) * 10) / 10, date: top.date, oly: (d.sets || []).some(x => x.name === name && (x.grp === 'R' || x.grp === 'P')) });
     });
     // sesje: RPE, samopoczucie, czas, ból (najwyższy w tygodniu z miejscem)
     const ses = (d.sessions || []).map(x => ({ x, date: ud(x.tydzien, x.jednostka, x.data) })).filter(o => inW(o.date)).sort((a, b) => a.date.localeCompare(b.date));
@@ -2007,7 +2024,7 @@
       const ser = L.strengthSeries(all, name), before = ser.filter(p => p.date < first), now = ser.filter(p => inM(p.date, month) && p.pr);
       if (!before.length || !now.length) return;
       const top = now[now.length - 1], was = Math.max(...before.map(p => p.v));
-      recs.push({ name, v: top.v, kg: top.kg, reps: top.reps, delta: Math.round((top.v - was) * 10) / 10, date: top.date, oly: all.some(x => x.name === name && (x.grp === 'R' || x.grp === 'P')) });
+      recs.push({ name, v: top.v, kg: top.kg, reps: top.reps, ...rt(top), delta: Math.round((top.v - was) * 10) / 10, date: top.date, oly: all.some(x => x.name === name && (x.grp === 'R' || x.grp === 'P')) });
     });
     const cur = sum(month), pm = shift(-1);
     return { month, first, last, lead: (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, days: Object.values(D),
@@ -2041,11 +2058,11 @@
     const was = Math.max(0, ...L.strengthSeries(hist, name).map(p => p.v));
     const oly = now.some(x => x.grp === 'R' || x.grp === 'P');
     let top = null;
-    now.forEach(x => { const v = oly ? x.kg : L.e1rm(x.kg, x.reps, x.rpe); if (v > 0 && (!top || v > top.v)) top = { set: x.set, v, kg: x.kg, reps: x.reps }; });
+    now.forEach(x => { const v = oly ? x.kg : L.e1rm(x.kg, x.reps, x.rpe); if (v > 0 && (!top || v > top.v)) top = { set: x.set, v, kg: x.kg, reps: x.reps, ...rt(x) }; });
     if (!top) return null;
     const v = Math.round(top.v * 10) / 10;
-    if (!(was > 0)) return { set: top.set, v, kg: top.kg, reps: top.reps, was: 0, oly, first: true };   // pierwszy wynik w tym ćwiczeniu (ustalenie 17.11)
-    return v > was ? { set: top.set, v, kg: top.kg, reps: top.reps, was, oly } : null;
+    if (!(was > 0)) return { set: top.set, v, kg: top.kg, reps: top.reps, ...rt(top), was: 0, oly, first: true };   // pierwszy wynik w tym ćwiczeniu (ustalenie 17.11)
+    return v > was ? { set: top.set, v, kg: top.kg, reps: top.reps, ...rt(top), was, oly } : null;
   };
   L.unitSummary = d => {
     const plan = d.plan || [], logs = d.logs || [], st = d.stats || {}, week = Number(d.week), day = String(d.day);
@@ -2068,7 +2085,7 @@
     }
     const recs = [...new Set((d.sets || []).filter(x => x.prio === 'A').map(x => x.name))].map(name => {
       const r = L.unitRecord(d, name);
-      return r && !r.first && { name, v: r.v, kg: r.kg, reps: r.reps, delta: Math.round((r.v - r.was) * 10) / 10, oly: r.oly };
+      return r && !r.first && { name, v: r.v, kg: r.kg, reps: r.reps, ...rt(r), delta: Math.round((r.v - r.was) * 10) / 10, oly: r.oly };
     }).filter(Boolean);
     const min = nf(d.minutes) > 0 ? Math.round(nf(d.minutes)) : null, ton = Number(st.ton) || 0;
     return { min, done: Number(st.done) || 0, all: Number(st.all) || 0, ton, prev,

@@ -1526,6 +1526,22 @@ body.flash::after{content:"";position:fixed;inset:0;z-index:var(--z-blysk);point
 .sets .set.sd,.sets .set.sd:has(.rw){grid-template-columns:44px minmax(0,.9fr) minmax(0,1.5fr) 62px 44px 44px}
 .sets .set.simple.sd,.sets .set.simple.sd:has(.rw){grid-template-columns:44px minmax(0,.9fr) minmax(0,1.5fr) 72px 44px 44px}
 .set .sdh{display:none}
+/* kompleks (28.12): „(5+5)” w kolumnie powtórzeń = przycisk .cx (ukryte .reps = suma), pod wierszem okienko .cxe z − / + na każde ćwiczenie i rundy */
+.cx{min-height:44px;width:100%;min-width:0;border:0;background:transparent;padding:0;color:var(--ink);font:700 var(--fs-5)/1 var(--f-display);white-space:nowrap}
+.cx.l{font-size:var(--fs-4)} .cx.ph,.k-w .cx{color:var(--muted)} .set.fail .cx{color:var(--bad);text-decoration:line-through;text-decoration-thickness:2px}
+@media (max-width:399px){.cx.l{font-size:var(--fs-3)}}
+.cx.open{outline:2px solid var(--accent);border-radius:var(--r)}
+.set.lk + .cxe{display:none}
+.cxe{padding:8px 0 14px;border-bottom:1px solid var(--line)}
+.cxr{display:grid;grid-template-columns:minmax(0,1fr) 48px 48px 48px;gap:6px;align-items:center;min-height:52px;font-size:var(--fs-4)}
+.cxr small{display:block;font-size:var(--fs-1);color:var(--ink-2)}
+.cxr b{font:700 var(--fs-6)/1 var(--f-display);text-align:center}
+.cxr button{height:44px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);color:var(--ink);font:700 var(--fs-5)/1 var(--f-body)}
+.cxr button:disabled{opacity:.4}
+.cxr.n{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+.cxs{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px;color:var(--ink-2)}
+.cxs b{font:700 var(--fs-5)/1 var(--f-display);color:var(--ink)} .cxs .btn{flex:none;width:auto;min-width:120px;margin:0}
+.gf-v p>small{font:600 var(--fs-2) var(--f-body);color:var(--muted)}
 .sdw,.set.sd .rw{display:grid;min-width:0}
 .sdp{display:grid;grid-template-columns:1fr 1fr;gap:4px;min-width:0}
 .sdx{display:flex;align-items:center;min-width:0;min-height:44px;border-radius:var(--r);background:var(--surface-2);cursor:text}

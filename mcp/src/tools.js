@@ -37,10 +37,15 @@ export function light(rpe, typ) {
   return r <= 7.5 ? '🟢' : r < 9 ? '🟡' : '🔴';
 }
 
+/** układ kompleksu z Logu („(5+5)”, „(1+1+1)×3”), gdy jego suma = powt; inaczej '' (= lib cxOf w web/) */
+function cxOk(l) {
+  const m = /^\((\d+(?:\+\d+)+)\)(?:×(\d+))?$/.exec(s(l.uklad));
+  return m && m[1].split('+').reduce((a, b) => a + Number(b), 0) * (Number(m[2]) || 1) === Number(l.powt) ? m[0] : '';
+}
 /** Seria w skrócie: „80×5 🟢”, „BW×10”, „pominięte (powód)”. */
 export function setTxt(l) {
   if (s(l.seria) === '0') return 'pominięte' + (s(l.uwagi) ? ' (' + s(l.uwagi) + ')' : '');
-  const kg = s(l.kg), sd = /^L\s*([\d.,]+)\s*P\s*([\d.,]+)$/i.exec(s(l.strony)), reps = sd ? 'L' + sd[1] + '/P' + sd[2] : s(l.powt), done = s(l.wykonane) === 'TAK' || /FAIL/.test(s(l.typ));
+  const kg = s(l.kg), sd = /^L\s*([\d.,]+)\s*P\s*([\d.,]+)$/i.exec(s(l.strony)), reps = sd ? 'L' + sd[1] + '/P' + sd[2] : cxOk(l) || s(l.powt), done = s(l.wykonane) === 'TAK' || /FAIL/.test(s(l.typ));
   const base = (kg ? kg + '×' : '') + (reps || '?');
   const tag = /^D/.test(s(l.seria)) || /DROP/.test(s(l.typ)) ? ' drop' : '';
   return (base + tag + (light(l.rpe, l.typ) ? ' ' + light(l.rpe, l.typ) : '') + (done ? '' : ' (nieodhaczona)')).trim();
@@ -386,7 +391,7 @@ export function tor(d, nazwa) {
     return { l, p, dev, data: d10(l.data) || d10(l.zapisano) };
   }).sort((a, b) => a.data.localeCompare(b.data) || s(a.l.seria).localeCompare(s(b.l.seria)));
   if (!rows.length) return Object.assign(head, { cwiczenie: s(nazwa), serie: [], uwaga: 'Brak analizy toru dla tego ćwiczenia.', cwiczenia: lista });
-  const serie = rows.map(r => nz({ data: r.data, tydzien: r.l.tydzien, jednostka: s(r.l.jednostka), seria: s(r.l.seria), kg: num(r.l.kg) === null ? s(r.l.kg) : num(r.l.kg), powt: s(r.l.powt),
+  const serie = rows.map(r => nz({ data: r.data, tydzien: r.l.tydzien, jednostka: s(r.l.jednostka), seria: s(r.l.seria), kg: num(r.l.kg) === null ? s(r.l.kg) : num(r.l.kg), powt: cxOk(r.l) || s(r.l.powt),
     predkosc_ms: num(r.l.vbt_ms), szczyt_ms: num(r.l.vbt_peak), uniesienie_cm: num(r.l.wysokosc_cm), odchylenie_toru_cm: r.dev === null ? '' : Math.round(r.dev * 10) / 10,
     wnioski_trenera: s(r.l.notatka_trenera), film: s(r.l.film_link) ? 'tak' : '' }));
   const byDay = {}; rows.forEach(r => { const v = num(r.l.vbt_ms); if (!byDay[r.data] || v > byDay[r.data].v) byDay[r.data] = { data: r.data, v, kg: num(r.l.kg) }; });
@@ -430,7 +435,7 @@ const ZAP = 'Zapis tylko na wyraźną prośbę trenera; po zapisie powiedz, co z
 const SERIA = { type: 'object', properties: {
   seria: { type: 'string', description: 'domyślnie 1, 2, … (robocze); „R1”… rozgrzewka, „D1”… drop set' },
   kg: { type: 'string', description: 'liczba albo „BW”; puste = bez ciężaru' },
-  powt: { type: 'string', description: 'powtórzenia tej serii (liczba) albo „30 s” na czas' },
+  powt: { type: 'string', description: 'powtórzenia tej serii (liczba), kompleks „5+5” albo „(1+1+1)x3”, na czas „30 s”' },
   swiatlo: { type: 'string', enum: ['lekko', 'srednio', 'ciezko', 'nieudana'], description: 'lekko = RPE 7, srednio = 8, ciezko = 9, nieudana = FAIL (jak w aplikacji)' },
   rpe: { type: 'number', description: 'RPE liczbą (tylko klienci PRO; u PROSTYCH zaokrąglone do światła)' },
   typ: { type: 'string', enum: ['DROP', 'FAIL', 'DROP+FAIL'] } }, required: ['powt'], additionalProperties: false };
@@ -463,7 +468,7 @@ TOOLS.push(
       + 'usun: true = usuń zapisaną serię (np. zbędną albo omyłkowo oznaczoną ✖; seria 0 = cofnij pominięcie ćwiczenia); żeby jednostka miała mniej serii w planie, potem „zmien_plan” z w_trakcie i serie. Do treningu poza planem użyj „prowadzony_start”. ' + ZAP,
     inputSchema: { type: 'object', properties: { id: ID, tydzien: WEEK, jednostka: DAY, wszystkie_wg_planu: { type: 'boolean' },
       serie: { type: 'array', maxItems: 200, items: { type: 'object', properties: Object.assign({ nr: { type: 'integer', description: 'nr ćwiczenia (z „jednostka”)' }, uwagi: { type: 'string' } }, SERIA.properties,
-        { seria: { type: 'string', description: '1, 2, … robocza; R1… rozgrzewka; D1… drop; 0 tylko z usun (pominięcie ćwiczenia)' }, powt: { type: 'string', description: 'puste = z planu (gdy plan ma jedną liczbę)' },
+        { seria: { type: 'string', description: '1, 2, … robocza; R1… rozgrzewka; D1… drop; 0 tylko z usun (pominięcie ćwiczenia)' }, powt: { type: 'string', description: 'puste = z planu (gdy plan ma jedną liczbę albo kompleks); kompleks „A + B”: powtórzenia każdej części, „5+5”, a rundy bez odkładania w jednej serii „(1+1+1)x3”' },
           usun: { type: 'boolean', description: 'true = usuń tę serię z zapisu (pozostałe pola pomijane)' },
           strony: { type: 'string', description: 'ćwiczenie „/str”: lewa i prawa osobno, np. „L10 P8” (powt. albo sekundy); powt = słabsza strona' } }),
         required: ['nr', 'seria'], additionalProperties: false } } },

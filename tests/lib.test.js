@@ -884,6 +884,22 @@ test('keyFrom: klucz z linku albo samego kodu', () => {
   assert.equal(L.keyFrom(''), '');
 });
 
+test('kompleks w nawiasie: cxTxt, repsDefault, cxOf, setReps, cxNames, cxWarm; historia i rekord niosą układ', () => {
+  assert.deepEqual(['1+1', '(1+1+1)x3', '6-8', '5'].map(L.repsDefault), [2, 9, 6, 5]);
+  assert.deepEqual(['1+1', '(1+1+1)x3', '6-8', '30 s', 8, ''].map(L.repsTxt), ['(1+1)', '(1+1+1)×3', '6-8', '30 s', '8', '']);
+  assert.deepEqual([L.cxOf({ powt: 10, uklad: '(5+5)' }), L.cxOf({ powt: 8, uklad: '(5+5)' }), L.cxOf({ powt: 10 }), L.cxOf(null)], ['(5+5)', '', '', '']);
+  assert.deepEqual(L.cxNames('Clean + Power Jerk', 2), ['Clean', 'Power Jerk']);
+  assert.deepEqual(L.cxNames('Zarzut i podrzut', 2), ['Ćwiczenie 1', 'Ćwiczenie 2']);
+  assert.deepEqual([5, 3, 2, 1].map(n => L.cxTxt(L.cxWarm('1+1', n))), ['(3+3)', '(2+2)', '(1+1)', '(1+1)']);
+  assert.equal(L.cxWarm('5', 5), null);
+  assert.ok(L.complexRepsOk('A + B + C', '(1+1+1)x3')); assert.ok(!L.complexRepsOk('A + B', '(1+1+1)x3'));
+  assert.equal(L.ownJoin({ name: 'A + B', sets: 3, reps: '(1+2)x3', kg: '' }, { name: 'C', sets: 3, reps: '5', kg: '' }).reps, '(1+2+1)×3');
+  assert.deepEqual(L.ownSplit({ name: 'A + B', sets: 3, reps: '(1+2)x3', kg: '' }).map(x => x.reps), ['3', '6']);
+  const lg = (seria, kg, powt, uklad) => ({ tydzien: 1, jednostka: 'T1', data: '2026-12-01', nr_cw: 1, cwiczenie: 'A + B', seria, kg, powt, uklad, rpe: 8, wykonane: 'TAK', typ: '' });
+  const h = L.exHistory([lg(1, 60, 2, '(1+1)'), lg(2, 60, 10)], 'A + B', 2, 'T1', 3, {})[0];
+  assert.deepEqual([h.runs[0].reps, h.top.reps, h.top.rt], [['(1+1)', '10'], 10, undefined]);
+});
+
 test('ownJoin, ownSplit, complexRepsOk: kompleks we własnym treningu', () => {
   const a = { name: 'Hang Clean', sets: 4, reps: '10', kg: '50' }, b = { name: 'Push Press', sets: 3, reps: '8', kg: '' };
   const k = L.ownJoin(a, b);

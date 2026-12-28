@@ -63,7 +63,7 @@ const $ = s => document.querySelector(s);
 const tok = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const ms = (v, d) => { const x = parseFloat(tok(v)); return isFinite(x) ? x : d; };
 // czyste funkcje z lib.js (testy: tests/lib.test.js)
-const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, filmBig, filmSize, filmTime, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, localDate,
+const { fmtKg, num, esc, blank, plural, nextUnit, likeLast, tplUnit, EFF, EFF_FINE, effFine, effHint, filmOk, filmBig, filmSize, filmTime, EASY_RPE, lightOf, floor25, isNum, setKey, repsDefault, cxParse, cxSum, cxTxt, cxOf, cxNames, cxWarm, repsTxt, localDate,
   addDays, dayDiff, ddmm, weekday, monthShort, units, lightWeeks, blockInfo, unitStats,
   RIR_OPTS, rirOfRpe, rpeOfRir, rirMin, plateZone, lastTop, setNames, exHistory, histBars, planEdit, restSec, fmtClock, plates, STEPS, stepPick, stepKg,
   isOly, RATE, rateOf, olyCap, ceilOf, ceilLocked, sugOly, olyLocked, SWAP_WHY, swapOptions, swapAuto, swapText, parseSwap, loadKind, bandOf, loadKg, bwPlan, bwDefault, bwSwitch, repRange, isEasySwap, easyFromLogs, easySet, EASY_WHY,
@@ -450,11 +450,66 @@ function startRest(ex, sec, label){
 }
 function stopRest(){ if (REST) clearTimeout(REST.to); if (REST && REST.g) GRT = { k: REST.g, t0: Math.min(Date.now(), REST.end) };   // koniec przerwy w obwodzie = początek rundy
   clearTimeout(restDone.t); REST = null; $("#rest").hidden = true; $("#rest").classList.remove("end", "done"); document.body.classList.remove("resting"); embRest(); gfDraw(); }
+/* ---------- kompleks (28.12, docs/zmiany/2026-12-28-kompleks-w-nawiasie.md): w wierszu serii „(5+5)” albo „(1+1+1)×3” zamiast sumy. Pole .reps jest ukryte
+   i trzyma sumę (tonaż, rekordy bez zmian), jego data-cx = układ tej liczby; przycisk .cx pokazuje układ i otwiera pod wierszem okienko .cxe z − / + ---------- */
+/** układ z planu ćwiczenia, gdy jest kompleksem (po zamianie tylko na kompleks z tą samą liczbą części); inaczej null */
+const cxEx = ex => { const c = cxParse(ex.reps); return c && (!ex.swap || ex.name.split(/\s+\+\s+/).length === c.p.length) ? c : null; };
+/** układ serii w wierszu, zgodny z liczbą w polu (wpisaną albo proponowaną); inaczej null (stara seria z samą sumą) */
+const rowCx = row => { const i = row.querySelector('.reps'), c = i && cxParse(i.dataset.cx); return c && cxSum(c) === num(fv(i)) ? c : null; };
+const rowCxTxt = row => { const c = rowCx(row); return c ? cxTxt(c) : ''; };
+/** powtórzenia wiersza do pokazania: „(5+5)” albo liczba */
+const rowReps = row => rowCxTxt(row) || rowVal(row, '.reps');
+const cxCls = (t, ph) => 'cx' + (t.length > 6 ? ' l' : '') + (ph ? ' ph' : ''), cxAria = t => (t ? 'Powtórzenia ' + t : 'Wpisz powtórzenia') + ': dotknij, aby zmienić';
+const cxBtn = (t, ph) => `<button type="button" class="${cxCls(t, ph)}" aria-expanded="false" aria-label="${esc(cxAria(t))}">${esc(t) || 'powt.'}</button>`;
+function cxDraw(row){
+  const b = row.querySelector('.cx'); if (!b) return;
+  const t = String(rowReps(row));
+  b.className = cxCls(t, row.querySelector('.reps').value.trim() === '') + (b.getAttribute('aria-expanded') === 'true' ? ' open' : '');
+  b.textContent = t || 'powt.'; b.setAttribute('aria-label', cxAria(t));
+}
+/** układ, od którego zaczyna okienko: z wiersza; stara suma dzieli się po równo, a gdy się nie da, układ z planu */
+function cxNow(row, ex){
+  const c = rowCx(row), p = cxEx(ex), n = num(fv(row.querySelector('.reps')));
+  return c || (n > 0 && n % p.p.length === 0 ? { p: p.p.map(() => n / p.p.length), n: 1 } : p);
+}
+function cxSet(row, c){ const i = row.querySelector('.reps'); i.value = String(cxSum(c)); i.dataset.cx = cxTxt(c); i.classList.remove('ph'); cxDraw(row); }
+/** jeden krok − / +: k = numer części albo „n” (rundy); co najmniej jedno powtórzenie w serii */
+function cxStep(row, ex, k, d){
+  const c = cxNow(row, ex), p = c.p.slice(); let n = c.n;
+  if (k === 'n') n = Math.min(20, Math.max(1, n + d)); else p[+k] = Math.min(99, Math.max(0, p[+k] + d));
+  if (p.some(x => x > 0)) cxSet(row, { p, n });
+}
+let CXT = null;                                                               // zapisana seria: zapis dopiero po serii dotknięć {row, t}
+function cxFlush(){ if (!CXT) return; const { row, t } = CXT; clearTimeout(t); CXT = null; if (row.isConnected) row.querySelector('.reps').dispatchEvent(new Event('change', { bubbles: true })); }
+function cxClose(){ document.querySelectorAll('.cxe').forEach(x => x.remove()); document.querySelectorAll('.cx.open').forEach(b => { b.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); }); cxFlush(); }
+/** okienko pod wierszem: każde ćwiczenie osobno i rundy w serii; niezapisana seria tylko się wypełnia, zapisana zapisuje się po chwili albo po „Gotowe” */
+function cxOpen(row, ex){
+  const b = row.querySelector('.cx'), was = b.classList.contains('open');
+  cxClose(); if (was) return;
+  document.querySelectorAll('.rate, .efp').forEach(x => x.remove()); document.querySelectorAll('.ef.open').forEach(x => x.classList.remove('open'));
+  b.classList.add('open'); b.setAttribute('aria-expanded', 'true');
+  row.insertAdjacentHTML('afterend', `<div class="cxe" role="group" aria-label="Powtórzenia serii ${esc(row.dataset.s)}"></div>`);
+  const box = row.nextElementSibling, names = cxNames(ex.name, cxNow(row, ex).p.length);
+  const line = (k, t, v, min) => `<div class="cxr${k === 'n' ? ' n' : ''}"><span>${t}</span><button type="button" data-cxk="${k}" data-d="-1" ${v <= min ? 'disabled' : ''} aria-label="${k === 'n' ? 'Rundy' : t}: mniej">−</button><b aria-live="polite">${v}</b><button type="button" data-cxk="${k}" data-d="1" aria-label="${k === 'n' ? 'Rundy' : t}: więcej">+</button></div>`;
+  const draw = () => {
+    const c = cxNow(row, ex), n = cxSum(c);
+    box.innerHTML = c.p.map((v, i) => line(i, esc(names[i]), v, 0)).join('') + line('n', 'Rundy w serii<small>ile razy całość bez odkładania</small>', c.n, 1) +
+      `<div class="cxs"><span><b>${esc(cxTxt(c))}</b> = ${n} ${plural(n, 'powtórzenie', 'powtórzenia', 'powtórzeń')}</span><button type="button" class="btn p">Gotowe</button></div>`;
+    box.querySelectorAll('[data-cxk]').forEach(x => x.onclick = () => {
+      cxStep(row, ex, x.dataset.cxk, +x.dataset.d); draw();
+      const f = box.querySelector(`[data-cxk="${x.dataset.cxk}"][data-d="${x.dataset.d}"]`); if (f && !f.disabled) f.focus({ preventScroll: true });
+      if (CXT) clearTimeout(CXT.t);
+      CXT = { row, t: setTimeout(cxFlush, row.dataset.st ? 700 : 0) };
+    });
+    box.querySelector('.btn').onclick = () => { if (row.querySelector('.reps').value.trim() === '' || !rowCx(row)) { cxSet(row, c); CXT = CXT || { row, t: 0 }; } cxClose(); b.focus({ preventScroll: true }); if (tlOn() || EMB) tlLights(); };
+  };
+  draw(); box.querySelector('button:not([disabled])').focus({ preventScroll: true });
+}
 /** wartość z pola serii (wpisana albo propozycja) i seria w skrócie: „24 kg × 10”, „BW × 8”, „20 m”, „45 s”, „8/str”, „10/8” */
 const rowVal = (row, c) => { const i = row && row.querySelector(c); return i ? fv(i) : ''; };
 const rowUnit = row => ({ 'sek.': 's', metry: 'm', min: 'min' })[(row.querySelector('.reps') || { dataset: {} }).dataset.u] || '';
 function rowTxt(row){
-  const kg = rowVal(row, '.kg'), u = rowUnit(row), a = rowVal(row, '.sdl'), b = rowVal(row, '.sdr'), n = a && b ? (a === b ? a : a + '/' + b) : rowVal(row, '.reps');
+  const kg = rowVal(row, '.kg'), u = rowUnit(row), a = rowVal(row, '.sdl'), b = rowVal(row, '.sdr'), n = a && b ? (a === b ? a : a + '/' + b) : rowReps(row);
   const reps = n && n + (u ? ' ' + u : '') + (a && a === b ? '/str' : '');
   return kg && reps ? (/^\d/.test(kg) ? kg + ' kg' : kg) + ' × ' + reps : '';
 }
@@ -607,7 +662,7 @@ function bindEmom(ex, s0, h){
     const rs = rows(), last = rs[rs.length - 1], set = ex.sets + h.rowsOf(o, 'x').length + 1;
     if (set > SETS_MAX) { toast('Najwyżej ' + SETS_MAX + ' rund.'); return null; }
     const kg = fv(last.querySelector('.kg')) || last.querySelector('.kg').dataset.ph || '', reps = fv(last.querySelector('.reps')) || last.querySelector('.reps').dataset.ph || '';
-    h.addRow(o, rowHtml(ex, set, 'x', { kg: num(kg), reps: num(reps) }), last);
+    h.addRow(o, rowHtml(ex, set, 'x', { kg: num(kg), reps: num(reps), cx: rowCxTxt(last) }), last);
     const row = h.rowOf(o, set); bindRow(row, ex, s0); h.refreshDel(o); placeStep(o); refreshStats();
     return row;
   };
@@ -633,7 +688,7 @@ function bindEmom(ex, s0, h){
   const firstFree = () => { const i = rows().findIndex(r => !r.dataset.st); return i < 0 ? 1 : i + 1; };
   // następna do oceny: od rundy, od której ruszył zegar (pominięte wcześniejsze zostają puste), a gdy tam nic nie ma, pierwsza niezapisana
   const nextRow = () => { const l = rows(), from = on() && EM.from || 1; return l.slice(from - 1).find(r => !r.dataset.st) || l.find(r => !r.dataset.st); };
-  const kgOf = r => rowVal(r, '.kg'), repsOf = r => rowVal(r, '.reps');
+  const kgOf = r => rowVal(r, '.kg'), repsOf = r => rowReps(r);
   const load = r => `${esc(fmtKg(num(kgOf(r))) || '–')}${kgOf(r) !== '' && isNum(num(kgOf(r))) ? ' kg' : ''} × ${esc(String(repsOf(r) || '–'))}`;
   const like = r => { const l = rows(), i = l.indexOf(r), p = l[i - 1]; return p && p.dataset.st && kgOf(p) !== '' && num(kgOf(p)) === num(kgOf(r)) ? ' · jak runda ' + i : ' · zrobione ' + done().length; };
   const LBL = k => fsLbl(k, oly);
@@ -1027,7 +1082,7 @@ function useData(d){
 /** zapis serii (payload logSet) jako wiersz Logu w telefonie; te same pola oddaje potem getData (test „useData” w arkusz.test.js) */
 function localLog(p, id, t){
   const row = { id, tydzien: p.week, jednostka: p.day, data: p.date, nr_cw: p.order, cwiczenie: p.name, seria: p.set, kg: p.kg, powt: p.reps, rpe: p.rpe, vbt_ms: p.vbt, wykonane: p.done ? 'TAK' : '',
-    film_link: p.video, uwagi: p.note || '', typ: p.typ, ocena: p.ocena || '', vbt_peak: p.vbtPeak, wysokosc_cm: p.height, sciezka: p.path, zamiana: p.swap || '', tempo: p.tempo, strony: p.sides };
+    film_link: p.video, uwagi: p.note || '', typ: p.typ, ocena: p.ocena || '', vbt_peak: p.vbtPeak, wysokosc_cm: p.height, sciezka: p.path, zamiana: p.swap || '', tempo: p.tempo, strony: p.sides, uklad: p.layout };
   return Object.assign(row, { zapisano: new Date(t || Date.now()).toISOString() });
 }
 /** podsumowanie treningu (payload logSession) jako wiersz Sesji w telefonie */
@@ -1096,7 +1151,7 @@ function arBusy(){
   if (Date.now() - AR_TOUCH < AR_IDLE) return 'dotyk';
   const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return 'pole';
   if (!$('#sheet').hidden || $('#emfs') || $('#stfs') || $('#wel:not([hidden])')) return 'okno';
-  if (document.querySelector('#main .efp:not(.auto), #main .rate, #main .del.arm, #main .card.fix, #main .s-warn')) return 'wybór';
+  if (document.querySelector('#main .efp:not(.auto), #main .rate, #main .cxe, #main .del.arm, #main .card.fix, #main .s-warn')) return 'wybór';
   if (AR_SESS) return 'podsumowanie';
   for (const r of document.querySelectorAll('#main .set[data-st=""]')) {      // niezapisany wiersz: dodany (R / x / D) albo z wpisaną liczbą
     if (r.dataset.k !== 'p') return 'wiersz';
@@ -2187,7 +2242,7 @@ function cialoBind(today){
   });
 }
 /** tryb PROSTY: rekord jako najlepsza seria „kg × powt.” zamiast e1RM (bez żargonu; e1RM z trzech świateł to zgrubny szacunek) */
-const setTxt = r => r && r.kg > 0 ? kgTxt(r.kg) + ' kg' + (r.reps > 0 ? ' × ' + r.reps : '') : kgTxt(r.v) + ' kg';
+const setTxt = r => r && r.kg > 0 ? kgTxt(r.kg) + ' kg' + (r.reps > 0 ? ' × ' + (r.rt || r.reps) : '') : kgTxt(r.v) + ' kg';
 /** Postęp → Pulpit (tablet w poziomie, ≥ 1024 px): kafle (passa jak ekran „Dziś”, ten tydzień, siła, tonaż / serie) i najważniejsze karty
  *  z innych zakładek na jednym ekranie: Siła, Kalendarz miesiąca, Tonaż, Wykonanie i Rekordy tygodnia (bieżący tydzień i miesiąc) */
 function pulpitCards(sets, dates, today, bodyOf){
@@ -2226,7 +2281,7 @@ function renderPostep(){
       const r = recs.find(x => x.name === PEX), ser = r ? strengthSeries(sets, PEX, SIMPLE) : [], kgm = r && (r.oly || SIMPLE);
       body = !recs.length ? emptyCard('chart', 'Tu będzie Twoja siła', 'Wykres pojawi się po pierwszych treningach: ćwiczenia główne z RPE albo zaliczone boje.', ES_GO)
         : `<section class="card first"><label class="fl">Ćwiczenie<select id="p-ex">${recs.map(x => `<option ${x.name === PEX ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-          <div class="stat"><span>${SIMPLE && !r.oly ? 'Najcięższa seria' : r.oly ? 'Najlepsze zaliczone' : 'Najlepsze e1RM'}</span><b>${kgTxt(r.best)}</b><small>kg${SIMPLE && !r.oly && r.reps > 0 ? ' × ' + r.reps : ''} · ${ddmm(r.date)}</small></div>
+          <div class="stat"><span>${SIMPLE && !r.oly ? 'Najcięższa seria' : r.oly ? 'Najlepsze zaliczone' : 'Najlepsze e1RM'}</span><b>${kgTxt(r.best)}</b><small>kg${SIMPLE && !r.oly && r.reps > 0 ? ' × ' + (r.rt || r.reps) : ''} · ${ddmm(r.date)}</small></div>
           ${chartLine(ser, { unit: 'kg', label: (kgm ? 'Najcięższy ciężar, kg: ' : 'e1RM: ') + PEX })}
           <p class="tip" aria-live="polite">${TIP0}</p>
           <p class="sub">${r.oly ? 'Boje: najcięższy zaliczony ciężar danego dnia.' : SIMPLE ? 'Najcięższa zaliczona seria danego dnia.' : 'e1RM = kg × (1 + (powt. + RIR) / 30), najlepsza seria dnia z wpisanym RPE.'} <i class="key pr"></i> rekord.</p>
@@ -2461,7 +2516,7 @@ const calOk = u => !!u && !u.done && u.date >= localDate();
 function calEvent(u, time, alarm){
   const exs = ((units(PLAN).find(x => x.week === u.week && x.day === u.day) || {}).rows || []).slice().sort(byPos);
   const t = todayInfo(exs.map(ex => ({ order: ex.order, name: ex.name, prio: ex.prio, sets: ex.sets, done: 0 })), u.date, u.date, true);
-  const rx = ex => (isEmom(ex) ? 'EMOM ' : '') + ex.sets + '×' + ex.reps + (ex.kg !== '' ? ' · ' + fmtKg(ex.kg) + (typeof ex.kg === 'number' ? ' kg' : '') : '');
+  const rx = ex => (isEmom(ex) ? 'EMOM ' : '') + ex.sets + '×' + repsTxt(ex.reps) + (ex.kg !== '' ? ' · ' + fmtKg(ex.kg) + (typeof ex.kg === 'number' ? ' kg' : '') : '');
   const note = (exs.find(ex => String(ex.unote || '').trim()) || {}).unote;
   return { uid: ('trening-' + u.week + '-' + u.day).replace(/[^\w-]+/g, '_') + '@' + (location.host || 'sila-z-ruchu'),
     date: u.date, time, alarm, min: t.min, title: 'Trening · ' + (u.title || u.day),
@@ -2599,7 +2654,7 @@ function resaveSwap(ex, name, s){
     const l = L0[set]; if (!l || l.deleted) return;
     const p = { week: cur.week, day: cur.day, date: s0.date, order: ex.order, name, set: /^\d+$/.test(set) ? +set : set,
       kg: v(l.kg), reps: v(l.powt), rpe: v(l.rpe), vbt: v(l.vbt_ms), vbtPeak: v(l.vbt_peak), height: v(l.wysokosc_cm), path: l.sciezka || '',
-      done: l.wykonane === 'TAK', video: l.film_link || '', typ: l.typ || '', ocena: l.ocena || '', swap: swapText(s), note: l.uwagi || '' };
+      done: l.wykonane === 'TAK', video: l.film_link || '', typ: l.typ || '', ocena: l.ocena || '', swap: swapText(s), note: l.uwagi || '', ...(l.uklad ? { layout: l.uklad } : {}) };
     putLocal(ex, p);
     send('logSet', p).catch(() => {});
   });
@@ -3334,7 +3389,7 @@ function ownList(){
   const mvL = L.map(e => ({ c: e.c, lock: !!e.old }));                       // strzałki: zapisane (old) stoją
   const item = (e, i) => {
     const cx = isComplex(e.name), nm = (e.c ? tagOf(i) + ' · ' : '') + e.name;
-    if (e.old) return `<div class="ow-it old"><b>${esc(nm)}</b><span>${e.mode ? 'EMOM · ' : ''}${esc(String(e.sets))} × ${esc(e.reps)}${e.kg ? ' · ' + esc(e.kg) + ' kg' : ''}</span></div>`;
+    if (e.old) return `<div class="ow-it old"><b>${esc(nm)}</b><span>${e.mode ? 'EMOM · ' : ''}${esc(String(e.sets))} × ${esc(repsTxt(e.reps))}${e.kg ? ' · ' + esc(e.kg) + ' kg' : ''}</span></div>`;
     const link = canJoin(i) || canCirc(i);
     return `<div class="ow-it ${e.c ? 'in' : ''}">${OWN.ren === i ? ordNameIn(i, e.name) : `<div class="ow-nm"><b>${esc(nm)}</b>${ordRenBtn(i, e.name)}${ordMvBtns(mvL, i, false, e.name)}</div>`}
         <div class="ow-row">${cx ? `<span class="ow-tag">kompleks</span><button type="button" class="ow-tm" data-split="${i}" aria-label="Rozłącz kompleks ${esc(e.name)}">Rozłącz</button>`
@@ -3392,7 +3447,7 @@ function ownSave(){
   if (OWN.list.some(e => !e.name)) { OWN.ren = OWN.list.findIndex(e => !e.name); ownList(); return err('Wpisz nazwę ćwiczenia.'); }
   if (OWN.list.some(e => !(+e.sets >= 1 && +e.sets <= SETS_MAX) || !String(e.reps).trim())) return err('Przy każdym ćwiczeniu wpisz serie (1–' + SETS_MAX + ') i powtórzenia albo czas.');
   if (OWN.list.some(e => e.t && !e.old && !(parseInt(e.reps) > 0))) return err(OWN.list.some(e => e.t === 'm' && !e.old && !(parseInt(e.reps) > 0)) ? 'Przy dystansie wpisz liczbę metrów.' : 'Przy ćwiczeniu na czas wpisz liczbę sekund.');
-  if (OWN.list.some(e => !e.old && !e.t && isComplex(e.name) && !complexRepsOk(e.name, e.reps))) return err('W kompleksie wpisz powtórzenia każdej części, np. 1+2.');
+  if (OWN.list.some(e => !e.old && !e.t && isComplex(e.name) && !complexRepsOk(e.name, e.reps))) return err('W kompleksie wpisz powtórzenia każdej części, np. 1+2, a kilka rund bez odkładania jako (1+2)x3.');
   if (!OWN.edit) {
     const d = $('#ow-date').value;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return err('Wybierz dzień.');
@@ -3497,7 +3552,7 @@ function gfDraw(){
   const rest = REST && REST.g === GF.k && !fx, nx = st.next ? work(st.next).find(r => !r.dataset.st) : null, at = fx || (rest ? null : nx);
   const me = at && L.find(x => x.o === +at.dataset.o), ri = fx ? me.rows.indexOf(fx) : st.round - 1, oly = !!at && !!at.querySelector('.lt');
   const segOf = r => !r ? 'off' : r === fx ? emomSegs([r.dataset])[0] + ' sel' : r.dataset.st ? emomSegs([r.dataset])[0] : r === nx ? 'now' : '';
-  const nm = x => esc(x.ex ? x.ex.name : ''), id = r => r.dataset.o + '|' + r.dataset.s, txt = r => esc(rowTxt(r) || [rowVal(r, '.reps') || (r.querySelector('.reps') || { dataset: {} }).dataset.rr || '–', rowUnit(r) || 'powt.'].join(' '));
+  const nm = x => esc(x.ex ? x.ex.name : ''), id = r => r.dataset.o + '|' + r.dataset.s, txt = r => esc(rowTxt(r) || [rowReps(r) || (r.querySelector('.reps') || { dataset: {} }).dataset.rr || '–', rowUnit(r) || 'powt.'].join(' '));
   const seg = `<div class="ef-seg gf-seg" style="--n:${st.rounds}" role="group" aria-label="Rundy">${Array.from({ length: st.rounds }, (_, i) => `<span style="--k:${L.length}">${L.map(x => { const r = x.rows[i], c = segOf(r);
     return r && r.dataset.st ? `<button type="button" data-gfx="${id(r)}" aria-label="Popraw: runda ${i + 1}, ${x.tag}, ${txt(r)}"><i class="${c}"></i></button>` : `<i class="${c}"></i>`; }).join('')}</span>`).join('')}</div>`;
   const step = (c, d, t, big, unit) => `<div><button type="button" data-gfv="${c}" data-d="${-d}" aria-label="${t}: ${fmtKg(d)} mniej">−${fmtKg(d)}</button>${big}<button type="button" data-gfv="${c}" data-d="${d}" aria-label="${t}: ${fmtKg(d)} więcej">+${fmtKg(d)}</button></div>`;
@@ -3506,7 +3561,8 @@ function gfDraw(){
     const kgBox = kg !== '' && !isNum(n) ? `<p class="gf-bw">${loadKind(kg) === 'bw' ? 'masa ciała' : esc(kg)}</p>`
       : step('kg', sk, 'Ciężar', `<button type="button" class="skb" aria-label="${esc(kg || 'brak')} kg, skok ${fmtKg(sk)} kg: zmień skok"><b>${kg === '' ? '–' : esc(fmtKg(n))}<small>kg</small></b>${stepLink(x.ex)}</button>`);
     const one = (c, t, l) => step(c, ru, t, `<p><b>${esc(rowVal(at, '.' + c) || i.dataset.rr || '–')}<small>${l}</small></b></p>`);
-    const lab = u || 'powt.', reps = at.querySelector('.sdl') ? one('sdl', 'Lewa strona', lab + ' L') + one('sdr', 'Prawa strona', lab + ' P') : one('reps', { s: 'Sekundy', m: 'Metry', min: 'Minuty' }[u] || 'Powtórzenia', lab);
+    const cx = at.querySelector('.cx') && cxNow(at, x.ex), cn = cx && cxNames(x.ex.name, cx.p.length), cxB = (c, v, l) => step(c, 1, l, `<p><b>${v}</b><small>${esc(l)}</small></p>`);
+    const lab = u || 'powt.', reps = cx ? cx.p.map((v, j) => cxB('cx' + j, v, cn[j])).join('') + cxB('cxn', '×' + cx.n, 'Rundy w serii') : at.querySelector('.sdl') ? one('sdl', 'Lewa strona', lab + ' L') + one('sdr', 'Prawa strona', lab + ' P') : one('reps', { s: 'Sekundy', m: 'Metry', min: 'Minuty' }[u] || 'Powtórzenia', lab);
     return `<div class="gf-i on" aria-current="step"><span>${x.tag}</span><b>${nm(x)}</b><div class="gf-v">${kgBox}${reps}${!at.dataset.st && at.querySelector('.stw') ? `<button type="button" class="ef-go gf-stw">${ik('play')} Stoper</button>` : ''}</div></div>`;
   };
   const list = `<div class="gf-l">${L.map(x => {
@@ -3521,7 +3577,7 @@ function gfDraw(){
     fs.innerHTML = head + mn('Poprawiasz', `runda <b>${ri + 1}</b> z ${st.rounds}`) + seg + list + fsRates(oly, rowRate(fx)) + '<button type="button" class="ef-go gf-back">Wróć bez zmiany oceny</button>';
   } else if (st.done) {
     fs.className = 'gf end';
-    const sum = x => { const w = x.rows.filter(r => r.dataset.st), kg = emomKg(w.map(r => num(rowVal(r, '.kg')))) || (w[0] ? esc(rowVal(w[0], '.kg')) : ''), u = w[0] && rowUnit(w[0]); return w.length ? [kg, w.map(r => esc(rowVal(r, '.reps') || '–')).join('/') + (u ? ' ' + u : '')].filter(Boolean).join(' × ') : 'pominięte'; };
+    const sum = x => { const w = x.rows.filter(r => r.dataset.st), kg = emomKg(w.map(r => num(rowVal(r, '.kg')))) || (w[0] ? esc(rowVal(w[0], '.kg')) : ''), u = w[0] && rowUnit(w[0]); return w.length ? [kg, w.map(r => esc(rowReps(r) || '–')).join('/') + (u ? ' ' + u : '')].filter(Boolean).join(' × ') : 'pominięte'; };
     fs.innerHTML = head + mn('Koniec', `<b>${st.rounds}</b> z ${st.rounds}`) + seg + `<div class="gf-l"><p class="gf-end">${grpName(g)} zrobion${g.orders.length === 2 ? 'a' : 'y'}</p>${L.map(x => `<div class="gf-i"><span>${x.tag}</span><b>${nm(x)}</b><i>${sum(x)}</i></div>`).join('')}</div><button type="button" class="ef-ok">Gotowe</button>`;
   } else if (rest) {
     fs.className = 'gf rest';
@@ -3542,7 +3598,9 @@ function gfDraw(){
   const skb = fs.querySelector('.skb'); if (skb) skb.onclick = () => openStep(me.ex, gfDraw);
   const sw = fs.querySelector('.gf-stw'); if (sw) sw.onclick = () => stwOpen(me.ex, at.dataset.s);
   fs.querySelectorAll('[data-gfv]').forEach(b => b.onclick = () => {
-    const c = b.dataset.gfv, d = +b.dataset.d, i = at.querySelector('.' + c), v = num(rowVal(at, '.' + c)), rr = (i.dataset.rr || '').split('–').map(num);
+    const c = b.dataset.gfv, d = +b.dataset.d;
+    if (/^cx/.test(c)) { cxStep(at, me.ex, c.slice(2), d); at.querySelector('.reps').dispatchEvent(new Event('change', { bubbles: true })); gfDraw(); again(`[data-gfv="${c}"][data-d="${b.dataset.d}"]`); return; }
+    const i = at.querySelector('.' + c), v = num(rowVal(at, '.' + c)), rr = (i.dataset.rr || '').split('–').map(num);
     // puste powtórzenia przy zakresie „8–12”: pierwsze dotknięcie ustawia brzeg zakresu
     i.value = fmtKg(c === 'kg' ? stepKg(isNum(v) ? v : 0, d) : isNum(v) ? Math.max(0, v + d) : rr.length === 2 ? (d < 0 ? rr[0] : rr[1]) : Math.max(0, d));
     i.classList.remove('ph'); i.dispatchEvent(new Event('change', { bubbles: true }));
@@ -3694,7 +3752,7 @@ function renderTrening(){
 }
 function rxPro(ex){
   const hasKg = typeof ex.kg === 'number', z = plateZone(ex.pct);
-  return `${ex.sets}×${esc(ex.reps)}` + (ex.kg !== '' ? ' · ' + (typeof ex.kg === 'number' ? `<button type="button" class="kgb" data-plates="${ex.order}" aria-label="Talerze na ${esc(fmtKg(ex.kg))} kg">${esc(fmtKg(ex.kg))} kg</button>` : `<b>${esc(fmtKg(ex.kg))}</b>`) : '') +
+  return `${ex.sets}×${esc(repsTxt(ex.reps))}` + (ex.kg !== '' ? ' · ' + (typeof ex.kg === 'number' ? `<button type="button" class="kgb" data-plates="${ex.order}" aria-label="Talerze na ${esc(fmtKg(ex.kg))} kg">${esc(fmtKg(ex.kg))} kg</button>` : `<b>${esc(fmtKg(ex.kg))}</b>`) : '') +
          (ex.pct !== null ? ` <span class="badge">${z ? `<i class="zone ${z}" aria-hidden="true"></i>` : ''}${Math.round(ex.pct * 1000) / 10}%</span>` : '') +
          (isOly(ex) ? maxToday(ex) : ex.rpe === '' ? '' : SCALE === 'RIR' ? ` · RIR ≥${rirMin(ex.rpe)}` : ` · RPE ≤${esc(fmtKg(ex.rpe))}`);
 }
@@ -3815,7 +3873,7 @@ function lastLine(ex){
   if (!t) return '';
   const kg = typeof t.kg === 'number' ? fmtKg(t.kg) + ' kg' : esc(t.kg);
   const eff = effTxt(ex, t);
-  return `<button type="button" class="last" data-hist="${ex.order}" aria-label="Historia ćwiczenia ${esc(ex.name)}"><span>Ostatnio: ${kg} × ${esc(t.reps)}${timeUnit(ex.reps) ? ' ' + timeUnit(ex.reps) : ''}${eff ? ' · ' + eff : ''}</span></button>`;
+  return `<button type="button" class="last" data-hist="${ex.order}" aria-label="Historia ćwiczenia ${esc(ex.name)}"><span>Ostatnio: ${kg} × ${esc(t.rt || t.reps)}${timeUnit(ex.reps) ? ' ' + timeUnit(ex.reps) : ''}${eff ? ' · ' + eff : ''}</span></button>`;
 }
 /** wysiłek serii słownie: ocena podejścia w bojach, PROSTY słownie, PRO jako RPE albo RIR wg przełącznika */
 function effTxt(ex, t){
@@ -3832,7 +3890,7 @@ function openHist(ex){
   const all = unit ? [] : strengthSeries(sets, ex.name, SIMPLE), ser = all.slice(-5), pr = {}; all.forEach(p => { if (p.pr) pr[p.date] = 1; });
   const rows = hist.map(u => `<div class="hx-r"><div><span>${pr[u.date] ? '<i class="key pr"></i> ' : ''}${u.date ? weekday(u.date) + ' ' + ddmm(u.date) : esc(u.day)}</span>
       <small>${u.runs.map(r => kgT(r.kg) + ' × ' + r.reps.map(esc).join(' · ')).join(' &nbsp; ')}${unit ? ' ' + unit : ''}</small></div>
-      ${u.top ? `<b>${kgT(u.top.kg)}${typeof u.top.kg === 'number' ? ' kg' : ''} × ${esc(u.top.reps)}${unit ? ' ' + unit : ''}<br><i>${esc(effTxt(ex, u.top))}</i></b>` : '<b>–</b>'}</div>`).join('');
+      ${u.top ? `<b>${kgT(u.top.kg)}${typeof u.top.kg === 'number' ? ' kg' : ''} × ${esc(u.top.rt || u.top.reps)}${unit ? ' ' + unit : ''}<br><i>${esc(effTxt(ex, u.top))}</i></b>` : '<b>–</b>'}</div>`).join('');
   // bez ciężaru (BW, guma) i na czas: słupki najlepszej serii; wszystko równe = jedno zdanie zamiast płaskich słupków
   const hb = ser.length > 1 ? null : histBars(hist, unit), uW = hb && hb.by === 'kg' ? 'kg' : unit === 's' ? 'sek.' : unit === 'm' ? 'm' : unit === 'min' ? 'min' : 'powt.', light = q => EFF[q] ? (SIMPLE ? EFF[q].label.toLowerCase() : effTxt(ex, { rpe: EFF[q].rpe })) : '';
   const bars = !hb ? '' : hb.same ? `<p class="hsame">Bez zmian: ${hb.kg ? kgTxt(hb.kg) + ' kg × ' : ''}${kgTxt(hb.max)} ${uW} w każdym z ${hb.pts.length} ${plural(hb.pts.length, 'treningu', 'treningów', 'treningów')}${hb.pts.every(p => p.q === hb.pts[0].q) && hb.pts[0].q ? ' · zawsze ' + light(hb.pts[0].q) : ''}.</p>`
@@ -3847,7 +3905,7 @@ function rxSimple(ex){
   const n = ex.sets, reps = String(ex.reps).trim(), r = parseInt(reps);
   const range = reps.match(/^(\d+)\s*[-–]\s*(\d+)$/);
   const repTxt = /^\d+$/.test(reps) ? `${r} ${plural(r, 'powtórzenie', 'powtórzenia', 'powtórzeń')}`
-    : range ? `${range[1]}–${range[2]} ${plural(+range[2], 'powtórzenie', 'powtórzenia', 'powtórzeń')}` : esc(reps);
+    : range ? `${range[1]}–${range[2]} ${plural(+range[2], 'powtórzenie', 'powtórzenia', 'powtórzeń')}` : esc(repsTxt(reps));
   return `${n} ${plural(n, 'seria', 'serie', 'serii')} po ${repTxt}` +
          (ex.kg !== '' ? ' · ' + (typeof ex.kg === 'number' ? `<button type="button" class="kgb" data-plates="${ex.order}" aria-label="Talerze na ${esc(fmtKg(ex.kg))} kg">${esc(fmtKg(ex.kg))} kg</button>` : `<b>${esc(fmtKg(ex.kg))}</b>`) : '') + (isOly(ex) ? maxToday(ex) : '');
 }
@@ -4090,7 +4148,7 @@ function openOrder(){
   const exs = PLAN.filter(r => r.week === cur.week && r.day === cur.day).sort(byPos);
   if (!exs.length) return;
   ORD = { list: exs.map(ex => ({ order: ex.order, name: ex.name, name0: ex.name, c: isEmom(ex) ? '' : ex.circuit || '', lock: Object.keys(exLogs(ex)).length > 0,
-    info: ex.sets + ' × ' + ex.reps + (ex.kg !== '' ? ' · ' + (typeof ex.kg === 'number' ? fmtKg(ex.kg) + ' kg' : ex.kg) : ''), sw: (withSwap(ex).swap || {}).to || '' })), seq0: exs.map(ex => ex.order), ren: -1, pick: -1 };
+    info: ex.sets + ' × ' + repsTxt(ex.reps) + (ex.kg !== '' ? ' · ' + (typeof ex.kg === 'number' ? fmtKg(ex.kg) + ' kg' : ex.kg) : ''), sw: (withSwap(ex).swap || {}).to || '' })), seq0: exs.map(ex => ex.order), ren: -1, pick: -1 };
   const nx = LIVE && !exs[0].own;
   openSheet(`<h2 id="sheet-t">Kolejność i nazwy</h2><p class="sub">${esc(exs[0].title || cur.day)} · ${ik('up')} ${ik('down')} przesuwa, ${ik('edit')} poprawia nazwę</p>
     <div id="or-list"></div>
@@ -4304,9 +4362,10 @@ function rowHtml(ex, set, kind, def){
   const lk = !!ex.led && !LIVE && !!l.id && !/^local/.test(l.id) && l.autor !== 'klient' ? ' lk' : '';   // seria trenera w treningu z trenerem: klient jej nie zmienia
   const phAttr = (v, lbl) => blank(v) ? ` placeholder="${lbl}" data-ph=""` : ` placeholder="${esc(fmtKg(v))}" data-ph="${esc(fmtKg(v))}"`;
   const kgIn = `<input inputmode="decimal" class="kg${blank(kgP) ? '' : ' ph'}" value="${esc(fmtKg(kg))}"${phAttr(kgP, 'kg')} aria-label="kg">`;
+  const cx = cxEx(ex), cxT = !cx ? '' : blank(reps) ? kind === 'p' ? cxTxt(cx) : d.cx || '' : cxOf(l);   // kompleks (28.12): układ „(5+5)”, Log.uklad; ukryte pole .reps = suma
   const rl = repsLabel(ex.reps);                                               // ćwiczenie na czas („30 s”): w polu sekundy zamiast powtórzeń
   const sd = sidesRow(ex, kind);                                               // „/str” (1.12): lewa i prawa osobno, Log.strony; ukryte pole .reps = słabsza strona
-  const repsIn = `<input inputmode="decimal" class="reps${blank(repsP) ? '' : ' ph'}${sd ? ' sdh' : ''}" value="${esc(fmtKg(reps))}"${phAttr(repsP, rr && blank(repsP) ? rr.lo + '–' + rr.hi : rl)}${sd ? ' tabindex="-1" aria-hidden="true"' : ''} data-u="${rl}"${rr ? ` data-rr="${rr.lo}–${rr.hi}"` : ''} aria-label="${rl === 'powt.' ? 'powtórzenia' : rl === 'min' ? 'minuty' : rl === 'metry' ? 'metry' : 'sekundy'}">`;
+  const repsIn = `<input inputmode="decimal" class="reps${blank(repsP) ? '' : ' ph'}${sd || cx ? ' sdh' : ''}"${cx ? ` data-cx="${esc(cxT)}"` : ''} value="${esc(fmtKg(reps))}"${phAttr(repsP, rr && blank(repsP) ? rr.lo + '–' + rr.hi : rl)}${sd || cx ? ' tabindex="-1" aria-hidden="true"' : ''} data-u="${rl}"${rr ? ` data-rr="${rr.lo}–${rr.hi}"` : ''} aria-label="${rl === 'powt.' ? 'powtórzenia' : rl === 'min' ? 'minuty' : rl === 'metry' ? 'metry' : 'sekundy'}">`;
   // seria na czas („45 s”): niezapisana = przycisk stopera ▶ (pole sekund schowane, „Wpiszę ręcznie” je pokazuje); zapisana = zwykłe pole
   const goal = kind !== 'w' && !isOly(ex) ? stwGoal(ex.reps) : null;
   let sdIn = '';
@@ -4314,7 +4373,7 @@ function rowHtml(ex, set, kind, def){
     const so = sidesOf(l.strony), side = (k, v, t) => `<label class="sdx"><i aria-hidden="true">${k}</i><input inputmode="decimal" class="sdi sd${k === 'L' ? 'l' : 'r'}${blank(repsP) || v !== '' ? '' : ' ph'}" value="${esc(v)}"${phAttr(repsP, rl)} aria-label="${rl === 'powt.' ? 'powtórzenia' : 'sekundy'}, strona ${t}"></label>`;
     sdIn = `<div class="sdp">${side('L', so ? fmtKg(so.l) : '', 'lewa')}${side('P', so ? fmtKg(so.p) : '', 'prawa')}</div>`;
   }
-  const repsCell = !goal ? (sd ? `<div class="sdw">${sdIn}${repsIn}</div>` : repsIn)
+  const repsCell = !goal ? (sd ? `<div class="sdw">${sdIn}${repsIn}</div>` : repsIn + (cx ? cxBtn(cxT || String(fmtKg(reps)), blank(reps)) : ''))
     : `<div class="rw">${sdIn}${repsIn}<button type="button" class="stw" aria-label="Stoper: seria ${setLabel(set, kind)}, cel ${goal.sec} s${goal.sides ? ' na stronę, najpierw lewa' : ''}"><i aria-hidden="true">${ik('play')}</i><b>${goal.sec}</b>${sd ? '<small>L → P</small>' : ''}</button></div>`;
   const rpe0 = st === 'ok' && isNum(num(l.rpe)) ? num(l.rpe) : '';                    // światło = widok RPE z Logu; bez wpisu brak oceny
   const rpeCell = kind === 'w' ? `<div class="lbl">${SIMPLE ? 'rozgrzewka' : 'rozgrz.'}</div>` : effBtn(rpe0, st);
@@ -4330,7 +4389,7 @@ function rowHtml(ex, set, kind, def){
   if (oly) return `<div class="set ${cls}${lk} oly k-${kind} ${fail ? 'fail' : ''}" data-o="${ex.order}" data-s="${set}" data-k="${kind}" data-st="${st}" data-rate="${q}" data-rpe="${esc(String(rpe0))}">
       <div class="n">${num0}${lk ? ik('lock', 'lkm') : ''}</div>
       ${kgIn}
-      ${repsIn}
+      ${repsCell}
       <button type="button" class="lt ${queued(ex, set) ? 'pend' : ''}" aria-label="${q ? RATE[q].label : 'oceń'}, ocena podejścia – dotknij, aby ocenić">${lightsHtml(q)}<small>${q ? RATE[q].label : 'oceń'}</small></button>
       ${camCell}
     </div>`;
@@ -4349,9 +4408,10 @@ const fv = el => !el ? '' : el.value.trim() !== '' ? el.value : (el.dataset.ph |
 const setPh = (el, v) => { v = v === undefined || v === null ? '' : String(v); el.dataset.ph = v; el.placeholder = v || (el.classList.contains('kg') ? 'kg' : el.dataset.rr || el.dataset.u || 'powt.'); el.classList.toggle('ph', !!v); };
 const setLabel = set => set;   // numer serii taki sam w PROSTYM i PRO (5.12, kajet: dawniej „S1” w PRO); rozgrzewka R1…, drop D1… przychodzą już z literą
 /** proponowana rozgrzewka (lib warmupSets): tylko ćwiczenie główne (A) z liczbą kg w planie, nie na czas */
-const warmPlan = ex => ex.prio !== 'A' || timeUnit(ex.reps) || (ex.skip && !ex.sets) ? []
+const warmPlan = ex => warmBase(ex).map(w => { const c = cxEx(ex) && cxWarm(ex.reps, w.reps); return c ? Object.assign(w, { reps: cxSum(c), cx: cxTxt(c) }) : w; });   // kompleks: rozgrzewka też w układzie
+const warmBase = ex => ex.prio !== 'A' || timeUnit(ex.reps) || (ex.skip && !ex.sets) ? []
   : window.TL.warmupSets(num(ex.kg), repsDefault(ex.reps), { bar: BAR, oly: isOly(ex), noBar: window.TL.noBar(ex.name) });
-const warmTxt = w => `<span class="wu-s">${w.map(x => `<span>${x.bar ? (SIMPLE ? 'sam gryf' : 'gryf') : fmtKg(x.kg)} × ${x.reps}</span>`).join('<span class="sr"> · </span>')}</span>`;
+const warmTxt = w => `<span class="wu-s">${w.map(x => `<span>${x.bar ? (SIMPLE ? 'sam gryf' : 'gryf') : fmtKg(x.kg)} × ${x.cx || x.reps}</span>`).join('<span class="sr"> · </span>')}</span>`;
 const dropDefault = (ex, fromKg) => window.TL.dropDefault(ex.kg, fromKg);   // ~80% ostatniego ciężaru, w dół do 2,5 kg
 const PLAY_SVG = ik('how');
 const MORE_SVG = ik('more');
@@ -4795,7 +4855,7 @@ function nuRow(it, i){
   const ch = typeof it.kg === 'number' && typeof it.was === 'number' && it.kg !== it.was ? (it.kg > it.was ? '+' : '−') + fmtKg(Math.abs(it.kg - it.was)) + ' kg' : 'bez zmian';   // słowem, nie „=” (U23 przeglądu UX)
   const rated = it.lights.filter(q => NU_EMO[q]), nr = it.lights.length - rated.length;
   const today = !it.lights.length ? '' : !rated.length ? 'dziś bez ocen' : 'dziś ' + (rated.every(q => q === 'L') ? 'same 🟢' : rated.map(q => NU_EMO[q]).join(' ')) + (nr ? ' + ' + nr + ' bez oceny' : '');
-  const sub = [it.sets + '×' + it.reps, kg, !blank(it.rpe) ? (SCALE === 'RIR' ? 'RIR ' + fmtKg(rirOfRpe(it.rpe)) : 'RPE ' + fmtKg(it.rpe)) : '', today].filter(Boolean).join(' · ');
+  const sub = [it.sets + '×' + repsTxt(it.reps), kg, !blank(it.rpe) ? (SCALE === 'RIR' ? 'RIR ' + fmtKg(rirOfRpe(it.rpe)) : 'RPE ' + fmtKg(it.rpe)) : '', today].filter(Boolean).join(' · ');
   const v = x => esc(nuKg(x));
   return `<div class="nu" data-nu="${i}"><button type="button" aria-expanded="${!!it.open}"><b>${esc(it.name)}</b><span class="ch${ch === 'bez zmian' ? ' eq' : ''}">${ch}</span><small>${esc(sub)}</small></button>` +
     (it.open ? `<div class="ed-4"><label class="fl">Serie<input data-f="sets" inputmode="numeric" value="${v(it.sets)}"></label><label class="fl">Powt.<input data-f="reps" value="${v(it.reps)}"></label>` +
@@ -4869,7 +4929,8 @@ function followRow(row){
   if (i < 0) return;                                                           // rozgrzewka nie zmienia propozycji serii roboczych
   if (all.slice(i + 1).some(r => r.dataset.st)) return;                        // poprawka wcześniejszej serii: propozycje trzymają się ostatniej zapisanej
   all.slice(i + 1).forEach(r => {
-    ['.kg', '.reps', '.sdl', '.sdr'].forEach(c => { const x = r.querySelector(c), s = row.querySelector(c); if (x && s && x.value.trim() === '') setPh(x, fv(s)); });
+    ['.kg', '.reps', '.sdl', '.sdr'].forEach(c => { const x = r.querySelector(c), s = row.querySelector(c); if (x && s && x.value.trim() === '') { if (c === '.reps' && 'cx' in x.dataset) x.dataset.cx = rowCxTxt(row); setPh(x, fv(s)); } });
+    cxDraw(r);
   });
 }
 /* ---------- skok ciężaru (22.12): o ile kg zmieniają przyciski − / + ----------
@@ -4903,7 +4964,7 @@ function placeStep(o){
   document.querySelectorAll(`.step[data-o="${o}"]`).forEach(x => x.remove());
   const row = workRows(o).find(r => !r.dataset.st), i = row && row.querySelector('.kg'), kg = i ? num(fv(i)) : NaN, ex = unitEx(o);
   if (!row || !ex || !isNum(kg)) return;                                      // BW, „max” itp.: bez paska
-  const at = row.nextElementSibling && row.nextElementSibling.classList.contains('efp') ? row.nextElementSibling : row;   // tablet: światła zostają tuż pod serią
+  const at0 = row.nextElementSibling && row.nextElementSibling.classList.contains('efp') ? row.nextElementSibling : row, cxe = at0.nextElementSibling, at = cxe && cxe.classList.contains('cxe') ? cxe : at0;   // tablet: światła zostają tuż pod serią
   const s = stepFor(ex), btn = d => `<button type="button" data-d="${d}" aria-label="${d < 0 ? 'minus' : 'plus'} ${fmtKg(Math.abs(d))} kg">${d < 0 ? '−' : '+'}${fmtKg(Math.abs(d))}</button>`;
   at.insertAdjacentHTML('afterend', `<div class="step" data-o="${o}" role="group" aria-label="Ciężar serii ${esc(row.dataset.s)} i kolejnych">
     ${btn(-2 * s)}${btn(-s)}<button type="button" class="skb" aria-label="${esc(fmtKg(kg))} kg, skok ${esc(fmtKg(s))} kg: zmień skok"><b>${esc(fmtKg(kg))} kg</b>${stepLink(ex)}</button>${btn(s)}${btn(2 * s)}</div>`);
@@ -5092,7 +5153,7 @@ function tlDraw(steps, exs, done){
   if (!r) { r = document.createElement('aside'); r.id = 'tr'; r.setAttribute('aria-label', 'Przerwa, historia i sygnały'); $('#main').after(r); }
   document.body.style.setProperty('--hh', $('header').offsetHeight + 'px');
   const byO = o => exs.find(ex => ex.order === o) || {}, kgT = v => typeof v === 'number' ? fmtKg(v) + ' kg' : esc(v);
-  const sub = ex => [ex.prio, (ex.sets || '') + ' × ' + esc(String(ex.reps)), ex.kg === '' || ex.kg === null || ex.kg === undefined ? '' : kgT(ex.kg)].filter(Boolean).join(' · ');
+  const sub = ex => [ex.prio, (ex.sets || '') + ' × ' + esc(repsTxt(ex.reps)), ex.kg === '' || ex.kg === null || ex.kg === undefined ? '' : kgT(ex.kg)].filter(Boolean).join(' · ');
   const runs = sectionRuns(exs), sek = st => { const r = runs.length > 1 && runs.find(x => x.orders[0] === st.orders[0]); return r ? `<div class="tl-s">${esc(r.name)}</div>` : ''; };   // sekcje (na telefonie etykieta w pasku #fx)
   l.innerHTML = `<div class="tl-h"><span>${exs.length} ${plural(exs.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}</span><button type="button" class="fx-l tl-all" id="tl-all">${ik('list')} Cała lista</button></div>` + steps.map((st, i) => {
     const xs = st.orders.map(byO), sd = unitStats(xs, exLogs), ok = st.orders.every(o => done.includes(o));
@@ -5200,7 +5261,7 @@ function tlLights(){
 /** stan pola odhaczenia: '' (puste) → ok (✓ zrobiona) → x (✕ nieudana, FAIL); pend = czeka na zapis / w kolejce */
 function setState(row, st, pend){
   const btn = row.querySelector('.ok'), lt = row.querySelector('.lt'), nt = row.querySelector('.nt');
-  row.dataset.st = st; row.classList.toggle('fail', st === 'x');
+  row.dataset.st = st; row.classList.toggle('fail', st === 'x'); cxDraw(row);
   if (lt) {
     const q = st ? row.dataset.rate : '';
     lt.innerHTML = lightsHtml(q) + '<small>' + (q ? RATE[q].label : 'oceń') + '</small>';
@@ -5227,7 +5288,7 @@ function payloadOf(row, ex, s0){
     rpe: fail || !st || !isNum(num(row.dataset.rpe)) ? '' : num(row.dataset.rpe), vbt: blank(prev.vbt_ms) ? '' : prev.vbt_ms,
     vbtPeak: blank(prev.vbt_peak) ? '' : prev.vbt_peak, height: blank(prev.wysokosc_cm) ? '' : prev.wysokosc_cm, path: prev.sciezka || '',
     done: st !== '', video: prev.film_link || '', typ: [drop ? 'DROP' : '', fail ? 'FAIL' : ''].filter(Boolean).join('+'), ocena, swap: ez ? swapText({ from: ex.name, to: e.to, why: EASY_WHY }) : swapText(ex.swap), note: exNote(ex),
-    ...tempoField(ex, set, prev), ...sides };
+    ...tempoField(ex, set, prev), ...sides, ...(row.querySelector('.cx') ? { layout: rowCxTxt(row) } : {}) };
 }
 /* ---------- tempo (28.11): plakietka „⏱ 6-0-1-0” w recepcie, fazy po dotknięciu, „⋯ → Tempo nie wyszło” = Log.tempo „-” w seriach roboczych ---------- */
 function exTempo(ex){ return tempoNorm(ex && ex.tempo).t; }
@@ -5260,7 +5321,7 @@ function setTempoMiss(ex, miss){
     const p = { week: cur.week, day: cur.day, date: s0.date, order: ex.order, name: ex.name, set: /^\d+$/.test(set) ? +set : set,
       kg: v(l.kg), reps: v(l.powt), rpe: v(l.rpe), vbt: v(l.vbt_ms), vbtPeak: v(l.vbt_peak), height: v(l.wysokosc_cm), path: l.sciezka || '',
       done: l.wykonane === 'TAK', video: l.film_link || '', typ: l.typ || '', ocena: l.ocena || '', swap: swapText(ex.swap), note: l.uwagi || '',
-      tempo: miss ? '-' : old === '-' ? '' : old };
+      tempo: miss ? '-' : old === '-' ? '' : old, ...(l.uklad ? { layout: l.uklad } : {}) };
     putLocal(ex, p);
     send('logSet', p).catch(() => {});
   });
@@ -5310,10 +5371,12 @@ function bindRow(row, ex, s0){
   };
   row._save = save;                                     // EMOM: ocena rundy na pełnym ekranie
   const sw = row.querySelector('.stw'); if (sw) sw.onclick = () => stwOpen(ex, row.dataset.s);   // stoper serii na czas
+  const cb = row.querySelector('.cx'); if (cb) cb.onclick = () => cxOpen(row, ex);
   if (cam) cam.onclick = () => openCam(ex, row, s0);
-  if (btn) btn.onclick = () => save(row.dataset.st === '' ? 'ok' : row.dataset.st === 'ok' ? 'x' : '');
+  if (btn) btn.onclick = () => cxClose() || save(row.dataset.st === '' ? 'ok' : row.dataset.st === 'ok' ? 'x' : '');
   // boje: dotknięcie świateł → wybór oceny pod wierszem
   if (lt) lt.onclick = () => {
+    cxClose();
     const open = row.nextElementSibling && row.nextElementSibling.classList.contains('rate');
     document.querySelectorAll('.rate, .efp').forEach(x => x.remove()); document.querySelectorAll('.ef.open').forEach(x => x.classList.remove('open'));
     if (open) return;
@@ -5325,7 +5388,8 @@ function bindRow(row, ex, s0){
   };
   // zwykłe ćwiczenia: dotknięcie „oceń” → cztery światła pod wierszem; wybór zapisuje serię z RPE (lib EFF)
   const ef = row.querySelector('.ef');
-  if (ef) ef.onclick = quiet => {                     // quiet === true: tablet otwiera światła sam (tlLights), bez przenoszenia fokusu
+  if (ef) ef.onclick = quiet => {
+    if (quiet !== true) cxClose();                    // quiet === true: tablet otwiera światła sam (tlLights), bez przenoszenia fokusu
     const open = row.nextElementSibling && row.nextElementSibling.classList.contains('efp');
     document.querySelectorAll('.rate, .efp').forEach(x => x.remove());
     document.querySelectorAll('.ef.open').forEach(x => x.classList.remove('open'));
@@ -5420,7 +5484,7 @@ function bind(exs, s0){
   // kolejny krok proponowanej rozgrzewki (ćwiczenie A) jako placeholder; poza propozycją wiersz pusty
   const addWarm = o => {
     const ex = exOf(o), ws = rowsOf(o, 'w'), set = 'R' + (ws.length + 1), st = warmPlan(ex)[ws.length];
-    addRow(o, rowHtml(ex, set, 'w', st ? { kg: st.kg, reps: st.reps } : null), ws[ws.length - 1], rowOf(o, 1));
+    addRow(o, rowHtml(ex, set, 'w', st ? { kg: st.kg, reps: st.reps, cx: st.cx } : null), ws[ws.length - 1], rowOf(o, 1));
     const row = rowOf(o, set); bindRow(row, ex, s0);
     const wu = document.querySelector(`[data-wu="${o}"]`); if (wu) wu.hidden = true;
     return row;
@@ -5439,7 +5503,7 @@ function bind(exs, s0){
     const o = b.dataset.extra, ex = exOf(o);
     const work = rowsOf(o).filter(r => r.dataset.k === 'p' || r.dataset.k === 'x'), last = work[work.length - 1];
     const set = ex.sets + rowsOf(o, 'x').length + 1;
-    addRow(o, rowHtml(ex, set, 'x', { kg: num(fv(last.querySelector('.kg'))), reps: num(fv(last.querySelector('.reps'))) }), last);
+    addRow(o, rowHtml(ex, set, 'x', { kg: num(fv(last.querySelector('.kg'))), reps: num(fv(last.querySelector('.reps'))), cx: rowCxTxt(last) }), last);
     bindRow(rowOf(o, set), ex, s0); refreshDel(o); placeStep(o);
   });
   // + drop set (D1, D2…) po ostatniej serii, ~80% ciężaru poprzedniej
