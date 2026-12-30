@@ -107,7 +107,11 @@
   @media (prefers-color-scheme:dark){.tst{filter:brightness(.92)}.nvd{background:color-mix(in srgb,var(--flag-a) 92%,#000)}}
   .fixb{display:flex;align-items:center;gap:10px;max-width:520px;margin:8px 0;padding:6px 6px 6px 12px;border:1px dashed var(--accent);border-radius:var(--r);background:var(--surface-2);font-size:15px}
   .fixb span{flex:1}.fixb .btn{flex:none;width:auto}
-  .s-warn{max-width:520px;margin:6px 0 10px;background:var(--surface);border-radius:var(--r);box-shadow:inset 5px 0 0 var(--warn),var(--shadow);padding:10px 14px 12px 18px;font-size:15px}
+  .s-warn,.nwd{max-width:520px;margin:6px 0 10px;background:transparent;box-shadow:inset 4px 0 0 var(--warn);padding:12px 2px 12px 16px;font-size:15px}
+  .s-warn b,.nwd b{display:block;font:800 var(--fs-5)/1.1 var(--f-display)}.s-warn .btn,.nwd .btn{border-radius:22px}
+  .nwd{box-shadow:inset 4px 0 0 var(--ink-2);border-top:1px solid var(--line)}.nwd b{font-size:var(--fs-6);margin:4px 0 6px}.nwd small{color:var(--muted);font-size:var(--fs-2)}.nwd p{margin:0 0 8px}
+  .nwd .row{display:flex;gap:8px}.nwd .ghost{background:transparent;border:0;text-decoration:underline;text-underline-offset:4px}
+  @media (prefers-color-scheme:dark){.s-warn b,.nwd b{color:var(--chalk-title)}}
   .s-warn ul{margin:6px 0 10px;padding-left:18px}
   .nvd span{flex:1}
   .zs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
@@ -317,6 +321,14 @@
     <p class="lbl">Krótki komunikat po zapisie albo zmianie (<code>toast()</code>): fiszka wyrasta z dolnego menu, jak zakładki; dotyk przechodzi pod spód</p>
     <div class="tst">Zapisano ✓ · tylko dla Ciebie.</div><div class="menu-d"></div>
     <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Powiadomienia”.</p>
+  </section>
+
+  <section>
+    <h2>Wpis z kreską: „Nowe w aplikacji” i ostrzeżenia</h2>
+    <p class="lbl">Jak werdykt Dyspozycji: bez ramki i cienia, kreska z lewej (nowość: --ink-2, ostrzeżenie: --warn, dyspozycja: kolor poziomu)</p>
+    <div class="nwd"><small>Nowe w aplikacji · 28.12</small><b>Kompleks zapisany w nawiasie</b><p>Ćwiczenia łączone mają teraz powtórzenia każdego ćwiczenia osobno: (5+5) zamiast 10.</p>
+      <div class="row"><button class="btn">Zobacz</button><button class="ghost">Rozumiem</button></div></div>
+    <p class="tip">Zasady: <code>docs/wyglad.md</code>, „Wpis z kreską”.</p>
   </section>
 
   <section>
