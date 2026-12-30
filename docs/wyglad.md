@@ -315,6 +315,17 @@ Zasady (wspólne z panelem: 1, 2, 6, 9, 10 i 11 z sekcji „Kajet (panel trenera
 13. Okno „Historia” ćwiczenia: ćwiczenie z ciężarem ma linię siły (jak Postęp → Siła), bez ciężaru (BW, guma) i na czas słupki najlepszej serii w treningu w kolorach świateł (`--e-g` / `--e-y` / `--e-r`, bez oceny `--line`) z liczbą nad słupkiem; gdy wszystkie równe, zamiast słupków jedno zdanie „Bez zmian: …”. Wykres tylko, gdy coś mówi.
 14. Boje (5.12, wariant A z trzech, `/mnt/project-files/swiatla-przerwa-szkic/`): ocena podejścia `.lt` to nie czarna pigułka, tylko obła ramka `--line` jak „oceń” przy zwykłych seriach; światła to kółka kredą (zapalone białe = wypełnione `--ink`, czerwone `--e-r`, zgaszone = sam obrys), słowo zwykłymi literami. Podpowiedź ciężaru `.sug` to dopisek ołówkiem: kursywa z „↳” na marginesie, kolor strzałki wg poziomu (up `--ok`, down `--warn`, drop `--bad`), bez kreski z lewej. Przerwa nad menu pisze samo „Przerwa” (ćwiczenie widać na ekranie); po ostatniej serii dalej „Dalej: …”, w obwodzie „przed rundą n”.
 
+## Okno z zakładkami (kreator treningu)
+
+Od 30.12.2026 (wariant 1 z trzech, `/mnt/project-files/nowa-jednostka-szkic/`): okno, w którym najpierw się coś wybiera, a potem poprawia listę, ma dwie zakładki zamiast jednej długiej strony. Dziś: „Nowa jednostka” w „Prowadź”, „Własny trening” i „Dodaj ćwiczenie” do własnego treningu (`openOwn`).
+
+- Kolejność: tytuł, linia `.ow-when` („Dziś, śr 30.12 · tytuł”, „Zmień” rozwija dzień i tytuł), zakładki `.ow-tabs`, treść `.ow-p`, przypięty dół `.ow-foot` z „Anuluj” (cichy) i przyciskiem głównym.
+- Zakładki to fiszki w `--flag-a` jak dolne menu (wybrana pełna i wyższa); druga ma licznik, bo dodając ćwiczenie nie widać listy. Zostają na górze przy przewijaniu, działają strzałkami ← →.
+- Błąd zapisu sam otwiera zakładkę (albo pola), w której się go poprawia.
+- Ćwiczenie na liście: nazwa, serie, powt., kg i kosz; nazwa, kolejność, na czas, EMOM i łączenie pod „⋯” (`.ow-op`).
+- Kafle partii `.pk-t` są wypełnione (`--surface-2`), bez ramki: ramkę mają tylko pola do wpisania. Kafle i pigułki „Z planu” (`pkStart`, `pkTiles`) są wspólne z „+ Ćwiczenie” i zamianą.
+- Bez wersalików w etykietach (zasada 8 zeszytu).
+
 ## Szerokości
 
 Dwa progi wspólne dla aplikacji, panelu i pary (od 1.12, PR 5 przeglądu): **768 px** i **1024 px**.

@@ -2846,10 +2846,8 @@ function openAdd(){
     const box = $('#ed-res'); if (!box) return;
     q.placeholder = PK.reg ? 'szukaj w: ' + (EX_REGIONS.find(r => r.id === PK.reg) || {}).name : 'np. wykroki, curl, plank';
     if (PK.reg) box.innerHTML = pkList(PK, v);
-    else if (!v.trim()) {
-      const m = pkMine().slice(0, 6);
-      box.innerHTML = pkTiles(PK) + (m.length ? `<div class="lbl pk-l">${LIVE ? 'W planie: ' + esc(NAME) : 'Z Twojego planu'}</div><div class="pk-ch">${m.map(n => `<button type="button" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : '');
-    } else {
+    else if (!v.trim()) box.innerHTML = pkStart(PK);
+    else {
       const r = exSearch(pkMine(), EXN.list, v, 8), exact = exExact(r, v);
       box.innerHTML = r.map(x => `<button type="button" class="opt" data-n="${esc(x.name)}">${exOptIn(x)}</button>`).join('') +
         (!exact ? `<button type="button" class="opt ow-new" data-n="${esc(v.trim().replace(/\s+/g, ' ').slice(0, 80))}">+ Własna nazwa: „${esc(v.trim().slice(0, 80))}”</button>` : '');
@@ -3228,8 +3226,13 @@ const pkRegs = () => { if (PKR.t !== EXN.t) PKR = { t: EXN.t, r: exRegions(EXN.l
 function pkTiles(st){
   const rs = pkRegs();
   if (!rs.some(r => r.id !== 'inne' && r.id !== 'boje')) return '';
-  return `<div class="lbl pk-l">Albo przeglądaj według partii</div><div class="pk-g" role="group" aria-label="Partie">${rs.map(r =>
+  return `<div class="lbl pk-l">Według partii</div><div class="pk-g" role="group" aria-label="Partie">${rs.map(r =>
     `<button type="button" class="pk-t" data-pkr="${r.id}"><b>${esc(r.name)}</b><small>${r.n} ${plural(r.n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}${r.f ? ` · <i>${ik('play')} ${r.f}</i>` : ''}</small></button>`).join('')}</div>`;
+}
+/** początek listy bez zapytania („+ Ćwiczenie” i kreator): ostatnie ćwiczenia z planu jako pigułki, pod nimi kafle partii */
+function pkStart(st){
+  const m = pkMine().slice(0, 8);
+  return (m.length ? `<div class="lbl pk-l">${LIVE ? 'Z planu: ' + esc(NAME) : 'Z Twojego planu'}</div><div class="pk-ch">${m.map(n => `<button type="button"${st.cls ? ` class="${st.cls}"` : ''} data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : '') + pkTiles(st);
 }
 /** lista regionu: nagłówek, pigułki partii, „tylko z filmem”, wiersze (wybór + film / opis), „Pokaż dalsze” */
 function pkList(st, q){
@@ -3334,38 +3337,57 @@ function openOwn(unit, preset){   // preset (trening bez planu): {title, list: [
     : { date: localDate(), title: preset ? String(preset.title || '').slice(0, 40) : '', list: preset ? preset.list.map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps), kg: kgS(e.kg), c: e.c || '', tempo: e.tempo || '', mode: e.mode || '' })) : [], edit: false };
   OWN.pick = -1; OWN.ren = -1; PK = pkNew({ cls: 'ow-add', who: LIVE ? NAME : '' });
   const lv = LIVE && !OWN.edit;                                  // trener: nowa jednostka w planie klienta (bieżący blok)
+  const tab = (k, t) => `<button type="button" role="tab" id="ow-t-${k}" data-owt="${k}" aria-controls="ow-p-${k}">${t}</button>`;
   openSheet(`<h2 id="sheet-t">${OWN.edit ? 'Dodaj ćwiczenie' : lv ? 'Nowa jednostka: ' + esc(NAME) : 'Własny trening'}</h2>
-    <p class="sub">${OWN.edit ? 'Dopisz ćwiczenia do tego treningu.' : lv ? 'Trafi do planu jako Twoja jednostka (bieżący blok), od razu do prowadzenia.' : 'Poza planem trenera. Trener zobaczy go w arkuszu.'}</p>
-    ${OWN.edit ? '' : `<label class="fl">Dzień<input type="date" id="ow-date" value="${OWN.date}"></label>
-    <label class="fl">Tytuł (opcjonalnie)<input id="ow-title" maxlength="40" placeholder="np. Ramiona" value="${esc(OWN.title)}"></label>`}
-    <label class="fl">Szukaj ćwiczenia<input id="ow-q" autocomplete="off" placeholder="np. curl, przysiad, plank"></label>
-    <div id="ow-res" class="ow-res"></div>
-    <div class="lbl ow-h">Wybrane ćwiczenia</div><div id="ow-list"></div>
-    <p class="hint" id="ow-err" role="alert" hidden></p>
-    <button type="button" class="btn p" id="ow-save">${OWN.edit ? 'Zapisz' : lv ? 'Zapisz i prowadź' : 'Zapisz i zacznij'}</button>
-    <button type="button" class="btn" data-close>Anuluj</button>`);
+    ${OWN.edit ? '' : `${lv ? '' : '<p class="sub">Poza planem trenera. Trener go zobaczy.</p>'}
+    <button type="button" class="ow-when" id="ow-when" aria-controls="ow-wh"></button>
+    <div class="ow-wh" id="ow-wh" hidden><label class="fl">Dzień<input type="date" id="ow-date" value="${OWN.date}"></label>
+      <label class="fl">Tytuł (opcjonalnie)<input id="ow-title" maxlength="40" placeholder="np. Ramiona" value="${esc(OWN.title)}"></label></div>`}
+    <div class="ow-tabs" role="tablist" aria-label="Skład treningu">${tab('add', 'Dodaj ćwiczenia')}${tab('list', 'W treningu <i id="ow-n"></i>')}</div>
+    <div class="ow-p" id="ow-p-add" role="tabpanel" aria-labelledby="ow-t-add"><input id="ow-q" autocomplete="off" aria-label="Szukaj ćwiczenia"><div id="ow-res" class="ow-res"></div></div>
+    <div class="ow-p" id="ow-p-list" role="tabpanel" aria-labelledby="ow-t-list"><div id="ow-list"></div></div>
+    <div class="ow-foot"><p class="hint" id="ow-err" role="alert" hidden></p><button type="button" class="btn ghost" data-close>Anuluj</button>
+      <button type="button" class="btn p" id="ow-save">${OWN.edit ? 'Zapisz' : lv ? 'Zapisz i prowadź' : 'Zapisz i zacznij'}</button></div>`);
   const q = $('#ow-q');
   q.oninput = () => ownRes(q.value);
+  if (!OWN.edit) { $('#ow-when').onclick = () => ownWhen($('#ow-wh').hidden); $('#ow-wh').oninput = () => ownWhen(true); ownWhen(false); }
+  document.querySelectorAll('[data-owt]').forEach(b => {
+    b.onclick = () => ownTab(b.dataset.owt);
+    b.onkeydown = e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const k = b.dataset.owt === 'add' ? 'list' : 'add'; ownTab(k); $('#ow-t-' + k).focus(); };
+  });
   ownRes(''); ownList(); exnLoad(() => { const qq = $('#ow-q'); if (qq) ownRes(qq.value); });
+  ownTab(preset ? 'list' : 'add');   // gotowa lista (szablon, „Jak ostatnio”): od razu to, co jest w treningu
   $('#ow-save').onclick = ownSave;
+}
+/* okno kreatora w dwóch zakładkach (30.12, wariant 1): „Dodaj ćwiczenia” (szukanie, z planu, partie) i „W treningu n” (lista z polami);
+   dzień i tytuł w jednej linii, rozwijane; zapis przypięty na dole okna */
+function ownTab(k){
+  document.querySelectorAll('[data-owt]').forEach(b => { const on = b.dataset.owt === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $('#ow-p-' + b.dataset.owt).hidden = !on; });
+  $('#sheet-in').scrollTop = 0;
+}
+/** linia „Dziś, śr 30.12 · tytuł”; open = pola dnia i tytułu widoczne */
+function ownWhen(open){
+  const b = $('#ow-when'), d = $('#ow-date').value, t = $('#ow-title').value.trim();
+  $('#ow-wh').hidden = !open; b.setAttribute('aria-expanded', open);
+  b.innerHTML = `<b>${d ? (d === localDate() ? 'Dziś, ' : '') + weekday(d) + ' ' + ddmm(d) : 'Wybierz dzień'} · ${t ? esc(t) : 'bez tytułu'}</b><span>${open ? 'Gotowe' : ik('edit') + ' Zmień'}</span>`;
 }
 function ownRes(q){
   const box = $('#ow-res'), qi = $('#ow-q'); if (!box) return;
-  if (qi) qi.placeholder = PK.reg ? 'szukaj w: ' + (EX_REGIONS.find(r => r.id === PK.reg) || {}).name : 'np. curl, przysiad, plank';
+  if (qi) qi.placeholder = PK.reg ? 'szukaj w: ' + (EX_REGIONS.find(r => r.id === PK.reg) || {}).name : 'Szukaj, np. curl, przysiad, plank';
   if (PK.reg) box.innerHTML = pkList(PK, q);
+  else if (!q.trim()) box.innerHTML = pkStart(PK);
   else {
     const res = exSearch(pkMine(), EXN.list, q, 12), exact = exExact(res, q);
-    box.innerHTML = (q.trim() ? '' : pkTiles(PK) + (res.length ? (LIVE ? '<div class="lbl">Z planu: ' + esc(NAME) + '</div>' : '<div class="lbl">Twoje ćwiczenia</div>') : '')) +
-      res.map(r => `<button type="button" class="opt ow-add" data-n="${esc(r.name)}">${exOptIn(r)}</button>`).join('') +
-      (q.trim() && !exact ? `<button type="button" class="opt ow-add ow-new" data-n="${esc(q.trim().replace(/\s+/g, ' ').slice(0, 80))}">+ Dodaj „${esc(q.trim().slice(0, 80))}” jako nowe ćwiczenie</button>` : '') +
-      (q.trim() && !res.length ? '<p class="sub">Nie ma takiego ćwiczenia w bazie. Możesz dodać je pod własną nazwą — trener podepnie film.</p>' : '');
+    box.innerHTML = res.map(r => `<button type="button" class="opt ow-add" data-n="${esc(r.name)}">${exOptIn(r)}</button>`).join('') +
+      (!exact ? `<button type="button" class="opt ow-add ow-new" data-n="${esc(q.trim().replace(/\s+/g, ' ').slice(0, 80))}">+ Dodaj „${esc(q.trim().slice(0, 80))}” jako nowe ćwiczenie</button>` : '') +
+      (!res.length ? '<p class="sub">Nie ma takiego ćwiczenia w bazie. Możesz dodać je pod własną nazwą — trener podepnie film.</p>' : '');
   }
   pkBind(PK, box, () => ownRes($('#ow-q').value));
   document.querySelectorAll('.ow-add').forEach(b => b.onclick = () => {
     const n = b.dataset.n, last = PLAN.slice().reverse().find(r => r.name === n);
     const t = last ? tmOf(last.reps) : '';                                       // ostatnio na czas („30 s”) albo dystans („20 m”) → od razu ta jednostka
     OWN.list.push({ name: n, sets: last ? last.sets : 3, reps: last ? (t ? String(parseInt(last.reps)) : String(last.reps)) : '10', kg: last && last.kg !== '' ? String(fmtKg(last.kg)) : '', t });
-    $('#ow-q').value = ''; ownRes(''); ownList(); toast('Dodano: ' + n + '.');
+    $('#ow-q').value = ''; $('#ow-err').hidden = true; ownRes(''); ownList(); toast('Dodano: ' + n + '.');
   });
 }
 /* ---------- kolejność i nazwa ćwiczenia (kreator i „Kolejność i nazwy”): strzałki ↑ ↓ (lib orderMove), ✎ = nazwa w miejscu ---------- */
@@ -3399,7 +3421,8 @@ function ordBind(box, st, redraw){
 const OWN_TM = { '': 'powtórzenia', s: 'na czas', m: 'dystans (m)' };   // przełącznik w kreatorze: kolejne dotknięcia (dystans od 3.12)
 const OWN_LK = { kg: 'z ciężarem', bw: 'masa ciała', band: 'z gumą' };   // przełącznik ciężaru w kreatorze (kolejność = kolejne dotknięcia)
 function ownList(){
-  const box = $('#ow-list'), L = OWN.list;
+  const box = $('#ow-list'), L = OWN.list, cnt = $('#ow-n');
+  cnt.textContent = L.length; cnt.hidden = !L.length;
   // rodzaj obciążenia nowych ćwiczeń (kg / BW / guma): z wartości kg przy pierwszym rysowaniu, w polu sam kolor gumy
   L.forEach(e => { if (e.old || e.k) return; e.k = loadKind(e.kg); if (e.k === 'band') e.kg = bandOf(e.kg); else if (e.k === 'bw') e.kg = ''; });
   // kompleks z poprzednim: oba nowe (niezapisane), żadne na czas ani w obwodzie, nazwa mieści się w 80 znakach (limit Planu)
@@ -3415,27 +3438,29 @@ function ownList(){
     const cx = isComplex(e.name), nm = (e.c ? tagOf(i) + ' · ' : '') + e.name;
     if (e.old) return `<div class="ow-it old"><b>${esc(nm)}</b><span>${e.mode ? 'EMOM · ' : ''}${esc(String(e.sets))} × ${esc(repsTxt(e.reps))}${e.kg ? ' · ' + esc(e.kg) + ' kg' : ''}</span></div>`;
     const link = canJoin(i) || canCirc(i);
-    return `<div class="ow-it ${e.c ? 'in' : ''}">${OWN.ren === i ? ordNameIn(i, e.name) : `<div class="ow-nm"><b>${esc(nm)}</b>${ordRenBtn(i, e.name)}${ordMvBtns(mvL, i, false, e.name)}</div>`}
-        <div class="ow-row">${cx ? `<span class="ow-tag">kompleks</span><button type="button" class="ow-tm" data-split="${i}" aria-label="Rozłącz kompleks ${esc(e.name)}">Rozłącz</button>`
+    const open = !!e.op || OWN.pick === i;                                      // „⋯”: nazwa, kolejność, rodzaj, połączenie; bez tego tylko serie / powt. / kg
+    return `<div class="ow-it ${e.c ? 'in' : ''}">${OWN.ren === i ? ordNameIn(i, e.name) : `<div class="ow-nm"><b>${esc(nm)}</b>${open ? ordRenBtn(i, e.name) + ordMvBtns(mvL, i, false, e.name) : ''}<button type="button" class="ow-op" data-op="${i}" aria-expanded="${open}" aria-label="Więcej: ${esc(e.name)}">${ik('more')}</button></div>`}
+        ${e.c ? '' : `<label>${isEmom(e) ? 'rundy' : 'serie'}<input inputmode="numeric" data-i="${i}" data-f="sets" value="${esc(String(e.sets))}"></label>`}
+        <label>${e.t === 'm' ? 'metry' : e.t ? 'sek.' : 'powt.'}<input ${e.t ? 'inputmode="numeric" ' : ''}${cx ? 'placeholder="1+1" ' : ''}data-i="${i}" data-f="reps" value="${esc(e.reps)}"></label>
+        ${e.k === 'bw' ? '<label>kg<input value="BW" disabled aria-label="masa ciała"></label>' : e.k === 'band' ? `<label>guma<input data-i="${i}" data-f="kg" value="${esc(e.kg)}" placeholder="kolor"></label>` : `<label>kg<input inputmode="decimal" data-i="${i}" data-f="kg" value="${esc(e.kg)}" placeholder="—"></label>`}
+        <button type="button" class="ow-rm" data-rm="${i}" aria-label="Usuń ${esc(e.name)}">${ik('trash')}</button>
+        ${open ? `<div class="ow-row">${cx ? `<span class="ow-tag">kompleks</span><button type="button" class="ow-tm" data-split="${i}" aria-label="Rozłącz kompleks ${esc(e.name)}">Rozłącz</button>`
           : `<button type="button" class="ow-tm" data-tm="${i}" aria-pressed="${!!e.t}" aria-label="${esc(e.name)}: ${OWN_TM[e.t || '']}, dotknij, aby zmienić">${e.t === 's' ? ik('timer') + ' ' : ''}${OWN_TM[e.t || '']}</button>`}
           <button type="button" class="ow-tm" data-lk="${i}" aria-label="${esc(e.name)}: ciężar ${OWN_LK[e.k || 'kg']}, dotknij, aby zmienić">${OWN_LK[e.k || 'kg']}</button>
           ${e.c || e.t || /^\s*EMOM\b/i.test(e.name) ? '' : `<button type="button" class="ow-tm" data-em="${i}" aria-pressed="${!!e.mode}" aria-label="${esc(e.name)}: EMOM, runda co minutę">EMOM</button>`}
           ${e.c && oldHead(i) ? `<button type="button" class="ow-tm" data-unlink="${i}" aria-label="Rozłącz ${esc(e.name)} z obwodu ${esc(e.c)}">Rozłącz</button>` : ''}
           ${link ? `<button type="button" class="ow-tm" data-link="${i}" aria-expanded="${OWN.pick === i}" aria-label="Połącz ${esc(e.name)} z poprzednim: ${esc(L[i - 1].name)}">${ik('link')} Połącz z poprzednim</button>` : ''}</div>
         ${link && OWN.pick === i ? `<div class="ow-ch">${canJoin(i) ? `<button type="button" class="opt" data-join="${i}"><b>Kompleks</b><small>Jedno po drugim bez odkładania ciężaru. Jedno ćwiczenie „A + B”, powt. „1+1”.</small></button>` : ''}
-          ${canCirc(i) ? `<button type="button" class="opt" data-circ="${i}"><b>Obwód / superseria</b><small>Na zmianę: po serii jednego od razu następne, przerwa po całej rundzie.</small></button>` : ''}</div>` : ''}<span></span>
-        ${e.c ? '' : `<label>${isEmom(e) ? 'rundy' : 'serie'}<input inputmode="numeric" data-i="${i}" data-f="sets" value="${esc(String(e.sets))}"></label>`}
-        <label>${e.t === 'm' ? 'metry' : e.t ? 'sek.' : 'powt.'}<input ${e.t ? 'inputmode="numeric" ' : ''}${cx ? 'placeholder="1+1" ' : ''}data-i="${i}" data-f="reps" value="${esc(e.reps)}"></label>
-        ${e.k === 'bw' ? '<label>kg<input value="BW" disabled aria-label="masa ciała"></label>' : e.k === 'band' ? `<label>guma<input data-i="${i}" data-f="kg" value="${esc(e.kg)}" placeholder="kolor"></label>` : `<label>kg<input inputmode="decimal" data-i="${i}" data-f="kg" value="${esc(e.kg)}" placeholder="—"></label>`}
-        <button type="button" class="ow-rm" data-rm="${i}" aria-label="Usuń ${esc(e.name)}">${ik('trash')}</button></div>`;
+          ${canCirc(i) ? `<button type="button" class="opt" data-circ="${i}"><b>Obwód / superseria</b><small>Na zmianę: po serii jednego od razu następne, przerwa po całej rundzie.</small></button>` : ''}</div>` : ''}` : ''}</div>`;
   };
-  box.innerHTML = !L.length ? '<p class="sub">Jeszcze nic. Wyszukaj ćwiczenie powyżej i dotknij, żeby dodać.</p>'
+  box.innerHTML = !L.length ? '<p class="sub">Jeszcze nic. Dodaj pierwsze ćwiczenie w zakładce obok.</p>'
     : L.map((e, i) => (first(i) && size(e.c) > 1 ? `<div class="ow-grp"><div class="ow-gh k"><b>${size(e.c) === 2 ? 'Superseria' : 'Obwód'} ${esc(e.c)} · na zmianę</b>` +
         (e.old ? `<span class="sub">${esc(String(e.sets))} rundy</span>` : `<label>rundy<input inputmode="numeric" data-rounds="${esc(e.c)}" value="${esc(String(e.sets))}" aria-label="Rundy obwodu ${esc(e.c)}"></label>
         <button type="button" class="ow-tm" data-uncirc="${esc(e.c)}" aria-label="Rozłącz obwód ${esc(e.c)}">Rozłącz</button><span class="ow-mvs">${ordMvBtns(mvL, i, true, (size(e.c) === 2 ? 'superseria ' : 'obwód ') + e.c)}</span>`) + '</div>' : '') +
       item(e, i) + (last(i) && size(e.c) > 1 ? '</div>' : '')).join('');
   box.querySelectorAll('input[data-i]').forEach(inp => inp.oninput = () => { L[+inp.dataset.i][inp.dataset.f] = inp.value; $('#ow-err').hidden = true; });
   box.querySelectorAll('input[data-rounds]').forEach(inp => inp.oninput = () => { L.forEach(e => { if (e.c === inp.dataset.rounds && !e.old) e.sets = inp.value; }); $('#ow-err').hidden = true; });
+  box.querySelectorAll('[data-op]').forEach(b => b.onclick = () => { const i = +b.dataset.op, open = L[i].op || OWN.pick === i; if (OWN.pick === i) OWN.pick = -1; L[i].op = !open; ownList(); const f = box.querySelector(`[data-op="${i}"]`); if (f) f.focus(); });
   box.querySelectorAll('[data-lk]').forEach(b => b.onclick = () => {             // ciężar: kg → masa ciała → guma → kg
     const e = L[+b.dataset.lk], ks = Object.keys(OWN_LK), k = ks[(ks.indexOf(e.k || 'kg') + 1) % ks.length];
     if (e.k !== 'bw') e['kg_' + (e.k || 'kg')] = e.kg; e.k = k; e.kg = k === 'bw' ? '' : e['kg_' + k] || ''; ownList();
@@ -3462,11 +3487,11 @@ function ownList(){
   ordBind(box, OWN, ownList);
 }
 function ownSave(){
-  const err = t => { const e = $('#ow-err'); e.textContent = t; e.hidden = false; };
+  const err = (t, tab = 'list') => { ownTab(tab); $('#toast').style.display = 'none'; const e = $('#ow-err'); e.textContent = t; e.hidden = false; };   // błąd otwiera zakładkę, w której się go poprawia
   // otwarty wybór „Kompleks / Obwód” = klient chciał połączyć, a nie wybrał jak (28.11: superseria Marcina zapisała się bez litery)
   if (OWN.pick >= 0) return err('Wybierz, jak połączyć ' + OWN.list[OWN.pick].name + ' z poprzednim: Kompleks albo Obwód / superseria.');
   OWN.list = circuitTidy(OWN.list);
-  if (!OWN.list.length) return err('Dodaj co najmniej jedno ćwiczenie.');
+  if (!OWN.list.length) return err('Dodaj co najmniej jedno ćwiczenie.', 'add');
   OWN.list.forEach(e => { if (!e.old) e.name = String(e.name).trim().replace(/\s+/g, ' ').slice(0, 80); });
   if (OWN.list.some(e => !e.name)) { OWN.ren = OWN.list.findIndex(e => !e.name); ownList(); return err('Wpisz nazwę ćwiczenia.'); }
   if (OWN.list.some(e => !(+e.sets >= 1 && +e.sets <= SETS_MAX) || !String(e.reps).trim())) return err('Przy każdym ćwiczeniu wpisz serie (1–' + SETS_MAX + ') i powtórzenia albo czas.');
@@ -3474,7 +3499,7 @@ function ownSave(){
   if (OWN.list.some(e => !e.old && !e.t && isComplex(e.name) && !complexRepsOk(e.name, e.reps))) return err('W kompleksie wpisz powtórzenia każdej części, np. 1+2, a kilka rund bez odkładania jako (1+2)x3.');
   if (!OWN.edit) {
     const d = $('#ow-date').value;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return err('Wybierz dzień.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { ownWhen(true); return err('Wybierz dzień.'); }
     OWN.date = d; OWN.title = $('#ow-title').value.trim(); OWN.week = ownWeek(PLAN, d); OWN.day = LIVE ? TL.liveNextDay(PLAN) : ownNextDay(PLAN, OWN.week);
   }
   const u = { week: OWN.week, day: OWN.day, date: OWN.date, title: OWN.title,

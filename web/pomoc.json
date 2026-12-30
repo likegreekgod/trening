@@ -2,6 +2,7 @@
   "_": "Pomoc klienta (ekran „Pomoc” pod ? w górnym pasku, docs/wyglad.md). Tekst zwykły, **pogrubienie** w gwiazdkach. t = oba tryby, prosty / pro = dopisek tylko w tym trybie. nowe: najnowsze na górze, id nie zmieniaj (pamięć „przeczytane” w telefonie).",
   "nowe": [
     {"id": "2026-12-30-dzis", "d": "2026-12-30", "h": "Nowy ekran na dni bez treningu", "t": ["Zrobiony trening nie otwiera się już sam. W dzień wolny widzisz **Dziś** z kalendarzem **ostatnich 4 tygodni**. Dotknij dnia, żeby zobaczyć trening."]},
+    { "id": "2026-12-30-kreator", "d": "2026-12-30", "h": "Własny trening w dwóch zakładkach", "t": ["W oknie **Własny trening** są teraz dwie zakładki: **Dodaj ćwiczenia** i **W treningu** z liczbą dodanych. Kolejność, nazwa, na czas i łączenie ćwiczeń są pod **⋯** przy ćwiczeniu."] },
     { "id": "2026-12-28-na-strone", "d": "2026-12-28", "h": "Historia mówi, że to na stronę", "t": ["Przy ćwiczeniach na jedną nogę albo rękę **Ostatnio** i **Historia** pokazują teraz **10 na stronę**. Gdy strony się różnią: **L10/P8**."] },
     { "id": "2026-12-28-kompleks", "d": "2026-12-28", "h": "Kompleks zapisany w nawiasie", "t": ["Ćwiczenia łączone, np. **Clean + Power Jerk**, mają teraz powtórzenia każdego ćwiczenia osobno: **(5+5)** zamiast 10. Dotknij nawiasu, a pod serią ustawisz je przyciskami − i +.", "Kilka rund bez odkładania sztangi to jedna seria: **(1+1+1)×3**."] },
     { "id": "2026-12-27-superseria", "d": "2026-12-27", "h": "Superseria na pełnym ekranie", "t": ["W ramce superserii dotknij **Prowadź superserię**. Widzisz wszystkie ćwiczenia, a to, które robisz, jest podświetlone. Ocena zapisuje serię i przechodzi do następnego.", "Zegar wybierasz sam: **Przerwa** to zawsze ten sam odpoczynek po rundzie, **Runda co** to nowa runda równo co np. 3 minuty."] },
@@ -63,7 +64,7 @@
         "t": ["W pasku tygodnia dotknięcie dnia otwiera trening, a **przytrzymanie** pozwala przenieść go na inny dzień. **Strzałki** obok zmieniają tydzień.",
               "Trening w kalendarzu telefonu: **⋯**, potem **Dodaj do kalendarza**."] },
       { "id": "wlasny", "h": "Własny trening", "k": "własny trening dodaj ćwiczenie baza",
-        "t": ["**+ własny trening** składa trening z ćwiczeń z bazy. Trener go zobaczy, ale nie liczy się do wykonania planu."] }
+        "t": ["**+ własny trening** składa trening z ćwiczeń z bazy. Trener go zobaczy, ale nie liczy się do wykonania planu.", "Ćwiczenia wybierasz w zakładce **Dodaj ćwiczenia**, a serie, powtórzenia i kg wpisujesz w zakładce **W treningu**. Dzień i nazwę zmienisz przyciskiem **Zmień** na górze."] }
     ] },
     { "h": "Zdrowie i trener", "tematy": [
       { "id": "bol", "h": "Ból i napięcie", "k": "ból napięcie kontuzja kolano bark",

@@ -83,6 +83,11 @@ const setHidden = (p, hid) => p.evaluate(h => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => h ? 'hidden' : 'visible' });
   document.dispatchEvent(new Event('visibilitychange'));
 }, hid);
+// kreator treningu w dwóch zakładkach (30.12): dotyka tak jak użytkownik, czyli najpierw zakładka, przy opcjach ćwiczenia jego „⋯”
+const owGo = async (p, k) => { if (await p.getAttribute('#ow-t-' + k, 'aria-selected') !== 'true') await p.click('#ow-t-' + k); };
+const owOpen = async (p, i) => { await owGo(p, 'list'); const b = `#ow-list [data-op="${i}"]`; if (await p.getAttribute(b, 'aria-expanded') !== 'true') await p.click(b); };
+const owClick = async (p, sel) => { await owGo(p, 'list'); const m = /data-(?:tm|lk|em|link|join|circ|split|unlink|mv|ren-go)="(\d+)"/.exec(sel); if (m && !/data-g\]/.test(sel.replace(':not([data-g])', ''))) await owOpen(p, m[1]); await p.click(sel); };
+const owFill = async (p, sel, v) => { await owGo(p, /ow-list/.test(sel) ? 'list' : 'add'); await p.fill(sel, v); await p.dispatchEvent(sel, 'input'); };
 const PRO = Object.assign({}, DATA, { cfg: Object.assign({}, DATA.cfg, { simple: false }) });
 
 test('bez klucza (iOS z ekranu głównego): wklejenie linku od trenera → klucz zapamiętany, plan wczytany', async () => {
@@ -2583,16 +2588,17 @@ test('Własny trening: Plan → wyszukiwarka z bazy, własna nazwa, zapis W1, tr
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   await p.click('#nav [data-tab="plan"]'); await p.click('#own-new');
   assert.equal(await p.textContent('#sheet-t'), 'Własny trening');
-  assert.match(await p.textContent('#ow-res'), /Twoje ćwiczenia/);                // pusto: ćwiczenia z planu
+  assert.match(await p.textContent('#ow-res'), /Z Twojego planu/);                // pusto: ćwiczenia z planu
   await p.waitForFunction(() => EXN.list.length > 0);                          // nazwy z bazy pobrane dopiero teraz
-  await p.fill('#ow-q', 'curl'); await p.dispatchEvent('#ow-q', 'input');
+  await owFill(p, '#ow-q', 'curl');
   assert.deepEqual(await p.$$eval('#ow-res .ow-add', b => b.map(x => x.textContent.trim())), ['Hammer Curlfilm', 'EZ-Curlfilm', 'Barbell Curl', '+ Dodaj „curl” jako nowe ćwiczenie']);
   await p.click('#ow-res .ow-add[data-n="Hammer Curl"]');
-  await p.fill('#ow-q', 'Wznosy z gumą'); await p.dispatchEvent('#ow-q', 'input');
+  await owFill(p, '#ow-q', 'Wznosy z gumą');
   await p.click('#ow-res .ow-new');
-  await p.fill('#ow-list [data-i="1"][data-f="sets"]', '2'); await p.dispatchEvent('#ow-list [data-i="1"][data-f="sets"]', 'input');
-  await p.fill('#ow-list [data-i="0"][data-f="kg"]', '12,5'); await p.dispatchEvent('#ow-list [data-i="0"][data-f="kg"]', 'input');
-  await p.fill('#ow-title', 'Ramiona');
+  await owFill(p, '#ow-list [data-i="1"][data-f="sets"]', '2');
+  await owFill(p, '#ow-list [data-i="0"][data-f="kg"]', '12,5');
+  assert.match(await p.textContent('#ow-when'), /^Dziś, .* · bez tytułu/); await p.click('#ow-when'); await p.fill('#ow-title', 'Ramiona'); await p.click('#ow-when');
+  assert.match(await p.textContent('#ow-when'), /· Ramiona/); assert.equal(await p.textContent('#ow-n'), '2');
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'wlasny.png') }); }
   await p.click('#ow-save');
@@ -2619,7 +2625,7 @@ test('Własny trening: Plan → wyszukiwarka z bazy, własna nazwa, zapis W1, tr
   await p.click('#own-add');
   assert.equal(await p.textContent('#sheet-t'), 'Dodaj ćwiczenie');
   assert.equal((await p.$$('#ow-list .ow-it.old')).length, 2);                  // istniejących nie da się usunąć
-  await p.fill('#ow-q', 'pull'); await p.dispatchEvent('#ow-q', 'input'); await p.click('#ow-res .ow-add[data-n="Pull-up"]');
+  await owFill(p, '#ow-q', 'pull'); await p.click('#ow-res .ow-add[data-n="Pull-up"]');
   // przeglądanie po partii (kafle regionów → lista; z planu najpierw, potem z filmem) i ćwiczenie na czas
   assert.deepEqual(await p.$$eval('#ow-res [data-pkr]', b => b.map(x => x.dataset.pkr)), ['plecy', 'ramiona', 'brzuch']);
   await p.click('#ow-res [data-pkr="ramiona"]');
@@ -2629,16 +2635,16 @@ test('Własny trening: Plan → wyszukiwarka z bazy, własna nazwa, zapis W1, tr
   assert.deepEqual(await p.$$eval('#ow-res .ow-add', b => b.map(x => x.dataset.n)), ['Hammer Curl', 'EZ-Curl', 'Pull-up']);
   await p.click('#ow-res [data-pkb]'); await p.click('#ow-res [data-pkr="brzuch"]'); await p.click('#ow-res .ow-add[data-n="Plank"]');
   assert.equal(await p.textContent('#ow-res .pk-h b'), 'Brzuch');                // po dodaniu partia zostaje (można dodać kolejne)
-  await p.click('#ow-list [data-tm="3"]');
+  await owClick(p, '#ow-list [data-tm="3"]');
   assert.equal(await p.inputValue('#ow-list [data-i="3"][data-f="reps"]'), '30');
   assert.match(await p.textContent('#ow-list .ow-it:last-child'), /sek\./);
   // kolejne dotknięcie: dystans (3.12, np. Carry) → „metry”, 20; następne wraca do powtórzeń; zostaje na czas
-  await p.click('#ow-list [data-tm="3"]');
+  await owClick(p, '#ow-list [data-tm="3"]');
   assert.equal(await p.inputValue('#ow-list [data-i="3"][data-f="reps"]'), '20');
   assert.match(await p.textContent('#ow-list .ow-it:last-child'), /metry/);
-  await p.click('#ow-list [data-tm="3"]');
+  await owClick(p, '#ow-list [data-tm="3"]');
   assert.equal(await p.inputValue('#ow-list [data-i="3"][data-f="reps"]'), '10');
-  await p.click('#ow-list [data-tm="3"]');
+  await owClick(p, '#ow-list [data-tm="3"]');
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, 'wlasny-partie-czas.png') });
   await p.click('#ow-save'); await p.waitForSelector('#sheet', { state: 'hidden' });
@@ -3008,7 +3014,7 @@ test('Bez planu: klient z dostępem robi własny trening, menu i zakładki dzia�
   for (const t of ['plan', 'dysp', 'postep', 'trening']) { await p.click(`#nav [data-tab="${t}"]`); await p.waitForTimeout(60); }
   assert.deepEqual(await a11y(p), []);
   await p.click('#own-first'); await p.waitForFunction(() => EXN.list.length > 0);
-  await p.fill('#ow-q', 'squat'); await p.dispatchEvent('#ow-q', 'input'); await p.click('#ow-res .ow-add[data-n="Back Squat"]');
+  await owFill(p, '#ow-q', 'squat'); await p.click('#ow-res .ow-add[data-n="Back Squat"]');
   await p.click('#ow-save'); await p.waitForSelector('.set[data-o="1"]');
   assert.deepEqual((({ week, day }) => ({ week, day }))(calls.find(c => c.fn === 'addOwnUnit').args[0]), { week: 1, day: 'W1' });
   assert.match(await p.textContent('#title'), /Własny/);
@@ -3028,23 +3034,23 @@ test('Własny trening: kompleks z dwóch ćwiczeń (jedno „A + B”, powt. „
   const { ctx, p } = await page(calls, false, { data: Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { own: true }) }), api });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   await p.click('#nav [data-tab="plan"]'); await p.click('#own-new'); await p.waitForFunction(() => EXN.list.length > 0);
-  const add = async n => { await p.fill('#ow-q', n); await p.dispatchEvent('#ow-q', 'input'); await p.click(`#ow-res .ow-add[data-n="${n}"]`); };
-  const type = async (sel, v) => { await p.fill(sel, v); await p.dispatchEvent(sel, 'input'); };
-  await add('Hammer Curl'); await add('Pull-up'); await add('Plank');
+  const add = async n => { await owFill(p, '#ow-q', n); await p.click(`#ow-res .ow-add[data-n="${n}"]`); };
+  const type = (sel, v) => owFill(p, sel, v);
+  await add('Hammer Curl'); await add('Pull-up'); await add('Plank'); for (const i of [0, 1, 2]) await owOpen(p, i);
   assert.equal((await p.$$('#ow-list [data-link]')).length, 2);                    // pierwsze nie ma poprzedniego
-  await p.click('#ow-list [data-tm="2"]'); await p.click('#ow-list [data-link="2"]');
+  await owClick(p, '#ow-list [data-tm="2"]'); await owClick(p, '#ow-list [data-link="2"]');
   // ćwiczenia na czas nie łączymy w kompleks: zostaje tylko obwód, więc „⛓ Połącz z poprzednim” łączy od razu (28.11)
   assert.equal(await p.$('#ow-list .ow-ch'), null);
   assert.equal(await p.textContent('#ow-list .ow-gh b'), 'Superseria A · na zmianę');
-  await p.click('#ow-list [data-uncirc="A"]');
-  const join = async i => { await p.click(`#ow-list [data-link="${i}"]`); await p.click(`#ow-list [data-join="${i}"]`); };
+  await owClick(p, '#ow-list [data-uncirc="A"]');
+  const join = async i => { await owClick(p, `#ow-list [data-link="${i}"]`); await owClick(p, `#ow-list [data-join="${i}"]`); };
   await type('#ow-list [data-i="0"][data-f="kg"]', '20');
   await join(1);
   assert.deepEqual(await p.$$eval('#ow-list .ow-it b', b => b.map(x => x.textContent)), ['Hammer Curl + Pull-up', 'Plank']);
-  assert.match(await p.textContent('#ow-list .ow-it'), /kompleks/);
+  await owOpen(p, 0); assert.match(await p.textContent('#ow-list .ow-it'), /kompleks/);
   assert.equal(await p.inputValue('#ow-list [data-i="0"][data-f="reps"]'), '1+1');
   assert.equal(await p.inputValue('#ow-list [data-i="0"][data-f="kg"]'), '20');
-  await p.click('#ow-list [data-split="0"]');                                    // rozłącz i połącz ponownie
+  await owClick(p, '#ow-list [data-split="0"]');                                    // rozłącz i połącz ponownie
   assert.deepEqual(await p.$$eval('#ow-list .ow-it b', b => b.map(x => x.textContent)), ['Hammer Curl', 'Pull-up', 'Plank']);
   await join(1);
   await type('#ow-list [data-i="0"][data-f="reps"]', '3');
@@ -3183,28 +3189,58 @@ test('Obwód: superseria z 2 ćwiczeń, tryb PROSTY i „Wszystko jak w planie�
   await ctx.close();
 });
 
+test('Własny trening w zakładkach (30.12): puste = „Dodaj ćwiczenia”, licznik, „⋯” przy ćwiczeniu, błąd otwiera zakładkę do poprawki, strzałki, zapis zawsze widoczny', async () => {
+  const api = b => b.fn === 'getExNames' ? [['Pompki', '', 'klatka'], ['Plank', '', 'brzuch']] : null;
+  for (const scheme of ['light', 'dark']) for (const vp of [{ width: 390, height: 844 }, { width: 820, height: 1180 }]) {
+    const { ctx, p } = await page([], false, { scheme, data: Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { own: true }) }), api });
+    await p.setViewportSize(vp);
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
+    await p.click('#nav [data-tab="plan"]'); await p.click('#own-new'); await p.waitForFunction(() => EXN.list.length > 0);
+    const on = () => p.$eval('[data-owt][aria-selected="true"]', b => b.dataset.owt), inView = () => p.$eval('#ow-save', b => { const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+    assert.equal(await on(), 'add'); assert.equal(await p.isHidden('#ow-n'), true); assert.equal(await inView(), true);
+    assert.notEqual(await p.evaluate(() => document.activeElement.tagName), 'INPUT');       // otwarcie nie wysuwa klawiatury
+    await p.click('#ow-t-list'); assert.match(await p.textContent('#ow-list'), /Jeszcze nic/);
+    await p.click('#ow-save'); assert.equal(await on(), 'add'); assert.match(await p.textContent('#ow-err'), /co najmniej jedno/);
+    await p.click('#ow-res [data-pkr="klatka"]'); await p.click('#ow-res .ow-add[data-n="Pompki"]');
+    assert.equal(await p.isHidden('#ow-err'), true); assert.equal(await p.textContent('#ow-n'), '1'); assert.equal(await on(), 'add');
+    if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.click('#ow-res [data-pkb]'); await p.screenshot({ path: path.join(SCREENS, `kreator-dodaj-${vp.width}-${scheme}.png`) }); }
+    await p.focus('#ow-t-add'); await p.press('#ow-t-add', 'ArrowRight'); assert.equal(await on(), 'list');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'ow-t-list');
+    assert.equal(await p.$('#ow-list [data-tm]'), null); await p.click('#ow-list [data-op="0"]'); assert.ok(await p.$('#ow-list [data-tm="0"]'));
+    await owFill(p, '#ow-list [data-i="0"][data-f="sets"]', '0'); await p.click('#ow-t-add'); await p.click('#ow-save');
+    assert.equal(await on(), 'list'); assert.match(await p.textContent('#ow-err'), /wpisz serie/);
+    assert.deepEqual(await a11y(p), []);
+    if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, `kreator-lista-${vp.width}-${scheme}.png`) });
+    await owFill(p, '#ow-list [data-i="0"][data-f="sets"]', '3');
+    await p.click('#ow-when'); await p.fill('#ow-date', ''); await p.click('#ow-when'); await p.click('#ow-save');
+    assert.match(await p.textContent('#ow-err'), /Wybierz dzień/); assert.equal(await p.isVisible('#ow-date'), true);
+    assert.deepEqual(await a11y(p), []); assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
+
 test('Własny trening: obwód z kreatora (wspólne rundy, A1–A3, rozłączenie), zapis `circuit`, ramka na Treningu, „+ ćwiczenie” zachowuje obwód', async () => {
   const calls = [], api = b => b.fn === 'getExNames' ? [['Pompki', '', 'klatka'], ['Wiosłowanie hantlem', '', 'plecy'], ['Plank', '', 'brzuch'], ['Hammer Curl', '', 'biceps']] : null;
   const { ctx, p } = await page(calls, false, { data: Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { own: true }) }), api });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   await p.click('#nav [data-tab="plan"]'); await p.click('#own-new'); await p.waitForFunction(() => EXN.list.length > 0);
-  const add = async n => { await p.fill('#ow-q', n); await p.dispatchEvent('#ow-q', 'input'); await p.click(`#ow-res .ow-add[data-n="${n}"]`); };
-  const type = async (sel, v) => { await p.fill(sel, v); await p.dispatchEvent(sel, 'input'); };
+  const add = async n => { await owFill(p, '#ow-q', n); await p.click(`#ow-res .ow-add[data-n="${n}"]`); };
+  const type = (sel, v) => owFill(p, sel, v);
   // „⛓ Połącz z poprzednim”: przy jednej możliwości (tylko obwód) łączy od razu, przy dwóch otwiera wybór
-  const circ = async i => { await p.click(`#ow-list [data-link="${i}"]`); if (await p.$(`#ow-list [data-circ="${i}"]`)) await p.click(`#ow-list [data-circ="${i}"]`); };
+  const circ = async i => { await owClick(p, `#ow-list [data-link="${i}"]`); if (await p.$(`#ow-list [data-circ="${i}"]`)) await owClick(p, `#ow-list [data-circ="${i}"]`); };
   const names = () => p.$$eval('#ow-list .ow-it b', b => b.map(x => x.textContent));
   for (const n of ['Hammer Curl', 'Pompki', 'Wiosłowanie hantlem', 'Plank']) await add(n);
-  await p.click('#ow-list [data-link="2"]');
+  await owClick(p, '#ow-list [data-link="2"]');
   assert.deepEqual(await p.$$eval('#ow-list .ow-ch .opt b', b => b.map(x => x.textContent)), ['Kompleks', 'Obwód / superseria']);
-  await p.click('#ow-list [data-circ="2"]');
+  await owClick(p, '#ow-list [data-circ="2"]');
   assert.equal(await p.textContent('#ow-list .ow-gh b'), 'Superseria A · na zmianę');
   await circ(3);                                                                 // trzecie dołącza do tego samego obwodu
   assert.equal(await p.textContent('#ow-list .ow-gh b'), 'Obwód A · na zmianę');
   assert.deepEqual(await names(), ['Hammer Curl', 'A1 · Pompki', 'A2 · Wiosłowanie hantlem', 'A3 · Plank']);
   assert.equal((await p.$$('#ow-list .ow-grp [data-f="sets"]')).length, 0);        // w obwodzie jedno pole „rundy”
-  await p.click('#ow-list [data-uncirc="A"]'); assert.deepEqual(await names(), ['Hammer Curl', 'Pompki', 'Wiosłowanie hantlem', 'Plank']);
+  await owClick(p, '#ow-list [data-uncirc="A"]'); assert.deepEqual(await names(), ['Hammer Curl', 'Pompki', 'Wiosłowanie hantlem', 'Plank']);
   await circ(2); await circ(3);
-  await type('#ow-list [data-rounds="A"]', '4'); await p.click('#ow-list [data-tm="3"]');
+  await type('#ow-list [data-rounds="A"]', '4'); await owClick(p, '#ow-list [data-tm="3"]');
   await type('#ow-list [data-i="2"][data-f="kg"]', '20');
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, 'wlasny-obwod.png') }); }
@@ -3226,25 +3262,25 @@ test('Superserie (28.11): „⛓ Połącz z poprzednim” od razu przy jednej mo
   const { ctx, p } = await page(calls, false, { data: Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { own: true }) }), api });
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   await p.click('#nav [data-tab="plan"]'); await p.click('#own-new'); await p.waitForFunction(() => EXN.list.length > 0);
-  const add = async n => { await p.fill('#ow-q', n); await p.dispatchEvent('#ow-q', 'input'); await p.click(`#ow-res .ow-add[data-n="${n}"]`); };
+  const add = async n => { await owFill(p, '#ow-q', n); await p.click(`#ow-res .ow-add[data-n="${n}"]`); };
   const names = () => p.$$eval('#ow-list .ow-it b', b => b.map(x => x.textContent));
   await add('Muscle Snatch'); await p.click('#ow-save'); await p.waitForSelector('#sheet', { state: 'hidden' });
   // dopisanie dwóch ćwiczeń do zapisanego treningu: wybór Kompleks / Obwód otwarty, a nie wybrany = komunikat zamiast zapisu bez litery
   await p.click('#own-add'); await add('Lat Pulldown'); await add('Hanging Leg Raise');
-  await p.click('#ow-list [data-link="2"]');
+  await owClick(p, '#ow-list [data-link="2"]');
   await p.click('#ow-save');
   assert.match(await p.textContent('#ow-err'), /Wybierz, jak połączyć Hanging Leg Raise/);
   assert.equal(calls.filter(c => c.fn === 'addOwnUnit').length, 1);
-  await p.click('#ow-list [data-circ="2"]');
+  await owClick(p, '#ow-list [data-circ="2"]');
   assert.deepEqual(await names(), ['Muscle Snatch', 'A1 · Lat Pulldown', 'A2 · Hanging Leg Raise']);
   await p.click('#ow-save'); await p.waitForSelector('#sheet', { state: 'hidden' });
   assert.deepEqual(calls.filter(c => c.fn === 'addOwnUnit').pop().args[0].exercises.map(e => e.name + ':' + (e.circuit || '')), ['Muscle Snatch:', 'Lat Pulldown:A', 'Hanging Leg Raise:A']);
   assert.equal(await p.textContent('.grp-h b'), 'Superseria A');
   // ćwiczenie na czas za zapisanym: tylko obwód możliwy → jedno dotknięcie łączy, „Rozłącz” przy nowym
-  await p.click('#own-add'); await add('Plank'); await p.click('#ow-list [data-tm="3"]');
-  await p.click('#ow-list [data-link="3"]');
+  await p.click('#own-add'); await add('Plank'); await owClick(p, '#ow-list [data-tm="3"]');
+  await owClick(p, '#ow-list [data-link="3"]');
   assert.equal(await p.textContent('#ow-list .ow-gh b'), 'Obwód A · na zmianę');
-  await p.click('#ow-list [data-unlink="3"]');
+  await owClick(p, '#ow-list [data-unlink="3"]');
   assert.deepEqual((await names()).slice(-1), ['Plank']);
   await p.click('#sheet [data-close]'); await p.waitForSelector('#sheet', { state: 'hidden' });
   // po fakcie w karcie: „⋯ → Rozłącz z poprzednim” przy Hanging Leg Raise, potem „Połącz z poprzednim”
@@ -3283,10 +3319,10 @@ test('EMOM jako tryb (22.12): przełącznik w kreatorze, „⋯ → Zrób z tego
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
   await p.click('.card[data-card="1"] [data-more]'); assert.equal(await p.$('#sheet [data-memom]'), null, 'ćwiczenie z planu trenera'); await p.click('#sheet [data-close]');
   await p.click('#nav [data-tab="plan"]'); await p.click('#own-new'); await p.waitForFunction(() => EXN.list.length > 0);
-  const add = async n => { await p.fill('#ow-q', n); await p.dispatchEvent('#ow-q', 'input'); await p.click(`#ow-res .ow-add[data-n="${n}"]`); };
-  await add('Push Jerk'); await p.fill('#ow-q', 'EMOM Power Snatch from blocks'); await p.dispatchEvent('#ow-q', 'input'); await p.click('#ow-res .ow-new'); await add('Power Snatch from blocks');
+  const add = async n => { await owFill(p, '#ow-q', n); await p.click(`#ow-res .ow-add[data-n="${n}"]`); };
+  await add('Push Jerk'); await owFill(p, '#ow-q', 'EMOM Power Snatch from blocks'); await p.click('#ow-res .ow-new'); await add('Power Snatch from blocks');
   assert.equal(await p.$('#ow-list [data-em="1"]'), null, 'nazwa już z EMOM');
-  await p.click('#ow-list [data-em="2"]');
+  await owClick(p, '#ow-list [data-em="2"]');
   assert.equal(await p.getAttribute('#ow-list [data-em="2"]', 'aria-pressed'), 'true');
   assert.match(await p.textContent('#ow-list .ow-it:nth-child(3)'), /rundy/);
   assert.equal(await p.$('#ow-list [data-link="2"] >> text=Obwód'), null);
@@ -5080,6 +5116,7 @@ test('Prowadź bez planu na dziś: „Jak ostatnio”, szablon z kg z historii, 
     // szablon: kg z historii klienta (Wiosłowanie 62,5, Pompki bez historii)
     await p.click('#np [data-np="t0"]'); await p.waitForSelector('#ow-list');
     assert.equal(await p.inputValue('#ow-title'), 'Full body A');
+    assert.equal(await p.getAttribute('#ow-t-list', 'aria-selected'), 'true');      // gotowa lista: od razu „W treningu”
     assert.deepEqual(await p.$$eval('#ow-list input[data-f="kg"]', a => a.map(x => x.value)), ['62,5', '']);
     await p.click('[data-close]');
     // „Jak ostatnio”: serie zrobione i najcięższa seria → zapis jako nowa jednostka trenera
@@ -5127,21 +5164,22 @@ test('Kolejność i nazwa ćwiczenia: strzałki i ✎ w kreatorze (obwód w cał
     const calls = []; const { ctx, p } = await page(calls, false, { data: Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { own: true }) }), api: api1, scheme });
     await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
     await p.click('#nav [data-tab="plan"]'); await p.click('#own-new'); await p.waitForFunction(() => EXN.list.length > 0);
-    const add = async n => { await p.fill('#ow-q', n); await p.dispatchEvent('#ow-q', 'input'); await p.click(`#ow-res .ow-add[data-n="${n}"]`); };
+    const add = async n => { await owFill(p, '#ow-q', n); await p.click(`#ow-res .ow-add[data-n="${n}"]`); };
     const names = () => p.$$eval('#ow-list .ow-it b', b => b.map(x => x.textContent));
     for (const n of ['Hammer Curl', 'Pompki', 'Wiosłowanie hantlem', 'Plank']) await add(n);
-    await p.click('#ow-list [data-link="2"]'); await p.click('#ow-list [data-circ="2"]');      // Pompki + Wiosłowanie = superseria A
+    await owClick(p, '#ow-list [data-link="2"]'); await owClick(p, '#ow-list [data-circ="2"]');      // Pompki + Wiosłowanie = superseria A
+    for (const i of [0, 1, 2, 3]) await owOpen(p, i);
     assert.equal(await p.isDisabled('#ow-list [data-mv="0"][data-d="-1"]'), true);           // pierwsze nie idzie wyżej
     assert.equal(await p.isDisabled('#ow-list [data-mv="1"][data-d="-1"]:not([data-g])'), true);   // brzeg obwodu: nie wychodzi
-    await p.click('#ow-list [data-mv="3"][data-d="-1"]');                                     // Plank przeskakuje całą superserię
+    await owClick(p, '#ow-list [data-mv="3"][data-d="-1"]');                                     // Plank przeskakuje całą superserię
     assert.deepEqual(await names(), ['Hammer Curl', 'Plank', 'A1 · Pompki', 'A2 · Wiosłowanie hantlem']);
-    await p.click('#ow-list [data-mv="3"][data-d="-1"]:not([data-g])');                       // w superserii: zamiana kolejności
+    await owClick(p, '#ow-list [data-mv="3"][data-d="-1"]:not([data-g])');                       // w superserii: zamiana kolejności
     assert.deepEqual(await names(), ['Hammer Curl', 'Plank', 'A1 · Wiosłowanie hantlem', 'A2 · Pompki']);
-    await p.click('#ow-list [data-mv="2"][data-g][data-d="-1"]');                             // cała superseria wyżej
+    await owClick(p, '#ow-list [data-mv="2"][data-g][data-d="-1"]');                             // cała superseria wyżej
     assert.deepEqual(await names(), ['Hammer Curl', 'A1 · Wiosłowanie hantlem', 'A2 · Pompki', 'Plank']);
-    await p.click('#ow-list [data-ren-go="3"]');
+    await owClick(p, '#ow-list [data-ren-go="3"]');
     assert.equal(await p.evaluate(() => document.activeElement.dataset.ren), '3');
-    await p.fill('#ow-list input[data-ren="3"]', 'Plank  boczny'); await p.dispatchEvent('#ow-list input[data-ren="3"]', 'input');
+    await owFill(p, '#ow-list input[data-ren="3"]', 'Plank  boczny');
     await p.evaluate(() => { $('#toast').style.display = 'none'; });
     if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `kolejnosc-kreator-nazwa-${scheme}.png`) }); }
     await p.press('#ow-list input[data-ren="3"]', 'Enter');
