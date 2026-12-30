@@ -214,6 +214,13 @@ Wariant C z trzech (szkic `/mnt/project-files/powiadomienia-szkic/`, decyzja Dam
 - Panel: bez okienek przeglądarki (`prompt`, `alert`, `confirm`); napis na filmie wpisuje się w polu paska narzędzi rysowania (`#pvrx`, Enter = wstaw, Esc = anuluj; `RYS.editor` z `ask`).
 - Powiadomienie systemowe w tle (`notifyBg`) wygląda jak w telefonie, tego nie zmieniamy.
 
+## Wpis z kreską (28.12)
+
+Wariant A z trzech (szkic `/mnt/project-files/nowe-w-aplikacji-szkic/`, decyzja Damiana 28.12): wiadomość na kartce zeszytu wygląda jak werdykt w Dyspozycji, nie jak osobna karta.
+- Bez ramki, tła i cienia; kreska 4 px z lewej (`box-shadow: inset`), tekst 16 px od kreski. Kolor kreski mówi, czym jest wpis: nowość `--ink-2`, ostrzeżenie `--warn`, dyspozycja kolor poziomu (`lv-ok/warn/bad`, brak = `--muted`).
+- Tytuł krojem `--f-display` bez wersalików (`--fs-6` nowość, `--fs-5` ostrzeżenie), w ciemnym motywie kredą `--chalk-title`. Przyciski pigułki (22 px), „Rozumiem” cichy (podkreślony tekst).
+- Gdzie: „Nowe w aplikacji” `.nw` (ekran Dziś i Pomoc; nad wpisem kreska kartki jak między sekcjami), „Nie wszystko zapisane” `.s-warn`, uwaga o kolorach w Samsung Internet `.sbnote`, baner dyspozycji na Treningu `.ready`. Reguły w `web/zeszyt.css` pod `body.zs`, `docs/zmiany/2026-12-28-wpis-z-kreska.md`.
+
 ## Zwierzak (26.12)
 
 Postać klienta w oknie „Trening zrobiony” i przy pierwszym ładowaniu planu, na razie miś w formach 1–50. Styl wybrany przez Damiana 22.12: tusz i akwarela, postać pod kątem; nowa forma co 5 poziomów.

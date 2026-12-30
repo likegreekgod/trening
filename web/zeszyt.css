@@ -243,3 +243,19 @@ body.zs .sug{border-left:0;padding:2px 0 8px 40px;font-style:italic;color:var(--
 body.zs .sug::before{content:'↳';position:absolute;left:14px;top:2px;font-style:normal;color:var(--muted)}
 body.zs .sug .btn{font-style:normal}
 body.zs .sug.up::before{color:var(--ok)} body.zs .sug.down::before{color:var(--warn)} body.zs .sug.drop::before{color:var(--bad)}
+/* ---------- wpis z kreską (28.12, docs/wyglad.md „Wpis z kreską”) ----------
+   „Nowe w aplikacji” i ostrzeżenia jak werdykt Dyspozycji: bez ramki i cienia, kreska z lewej w kolorze poziomu,
+   tytuł bez wersalików (w ciemnym kredą), przyciski pigułki, „Rozumiem” cichy. */
+body.zs .nw,body.zs .s-warn,body.zs .sbnote,body.zs .ready{background:transparent;border:0;border-radius:0;box-shadow:inset 4px 0 0 var(--ink-2)}
+body.zs .nw{margin:0;border-top:1px solid var(--line);padding:var(--s4) 2px var(--s2) var(--s4)}
+body.zs .nw .td-e{color:var(--muted)}
+body.zs .nw-h{font:800 var(--fs-6)/1.1 var(--f-display);text-transform:none;letter-spacing:0;color:var(--ink)}
+body.zs .nw-b .btn,body.zs .s-warn .btn,body.zs .sbnote .btn{border-radius:22px}
+body.zs .nw-b .ghost{background:transparent;border:0;text-decoration:underline;text-underline-offset:4px}
+body.zs .s-warn,body.zs .sbnote{box-shadow:inset 4px 0 0 var(--warn);padding:var(--s3) 2px var(--s3) var(--s4)}
+body.zs .ready{padding:var(--s3) 2px var(--s3) var(--s4);box-shadow:inset 4px 0 0 var(--muted)}
+body.zs .ready.lv-ok{box-shadow:inset 4px 0 0 var(--ok)}
+body.zs .ready.lv-warn{box-shadow:inset 4px 0 0 var(--warn)}
+body.zs .ready.lv-bad{box-shadow:inset 4px 0 0 var(--bad)}
+body.zs .s-warn b,body.zs .sbnote b,body.zs .ready b{font:800 var(--fs-5)/1.1 var(--f-display);text-transform:none;letter-spacing:0;color:var(--ink)}
+@media (prefers-color-scheme:dark){body.zs .nw-h,body.zs .s-warn b,body.zs .sbnote b,body.zs .ready b{color:var(--chalk-title)}}
