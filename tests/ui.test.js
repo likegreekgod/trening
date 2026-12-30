@@ -6241,6 +6241,28 @@ test('Czytelność aplikacji: Trening, Dyspozycja, Plan, Postęp, Trener (PROSTY
   assert.deepEqual([...new Set(bad)], []);
 });
 
+test('Czytelność „Prowadź” (bursztynowy pasek): Trening, Plan, Postęp (jasny i ciemny, telefon i iPad)', { timeout: 120000 }, async () => {
+  const { probe, unknown } = require('./a11y');
+  const data = Object.assign({}, PLANNED, { cfg: Object.assign({}, PLANNED.cfg, { live: true, simple: false, edit: true, own: true }) });
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const JWT = b64({ alg: 'none' }) + '.' + b64({ exp: Math.floor(Date.now() / 1000) + 3600, email: 't@example.com' }) + '.sig';
+  const bad = [];
+  for (const [vp, w, h] of [['tel', 390, 844], ['ipad', 820, 1180]]) for (const scheme of ['light', 'dark']) {
+    const { ctx, p } = await page([], false, { scheme, data });
+    await ctx.addInitScript(j => { try { localStorage.setItem('tr_tok', j); } catch (e) {} }, JWT);
+    await p.setViewportSize({ width: w, height: h });
+    await p.goto(base + '?prowadz=robert&j=2%7CT1'); await p.waitForSelector('body.live .set');
+    assert.equal(await p.isVisible('header .stats b'), true, 'liczby w pasku „Prowadź” są na ekranie');
+    for (const tab of ['trening', 'plan', 'postep']) {
+      await p.click(`#nav [data-tab="${tab}"]`); await p.waitForTimeout(150);
+      unknown(await probe(p), A11Y_KNOWN_APP).forEach(x => bad.push(`${vp} ${scheme} ${tab} · ${x}`));
+    }
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+  assert.deepEqual([...new Set(bad)], []);
+});
+
 test('samo odświeżanie: „Prowadź” co 20 s (nie przy wpisywaniu), własny trening klienta z „zmień plan”, „⋯ → Odśwież dane”', async () => {
   const day = n => dayRel(n);
   const ex = (order, name, kg, reps) => ({ week: 1, day: 'W2', title: 'Własny', date: day(0), order, name, prio: 'A', sets: 4, reps, pct: null, kg, rpe: '', note: '', extra: 0, drop: 0, block: '', own: true });
