@@ -168,6 +168,7 @@ async function page(calls, opt = {}) {
     else if (b.fn === 'trPulpit' && opt.pulWait && !st.pulDone) { st.pulDone = 1; await opt.pulWait; out = { ok: true, result: Object.assign({}, PULPIT, { odhaczone: [] }) }; }
     else if (b.fn === 'trPulpit' || b.fn === 'trPrzelicz') out = { ok: true, result: Object.assign({}, PULPIT, { odhaczone: st.odh || [] }, b.fn === 'trPrzelicz' ? { at: TODAY + 'T09:30:00.000Z' } : {}, opt.diskLow ? { dysk: { used: 13.5 * 1024 ** 3, limit: 15 * 1024 ** 3, free: 1.5 * 1024 ** 3, low: true } } : {},
       opt.queue ? { clients: PULPIT.clients.map(c => c.id === 'bartek' ? Object.assign({}, c, { queue: 2, planLeft: null, signals: c.signals.concat([{ lv: 'warn', t: 'w kolejce bez daty: zostały 2 treningi' }]) }) : c) } : {},
+      opt.late ? { clients: PULPIT.clients.map(c => c.id === 'bartek' ? Object.assign({}, c, { signals: [{ lv: 'warn', t: 'zaległe: B (tydz. od 30.10), A (tydz. od 03.11), B (tydz. od 06.11), A 10.11, B (tydz. od 13.11)' }, { lv: 'warn', t: '21 dni bez treningu (okno 0 z 2)' }] }) : c) } : {},
       opt.pkg ? { clients: PULPIT.clients.map(c => PKG[c.id] ? Object.assign({}, c, { pkg: PKG[c.id] }) : c) } : {},
       opt.agent ? { agent: [{ pid: 'ania|z|1', id: 'ania', name: 'Ania', at: TODAY, typ: 'czerwona_flaga', zgl: true, pilne: true, text: 'Drętwienie palców przy martwym ciągu', why: '' },
         { pid: 'ania|p|2', id: 'ania', name: 'Ania', at: TODAY, typ: 'zamiana', zgl: false, pilne: false, text: 'Przysiad → Przysiad przedni', why: 'barki bolą przy gryfie', week: 12, day: 'D1', nr: 1, ex: 'Przysiad', to: 'Przysiad przedni' },
@@ -409,11 +410,12 @@ test('panel: logowanie przyciskiem Google → ekran Dziś (liczby, kto dziś tre
   assert.equal(await p.getAttribute('.r5[data-dz^="ania|"]', 'style'), '--c:var(--k0)');   // kolor klienta jak w Kalendarzu
   // „Do zrobienia”: czerwony sygnał, filmy, koniec planu, bloki do zamknięcia w jednej sprawie; kwadrat odhacza i zapisuje na serwerze (trOdhacz)
   const todo = await p.$$eval('.todo2 .ck .tx span', a => a.map(x => x.textContent));
-  assert.deepEqual(todo, ['Ania: ból 5/10 kolano', 'Ania: 2 filmy bez komentarza', 'Bartek: plan kończy się za 5 dni', 'zamknąć 1 blok']);
+  assert.deepEqual(todo, ['Ból 5/10 kolano', '2 filmy bez komentarza', 'Plan kończy się za 5 dni', 'Zamknąć 1 blok']);
+  assert.deepEqual(await p.$$eval('.todo2 .ckg', a => a.map(x => [x.querySelector('h3').textContent, x.querySelectorAll('.ck').length])), [['Ania', 2], ['Bartek', 1], ['Bloki', 1]]);
   assert.match(await p.textContent('.todo2 h2'), /zostało 4 z 4/);
-  await p.click('.todo2 .ck:nth-of-type(2) .box');
+  await p.click('.todo2 [data-ck^="film|"]');
   assert.match(await p.textContent('.todo2 h2'), /zostało 3 z 4/);
-  assert.equal(await p.getAttribute('.todo2 .ck:nth-of-type(2) .box', 'aria-pressed'), 'true');
+  assert.equal(await p.getAttribute('.todo2 [data-ck^="film|"]', 'aria-pressed'), 'true');
   const odh = (await waitCalls(calls, 'trOdhacz', 1))[0].args;
   assert.deepEqual(odh, ['film|Ania: 2 filmy bez komentarza', true, ['sig|Ania: ból 5/10 kolano', 'film|Ania: 2 filmy bez komentarza', 'blok|Bartek: plan kończy się za 5 dni', 'blok|1']]);
   // „Odpisali”: karteczki z odpowiedziami klientów
@@ -432,8 +434,8 @@ test('panel: logowanie przyciskiem Google → ekran Dziś (liczby, kto dziś tre
   assert.equal(await p.isVisible('#login'), false);
   // odhaczenie przeżyło odświeżenie (z trPulpit.odhaczone); drugie dotknięcie cofa
   assert.match(await p.textContent('.todo2 h2'), /zostało 3 z 4/);
-  assert.equal(await p.getAttribute('.todo2 .ck:nth-of-type(2) .box', 'aria-pressed'), 'true');
-  await p.click('.todo2 .ck:nth-of-type(2) .box');
+  assert.equal(await p.getAttribute('.todo2 [data-ck^="film|"]', 'aria-pressed'), 'true');
+  await p.click('.todo2 [data-ck^="film|"]');
   assert.match(await p.textContent('.todo2 h2'), /zostało 4 z 4/);
   assert.equal((await waitCalls(calls, 'trOdhacz', 2))[1].args[1], false);
   // przeliczenie
@@ -753,11 +755,32 @@ test('panel: mało miejsca na Dysku = czerwony wpis w „Wymaga uwagi” z linki
   await ctx.close();
 });
 
+test('panel: „Do zrobienia” zebrane po kliencie; niezrobione z okna tygodnia: liczba, poniedziałki i link do najstarszego tygodnia', async () => {
+  for (const [vp, scheme] of [[{ width: 390, height: 844 }, 'dark'], [{ width: 390, height: 844 }, 'light'], [{ width: 1440, height: 900 }, 'light']]) {
+    const { ctx, p } = await page([], { loggedIn: true, late: true, vp, scheme, touch: vp.width < 768 });
+    await p.goto(base + 'trener.html'); await p.waitForSelector('.todo2 .ck');
+    const g = await p.$$eval('.todo2 .ckg', a => a.map(x => [x.querySelector('h3').textContent, ...[...x.querySelectorAll('.ck')].map(c => [c.querySelector('.tx span').textContent, c.querySelector('small').textContent, c.querySelector('.szic').getAttribute('href')])]));
+    assert.deepEqual(g.map(x => x[0]), ['Ania', 'Bartek', 'Bloki']);                         // każdy klient raz, najpilniejszy pierwszy
+    assert.deepEqual(g[1].slice(1), [
+      ['5 niezrobionych treningów', 'tygodnie od 26.10, 02.11, 09.11 · pomiń albo przenieś', '#kalendarz/2026-10-26'],
+      ['21 dni bez treningu', 'w tym tygodniu zrobione 0 z 2', '#kalendarz'],
+      ['Plan kończy się za 5 dni', 'czas na kolejny blok', '#k/bartek/bloki']]);
+    if (vp.width < 768) {   // telefon: podpis pod ikoną, tekst dostaje resztę szerokości
+      const m = await p.$eval('.todo2 .ck', e => { const r = q => e.querySelector(q).getBoundingClientRect(); return [r('.szic span').top - r('.szic .ik').bottom, r('.tx').width / e.getBoundingClientRect().width]; });
+      assert.ok(m[0] >= 0 && m[1] > 0.6, JSON.stringify(m));
+    }
+    await p.locator('.todo2').scrollIntoViewIfNeeded();
+    await p.locator('.todo2').screenshot({ path: path.join(SCREENS, 'trener-do-zrobienia-' + vp.width + '-' + scheme + '.png') });
+    assert.deepEqual(p.errors || [], []);
+    await ctx.close();
+  }
+});
+
 test('panel: plan bez dat kończy się w treningach: „Do zrobienia” i lista klientów pokazują kolejkę zamiast dni', async () => {
   const { ctx, p } = await page([], { loggedIn: true, queue: true });
   await p.goto(base + 'trener.html'); await p.waitForSelector('.todo2 .ck');
   const todo = await p.$$eval('.todo2 .ck .tx span', a => a.map(x => x.textContent));
-  assert.ok(todo.includes('Bartek: zostały 2 treningi bez daty') && !todo.some(t => /Bartek: plan kończy/.test(t)), JSON.stringify(todo));
+  assert.ok(todo.includes('Zostały 2 treningi bez daty') && !todo.some(t => /Plan kończy/.test(t)), JSON.stringify(todo));
   await p.evaluate(() => { location.hash = '#klienci'; }); await p.waitForSelector('table.kl');
   assert.match(await p.textContent('table.kl tr:has-text("Bartek")'), /2 treningi w kolejce/);
   assert.deepEqual(p.errors || [], []);
@@ -1786,10 +1809,10 @@ test('panel: pakiet treningów (Wymaga uwagi, Dziś trenują, karta klienta: now
   const { ctx, p } = await page(calls, { loggedIn: true, pkg: true });
   await p.goto(base + 'trener.html');
   await p.waitForSelector('.r5');
-  const todo = await p.textContent('#main');
-  assert.match(todo, /Bartek: 1 trening poza pakietem/);
-  assert.match(todo, /Ania: zostały 2 treningi z pakietu/);
-  assert.match(todo, /Celina: pakiet ważny do/);
+  const grp = n => p.textContent('.ckg:has(h3:text-is("' + n + '"))');
+  assert.match(await grp('Bartek'), /1 trening poza pakietem/);
+  assert.match(await grp('Ania'), /Zostały 2 treningi z pakietu/);
+  assert.match(await grp('Celina'), /Pakiet ważny do/);
   assert.match(await p.textContent('.r5[data-dz^="ania|"] .stc'), /pakiet 2 z 10/);
   await p.goto(base + 'trener.html#k/ania/przeglad'); await p.waitForSelector('#pakiet');
   assert.match(await p.textContent('.kpl'), /pakiet 2 z 10/);
@@ -1876,7 +1899,7 @@ test('panel: asystent AI klienta (zasady w Ustawieniach, klucz i uprawnienia kli
   });
   await p.goto(base + 'trener.html'); await p.waitForSelector('.todo2 .ck');
   const it = await p.$$eval('.todo2 .ck', a => a.map(x => [x.querySelector('.tx span').textContent, x.className]));
-  assert.deepEqual(it.filter(x => /asystenta AI/.test(x[0])).map(x => [x[0], /\bbad\b/.test(x[1])]), [['Ania: czerwona flaga od asystenta AI', true]], 'propozycje tylko w karcie');
+  assert.deepEqual(it.filter(x => /asystenta AI/.test(x[0])).map(x => [x[0], /\bbad\b/.test(x[1])]), [['Czerwona flaga od asystenta AI', true]], 'propozycje tylko w karcie');
   // karta „Od asystenta AI”: zatwierdź (plan się zmienia), odrzuć z powodem i „zapamiętaj”, przeczytane zgłoszenie, odrzucone przez serwer
   assert.match(await p.textContent('#asy h2'), /Od asystenta AI · 3/);
   assert.match(await p.textContent('#asy .aodrz'), /Odrzucone przez serwer · 1/);
