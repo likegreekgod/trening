@@ -4165,6 +4165,10 @@ const tpLinked = ex => { const p = tpPrev(ex); return !!(p && ex.circuit && p.ci
 const tpNext = () => { const c = $('#tp-next'); return !!(c && c.checked); };   // własny trening: bez „kolejnych tygodni”
 /* własny trening klienta (30.12.2026): to samo okno bez pól trenera (RPE, tempo, priorytet), zapis editOwn, działa też bez sieci */
 const ownExOk = ex => !LIVE && !!ex.own && ownOn() && !(ex.skip && !ex.sets) && !sessDone(cur.week, cur.day);
+/** „− seria” obok „+ seria”: własny trening przed zakończeniem; EMOM ma „Ile rund dziś”, skrócone ćwiczenie „Przywróć” */
+const ownMinusOk = ex => ownExOk(ex) && !ex.skip && !isEmom(ex);
+/** najwyższa zapisana seria (także dodatkowa): poniżej niej nie da się zejść (tak samo liczy serwer) */
+const ownSetsMin = ex => Math.max(1, ...Object.keys(exLogs(ex)).filter(k => /^\d+$/.test(k) && +k > 0).map(Number));
 /** pola ćwiczenia, które klient zmienia we własnym treningu (tekst, jak w oknie) */
 const ownExVal = r => ({ sets: String(r.sets), reps: String(r.reps), kg: r.kg === '' || r.kg === null || r.kg === undefined ? '' : String(typeof r.kg === 'number' ? fmtKg(r.kg) : r.kg), mode: isEmom(r) ? 'EMOM' : '' });
 /** p = {week, day, order, sets?, reps?, kg?, mode?} → wiersz planu w telefonie (też z kolejki); save = zapis w pamięci telefonu */
@@ -4179,7 +4183,7 @@ function applyOwnEx(p, save){
 /** zmienione pola ćwiczenia → editOwn; nigdy mniej serii niż już zapisane */
 function ownExSend(ex, val){
   const r = PLAN.find(x => x.week === cur.week && x.day === cur.day && x.order === ex.order); if (!r) return;
-  const was = ownExVal(r), min = liveSetsMin(r), v = Object.assign({}, val, 'sets' in val ? { sets: String(Math.max(min, +val.sets)) } : {});
+  const was = ownExVal(r), v = Object.assign({}, val, 'sets' in val && +val.sets !== +was.sets ? { sets: String(Math.max(ownSetsMin(r), +val.sets)) } : {});
   const ch = {}; Object.keys(v).forEach(f => { if (v[f] !== was[f]) ch[f] = v[f]; });
   if (!Object.keys(ch).length) return;
   if (ch.mode !== undefined) emClock(ex, !!ch.mode);
@@ -4223,9 +4227,9 @@ function openTPlan(order, sw){
     const err = t => { const e = $('#tp-err'); e.textContent = t; e.hidden = false; };
     if (mode && timeUnit(kind.reps())) return err('EMOM działa z powtórzeniami. Wybierz „Powtórzenia” albo zwykłe serie.');
     if (own) {
-      const n = $('#tp-sets').value.trim(), min = liveSetsMin(ex), val = { sets: n, reps: kind.reps(), kg: kind.kg(), ...(emOk ? { mode } : {}) };
+      const n = $('#tp-sets').value.trim(), min = ownSetsMin(ex), val = { sets: n, reps: kind.reps(), kg: kind.kg(), ...(emOk ? { mode } : {}) };
       if (!/^\d+$/.test(n) || +n < 1 || +n > SETS_MAX) return err((mode ? 'Rundy' : 'Serie') + ': liczba od 1 do ' + SETS_MAX + '.');
-      if (+n < min) return err('Masz już zapisaną serię ' + min + '. Najpierw usuń zbędne serie: „⋯ → Popraw albo usuń serie”.');
+      if (+n < min && +n !== ex.sets) return err('Masz już zapisaną serię ' + min + '. Najpierw usuń zbędne serie: „⋯ → Popraw albo usuń serie”.');
       if (!val.reps || val.reps.length > 12) return err('Wpisz powtórzenia, np. 5 albo 6-8.');
       const k = num(val.kg); if (isNum(k) && (k < 0 || k > 500)) return err('Kg: liczba od 0 do 500.');
       ownExSend(ex, val); closeSheet(); renderTrening(); toast('Zmieniono: ' + ex.name + '.');
@@ -4719,6 +4723,7 @@ function card(ex, tag){
     : `<div class="set-head set${sidesHead(ex) ? ' sd' : ''}"><div></div><div class="lbl">kg</div><div class="lbl">${sidesHead(ex) ? 'L · P' : rl}</div><div class="lbl">${SCALE}</div><div></div><div></div></div>`;
   const tools = `<div class="adds">
       <button type="button" class="ghost w" data-warm="${ex.order}">+ rozgrzewka</button>
+      ${ownMinusOk(ex) ? `<button type="button" class="ghost" data-minus="${ex.order}" aria-label="Usuń ostatnią niezapisaną serię: ${esc(ex.name)}">− seria</button>` : ''}
       ${liveSetsOk(ex) ? liveSetsBtns(ex) : allowX > 0 ? `<button type="button" class="ghost" data-extra="${ex.order}" ${extra >= allowX ? 'disabled' : ''}>${extraTxt(ex, allowX - extra)}</button>` : ''}
       <button type="button" class="ghost d" data-drop="${ex.order}" ${dropHid(ex, nd) ? 'hidden' : ''}>+ drop set</button>
     </div>`;
@@ -5525,6 +5530,8 @@ function bind(exs, s0){
   const exOf = o => exs.find(e => e.order === +o);
   const rowOf = (o, s) => document.querySelector(`.set[data-o="${o}"][data-s="${s}"]`);
   const rowsOf = (o, k) => [...document.querySelectorAll(`.set[data-o="${o}"]${k ? `[data-k="${k}"]` : ''}`)];
+  /** seria, którą zdejmie „− seria”: ostatnia robocza albo dodatkowa, niezapisana i nie jedyna */
+  const minusRow = o => { const w = rowsOf(o).filter(r => r.dataset.k === 'p' || r.dataset.k === 'x'), l = w[w.length - 1]; return w.length > 1 && !l.dataset.st && !getLog(exOf(o), setKey(l.dataset.s)) ? l : null; };
   // ✕ tylko przy OSTATNIM dodanym wierszu danego rodzaju (rozgrzewka, dodatkowa, drop spoza planu)
   const refreshDel = o => {
     const ex = exOf(o);
@@ -5540,6 +5547,7 @@ function bind(exs, s0){
     recDraw(ex);                                                    // pasek rekordu zostaje pod swoją serią po dodaniu / usunięciu wiersza
     const b = document.querySelector(`[data-extra="${o}"]`);
     if (b) { const left = allowedExtra(ex) - rowsOf(o, 'x').length; b.disabled = left <= 0; b.textContent = extraTxt(ex, left); }
+    const m = document.querySelector(`[data-minus="${o}"]`); if (m) m.disabled = !minusRow(o);
   };
   const addRow = (o, html, after, before) => {
     if (after) after.insertAdjacentHTML('afterend', html); else before.insertAdjacentHTML('beforebegin', html);
@@ -5615,6 +5623,13 @@ function bind(exs, s0){
     const set = ex.sets + rowsOf(o, 'x').length + 1;
     addRow(o, rowHtml(ex, set, 'x', { kg: num(fv(last.querySelector('.kg'))), reps: num(fv(last.querySelector('.reps'))), cx: rowCxTxt(last) }), last);
     bindRow(rowOf(o, set), ex, s0); refreshDel(o); placeStep(o);
+  });
+  // „− seria” (własny trening, 30.12): dodatkowa znika od razu, seria ustawiona na początku = o jedną mniej w treningu; wpisane liczby w innych seriach zostają
+  document.querySelectorAll('[data-minus]').forEach(b => b.onclick = () => {
+    const o = b.dataset.minus, ex = exOf(o), row = minusRow(o); if (!row) return;
+    if (row.dataset.k === 'p') { const n = ex.sets - 1; ownExSend(ex, { sets: String(n) }); ex.sets = n; }   // ex bywa kopią wiersza planu (po zamianie)
+    if (ex.circuit) return renderTrening();                       // obwód: rundy liczą się z serii wszystkich ćwiczeń
+    row.remove(); refreshDel(o); refreshStats(); placeStep(o);
   });
   // + drop set (D1, D2…) po ostatniej serii, ~80% ciężaru poprzedniej
   document.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => {

@@ -3407,6 +3407,34 @@ test('Własny trening (30.12): tryb bez zamiany w obie strony, także kompleks i
   await ctx.close();
 });
 
+test('Własny trening (30.12): mniej serii niż ustawiono na początku', async () => {
+  const row = { week: 3, day: 'W1', title: 'Własny', date: dayRel(0), order: 1, name: 'Barbell Shoulder Press', prio: 'A', sets: 4, reps: '5', pct: null, kg: 40, rpe: '', note: '', extra: null, drop: 0, block: 'SW', own: true, swaps: [], infos: [], parts: [] };
+  const calls = [], { ctx, p } = await page(calls, false, { data: Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { own: true }), sessions: [], logs: [], plan: [row] }) });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-s="1"]'); await p.click('.set[data-s="1"] .ok'); await callsOf(calls, 'logSet', 1);
+  const n = () => p.$$eval('.set[data-k="p"]', l => l.length);
+  await p.click('.card [data-more]'); await p.click('#sheet [data-mfix]');
+  await p.click('.set[data-s="4"] .fdel'); await p.click('.set[data-s="4"] .fdel'); assert.equal(await n(), 3);
+  await p.click('.set[data-s="3"] .fdel'); await p.click('.set[data-s="3"] .fdel'); assert.equal(await n(), 2);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+  // „− seria”: jedno dotknięcie; wpisane liczby zostają, nie schodzi poniżej zapisanej, dodatkowa znika bez zmiany planu
+  for (const scheme of ['light', 'dark']) {
+    const calls = [], { ctx, p } = await page(calls, false, { scheme, data: Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { own: true }), sessions: [], logs: [], plan: [row] }) });
+    const n = () => p.$$eval('.set[data-k="p"], .set[data-k="x"]', l => l.length), M = '[data-minus="1"]';
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-s="1"]'); await p.click('.set[data-s="1"] .ok'); await callsOf(calls, 'logSet', 1);
+    await p.fill('.set[data-s="2"] .kg', '42,5');
+    if (process.env.SCREENS !== '0') { await p.$eval('.adds', e => e.scrollIntoView({ block: 'end' })); await p.evaluate(() => { window.scrollBy(0, 140); document.querySelector('#toast').style.display = 'none'; }); await p.screenshot({ path: path.join(SCREENS, `wlasny-tryb-4-minus-pro-${scheme}.png`) }); }
+    assert.deepEqual(await a11y(p), []);
+    await p.click('[data-extra="1"]'); assert.equal(await n(), 5); await p.click(M); assert.equal(await n(), 4); assert.equal(calls.filter(c => c.fn === 'editOwn').length, 0);
+    await p.click(M); await p.click(M); assert.equal(await n(), 2); assert.equal(await p.inputValue('.set[data-s="2"] .kg'), '42,5');
+    assert.deepEqual((await callsOf(calls, 'editOwn', 2)).map(c => c.sets), ['3', '2']);
+    await p.click(M); assert.equal(await n(), 1); assert.equal(await p.isDisabled(M), true);
+    await p.click('[data-extra="1"]'); assert.ok(await p.$('.set[data-k="x"][data-s="2"]')); assert.equal(await p.isDisabled(M), false);
+    assert.deepEqual(p.errors, []); await ctx.close();
+  }
+  { const { ctx, p } = await page([]); await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]'); assert.equal(await p.$('[data-minus]'), null, 'plan trenera bez „− seria”'); await ctx.close(); }
+});
+
 test('Superserie (28.11): plan trenera nie ma „Połącz z poprzednim” w „⋯”', async () => {
   const { ctx, p } = await page([]);
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
