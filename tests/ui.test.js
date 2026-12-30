@@ -5363,6 +5363,27 @@ for (const scheme of ['light', 'dark']) test(`PRO kalkulator kg z RPE i PROSTY D
   assert.deepEqual(s.p.errors, []);
   await s.ctx.close();
 });
+test('Podsumowanie: „Coś bolało?” to nagłówek i przycisk „+ Dodaj miejsce”, ból zapisuje się jak dawniej; rozwijane wiersze bez ramki przycisku', async () => {
+  const calls = [], { ctx, p } = await page(calls, false, { data: Object.assign({}, DATA, { cfg: Object.assign({}, DATA.cfg, { pain: false }), readiness: [], stan: [{ data: dayRel(-3), miejsce: 'Kolano', strona: 'L', ocena: 2, kontekst: '', cwiczenie: '', notatka: '' }] }) });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set');
+  const S = '.sess details.bol > summary';
+  assert.equal((await p.innerText(S)).trim(), '+ Dodaj miejsce');
+  assert.equal(await p.isVisible('.sess .pl[data-p="kolano"]'), false);
+  assert.equal(await p.$eval('.sess details.bol', e => getComputedStyle(e).borderTopWidth), '0px');       // jedna ramka: samego przycisku
+  await p.click(S); assert.equal((await p.innerText(S)).trim(), 'Zwiń listę');
+  await p.click('.sess .pl[data-p="kolano"]'); await p.click('.prow[data-p="kolano"] .pv[data-v="3"]');
+  await p.click('.sess #srpe .pv[data-v="6"]'); await p.click('#saveSess');
+  if (await p.isVisible('.s-warn')) await p.click('#saveSess');                                             // niezapisane serie: „Zakończ mimo to”
+  assert.match(JSON.stringify((await callsOf(calls, 'logSession', 1))[0]), /kolano:\s*3/);
+  // Dyspozycja: wiersz ze strzałką po prawej, bez systemowego trójkąta i bez ramki po bokach
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#nav:not([hidden])'); await p.click('#nav [data-tab="dysp"]');
+  for (const d of ['#dysp details.rd-more', '#dysp details.st-old']) {
+    await p.waitForSelector(d);
+    assert.deepEqual(await p.$eval(d, e => { const c = getComputedStyle(e), s = e.querySelector('summary'); return [c.borderLeftWidth, c.borderTopStyle, getComputedStyle(s).listStyleType, getComputedStyle(s, '::after').borderRightWidth]; }), ['0px', 'solid', 'none', '2px'], d);
+  }
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
 test('Prowadź na tablecie: lista ćwiczeń obok karty, światła od razu pod serią, przerwa i historia w prawej kolumnie; telefon i klient bez zmian', async () => {
   const day = n => dayRel(n);
   const ex = (order, name, prio, kg, reps, sets = 3) => ({ week: 13, day: 'T1', title: 'Nogi', date: day(0), order, name, prio, sets, reps, pct: null, kg, rpe: 8, note: '', extra: 1, drop: 0, block: 'B2' });

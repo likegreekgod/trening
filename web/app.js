@@ -1740,7 +1740,7 @@ function renderDysp(){
     <section class="card"><div class="cn">${lite ? 'Jak się dziś czujesz?' : '1 · Ankieta'}</div><div class="sub">Skala 1–7. Sen: wyżej = lepiej. Pozostałe: wyżej = gorzej.${isFinite(v.hs) ? ' Suma dziś: <b>' + v.hs + '</b>' + (isFinite(base.hooper) && !collecting ? ', średnio ' + Math.round(base.hooper) : '') + '.' : ''}</div>
       ${HOOPER.map(([k, nm, hint, rev]) => `<div class="q"><div class="plbl">${nm} <small>${hint}</small></div><div class="scale s7" data-q="${k}" role="group" aria-label="${nm}">` +
         [1, 2, 3, 4, 5, 6, 7].map(n => { const i = rev ? 8 - n : n; return `<button type="button" class="pv n ${rd.hooper[k] === i ? 'on' : ''}" data-v="${i}" aria-pressed="${rd.hooper[k] === i}">${n}</button>`; }).join('') + '</div></div>').join('')}</section>
-    ${lite ? '<details class="opt rd-more"><summary>Skok i prędkość (dla chętnych)</summary>' : ''}
+    ${lite ? '<details class="roz rd-more"><summary>Skok i prędkość (dla chętnych)</summary>' : ''}
     <section class="card"><div class="cn">2 · ${SIMPLE ? 'Skok w górę' : 'Skok CMJ'}</div><div class="sub">3 skoki, ręce na biodrach, 30 s przerwy. Wpisz cm albo zmierz z filmu slow-mo.</div>
       <div class="jumps">${rd.cmj.map((c, i) => `<div class="jmp ${rd.excl[i] ? 'ex' : ''} ${sp.out.includes(i) ? 'odd' : ''}"><label class="fl">Skok ${i + 1}<input inputmode="decimal" data-j="${i}" value="${esc(fmtKg(c))}" placeholder="cm"></label>
         ${isNum(num(c)) ? `<button type="button" class="btn sm tg" data-ex="${i}" aria-pressed="${!!rd.excl[i]}">${rd.excl[i] ? 'Wykluczony' : 'Wyklucz'}</button>` : ''}</div>`).join('')}</div>
@@ -1829,7 +1829,7 @@ function renderStan(){
       <datalist id="st-exl">${stanExNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       ${SD.sel.length ? `<button type="button" class="btn p" id="st-save" ${ready.length ? '' : 'disabled'}>${saveTxt(ready.length)}</button>` : ''}
       ${now.length ? `<div class="st-list"><div class="lbl">Zapisane dziś</div>${now.map(hrow).join('')}</div>` : ''}
-      ${old.length ? `<details class="st-old" ${SD.hist ? 'open' : ''}><summary>Ostatnie ${STAN_DAYS} dni · ${old.length} ${plural(old.length, 'wpis', 'wpisy', 'wpisów')}</summary>${old.map(hrow).join('')}</details>` : ''}</section>`;
+      ${old.length ? `<details class="roz st-old" ${SD.hist ? 'open' : ''}><summary>Ostatnie ${STAN_DAYS} dni · ${old.length} ${plural(old.length, 'wpis', 'wpisy', 'wpisów')}</summary>${old.map(hrow).join('')}</details>` : ''}</section>`;
   const keep = () => { const y = window.scrollY; renderStan(); window.scrollTo(0, y); };
   box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => {
     const k = b.dataset.st, on = picked.includes(k);
@@ -4717,7 +4717,7 @@ function sessCard(s0){
   const painInner = `<div class="pls">${chips}</div><div class="cap"><span>0 = brak bólu</span><span>10 = najgorszy</span></div>${rows}`;
   const painBlock = PAIN
     ? `<label>Ból – dotknij miejsca, potem oceń</label>${painInner}`
-    : `<details class="opt" ${Object.keys(pains).length ? 'open' : ''}><summary>Coś bolało? (opcjonalnie)</summary>${painInner}</details>`;
+    : `<label>Coś bolało? (opcjonalnie)</label><details class="bol" ${Object.keys(pains).length ? 'open' : ''}><summary class="btn"><span class="bol-z">+ Dodaj miejsce</span><span class="bol-o">Zwiń listę</span></summary>${painInner}</details>`;
   const feel = blank(s.samopoczucie) ? 3 : +s.samopoczucie;
   return `<div class="card sess"><div class="cn">Podsumowanie ${unitWord('treningu', 'jednostki')}</div>
     <label>Jak ciężki był cały trening?</label>
