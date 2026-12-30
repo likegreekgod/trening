@@ -1535,7 +1535,8 @@ for (const scheme of ['light', 'dark']) test(`Ekran Dziś ${scheme}: po zapisie 
   assert.equal(await p.textContent('.dz-nx .td-t'), 'FBW B');
   assert.match(await p.textContent('.dz-nx .td-e'), /^Następny · .+ 08\.10 · za 2 dni$/);
   assert.match((await p.textContent('.dz-nx .td-s')).replace(/\s+/g, ' '), /1 ćwiczenie · 3 serie · ok\. \d+ min/);
-  assert.match((await p.textContent('#main')).replace(/\s+/g, ' '), /1 z 2 treningi z planu/);
+  assert.match((await p.textContent('.dz-cal .td-t')).replace(/\s+/g, ' '), /^1 trening$/);         // 4 tygodnie zamiast „Ten tydzień” (30.12)
+  assert.match(await p.getAttribute('.dz-cal [data-md="2026-10-08"]', 'aria-label'), /zaplanowany/);
   assert.deepEqual(await a11y(p), []);
   if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `dzis-${scheme}.png`) }); }
   await p.click('#dz-done'); await p.waitForSelector('#main .set[data-o="1"]');       // zapisany trening da się obejrzeć i poprawić
@@ -1556,6 +1557,49 @@ test('Ekran Dziś: dzień wolny (następny jutro, „Otwórz”)', async () => {
   assert.equal((await p.textContent('#dz-next')).trim(), 'Otwórz');
   await p.click('#dz-next'); await p.waitForSelector('#main .set[data-o="1"]');
   assert.equal(await p.textContent('#title'), 'FBW B');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+// 30.12.2026: po ostatnim treningu z planu aplikacja otwierała zrobioną jednostkę zamiast ekranu „Dziś”
+const ENDD = (plan, extra) => Object.assign({}, DATA, { plan, logs: [], sessions: [{ id: 'robert|1|T1', tydzien: 1, jednostka: 'T1', czas_min: 77, start: '2026-10-06T16:00:00', samopoczucie: 4 }] }, extra);
+for (const scheme of ['light', 'dark']) for (const simple of [true, false]) test(`Ekran Dziś ${scheme} ${simple ? 'PROSTY' : 'PRO'}: koniec planu = ostatni trening i kalendarz 4 tygodni, nie zrobiona jednostka`, async () => {
+  const { ctx, p } = await page([], false, { data: ENDD(DATA.plan, { cfg: Object.assign({}, DATA.cfg, { simple }) }), scheme, home: true });
+  await p.clock.setFixedTime(new Date('2026-10-08T06:49:00'));
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#main .dz-cal');
+  assert.equal(await p.$('#main .set'), null);
+  assert.equal(await p.textContent('#title'), 'Dziś');
+  assert.match(await p.textContent('.dz-nx .td-t'), /Brak kolejnych treningów w planie/);
+  assert.match(await p.textContent('.dz-ok .td-e'), /^Ostatni trening · .+ 06\.10 · 2 dni temu$/);
+  assert.equal(await p.$$eval('.dz-cal [data-md]', x => x.length), 28);
+  assert.deepEqual(await p.$$eval('.dz-cal .mo-d.done', x => x.map(b => b.dataset.md)), ['2026-10-06']);
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') { fs.mkdirSync(SCREENS, { recursive: true }); await p.screenshot({ path: path.join(SCREENS, `dzis-koniec-${simple ? 'prosty' : 'pro'}-${scheme}.png`) }); }
+  await p.click('.dz-cal [data-md="2026-10-06"]'); await p.waitForSelector('#postep .mo-sel [data-mu]');    // dzień = Postęp → Miesiąc z tym dniem
+  await p.click('#nav [data-tab="trening"]'); await p.waitForSelector('#dz-mo');
+  await p.click('#dz-mo'); await p.waitForSelector('#postep .mo-g'); assert.equal(await p.$('#postep .mo-sel'), null);
+  await p.click('#nav [data-tab="trening"]'); await p.click('#dz-own'); await p.waitForSelector('#sheet:not([hidden])');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+test('Ekran Dziś: zaległy trening na górze, gdy dalej nic nie ma w planie', async () => {
+  const late = d => Object.assign({}, DATA.plan[0], d), { ctx, p } = await page([], false, { data: ENDD(DATA.plan.concat([late({ day: 'T2', title: 'FBW B', date: '2026-10-08' }), late({ day: 'T3', title: 'FBW C', date: '2026-10-09' })])), home: true });
+  await p.clock.setFixedTime(new Date('2026-10-12T08:00:00'));
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#dz-late');
+  assert.equal(await p.textContent('.dz-nx .td-t'), 'FBW B');
+  assert.match(await p.textContent('.dz-nx'), /i jeszcze 1 w Planie/);
+  await p.click('#dz-late'); await p.waitForSelector('#main .set'); assert.equal(await p.textContent('#title'), 'FBW B');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+test('Powrót z tła następnego dnia: ekran startowy od nowa; tego samego dnia bez zmian', async () => {
+  const { ctx, p } = await page([], false, { data: ENDD(DATA.plan), home: true, ar: true });
+  await p.clock.install({ time: new Date('2026-10-06T18:00:00') });
+  await p.goto(base + '?k=kabc'); await p.click('#dz-done'); await p.waitForSelector('#main .set');
+  await setHidden(p, true); await p.clock.fastForward(60000); await setHidden(p, false);
+  await p.waitForTimeout(200); assert.equal(await p.$('#main .dz'), null);                    // oglądany trening zostaje
+  await setHidden(p, true); await p.clock.fastForward(36 * 3600e3); await setHidden(p, false);
+  await p.waitForSelector('#main .dz-cal'); assert.equal(await p.$('#main .set'), null);
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });

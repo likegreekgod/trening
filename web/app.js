@@ -1171,7 +1171,12 @@ function arGo(){
 }
 const AR_OFF = (() => { try { return localStorage.getItem('ar_off') === '1'; } catch (e) { return false; } })();   // tylko testy UI: atrapa API nie pamięta zapisów, więc odświeżanie cofałoby stare scenariusze
 if (!AR_OFF) setInterval(() => { if (PLAN_OLD || arOn() && Date.now() - AR_AT >= (LIVE ? AR_LIVE : AR_CLIENT)) arGo(); }, 5000);
-document.addEventListener('visibilitychange', () => { if (!AR_OFF && document.visibilityState === 'visible' && Date.now() - AR_AT > 5000) { AR_TOUCH = 0; arGo(); } });
+document.addEventListener('visibilitychange', () => { if (!AR_OFF && document.visibilityState === 'visible' && Date.now() - AR_AT > 5000) { AR_TOUCH = 0; newDay(); arGo(); } });
+/** aplikacja wraca z tła innego dnia (30.12): ekran startowy od nowa, jak po uruchomieniu; nie w „Prowadź” ani gdy coś jest niezapisane */
+function newDay(){
+  if (LIVE || PICK_DAY === localDate() || arBusy()) return;
+  pickDefault(); render();
+}
 /** brak klucza (np. iOS: aplikacja z ekranu głównego ma osobną pamięć i startuje bez ?k=) → wklejenie linku albo kodu */
 function askKey(){
   const paste = !!(navigator.clipboard && navigator.clipboard.readText);
@@ -1215,7 +1220,9 @@ function curKeep(){
   if (!cur.day) return;
   try { localStorage.setItem(CUK, JSON.stringify({ w: cur.week, d: cur.day, t: localDate(), at: Date.now() })); } catch (e) {}
 }
+let PICK_DAY = '';                                               // dzień, w którym wybrano ekran startowy (newDay)
 function pickDefault(){
+  PICK_DAY = localDate();
   let kept = null; try { kept = JSON.parse(localStorage.getItem(CUK) || 'null'); } catch (e) {}
   const ul = unitList(), ulc = LIVE ? ul : ul.filter(u => !u.led);   // klient: trening z trenerem nie jest „dzisiejszym” do zrobienia
   const k = TL.keepUnit(kept, ul, localDate(), Date.now());
@@ -1251,6 +1258,15 @@ function homeGo(){
 function homeOpen(u){ HOME = null; cur.week = u.week; cur.day = u.day; WK = null; lastMove = null; render(); window.scrollTo(0, 0); }
 /** czy w jednostce jest już jakiś wpis (wtedy po ponownym otwarciu aplikacji wraca się do niej, a nie na ekran „Dziś”) */
 const unitStarted = u => Object.keys(LOGS).some(k => { const p = k.split('|'); return p[1] === String(u.week) && p[2] === String(u.day) && !(LOGS[k] && LOGS[k].deleted); });
+/** kalendarz na ekranie „Dziś” (30.12): ostatnie 4 tygodnie, ten sam widok dnia co Postęp → Miesiąc; bez treningów w tym czasie nic */
+function homeCal(ul, today){
+  const mon = mondayOf(today), o = { units: ul, sessions: dSess(), sets: [], dates: unitDays(), today }, ds = Object.values(TL.dayGrid(addDays(mon, -21), addDays(mon, 6), o));
+  if (!ds.some(c => c.units.length)) return '';
+  const n = ds.reduce((t, c) => t + c.units.filter(u => u.done).length, 0), st = monthSummary(today.slice(0, 7), o).streak.now;
+  return `<section class="dz dz-cal" aria-label="Ostatnie 4 tygodnie"><div class="dz-ch"><div><div class="td-e">Ostatnie 4 tygodnie</div><div class="td-t">${n} <i>${plural(n, 'trening', 'treningi', 'treningów')}</i></div></div>${st > 1 ? `<div class="dz-ps">passa<b>${st} tyg.</b></div>` : ''}</div>
+    <div class="mo-g" role="group" aria-label="Kalendarz: ostatnie 4 tygodnie">${WD.map(d => `<span class="mo-h">${d}</span>`).join('')}${ds.map(c => dayCell(c, today)).join('')}</div>
+    <button type="button" class="dz-l" id="dz-mo">Cały kalendarz ›</button></section>`;
+}
 function renderHome(h){
   const today = localDate(), ul = unitList(), d = h.done || h.last, n = h.next, end = !h.done && !n, l = end && h.late[0];   // end = koniec planu: ostatni trening zamiast dzisiejszego
   head((NAME ? NAME + ' · ' : '') + weekday(today) + ' ' + ddmm(today), 'Dziś');
@@ -1259,7 +1275,8 @@ function renderHome(h){
   if (l) x += `<section class="dz dz-nx" aria-label="Zaległy trening"><div class="td-e">Zaległy · ${esc(weekday(l.date) + ' ' + ddmm(l.date))}</div><div class="td-t">${esc(l.title || l.day)}</div>
       ${h.late.length > 1 ? `<div class="td-s">i jeszcze ${h.late.length - 1} w Planie</div>` : ''}<div class="dz-b"><button type="button" class="btn p" id="dz-late">Otwórz</button></div></section>`;
   else if (end) x += `<section class="dz dz-nx" aria-label="Dziś"><div class="td-e">Dziś wolne</div><div class="td-t">Brak kolejnych treningów w planie</div>
-      <div class="td-s">Pojawią się tutaj, gdy trener je doda.</div>${ownOn() ? '<div class="dz-b"><button type="button" class="btn p" id="own-new">Dodaj własny trening</button></div>' : ''}</section>`;
+      <div class="td-s">Pojawią się tutaj, gdy trener je doda.</div>${ownOn() ? '<div class="dz-b"><button type="button" class="btn p" id="dz-own">Dodaj własny trening</button></div>' : ''}</section>`;
+  if (end) x += homeCal(ul, today);                     // koniec planu: kalendarz nad ostatnim treningiem
   if (d) {
     const s = curSess(), u = doneSummary(isNum(num(s.czas_min)) ? +s.czas_min : ''), r = u.records[0];
     const tile = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
@@ -1281,11 +1298,7 @@ function renderHome(h){
       <div class="dz-b">${calOk(n) ? `<button type="button" class="dz-l" id="dz-cal">${CAL_ADD_SVG} Dodaj do kalendarza</button>` : '<span></span>'}<button type="button" class="btn${d ? '' : ' p'}" id="dz-next">${d ? 'Podgląd' : 'Otwórz'}</button></div></section>`;
   } else if (!end) x += '<section class="dz"><div class="td-e">Dalej</div><p class="td-s">Następnego treningu jeszcze nie ma w planie. Trener doda go wkrótce.</p></section>';
   x += '<div id="nw-slot"></div>';
-  const w = weekSummary(mondayOf(today), { units: ul, plan: PLAN, sets: [], sessions: dSess(), dates: unitDays() });
-  const st = monthSummary(today.slice(0, 7), { units: ul, sessions: dSess(), sets: [], dates: unitDays(), today }).streak.now;
-  if (w.units.plan) x += `<section class="dz" aria-label="Ten tydzień"><div class="td-e">Ten tydzień</div>
-    <div class="td-s"><b>${w.units.done} z ${w.units.plan}</b> ${plural(w.units.plan, 'trening', 'treningi', 'treningów')} z planu${st > 1 ? ` · passa <b>${st} tyg.</b> z rzędu` : ''}</div>
-    <div class="td-pb" role="progressbar" aria-label="Treningi z planu w tym tygodniu" aria-valuemin="0" aria-valuemax="${w.units.plan}" aria-valuenow="${w.units.done}"><i style="width:${Math.round(100 * w.units.done / w.units.plan)}%"></i></div></section>`;
+  if (!end) x += homeCal(ul, today);
   x += notesCard();
   if (ownOn() && !(end && !l)) x += '<button type="button" class="ghost own-new" id="own-new">+ własny trening</button>';
   const m = $('#main'); m.classList.remove('slim', 'ro'); m.innerHTML = x;
@@ -1294,8 +1307,11 @@ function renderHome(h){
   on('#dz-done', () => homeOpen(d));
   on('#dz-next', () => homeOpen(n));
   on('#dz-late', () => homeOpen(l));
+  const month = date => { TAB = 'postep'; PT = 'mies'; PMO = date && date.slice(0, 7) !== today.slice(0, 7) ? date.slice(0, 7) : null; PMD = date || null; render(); window.scrollTo(0, 0); };
+  on('#dz-mo', () => month());
+  m.querySelectorAll('.dz-cal [data-md]:not([tabindex])').forEach(b => b.onclick = () => month(b.dataset.md));
   on('#dz-cal', () => openCal(n, ul.filter(u => calOk(u) && inWk(u, mondayOf(n.date)))));
-  on('#own-new', () => openOwn(null));
+  on('#own-new', () => openOwn(null)); on('#dz-own', () => openOwn(null));
 }
 function sessDone(week, day){ return Object.keys(SESS).some(k => k.endsWith('|' + week + '|' + day)); }
 
@@ -2077,6 +2093,12 @@ const MON_D = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'li
 const MON_S = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
 const MO_KIND = { plan: 'z planu', own: 'własny', led: 'z trenerem', imp: 'z innej aplikacji' }, MO_KINDS = { plan: 'Z planu', own: 'Własne', led: 'Z trenerem', imp: 'Z innej aplikacji' };
 const minTxt = m => { const h = Math.floor(m / 60), r = Math.round(m % 60); return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; };
+/** dzień kalendarza (lib dayGrid): Postęp → Miesiąc i ekran „Dziś” */
+const dayCell = (x, today, sel) => {
+  const dn = +x.date.slice(8), n = x.units.filter(u => u.done).length, led = x.units.some(u => u.done && u.kind === 'led'), imp = x.units.length && x.units.every(u => u.kind === 'imp');
+  const lab = weekday(x.date) + ' ' + dn + ' ' + MON_D[+x.date.slice(5, 7) - 1] + ': ' + (x.st === 'done' ? n + ' ' + plural(n, 'trening', 'treningi', 'treningów') : x.st === 'plan' ? 'zaplanowany' : x.st === 'miss' ? 'niezrobiony' : x.st === 'skip' ? 'pominięty przez trenera' : 'bez treningu');
+  return `<button type="button" class="mo-d ${x.st} ${led ? 'led' : ''} ${imp ? 'imp' : ''} ${x.date === today ? 'now' : ''} ${x.date === sel ? 'sel' : ''}" data-md="${x.date}" aria-label="${lab}" ${x.units.length ? '' : 'tabindex="-1"'}><span>${dn}</span>${n > 1 ? `<i>${n}</i>` : ''}</button>`;
+};
 function monthCards(sets, dates, today){
   const now = today.slice(0, 7), mo = PMO || now, M = monthSummary(mo, { units: unitList(), sessions: dSess(), sets, dates, today });
   const mi = +mo.slice(5, 7) - 1, name = MON_N[mi], pn = MON_N[+M.prev.month.slice(5, 7) - 1];
@@ -2091,11 +2113,7 @@ function monthCards(sets, dates, today){
     ${tile('Czas', M.min ? (M.min >= 60 ? Math.floor(M.min / 60) + '<i> h</i> ' + Math.round(M.min % 60) + '<i> min</i>' : M.min + '<i> min</i>') : '–', M.min && M.minN < M.n ? 'bez czasu: ' + (M.n - M.minN) : vs(M.min, M.prev.min, x => minTxt(x)))}
     ${SIMPLE ? tile('Dni', M.active, 'z treningiem') : tile('Tonaż', M.ton >= 1000 ? kgTxt(Math.round(M.ton / 100) / 10) + '<i> t</i>' : kgTxt(M.ton) + '<i> kg</i>', M.prev.ton ? (M.ton >= M.prev.ton ? '▲ ' : '▼ ') + Math.abs(Math.round(100 * (M.ton / M.prev.ton - 1))) + '% wobec ' + pms : '')}</div>`;
   const kinds = ['plan', 'own', 'led', 'imp'].filter(k => M.kinds[k]).map(k => `<span class="mo-k ${k}">${MO_KINDS[k]}: <b>${M.kinds[k]}</b></span>`).join('');
-  const cell = x => {
-    const dn = +x.date.slice(8), n = x.units.filter(u => u.done).length, led = x.units.some(u => u.done && u.kind === 'led'), imp = x.units.length && x.units.every(u => u.kind === 'imp');
-    const lab = weekday(x.date) + ' ' + dn + ' ' + MON_D[mi] + ': ' + (x.st === 'done' ? n + ' ' + plural(n, 'trening', 'treningi', 'treningów') : x.st === 'plan' ? 'zaplanowany' : x.st === 'miss' ? 'niezrobiony' : x.st === 'skip' ? 'pominięty przez trenera' : 'bez treningu');
-    return `<button type="button" class="mo-d ${x.st} ${led ? 'led' : ''} ${imp ? 'imp' : ''} ${x.date === today ? 'now' : ''} ${x.date === PMD ? 'sel' : ''}" data-md="${x.date}" aria-label="${lab}" ${x.units.length ? '' : 'tabindex="-1"'}><span>${dn}</span>${n > 1 ? `<i>${n}</i>` : ''}</button>`;
-  };
+  const cell = x => dayCell(x, today, PMD);
   const sel = PMD && PMD.slice(0, 7) === mo ? M.days.find(x => x.date === PMD) : null;
   const detail = !sel ? `<p class="tip">Dotknij dnia, żeby zobaczyć trening.</p>` : `<div class="mo-sel"><div class="mo-st">${weekday(sel.date)} ${+sel.date.slice(8)} ${MON_D[mi]}</div>
     ${sel.units.length ? sel.units.map((u, i) => `<button type="button" class="mo-u" data-mu="${i}"><span><b>${esc(window.TL.dayLabel(u.day, u.title))}</b> ${esc(window.TL.importDay(u.day) ? '' : u.title || '')}</span>

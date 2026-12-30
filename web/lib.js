@@ -1952,6 +1952,18 @@
       .sort((a, b) => a.date.localeCompare(b.date) || String(a.day).localeCompare(String(b.day)));
   };
   /**
+   * Dni kalendarza od–do (Postęp → Miesiąc i „Ostatnie 4 tygodnie” na ekranie „Dziś”): {data: {date, units, st}};
+   * st: done (coś zrobione), plan (przed nami), miss (niezrobione), skip (pominięte przez trenera), '' (bez treningu). d jak w monthSummary.
+   */
+  L.dayGrid = (from, to, d, done = L.trainings(d)) => {
+    const D = {}, kind = L.trainKind;
+    for (let dt = from; dt <= to; dt = L.addDays(dt, 1)) D[dt] = { date: dt, units: [], st: '' };
+    done.forEach(u => { if (D[u.date]) D[u.date].units.push({ week: u.week, day: u.day, title: u.title, kind: u.kind, done: true, min: u.min }); });
+    (d.units || []).forEach(u => { if (!u.done && !u.own && D[u.date]) D[u.date].units.push({ week: u.week, day: u.day, title: u.title, kind: kind(u), done: false, min: null, skip: u.skip || '' }); });
+    Object.values(D).forEach(x => { x.st = x.units.some(u => u.done) ? 'done' : !x.units.length ? '' : x.units.every(u => u.skip) ? 'skip' : x.date >= d.today ? 'plan' : 'miss'; });
+    return D;
+  };
+  /**
    * Odznaki (Postęp → Miesiąc), liczone z całej historii w telefonie; d jak w monthSummary. Kategorie:
    *   tr (treningi razem), mies (treningi w jednym miesiącu), passa (tygodnie z rzędu), godz (godziny treningu),
    *   rek (rekordy ćwiczeń A, jak w Tygodniu: pierwszy wynik to nie rekord), kg (okrągły ciężar zaliczony w ćwiczeniu A, bez nieudanych).
@@ -2013,11 +2025,7 @@
       return { n: us.length, active: new Set(us.map(u => u.date)).size, min: withMin.reduce((a, u) => a + u.min, 0), minN: withMin.length,
         sets: sets.length, ton: tonOf(sets) };
     };
-    const D = {};
-    for (let i = 1; i <= days; i++) { const dt = month + '-' + String(i).padStart(2, '0'); D[dt] = { date: dt, units: [], st: '' }; }
-    done.filter(u => inM(u.date, month)).forEach(u => D[u.date].units.push({ week: u.week, day: u.day, title: u.title, kind: u.kind, done: true, min: u.min }));
-    (d.units || []).filter(u => !u.done && !u.own && inM(u.date, month)).forEach(u => D[u.date].units.push({ week: u.week, day: u.day, title: u.title, kind: kind(u), done: false, min: null, skip: u.skip || '' }));
-    Object.values(D).forEach(x => { x.st = x.units.some(u => u.done) ? 'done' : !x.units.length ? '' : x.units.every(u => u.skip) ? 'skip' : x.date >= today ? 'plan' : 'miss'; });
+    const D = L.dayGrid(first, last, d, done);
     // passa tygodni
     const W = {}; done.forEach(u => { W[L.mondayOf(u.date)] = 1; });
     const wk = Object.keys(W).sort();
