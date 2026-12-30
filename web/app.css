@@ -625,20 +625,40 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .ow-n{display:flex;flex-direction:column;gap:3px;text-align:left}
 .ow-a{font:400 12px/1.3 var(--f-body);color:var(--muted)}
 .opt[aria-pressed="true"] .ow-a{color:inherit;opacity:.85}
-.ow-h{margin-top:6px}
-.pk-l{margin-top:12px}
+/* kreator treningu w dwóch zakładkach (30.12, docs/wyglad.md „Okno z zakładkami”): linia z dniem i tytułem, fiszki, przypięty dół */
+.sh-in:has(.ow-foot){padding-bottom:0}
+.sh-in:has(.ow-foot) h2{text-transform:none}
+@media (max-width: 767px){ body:has(.ow-foot) #toast{bottom:calc(75px + env(safe-area-inset-bottom,0px))} }   /* „Dodano: …” wyrasta znad przypiętego dołu, nie z przycisku zapisu */
+.ow-when{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:var(--h);padding:0;border:0;background:none;color:var(--ink);font:400 var(--fs-4)/1.3 var(--f-body);text-align:left;cursor:pointer}
+.ow-when b{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.ow-when span{flex:none;color:var(--accent);font-weight:600;font-size:var(--fs-3)}
+.ow-wh{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ow-wh .fl{text-transform:none;letter-spacing:0;font-size:var(--fs-2);min-width:0}
+.ow-wh .fl input,#ow-q{width:100%;min-width:0;min-height:48px;font:400 var(--fs-4)/1.2 var(--f-body);text-align:left}
+#ow-q::placeholder{font:400 var(--fs-4) var(--f-body);color:var(--muted);opacity:1}
+.ow-wh[hidden],.ow-p[hidden],.ow-tabs i[hidden]{display:none}
+.ow-tabs{display:flex;gap:4px;align-items:flex-end;position:sticky;top:0;z-index:var(--z-tresc);margin:0 -16px;padding:8px 16px 0;background:var(--surface);border-bottom:3px solid var(--flag-a)}
+.ow-tabs button{flex:1;min-height:var(--h);padding:0 8px;border:0;border-radius:var(--r) var(--r) 0 0;background:color-mix(in srgb,var(--flag-a) 22%,var(--surface));color:var(--ink);font:600 var(--fs-3) var(--f-body);cursor:pointer}
+.ow-tabs button[aria-selected="true"]{min-height:52px;background:var(--flag-a);color:var(--flag-ink)}
+.ow-tabs i{display:inline-block;min-width:22px;margin-left:4px;padding:2px 6px;border-radius:var(--r-pill);background:var(--flag-ink);color:var(--chalk);font:700 var(--fs-2)/1.4 var(--f-body);text-align:center}
+.ow-p{display:grid;align-content:start;min-height:46vh}
+.ow-foot{position:sticky;bottom:0;z-index:var(--z-tresc);display:grid;grid-template-columns:auto 1fr;gap:8px;margin:0 -16px;padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line)}
+.ow-foot .btn{margin:0;padding:0 16px}
+.ow-foot .hint{grid-column:1 / -1;margin:0}
+.pk-l,.pk-s{text-transform:none;letter-spacing:0;font-size:var(--fs-3);text-align:left}
+.pk-l{margin-top:8px}
 .pk-g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 8px}
-.pk-t{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:64px;padding:10px 12px;border-radius:var(--r);border:1px solid var(--line);background:var(--surface);color:var(--ink);text-align:left;font:inherit;cursor:pointer}
-.pk-t b{font:800 21px/1 var(--f-display);letter-spacing:.03em;text-transform:uppercase}
+.pk-t{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:60px;padding:10px 12px;border-radius:var(--r);border:0;background:var(--surface-2);color:var(--ink);text-align:left;font:inherit;cursor:pointer}   /* wypełniony: ramkę mają tylko pola do wpisania */
+.pk-t b{font:800 21px/1 var(--f-display)}
 .pk-t small{color:var(--muted);font-size:13px}
 .pk-t small i{font-style:normal;color:var(--accent)}
 .pk-h{display:flex;align-items:center;gap:10px;margin:8px 0 6px}
 .pk-h .btn.sm{flex:none;width:auto;min-height:44px;padding:0 12px;margin:0}
-.pk-h b{flex:1;font:800 22px/1 var(--f-display);letter-spacing:.03em;text-transform:uppercase}
+.pk-h b{flex:1;font:800 22px/1 var(--f-display)}
 .pk-h small{color:var(--muted);font-size:13px}
 .pk-ch{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:4px -2px 2px;padding:0 2px 4px}
 .pk-ch::-webkit-scrollbar{display:none}
-.pk-ch button{flex:none;min-height:44px;padding:0 12px;border:1px solid var(--ink-2);border-radius:var(--r);background:transparent;color:var(--ink-2);font:inherit;font-size:14px;white-space:nowrap;cursor:pointer}
+.pk-ch button{flex:none;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:22px;background:transparent;color:var(--ink);font:inherit;font-size:14px;white-space:nowrap;cursor:pointer}
 .pk-ch button[aria-pressed="true"]{background:var(--ink-2);color:var(--bg)}
 .pk-ch .pk-fl{border-style:dashed}
 .pk-s{margin:10px 0 2px}
@@ -709,6 +729,13 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .ow-it label{font:600 12px/1.2 var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:grid;gap:3px}
 .ow-it input{height:44px;text-align:center;padding:0 4px}
 .ow-it .ow-rm{width:44px;height:44px;border:1px solid var(--line);border-radius:var(--r);background:transparent;color:var(--muted)}
+.ow-op{flex:none;width:44px;height:44px;border:0;background:none;color:var(--ink-2);font-size:var(--fs-5);line-height:1}
+#ow-list .ow-it{grid-template-columns:1fr 1fr 1fr 44px;gap:6px 8px;padding:8px 0 12px}
+#ow-list .ow-it.in{grid-template-columns:1fr 1fr 44px}
+#ow-list .ow-it input{width:100%;min-width:0}
+#ow-list .ow-it label{text-transform:none;letter-spacing:0;font-size:var(--fs-2)}
+#ow-list .ow-nm b{font-size:var(--fs-4)}
+#ow-list .ow-nm .ow-ni{width:auto}
 .ow-it.old{display:flex;justify-content:space-between;gap:8px;color:var(--muted)}
 .ow-it.old b{color:var(--ink)}
 .cam.pend{border:2px dashed var(--accent);color:var(--accent);background:transparent}
