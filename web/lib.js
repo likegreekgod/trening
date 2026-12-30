@@ -2515,13 +2515,18 @@
    * Kolejka bez daty (freeQueue, 3.12): bez zrobionego dziś = null (trening do zrobienia); po zrobionym dziś next = pierwsza z kolejki
    * („Następny · dowolny termin”, nie wpycha drugiego treningu na ten sam dzień).
    */
+  L.HOME_LATE_D = 14;
   L.homeInfo = (list, today) => {
     const a = (list || []).filter(u => u.done || !u.skip), dk = u => u.date || u.win || '';
     if (a.some(u => !u.done && !u.led && u.date === today) || L.winQueue(a.filter(u => !u.led), today).length) return null;
     const done = a.filter(u => u.done && u.date === today).sort(L.dayCmp).pop() || null, fq = L.freeQueue(a);
     if (fq.length && !done) return null;                 // „w dowolnym terminie” czeka, a dziś jeszcze nic: zwykły trening
-    const next = fq[0] || a.filter(u => !u.done && !u.led && !u.own && dk(u) > today).sort((x, y) => dk(x).localeCompare(dk(y)) || L.dayCmp(x, y))[0] || null;
-    return done || next ? { done, next } : null;
+    const by = (x, y) => dk(x).localeCompare(dk(y)) || L.dayCmp(x, y), todo = a.filter(u => !u.done && !u.led).sort(by), ahead = todo.filter(u => dk(u) > today);
+    const next = fq[0] || ahead.find(u => !u.own) || ahead[0] || null;
+    if (done || next) return { done, next };
+    // koniec planu: ostatni zrobiony i zaległe z LATE_DAYS dni (najstarszy pierwszy)
+    const last = a.filter(u => u.done).sort(by).pop() || null, late = todo.filter(u => !u.own && dk(u) && dk(u) >= L.addDays(today, -L.HOME_LATE_D));
+    return last || late.length ? { done, next, last, late } : null;
   };
 
   /**

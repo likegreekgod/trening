@@ -1244,7 +1244,7 @@ const HOME_OFF = (() => { try { return localStorage.getItem('dz_off') === '1'; }
 const homeData = () => LIVE || HOME_OFF ? null : TL.homeInfo(unitList(), localDate());
 function homeGo(){
   const h = homeData(); if (!h) return false;
-  const u = h.done || h.next; cur.week = u.week; cur.day = u.day; HOME = { w: u.week, d: u.day }; WK = null;
+  const u = h.done || h.next || h.last || h.late[0]; cur.week = u.week; cur.day = u.day; HOME = { w: u.week, d: u.day }; WK = null;
   return true;
 }
 /** wejście z ekranu „Dziś” do jednostki (zapisany trening, podgląd następnego) */
@@ -1252,15 +1252,20 @@ function homeOpen(u){ HOME = null; cur.week = u.week; cur.day = u.day; WK = null
 /** czy w jednostce jest już jakiś wpis (wtedy po ponownym otwarciu aplikacji wraca się do niej, a nie na ekran „Dziś”) */
 const unitStarted = u => Object.keys(LOGS).some(k => { const p = k.split('|'); return p[1] === String(u.week) && p[2] === String(u.day) && !(LOGS[k] && LOGS[k].deleted); });
 function renderHome(h){
-  const today = localDate(), ul = unitList(), d = h.done, n = h.next;
+  const today = localDate(), ul = unitList(), d = h.done || h.last, n = h.next, end = !h.done && !n, l = end && h.late[0];   // end = koniec planu: ostatni trening zamiast dzisiejszego
   head((NAME ? NAME + ' · ' : '') + weekday(today) + ' ' + ddmm(today), 'Dziś');
   let x = '';
+  const ago = u => { const k = Math.round((Date.parse(today) - Date.parse(u.date)) / 864e5); return k === 1 ? 'wczoraj' : k + ' dni temu'; };
+  if (l) x += `<section class="dz dz-nx" aria-label="Zaległy trening"><div class="td-e">Zaległy · ${esc(weekday(l.date) + ' ' + ddmm(l.date))}</div><div class="td-t">${esc(l.title || l.day)}</div>
+      ${h.late.length > 1 ? `<div class="td-s">i jeszcze ${h.late.length - 1} w Planie</div>` : ''}<div class="dz-b"><button type="button" class="btn p" id="dz-late">Otwórz</button></div></section>`;
+  else if (end) x += `<section class="dz dz-nx" aria-label="Dziś"><div class="td-e">Dziś wolne</div><div class="td-t">Brak kolejnych treningów w planie</div>
+      <div class="td-s">Pojawią się tutaj, gdy trener je doda.</div>${ownOn() ? '<div class="dz-b"><button type="button" class="btn p" id="own-new">Dodaj własny trening</button></div>' : ''}</section>`;
   if (d) {
     const s = curSess(), u = doneSummary(isNum(num(s.czas_min)) ? +s.czas_min : ''), r = u.records[0];
     const tile = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
-    x += `<section class="dz dz-ok" aria-label="Dzisiejszy trening"><span class="dz-ck" aria-hidden="true">✓</span>
-      <div class="td-e">Dziś · ${esc(weekday(today) + ' ' + ddmm(today))}</div><div class="td-t">Trening zrobiony</div>
-      <div class="td-s">${esc(d.title || window.TL.dayLabel(d.day, d.title))} · zapisany</div>
+    x += `<section class="dz dz-ok" aria-label="${end ? 'Ostatni' : 'Dzisiejszy'} trening"><span class="dz-ck" aria-hidden="true">✓</span>
+      <div class="td-e">${end ? 'Ostatni trening' : 'Dziś'} · ${esc(weekday(d.date) + ' ' + ddmm(d.date))}${end ? ' · ' + ago(d) : ''}</div><div class="td-t">${end ? esc(d.title || window.TL.dayLabel(d.day, d.title)) : 'Trening zrobiony'}</div>
+      ${end ? '' : `<div class="td-s">${esc(d.title || window.TL.dayLabel(d.day, d.title))} · zapisany</div>`}
       <div class="dn-t">${tile('Czas', u.min ? u.min + '<i> min</i>' : '–')}${tile('Serie', u.done + (u.all ? '<i> / ' + u.all + '</i>' : ''))}${SIMPLE
         ? tile('Rekordy', u.records.length ? ik('star') + ' ' + u.records.length : '–') : tile('Tonaż', u.ton.toLocaleString('pl-PL') + '<i> kg</i>')}</div>
       ${r ? `<p class="dz-r">${ik('star')} Rekord: ${esc(r.name)} · ${SIMPLE && !r.oly ? setTxt(r) : (r.oly ? 'zaliczone ' : 'szac. maks. ') + kgTxt(r.v) + ' kg'}${u.records.length > 1 ? ' i ' + (u.records.length - 1) + ' więcej' : ''}</p>` : ''}
@@ -1274,7 +1279,7 @@ function renderHome(h){
       <div class="td-t">${esc(n.title || n.day)}</div>
       <div class="td-s"><b>${t.n}</b> ${plural(t.n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} · <b>${t.all}</b> ${plural(t.all, 'seria', 'serie', 'serii')} · ok. <b>${t.min} min</b></div>
       <div class="dz-b">${calOk(n) ? `<button type="button" class="dz-l" id="dz-cal">${CAL_ADD_SVG} Dodaj do kalendarza</button>` : '<span></span>'}<button type="button" class="btn${d ? '' : ' p'}" id="dz-next">${d ? 'Podgląd' : 'Otwórz'}</button></div></section>`;
-  } else x += '<section class="dz"><div class="td-e">Dalej</div><p class="td-s">Następnego treningu jeszcze nie ma w planie. Trener doda go wkrótce.</p></section>';
+  } else if (!end) x += '<section class="dz"><div class="td-e">Dalej</div><p class="td-s">Następnego treningu jeszcze nie ma w planie. Trener doda go wkrótce.</p></section>';
   x += '<div id="nw-slot"></div>';
   const w = weekSummary(mondayOf(today), { units: ul, plan: PLAN, sets: [], sessions: dSess(), dates: unitDays() });
   const st = monthSummary(today.slice(0, 7), { units: ul, sessions: dSess(), sets: [], dates: unitDays(), today }).streak.now;
@@ -1282,12 +1287,13 @@ function renderHome(h){
     <div class="td-s"><b>${w.units.done} z ${w.units.plan}</b> ${plural(w.units.plan, 'trening', 'treningi', 'treningów')} z planu${st > 1 ? ` · passa <b>${st} tyg.</b> z rzędu` : ''}</div>
     <div class="td-pb" role="progressbar" aria-label="Treningi z planu w tym tygodniu" aria-valuemin="0" aria-valuemax="${w.units.plan}" aria-valuenow="${w.units.done}"><i style="width:${Math.round(100 * w.units.done / w.units.plan)}%"></i></div></section>`;
   x += notesCard();
-  if (ownOn()) x += '<button type="button" class="ghost own-new" id="own-new">+ własny trening</button>';
+  if (ownOn() && !(end && !l)) x += '<button type="button" class="ghost own-new" id="own-new">+ własny trening</button>';
   const m = $('#main'); m.classList.remove('slim', 'ro'); m.innerHTML = x;
   tlDraw(); bindNotes(); nwDraw(); tipDraw();
   const on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
   on('#dz-done', () => homeOpen(d));
   on('#dz-next', () => homeOpen(n));
+  on('#dz-late', () => homeOpen(l));
   on('#dz-cal', () => openCal(n, ul.filter(u => calOk(u) && inWk(u, mondayOf(n.date)))));
   on('#own-new', () => openOwn(null));
 }
@@ -3644,7 +3650,7 @@ function addGo(){
 function renderTrening(){
   if (!PLAN.some(r => r.week === cur.week && r.day === cur.day)) pickDefault();
   if (HOME && (HOME.w !== cur.week || HOME.d !== cur.day)) HOME = null;   // otwarta inna jednostka (Plan, Postęp, pasek tygodnia)
-  if (HOME) { const h = homeData(); if (h) return renderHome(h); HOME = null; }
+  if (HOME) { if (homeGo()) return renderHome(homeData()); HOME = null; }
   const exs = curExs();
   if (!exs.length) {
     head(NAME, 'Trening');

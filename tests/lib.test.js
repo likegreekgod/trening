@@ -815,7 +815,10 @@ test('homeInfo: ekran „Dziś” tylko, gdy na dziś nie ma nic do zrobienia', 
   assert.equal(L.homeInfo([list[0], u('W1', T, { own: true })], T), null);                         // własny trening na dziś też
   assert.deepEqual(L.homeInfo(list.slice(1), T), { done: null, next: list[1] });                   // dzień wolny
   assert.deepEqual(L.homeInfo([list[0]], T), { done: list[0], next: null });                       // koniec planu
-  assert.equal(L.homeInfo([u('T1', '2026-11-28', { done: true })], T), null);                      // nic dziś i nic dalej
+{ const z = u('T1', '2026-11-28', { done: true }), l1 = u('T2', '2026-11-26'), old = u('T3', '2026-10-01');       // koniec planu (30.12): ostatni zrobiony i zaległe z 14 dni
+    assert.deepEqual(L.homeInfo([z], T), { done: null, next: null, last: z, late: [] });
+    assert.deepEqual(L.homeInfo([z, l1, old], T), { done: null, next: null, last: z, late: [l1] }); }
+  assert.equal(L.homeInfo([], T), null);
   // trening z trenerem, pominięte i własne nie są „następnym”; zaległa sprzed dziś nie blokuje ekranu
   const ex = [u('P1', '2026-12-01', { led: true }), u('T2', '2026-12-01', { skip: 'regeneracja' }), u('W2', '2026-12-01', { own: true }), u('T0', '2026-11-27'), u('T3', '2026-12-03')];
   assert.equal(L.homeInfo(ex, T).next.day, 'T3');
