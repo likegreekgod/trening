@@ -2520,7 +2520,7 @@ function computeOverview_(plan, log, ses, klienci, dys, sumRows, opts) {
     // okno tygodnia: termin = niedziela okna, zaległa od poniedziałku po nim (PRZ.late nie dotyczy)
     const due = u => u.win ? winRange_(u.date).to : u.date, lateOk = u => u.win ? diff(today, due(u)) >= 1 : diff(today, u.date) >= PRZ.late;
     const late = units.filter(u => !u.done && u.date && lateOk(u) && diff(today, due(u)) <= PRZ.lateMax).sort((a, b) => a.date.localeCompare(b.date));
-    if (late.length) amb.push('zaległe: ' + late.map(u => u.name + (u.win ? ' (tydz. od ' + dm(u.date) + ')' : ' ' + dm(u.date))).join(', '));
+    if (late.length) amb.push('zaległe: ' + late.map(u => u.name + (u.win ? ' (tydz. od ' + dm(winRange_(u.date).from) + ')' : ' ' + dm(u.date))).join(', '));
     const ws_ = winSignals_(units, today, last);
     if (ws_ && ws_.few) amb.push('okno tygodnia: ' + ws_.left + ' ' + (ws_.left < 5 ? 'treningi' : 'treningów') + ' na ' + ws_.days + ' ' + (ws_.days === 1 ? 'dzień' : 'dni'));
     else if (ws_ && ws_.gap) amb.push(ws_.gap + ' dni bez treningu (okno ' + ws_.done + ' z ' + ws_.n + ')');

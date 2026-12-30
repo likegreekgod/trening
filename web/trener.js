@@ -233,32 +233,39 @@ const go = (href, t, cls) => '<a class="sb' + (cls ? ' ' + cls : '') + '" href="
 const kHref = (id, tab) => '#k/' + encodeURIComponent(id) + (tab ? '/' + tab : '');
 const plN = (n, one, few, many) => n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many;
 const DOWL = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
+/** sygnał „zaległe: B (tydz. od 11.12), A 15.12” z Przeglądu → {n: ile treningów, weeks: poniedziałki (RRRR-MM-DD) od najstarszego} */
+function lateWeeks(t, today){
+  const ds = [...t.matchAll(/ (?:\(tydz\. od )?(\d\d)\.(\d\d)\)?(?=, |$)/g)].map(m => { const d = today.slice(0, 4) + '-' + m[2] + '-' + m[1]; return d > today ? (+today.slice(0, 4) - 1) + d.slice(4) : d; });   // sygnał nie ma roku
+  return { n: ds.length, weeks: [...new Set(ds.map(TL.mondayOf))].sort() };
+}
 /** „Wymaga uwagi” na ekranie Dziś: czerwone sygnały, filmy bez komentarza, bloki do zamknięcia, koniec planu (odpowiedzi klientów: osobna karta pod spodem) */
 function todoItems(){
   const out = [];
   const dy = PUL.dysk; if (dy && dy.low) out.push({ k: 'sig', o: 0, lv: 'lv-bad', t: 'Na Dysku zostało ' + gb(dy.free) + ' GB', d: 'pełny Dysk = filmy i kopie przestają się zapisywać', a: go('#ustawienia/dane', 'Sprawdź') });
-  PUL.clients.forEach(c => c.signals.filter(s => s.lv === 'bad').forEach(s => out.push({ k: 'sig', o: 0, lv: 'lv-bad', t: c.name + ': ' + s.t, d: 'czerwony sygnał', a: go(kHref(c.id), 'Otwórz') })));
+  PUL.clients.forEach(c => c.signals.filter(s => s.lv === 'bad').forEach(s => out.push({ k: 'sig', o: 0, lv: 'lv-bad', id: c.id, t: c.name + ': ' + s.t, d: 'czerwony sygnał', a: go(kHref(c.id), 'Otwórz') })));
   // okno tygodnia (Plan.okno): za mało dni na resztę, długa przerwa, niezrobione po niedzieli → kalendarz tygodnia, tam Pomiń / przeciągnij
   PUL.clients.forEach(c => c.signals.filter(x => x.lv === 'warn' && /^okno tygodnia:|dni bez treningu \(okno|^zaległe:.*\(tydz\. od/.test(x.t)).forEach(x => {
-    const late = /^zaległe:/.test(x.t), mon = TL.mondayOf(PUL.today);
-    out.push({ k: 'sig', o: 1, lv: 'lv-warn', t: c.name + ': ' + (late ? 'niezrobione z okna tygodnia' : x.t.replace(/^okno tygodnia: /, 'zostały ')), d: late ? x.t.replace(/^zaległe: /, '') + ' · pomiń albo przeciągnij na dzień' : 'okno tygodnia',
-      a: go(late ? '#kalendarz/' + TL.addDays(mon, -7) : '#kalendarz', late ? 'Zdecyduj' : 'Kalendarz') }); }));
+    const late = /^zaległe:/.test(x.t), l = late ? lateWeeks(x.t, PUL.today) : null, gap = /^(\d+ dni bez treningu) \(okno (.+)\)$/.exec(x.t);
+    out.push({ k: 'sig', o: 1, lv: 'lv-warn', id: c.id, t: c.name + ': ' + (late ? 'niezrobione z okna tygodnia' : x.t.replace(/^okno tygodnia: /, 'zostały ')),
+      s: late ? l.n + ' ' + plN(l.n, 'niezrobiony trening', 'niezrobione treningi', 'niezrobionych treningów') : gap ? gap[1] : '',
+      d: late ? (l.weeks.length === 1 ? 'tydzień od ' : 'tygodnie od ') + l.weeks.map(dm).join(', ') + ' · pomiń albo przenieś' : gap ? 'w tym tygodniu zrobione ' + gap[2] : 'do końca tego tygodnia',
+      a: go(late ? '#kalendarz/' + l.weeks[0] : '#kalendarz', late ? 'Zdecyduj' : 'Kalendarz') }); }));
   const nv = {}; PUL.videos.filter(v => !v.kom).forEach(v => { (nv[v.id] = nv[v.id] || []).push(v); });
   PUL.clients.forEach(c => { const v = nv[c.id]; if (!v) return;
     const ex = [...new Set(v.map(x => x.ex))], od = v.map(x => x.at).sort()[0];
-    out.push({ k: 'film', o: 1, lv: 'lv-warn', t: c.name + ': ' + v.length + ' ' + plN(v.length, 'film', 'filmy', 'filmów') + ' bez komentarza', d: ex.slice(0, 2).join(', ') + (ex.length > 2 ? ' i inne' : '') + ' · od ' + dowDm(od), a: go('#filmy/' + encodeURIComponent(c.id), 'Filmy') }); });
+    out.push({ k: 'film', o: 1, lv: 'lv-warn', id: c.id, t: c.name + ': ' + v.length + ' ' + plN(v.length, 'film', 'filmy', 'filmów') + ' bez komentarza', d: ex.slice(0, 2).join(', ') + (ex.length > 2 ? ' i inne' : '') + ' · od ' + dowDm(od), a: go('#filmy/' + encodeURIComponent(c.id), 'Filmy') }); });
   PUL.clients.forEach(c => { const k = c.pkg; if (!k) return;   // pakiet treningów: kończy się, wygasa albo trening poza pakietem
     const ref = go(kHref(c.id), 'Pakiet'), info = 'kupiony ' + dm(k.from) + (k.to ? ' · ważny do ' + dm(k.to) : '');
-    if (k.left < 0) out.push({ k: 'pkg', o: 0, lv: 'lv-bad', t: c.name + ': ' + -k.left + ' ' + plN(-k.left, 'trening', 'treningi', 'treningów') + ' poza pakietem', d: 'pakiet ' + k.n + ' wykorzystany · czas na nowy', a: ref });
-    else if (k.left === 0) out.push({ k: 'pkg', o: 2, lv: 'lv-warn', t: c.name + ': pakiet wykorzystany', d: 'wszystkie ' + k.n + ' treningów · ' + info, a: ref });
-    else if (k.to && k.to < PUL.today) out.push({ k: 'pkg', o: 2, lv: 'lv-warn', t: c.name + ': pakiet wygasł ' + dm(k.to), d: 'niewykorzystane: ' + k.left + ' z ' + k.n, a: ref });
-    else if (k.left <= PKG_LOW) out.push({ k: 'pkg', o: 2, lv: 'lv-warn', t: c.name + ': ' + (k.left === 1 ? 'został 1 trening' : 'zostały ' + k.left + ' treningi') + ' z pakietu', d: info, a: ref });
-    else if (k.to && k.to <= TL.addDays(PUL.today, PKG_DAYS)) out.push({ k: 'pkg', o: 2, lv: 'lv-warn', t: c.name + ': pakiet ważny do ' + dowDm(k.to), d: 'zostało ' + k.left + ' z ' + k.n + ' treningów', a: ref }); });
-  (PUL.agent || []).filter(x => x.pilne).forEach(x => out.push({ k: 'sig', o: 0, lv: 'lv-bad', t: x.name + ': ' + (AG_TEMAT[x.typ] || 'zgłoszenie') + ' od asystenta AI',
+    if (k.left < 0) out.push({ k: 'pkg', o: 0, lv: 'lv-bad', id: c.id, t: c.name + ': ' + -k.left + ' ' + plN(-k.left, 'trening', 'treningi', 'treningów') + ' poza pakietem', d: 'pakiet ' + k.n + ' wykorzystany · czas na nowy', a: ref });
+    else if (k.left === 0) out.push({ k: 'pkg', o: 2, lv: 'lv-warn', id: c.id, t: c.name + ': pakiet wykorzystany', d: 'wszystkie ' + k.n + ' treningów · ' + info, a: ref });
+    else if (k.to && k.to < PUL.today) out.push({ k: 'pkg', o: 2, lv: 'lv-warn', id: c.id, t: c.name + ': pakiet wygasł ' + dm(k.to), d: 'niewykorzystane: ' + k.left + ' z ' + k.n, a: ref });
+    else if (k.left <= PKG_LOW) out.push({ k: 'pkg', o: 2, lv: 'lv-warn', id: c.id, t: c.name + ': ' + (k.left === 1 ? 'został 1 trening' : 'zostały ' + k.left + ' treningi') + ' z pakietu', d: info, a: ref });
+    else if (k.to && k.to <= TL.addDays(PUL.today, PKG_DAYS)) out.push({ k: 'pkg', o: 2, lv: 'lv-warn', id: c.id, t: c.name + ': pakiet ważny do ' + dowDm(k.to), d: 'zostało ' + k.left + ' z ' + k.n + ' treningów', a: ref }); });
+  (PUL.agent || []).filter(x => x.pilne).forEach(x => out.push({ k: 'sig', o: 0, lv: 'lv-bad', id: x.id, t: x.name + ': ' + (AG_TEMAT[x.typ] || 'zgłoszenie') + ' od asystenta AI',
     d: x.text + ' · ' + dowDm(x.at), a: '<button class="sb" type="button" data-asygo>Otwórz</button>' }));   // Agent.gs: czerwona flaga od bota; reszta spraw w karcie „Od asystenta AI” (asyCard)
-  PUL.blocks.forEach(b => out.push({ k: 'blok', o: 3, lv: 'lv-warn', t: b.name + ': blok ' + b.block + ' do zamknięcia', d: (b.to < PUL.today ? 'skończył się ' : 'kończy się ') + dowDm(b.to) + ' · brak wniosków', a: go(kHref(b.id, 'bloki'), 'Zamknij') }));
-  PUL.clients.forEach(c => { if ((c.signals || []).some(x => /^w kolejce bez daty/.test(x.t))) out.push({ k: 'blok', o: 4, lv: 'lv-warn', t: c.name + ': ' + (c.queue === 1 ? 'został 1 trening' : 'zostały ' + c.queue + ' treningi') + ' bez daty', d: 'plan bez dat kończy się · czas na kolejny blok', a: go(kHref(c.id, 'bloki'), 'Następny') }); });   // Code.gs PRZ.queue
-  PUL.clients.forEach(c => { if (c.planLeft !== null && c.planLeft >= 0 && c.planLeft <= 7) out.push({ k: 'blok', o: 4, lv: 'lv-warn', t: c.name + ': plan kończy się ' + (c.planLeft === 0 ? 'dziś' : 'za ' + c.planLeft + ' ' + plN(c.planLeft, 'dzień', 'dni', 'dni')), d: 'czas na kolejny blok', a: go(kHref(c.id, 'bloki'), 'Następny') }); });
+  PUL.blocks.forEach(b => out.push({ k: 'blok', o: 3, lv: 'lv-warn', id: b.id, t: b.name + ': blok ' + b.block + ' do zamknięcia', d: (b.to < PUL.today ? 'skończył się ' : 'kończy się ') + dowDm(b.to) + ' · brak wniosków', a: go(kHref(b.id, 'bloki'), 'Zamknij') }));
+  PUL.clients.forEach(c => { if ((c.signals || []).some(x => /^w kolejce bez daty/.test(x.t))) out.push({ k: 'blok', o: 4, lv: 'lv-warn', id: c.id, t: c.name + ': ' + (c.queue === 1 ? 'został 1 trening' : 'zostały ' + c.queue + ' treningi') + ' bez daty', d: 'plan bez dat kończy się · czas na kolejny blok', a: go(kHref(c.id, 'bloki'), 'Następny') }); });   // Code.gs PRZ.queue
+  PUL.clients.forEach(c => { if (c.planLeft !== null && c.planLeft >= 0 && c.planLeft <= 7) out.push({ k: 'blok', o: 4, lv: 'lv-warn', id: c.id, t: c.name + ': plan kończy się ' + (c.planLeft === 0 ? 'dziś' : 'za ' + c.planLeft + ' ' + plN(c.planLeft, 'dzień', 'dni', 'dni')), d: 'czas na kolejny blok', a: go(kHref(c.id, 'bloki'), 'Następny') }); });
   return out.sort((a, b) => a.o - b.o);
 }
 /* ---------- Dziś w kajecie (4.12, docs/wyglad.md „Kajet”): post-ity „Dziś na sali”, „Do zrobienia” do odhaczenia, „Odpisali” na karteczkach ---------- */
@@ -276,15 +283,25 @@ async function chkSet(k, on){
 const DZ_ICO = { Filmy: 'play', Pakiet: 'warn', 'Następny': 'cal', Bloki: 'folder', Sesja: 'reply', Film: 'play', Otwórz: 'list', Zamknij: 'folder', Kalendarz: 'cal', Zdecyduj: 'cal', Sprawdź: 'warn' };
 /** akcja sprawy jako ikona w kółku z podpisem (link „sb” z todoItems / Odpisali) */
 const dzIco = a => a.replace(/>([^<>]+)<\/(a|button)>$/, (m, t, tag) => DZ_ICO[t.trim()] ? '>' + ik(DZ_ICO[t.trim()]) + '<span>' + t + '</span></' + tag + '>' : m).replace('class="sb"', 'class="sb szic"');
-/** „Do zrobienia”: sprawy z todoItems jako lista do odhaczenia, bloki do zamknięcia zebrane w jedną linię */
+/** „Do zrobienia”: sprawy z todoItems jako lista do odhaczenia, bloki do zamknięcia zebrane w jedną linię.
+   key = zapisane odhaczenie na serwerze (z pełnego zdania t.t, nie zmieniaj); g / n = grupa (klient) i jej nagłówek; txt = zdanie bez imienia. */
 function dzNotes(){
-  const td = todoItems(), bl = td.filter(t => t.k === 'blok' && /do zamknięcia/.test(t.t)), out = [];
+  const td = todoItems(), bl = td.filter(t => t.k === 'blok' && /do zamknięcia/.test(t.t)), up = s => s.charAt(0).toUpperCase() + s.slice(1);
   const nm = t => (/^([^:]+):/.exec(t.t) || [])[1] || '';
-  td.filter(t => !bl.includes(t)).forEach(t => { const n = nm(t), rest = n ? t.t.slice(n.length + 2) : t.t;
-    out.push({ key: t.k + '|' + t.t, html: (n ? '<b>' + esc(n) + '</b>: ' : '') + esc(rest), d: t.d, a: t.a, bad: t.lv === 'lv-bad' }); });
+  const out = td.filter(t => !bl.includes(t)).map(t => { const n = nm(t);
+    return { key: t.k + '|' + t.t, g: t.id ? 'k|' + t.id : 'dysk', n: n || 'Dysk', txt: up(t.s || (n ? t.t.slice(n.length + 2) : t.t)), d: t.d, a: t.a, bad: t.lv === 'lv-bad' }; });
   if (bl.length) { const cnt = {}; bl.forEach(t => { const n = nm(t); cnt[n] = (cnt[n] || 0) + 1; });
-    out.push({ key: 'blok|' + bl.length, html: 'zamknąć ' + bl.length + ' ' + plN(bl.length, 'blok', 'bloki', 'bloków'), d: Object.entries(cnt).map(([n, k]) => n + (k > 1 ? ' ×' + k : '')).join(', '), a: go('#bloki', 'Bloki') }); }
+    out.push({ key: 'blok|' + bl.length, g: 'bloki', n: 'Bloki', txt: 'Zamknąć ' + bl.length + ' ' + plN(bl.length, 'blok', 'bloki', 'bloków'), d: Object.entries(cnt).map(([n, k]) => n + (k > 1 ? ' ×' + k : '')).join(', '), a: go('#bloki', 'Bloki') }); }
   return out;
+}
+/** sprawy zebrane po kliencie; grupa stoi tam, gdzie jej najpilniejsza sprawa (dzNotes jest już wg pilności) */
+function dzGroups(ns){
+  const g = new Map(); ns.forEach(n => { if (!g.has(n.g)) g.set(n.g, []); g.get(n.g).push(n); });
+  return [...g.values()].map(a => '<div class="ckg"><h3>' + esc(a[0].n) + '</h3>' + a.map(dzRow).join('') + '</div>').join('');
+}
+function dzRow(n){
+  const on = chk(n.key);
+  return '<div class="ck' + (on ? ' on' : '') + (n.bad ? ' bad' : '') + '"><button type="button" class="box" data-ck="' + esc(n.key) + '" aria-pressed="' + on + '" aria-label="' + esc('Odhacz: ' + n.n + ', ' + n.txt) + '"></button><div class="tx"><span>' + esc(n.txt) + '</span><small>' + esc(n.d) + '</small></div>' + dzIco(n.a) + '</div>';
 }
 /** post-it „Dziś na sali” w kolorze klienta; główny „Prowadź” tylko przy pierwszej niezrobionej (w trakcie są na górze) */
 function dzPost(u, lead){
@@ -302,7 +319,7 @@ function renderDzis(){
   const d = new Date(PUL.today + 'T12:00:00Z'), lead = dz.findIndex(u => u.st !== 'done');
   const ids = [...new Set(dz.filter(u => u.st !== 'done').map(u => u.id))];   // para: dwóch klientów naraz w jednym oknie (para.html)
   const ns = dzNotes(), left = ns.filter(n => !chk(n.key)).length;
-  const todo = '<section class="pgn todo2"><h2>Do zrobienia <small>zostało ' + left + ' z ' + ns.length + '</small></h2>' + (ns.length ? ns.map(n => '<div class="ck' + (chk(n.key) ? ' on' : '') + (n.bad ? ' bad' : '') + '"><button type="button" class="box" data-ck="' + esc(n.key) + '" aria-pressed="' + chk(n.key) + '" aria-label="Odhacz: zrobione"></button><div class="tx"><span>' + n.html + '</span><small>' + esc(n.d) + '</small></div>' + dzIco(n.a) + '</div>').join('') +
+  const todo = '<section class="pgn todo2"><h2>Do zrobienia <small>zostało ' + left + ' z ' + ns.length + '</small></h2>' + (ns.length ? dzGroups(ns) +
     '<p class="leg"><i class="lb"></i> kliknij kwadrat, gdy sprawa jest załatwiona</p>' : '<p>Nic pilnego.</p>') + '</section>';
   const reps = (PUL.replies || []).slice(0, 4).map((r, i) => '<div class="post" style="--rot:' + (i % 2 ? 1.2 : -1) + 'deg"><b>' + esc(r.name) + '</b> odpisał' + (/a$/.test(r.name) ? 'a' : '') + ':<p>' + esc(r.text) + '</p><small>' + esc(dowDm(r.at)) + ' · ' + esc(r.title) + '</small>' +
     dzIco('<a class="sb" href="' + (r.film ? '#filmy/' + encodeURIComponent(r.id) : kHref(r.id, 'sesje')) + '"' + (r.film ? ' data-rvk="' + esc(r.file + '|' + r.set) + '"' : '') + '>' + (r.film ? 'Film' : 'Sesja') + '</a>') + '</div>').join('');

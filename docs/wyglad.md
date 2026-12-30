@@ -289,7 +289,7 @@ Zasady:
 4. Najwyżej jeden rząd fiszek na kartce (poza menu). Wybór z dwóch-trzech (Tydzień / Miesiąc, Siatka / Lista, bloki planu) to przełącznik `.seg`.
 5. Kolor klienta (`kColor`, `--k0…--k7`) niesie karteczka (post-it na Dziś, w Kalendarzu, w Klientach, w siatce Planu), nie kropka.
 6. Linie tylko ciągłe i delikatne (`--line`, 1 px). Przerywane wyłącznie jako znaczenie: zaplanowany, pole upuszczania, pominięta jednostka.
-7. Do odhaczenia: kwadrat z polem dotyku 44 px, odhaczone przekreślone; akcja sprawy jako ikona w kółku. Bez markera pod tekstem (wyglądał jak przekreślenie).
+7. Do odhaczenia: kwadrat z polem dotyku 44 px, odhaczone przekreślone; akcja sprawy jako ikona w kółku. Sprawy zebrane po kliencie (`.ckg`): imię raz jako nagłówek, linia `--line` między klientami, najpilniejszy na górze; na telefonie podpis akcji pod ikoną, tekst na całą resztę szerokości. Bez markera pod tekstem (wyglądał jak przekreślenie).
 8. Jeden główny „Prowadź” na ekranie, reszta zwykłe.
 9. Przyciski na karteczkach są obłe (22 px) z grubszym obrysem; krój, wersaliki i kolory jak w zwykłym i głównym przycisku. Karteczka i jej przyciski w kolorach jasnego motywu także na tablicy.
 10. Czytelność jak wszędzie (`tests/a11y.js`): tekst na karteczce w kolorze klienta ma kontrast ≥ 4,5 (stan „trwa” = akcent zmieszany z `--note-ink`), kwadrat odhaczenia i fiszki mają pole dotyku ≥ 44 px.

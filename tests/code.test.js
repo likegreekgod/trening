@@ -3706,6 +3706,9 @@ test('okno tygodnia (Plan.okno): walidacja, sygnały, zaległe po niedzieli, mai
   assert.doesNotMatch(ov('2026-12-03'), /zaległe/);                    // środa: S2, S3 w oknie, nie zaległe (dawniej: data z planu = poniedziałek)
   assert.match(ov('2026-12-05'), /okno tygodnia: 2 treningi na 2 dni/);
   assert.match(ov('2026-12-07'), /zaległe: S2 \(tydz\. od 30\.11\), S3 \(tydz\. od 30\.11\)/);
+  // data z planu w środku tygodnia (piątek 4.12): „tydz. od” i tak poniedziałek okna
+  const fri = plan.map(r => r.jednostka === 'S3' ? Object.assign({}, r, { data: '2026-12-04' }) : r);
+  assert.match(C.computeOverview_(fri, [], ses, kl, [], [], { today: '2026-12-07', localDay: s => s.slice(0, 10) })[0][3], /zaległe: S2 \(tydz\. od 30\.11\), S3 \(tydz\. od 30\.11\)/);
   // poranny mail: okno tylko w poniedziałek, jako „W tym tygodniu”
   const d10 = v => String(v).slice(0, 10);
   assert.equal(C.rannyUnits_('ania', plan, '2026-12-01', d10).length, 0);
