@@ -4201,7 +4201,7 @@ function openTPlan(order, sw){
   const reps0 = sw && !isComplex(ex.name) && cxParse(ex.reps) ? '10' : ex.reps, kg0 = sw ? TL.histKg(dLogs(), ex.name) : ex.kg;
   const v = x => x === null || x === undefined ? '' : esc(String(typeof x === 'number' ? fmtKg(x) : x));
   openSheet(`<h2 id="sheet-t">${sw ? 'Ustaw nowe ćwiczenie' : own ? 'Zmień serie, powt., kg' : 'Zmień plan'}</h2><p class="sub">${esc(ex.name)}${sw ? ' · zamiast: ' + esc((ex.swap || {}).from || '') : ' · ' + esc(ex.title || cur.day)}</p>
-    ${emOk ? modeSeg(was.mode) : ''}
+    ${emOk ? modeSeg(was.mode) : '<p class="hint">EMOM włączysz po rozłączeniu superserii („⋯ → Rozłącz z poprzednim”).</p>'}
     <div class="ed-3"><label class="fl"><span id="tp-sl">Serie</span><input id="tp-sets" inputmode="numeric" value="${v(ex.sets)}"></label><label class="fl"><span id="tp-rl">Powt.</span><input id="tp-reps" value="${v(secOf(reps0))}"></label><label class="fl"><span class="kl">Kg</span><input id="tp-kg" inputmode="decimal"></label></div>
     ${kindSeg(loadKind(kg0), tmOf(reps0))}
     ${own ? '' : `${prioSeg(ex.prio)}

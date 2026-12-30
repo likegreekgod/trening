@@ -3389,6 +3389,24 @@ test('Własny trening (30.12): zamiana kompleksu EMOM otwiera „Ustaw nowe ćwi
   }
 });
 
+test('Własny trening (30.12): tryb bez zamiany w obie strony, także kompleks i dawna nazwa „EMOM …”; w superserii wyjaśnienie zamiast trybu', async () => {
+  const row = (o, name, x) => Object.assign({ week: 3, day: 'W1', title: 'Własny', date: dayRel(0), order: o, name, prio: 'A', sets: 3, reps: '5', pct: null, kg: 40, rpe: '', note: '', extra: null, drop: 0, block: 'SW', own: true, swaps: [], infos: [], parts: [] }, x);
+  const calls = [], { ctx, p } = await page(calls, false, { data: Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { own: true }), sessions: [], logs: [],
+    plan: [row(1, 'Power Clean + Power Jerk', { reps: '1+1', mode: 'EMOM' }), row(2, 'EMOM Push Jerk'), row(3, 'Pompki', { circuit: 'A' }), row(4, 'Plank', { circuit: 'A' })] }) });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.emom[data-emom="1"]');
+  const more = o => p.click(`.card[data-card="${o}"] [data-more]`), quick = async (o, re) => { await more(o); assert.match(await p.textContent('#sheet [data-memom]'), re); await p.click('#sheet [data-memom]'); };
+  const dlg = async (o, m) => { await more(o); await p.click('#sheet [data-mplan]'); await p.click(`[data-kmode="${m}"]`); await p.click('#tp-ok'); await p.waitForSelector('#sheet', { state: 'hidden' }); };
+  await quick(1, /Zwykłe serie/); assert.equal(await p.$('.emom[data-emom="1"]'), null);
+  await quick(1, /Zrób z tego EMOM/); assert.ok(await p.$('.emom[data-emom="1"]'));
+  await dlg(1, ''); assert.equal(await p.$('.emom[data-emom="1"]'), null);
+  await dlg(1, 'EMOM'); assert.ok(await p.$('.emom[data-emom="1"]'));
+  await dlg(2, ''); assert.equal(await p.$('.emom[data-emom="2"]'), null); assert.match(await p.textContent('.card[data-card="2"]'), /^\s*Push Jerk/);
+  assert.deepEqual((await callsOf(calls, 'editOwn', 3)).map(c => [c.order, c.mode]), [[1, ''], [1, 'EMOM'], [2, '']]);
+  await more(3); await p.click('#sheet [data-mplan]'); assert.equal(await p.$('[data-kmode]'), null); assert.match(await p.textContent('#sheet'), /po rozłączeniu superserii/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
 test('Superserie (28.11): plan trenera nie ma „Połącz z poprzednim” w „⋯”', async () => {
   const { ctx, p } = await page([]);
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');
