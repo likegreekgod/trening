@@ -797,9 +797,16 @@ table.reps tr.pfast td{font-weight:700}table.reps tr.pfast td:first-child{box-sh
 .pkc-c .pkn{display:flex;align-items:center;gap:12px;margin:6px 0 10px}.pkc-c .pkn b{font:800 52px/1 var(--f-display);color:var(--accent)}.pkc-c .pkn span{color:var(--ink-2);font-size:15px;line-height:1.35}
 .pkc-c .pkc{display:grid;grid-template-columns:repeat(auto-fill,minmax(20px,1fr));gap:4px}.pkc-c .pkc i{height:14px;border-radius:3px;background:var(--accent)}.pkc-c .pkc i.u{background:var(--surface-2);border:1px solid var(--line)}
 .sess label{display:block;margin:14px 0 6px;font:600 12px/1.3 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-details.opt{margin-top:14px;border-top:1px dashed var(--line);padding:4px 0}
-details.opt summary{font-size:15px;padding:10px 0;min-height:44px;color:var(--ink-2);cursor:pointer}
-details.opt label{margin-top:8px}
+/* rozwijany wiersz ze strzałką (30.12); nie .opt: to przycisk wyboru w oknie, jego ramka nachodziła na wiersz */
+details.roz{margin:14px 0 4px;border:solid var(--line);border-width:1px 0}
+details.roz > summary{display:flex;align-items:center;min-height:var(--h);padding:6px 0;cursor:pointer;font-size:var(--fs-4);color:var(--ink)}
+details.roz[open]{padding-bottom:10px}
+/* „Coś bolało?”: rozwijanie jako przycisk, jak „+ Dodaj miejsce” w Dyspozycji */
+details.bol > summary{list-style:none;display:flex;align-items:center;justify-content:center;width:100%}
+details.bol > summary::-webkit-details-marker{display:none}
+details.bol[open] > summary{margin-bottom:10px}
+details.bol .bol-o,details.bol[open] .bol-z{display:none}
+details.bol[open] .bol-o{display:inline}
 /* pomoc (PR 4 przeglądu): ? w górnym pasku, okno z tematami i słowniczkiem, karta „Co nowego” (docs/wyglad.md) */
 .hhelp{flex:none;align-self:center;position:relative;width:44px;height:44px;margin:-14px -10px -14px 0;padding:0;border:0;background:none;color:var(--bar-ink);display:grid;place-items:center;cursor:pointer}
 .hhelp[hidden]{display:none}
@@ -926,8 +933,6 @@ details.tbl summary{min-height:44px;display:flex;align-items:center;cursor:point
 .stan .st-a div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s2)}
 .stan .st-a .pl{padding:0 var(--s1)}
 .stan .btn.st-add{width:100%;margin-top:var(--s4)}
-.stan .st-old{margin-top:var(--s3)}
-.stan .st-old summary{min-height:var(--h);padding:12px 0;font-size:var(--fs-3);color:var(--ink-2);cursor:pointer}
 .stan .st-h,.stan .st-w{display:grid;grid-template-columns:minmax(0,1fr) 60px 60px;column-gap:var(--s2);align-items:center}
 .stan .st-h{margin-top:var(--s3);font-size:var(--fs-2);color:var(--muted);text-align:center}
 .stan .st-h span:first-child{grid-column:2}
@@ -1095,10 +1100,10 @@ details.cw > summary::-webkit-details-marker{display:none}
 details.cw > summary::after{content:'';width:9px;height:9px;border:solid var(--ink-2);border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 4px 0 0;flex:0 0 auto}
 details.cw[open] > summary::after{transform:rotate(225deg);margin-top:4px}
 /* wspólny znacznik rozwijania (1.12, przegląd po #195, W5): summary z display:flex traci domyślny trójkąt i wyglądało jak zwykła etykieta */
-.unit details > summary,details.hpt > summary,details.tbl > summary,.bdm > summary{list-style:none;gap:10px}
-.unit details > summary::-webkit-details-marker,details.hpt > summary::-webkit-details-marker,details.tbl > summary::-webkit-details-marker,.bdm > summary::-webkit-details-marker{display:none}
-.unit details > summary::after,details.hpt > summary::after,details.tbl > summary::after,.bdm > summary::after{content:'';width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 4px 0 auto;flex:0 0 auto}
-.unit details[open] > summary::after,details.hpt[open] > summary::after,details.tbl[open] > summary::after,.bdm[open] > summary::after{transform:rotate(225deg);margin-top:4px}
+.unit details > summary,details.roz > summary,details.hpt > summary,details.tbl > summary,.bdm > summary{list-style:none;gap:10px}
+.unit details > summary::-webkit-details-marker,details.roz > summary::-webkit-details-marker,details.hpt > summary::-webkit-details-marker,details.tbl > summary::-webkit-details-marker,.bdm > summary::-webkit-details-marker{display:none}
+.unit details > summary::after,details.roz > summary::after,details.hpt > summary::after,details.tbl > summary::after,.bdm > summary::after{content:'';width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 4px 0 auto;flex:0 0 auto}
+.unit details[open] > summary::after,details.roz[open] > summary::after,details.hpt[open] > summary::after,details.tbl[open] > summary::after,.bdm[open] > summary::after{transform:rotate(225deg);margin-top:4px}
 .cw .cn{display:block}
 .cw .sub{margin:0}
 .cw-u{margin:14px 0 0;padding-top:10px;border-top:1px solid var(--line);font:600 12px/1.2 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}

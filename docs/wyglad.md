@@ -221,6 +221,12 @@ Wariant A z trzech (szkic `/mnt/project-files/nowe-w-aplikacji-szkic/`, decyzja 
 - Tytuł krojem `--f-display` bez wersalików (`--fs-6` nowość, `--fs-5` ostrzeżenie), w ciemnym motywie kredą `--chalk-title`. Przyciski pigułki (22 px), „Rozumiem” cichy (podkreślony tekst).
 - Gdzie: „Nowe w aplikacji” `.nw` (ekran Dziś i Pomoc; nad wpisem kreska kartki jak między sekcjami), „Nie wszystko zapisane” `.s-warn`, uwaga o kolorach w Samsung Internet `.sbnote`, baner dyspozycji na Treningu `.ready`. Reguły w `web/zeszyt.css` pod `body.zs`, `docs/zmiany/2026-12-28-wpis-z-kreska.md`.
 
+## Rozwijane pola (30.12)
+
+- Wiersz ze strzałką `details.roz`: cienka kreska nad i pod, tekst `--fs-4`, strzałka po prawej (wspólna reguła w `app.css`), bez systemowego trójkąta. Gdzie: „Skok i prędkość”, „Ostatnie 14 dni” w Dyspozycji.
+- Rozwijanie, które dodaje wpis, to przycisk: „Coś bolało?” w podsumowaniu (`details.bol`, `summary.btn`) = etykieta pola i „+ Dodaj miejsce” / „Zwiń listę”, jak „Ból / napięcie” w Dyspozycji.
+- Nie dawaj `<details>` klasy `.opt` (przycisk wyboru w oknie) ani `.more`: obie są zajęte. `docs/zmiany/2026-12-30-cos-bolalo.md`.
+
 ## Zwierzak (26.12)
 
 Postać klienta w oknie „Trening zrobiony” i przy pierwszym ładowaniu planu, na razie miś w formach 1–50. Styl wybrany przez Damiana 22.12: tusz i akwarela, postać pod kątem; nowa forma co 5 poziomów.
