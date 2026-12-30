@@ -3351,6 +3351,90 @@ test('EMOM jako tryb (22.12): przełącznik w kreatorze, „⋯ → Zrób z tego
   await ctx.close();
 });
 
+test('Własny trening (30.12): zamiana kompleksu EMOM otwiera „Ustaw nowe ćwiczenie”; tryb, serie i kg zmienia też „⋯”; cofnięcie zamiany przywraca liczby', async () => {
+  const D0 = dayRel(0), row = (o, name, x) => Object.assign({ week: 3, day: 'W1', title: 'Własny', date: D0, order: o, name, prio: 'A', sets: 3, reps: '10', pct: null, kg: 40, rpe: '', note: '', extra: null, drop: 0, block: 'SW', own: true, swaps: [], infos: [], parts: [] }, x);
+  const W = Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { own: true, swap: 'DOWOLNA' }), sessions: [],
+    plan: [row(1, 'Przysiad tylny', { sets: 2, kg: 100 }), row(2, 'Block Power Clean + Power Jerk', { sets: 20, reps: '1+1', kg: 115, mode: 'EMOM' })],
+    logs: [{ id: 'robert|1|A|1|1', tydzien: 1, jednostka: 'A', nr_cw: 1, seria: 1, cwiczenie: 'Barbell Shoulder Press', kg: 50, powt: 6, rpe: 8, wykonane: 'TAK', typ: '', data: dayRel(-20), zapisano: '2026-01-01T10:00:00Z' }] });
+  const api = b => b.fn === 'getExNames' ? [['Barbell Shoulder Press', '', 'barki']] : null;
+  for (const [scheme, simple] of [['light', false], ['dark', false], ['light', true]]) {
+    const calls = [], { ctx, p } = await page(calls, false, { scheme, api, data: Object.assign({}, W, { cfg: Object.assign({}, W.cfg, { simple }) }) });
+    const shot = async n => { if (process.env.SCREENS === '0') return; fs.mkdirSync(SCREENS, { recursive: true }); await p.evaluate(() => { document.querySelector('#toast').style.display = 'none'; }); await p.screenshot({ path: path.join(SCREENS, `wlasny-tryb-${n}-${simple ? 'prosty' : 'pro'}-${scheme}.png`) }); };
+    const C2 = '.card[data-card="2"]', more = async () => { await p.click(C2 + ' [data-more]'); await p.waitForSelector('#sheet [data-memom]'); };
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.emom[data-emom="2"]');
+    await more(); await p.click('#sheet [data-swap]'); await p.waitForFunction(() => EXN.list.length > 0);
+    await p.fill('#sw-q', 'Barbell Shoulder'); await p.click('#sw-res [data-to="Barbell Shoulder Press"]'); await p.click('#sheet [data-why="Inny powód"]'); await p.click('#sw-ok');
+    // okno po zamianie: ciężar z historii nowego ćwiczenia, bez powtórzeń kompleksu
+    await p.waitForSelector('#tp-ok');
+    assert.deepEqual([await p.inputValue('#tp-sets'), await p.inputValue('#tp-reps'), await p.inputValue('#tp-kg'), await p.textContent('#tp-sl')], ['20', '10', '50', 'Rundy']);
+    assert.equal(await p.$('#tp-rpe'), null, 'bez pól trenera');
+    assert.equal(await p.$eval('#toast', t => t.offsetHeight), 0, 'komunikat nie zasłania „Zapisz”');
+    await shot('1-po-zamianie');
+    await p.click('[data-kmode=""]'); assert.equal(await p.textContent('#tp-sl'), 'Serie');
+    await p.fill('#tp-sets', '0'); await p.click('#tp-ok'); assert.match(await p.textContent('#tp-err'), /od 1 do 40/);
+    await p.fill('#tp-sets', '4'); await p.fill('#tp-reps', '6'); await p.fill('#tp-kg', '52,5'); assert.deepEqual(await a11y(p), []);
+    await p.click('#tp-ok'); await p.waitForSelector('#sheet', { state: 'hidden' });
+    assert.deepEqual((await callsOf(calls, 'editOwn', 1))[0], { week: 3, day: 'W1', order: 2, sets: '4', reps: '6', kg: '52,5', mode: '' });
+    assert.equal(await p.$('.emom[data-emom="2"]'), null); assert.equal(await p.$$eval(C2 + ' .set[data-k="p"]', l => l.length), 4);
+    assert.match(await p.textContent(C2), /Zamiast: Block Power Clean/);
+    await shot('2-karta');
+    // zapisana seria zostaje i pilnuje najmniejszej liczby serii
+    const s2 = C2 + ' .set[data-s="2"]'; await p.click(s2 + ' .ok'); await callsOf(calls, 'logSet', 1);
+    await more(); assert.match(await p.textContent('#sheet [data-memom]'), /Zrób z tego EMOM/, 'tryb także po zamianie'); assert.deepEqual(await a11y(p), []); await shot('3-wiecej');
+    await p.click('#sheet [data-mplan]'); await p.fill('#tp-sets', '1'); await p.click('#tp-ok'); assert.match(await p.textContent('#tp-err'), /zapisaną serię 2/); await p.click('#sheet [data-close]');
+    await p.click('[data-unswap="2"]');
+    assert.deepEqual((await callsOf(calls, 'editOwn', 2))[1], { week: 3, day: 'W1', order: 2, sets: '20', reps: '1+1', kg: '115', mode: 'EMOM' });
+    assert.ok(await p.$('.emom[data-emom="2"]')); assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+});
+
+test('Własny trening (30.12): tryb bez zamiany w obie strony, także kompleks i dawna nazwa „EMOM …”; w superserii wyjaśnienie zamiast trybu', async () => {
+  const row = (o, name, x) => Object.assign({ week: 3, day: 'W1', title: 'Własny', date: dayRel(0), order: o, name, prio: 'A', sets: 3, reps: '5', pct: null, kg: 40, rpe: '', note: '', extra: null, drop: 0, block: 'SW', own: true, swaps: [], infos: [], parts: [] }, x);
+  const calls = [], { ctx, p } = await page(calls, false, { data: Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { own: true }), sessions: [], logs: [],
+    plan: [row(1, 'Power Clean + Power Jerk', { reps: '1+1', mode: 'EMOM' }), row(2, 'EMOM Push Jerk'), row(3, 'Pompki', { circuit: 'A' }), row(4, 'Plank', { circuit: 'A' })] }) });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.emom[data-emom="1"]');
+  const more = o => p.click(`.card[data-card="${o}"] [data-more]`), quick = async (o, re) => { await more(o); assert.match(await p.textContent('#sheet [data-memom]'), re); await p.click('#sheet [data-memom]'); };
+  const dlg = async (o, m) => { await more(o); await p.click('#sheet [data-mplan]'); await p.click(`[data-kmode="${m}"]`); await p.click('#tp-ok'); await p.waitForSelector('#sheet', { state: 'hidden' }); };
+  await quick(1, /Zwykłe serie/); assert.equal(await p.$('.emom[data-emom="1"]'), null);
+  await quick(1, /Zrób z tego EMOM/); assert.ok(await p.$('.emom[data-emom="1"]'));
+  await dlg(1, ''); assert.equal(await p.$('.emom[data-emom="1"]'), null);
+  await dlg(1, 'EMOM'); assert.ok(await p.$('.emom[data-emom="1"]'));
+  await dlg(2, ''); assert.equal(await p.$('.emom[data-emom="2"]'), null); assert.match(await p.textContent('.card[data-card="2"]'), /^\s*Push Jerk/);
+  assert.deepEqual((await callsOf(calls, 'editOwn', 3)).map(c => [c.order, c.mode]), [[1, ''], [1, 'EMOM'], [2, '']]);
+  await more(3); await p.click('#sheet [data-mplan]'); assert.equal(await p.$('[data-kmode]'), null); assert.match(await p.textContent('#sheet'), /po rozłączeniu superserii/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('Własny trening (30.12): mniej serii niż ustawiono na początku', async () => {
+  const row = { week: 3, day: 'W1', title: 'Własny', date: dayRel(0), order: 1, name: 'Barbell Shoulder Press', prio: 'A', sets: 4, reps: '5', pct: null, kg: 40, rpe: '', note: '', extra: null, drop: 0, block: 'SW', own: true, swaps: [], infos: [], parts: [] };
+  const calls = [], { ctx, p } = await page(calls, false, { data: Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { own: true }), sessions: [], logs: [], plan: [row] }) });
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-s="1"]'); await p.click('.set[data-s="1"] .ok'); await callsOf(calls, 'logSet', 1);
+  const n = () => p.$$eval('.set[data-k="p"]', l => l.length);
+  await p.click('.card [data-more]'); await p.click('#sheet [data-mfix]');
+  await p.click('.set[data-s="4"] .fdel'); await p.click('.set[data-s="4"] .fdel'); assert.equal(await n(), 3);
+  await p.click('.set[data-s="3"] .fdel'); await p.click('.set[data-s="3"] .fdel'); assert.equal(await n(), 2);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+  // „− seria”: jedno dotknięcie; wpisane liczby zostają, nie schodzi poniżej zapisanej, dodatkowa znika bez zmiany planu
+  for (const scheme of ['light', 'dark']) {
+    const calls = [], { ctx, p } = await page(calls, false, { scheme, data: Object.assign({}, PRO, { cfg: Object.assign({}, PRO.cfg, { own: true }), sessions: [], logs: [], plan: [row] }) });
+    const n = () => p.$$eval('.set[data-k="p"], .set[data-k="x"]', l => l.length), M = '[data-minus="1"]';
+    await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-s="1"]'); await p.click('.set[data-s="1"] .ok'); await callsOf(calls, 'logSet', 1);
+    await p.fill('.set[data-s="2"] .kg', '42,5');
+    if (process.env.SCREENS !== '0') { await p.$eval('.adds', e => e.scrollIntoView({ block: 'end' })); await p.evaluate(() => { window.scrollBy(0, 140); document.querySelector('#toast').style.display = 'none'; }); await p.screenshot({ path: path.join(SCREENS, `wlasny-tryb-4-minus-pro-${scheme}.png`) }); }
+    assert.deepEqual(await a11y(p), []);
+    await p.click('[data-extra="1"]'); assert.equal(await n(), 5); await p.click(M); assert.equal(await n(), 4); assert.equal(calls.filter(c => c.fn === 'editOwn').length, 0);
+    await p.click(M); await p.click(M); assert.equal(await n(), 2); assert.equal(await p.inputValue('.set[data-s="2"] .kg'), '42,5');
+    assert.deepEqual((await callsOf(calls, 'editOwn', 2)).map(c => c.sets), ['3', '2']);
+    await p.click(M); assert.equal(await n(), 1); assert.equal(await p.isDisabled(M), true);
+    await p.click('[data-extra="1"]'); assert.ok(await p.$('.set[data-k="x"][data-s="2"]')); assert.equal(await p.isDisabled(M), false);
+    assert.deepEqual(p.errors, []); await ctx.close();
+  }
+  { const { ctx, p } = await page([]); await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]'); assert.equal(await p.$('[data-minus]'), null, 'plan trenera bez „− seria”'); await ctx.close(); }
+});
+
 test('Superserie (28.11): plan trenera nie ma „Połącz z poprzednim” w „⋯”', async () => {
   const { ctx, p } = await page([]);
   await p.goto(base + '?k=kabc'); await p.waitForSelector('.set[data-o="1"]');

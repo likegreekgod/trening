@@ -1,6 +1,7 @@
 {
   "_": "Pomoc klienta (ekran „Pomoc” pod ? w górnym pasku, docs/wyglad.md). Tekst zwykły, **pogrubienie** w gwiazdkach. t = oba tryby, prosty / pro = dopisek tylko w tym trybie. nowe: najnowsze na górze, id nie zmieniaj (pamięć „przeczytane” w telefonie).",
   "nowe": [
+    { "id": "2026-12-30-wlasny-serie", "d": "2026-12-30", "h": "Własny trening zmienisz w trakcie", "t": ["We własnym treningu przycisk **− seria** zdejmuje ostatnią niezapisaną serię. Serie, powtórzenia, kg i tryb **EMOM** zmienisz pod **⋯** przy ćwiczeniu: **Zmień serie, powt., kg…**. To samo okno otwiera się po zamianie ćwiczenia."] },
     {"id": "2026-12-30-dzis", "d": "2026-12-30", "h": "Nowy ekran na dni bez treningu", "t": ["Zrobiony trening nie otwiera się już sam. W dzień wolny widzisz **Dziś** z kalendarzem **ostatnich 4 tygodni**. Dotknij dnia, żeby zobaczyć trening."]},
     { "id": "2026-12-30-kreator", "d": "2026-12-30", "h": "Własny trening w dwóch zakładkach", "t": ["W oknie **Własny trening** są teraz dwie zakładki: **Dodaj ćwiczenia** i **W treningu** z liczbą dodanych. Kolejność, nazwa, na czas i łączenie ćwiczeń są pod **⋯** przy ćwiczeniu."] },
     { "id": "2026-12-28-na-strone", "d": "2026-12-28", "h": "Historia mówi, że to na stronę", "t": ["Przy ćwiczeniach na jedną nogę albo rękę **Ostatnio** i **Historia** pokazują teraz **10 na stronę**. Gdy strony się różnią: **L10/P8**."] },

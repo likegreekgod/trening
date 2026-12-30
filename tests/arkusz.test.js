@@ -259,6 +259,21 @@ test('arkusz: setEmom (22.12) zmienia tryb i nazwę w Planie, a zapisane serie w
   assert.throws(() => S.setEmom(KA, { week: 2, day: 'A', order: 1, on: true }), /własnym treningu/);
 });
 
+test('arkusz: editOwn (30.12) zmienia serie, powt., kg i tryb we własnym treningu; zapisane serie zostają; plan trenera i zakończony trening bez zmian', () => {
+  const { S, F, LH } = setup(), day = 'W1';
+  S.addOwnUnit(KA, { week: 2, day, date: dayRel(0), exercises: [{ name: 'Block Power Clean + Power Jerk', sets: 20, reps: '1+1', kg: 115, mode: 'EMOM' }] });
+  S.logSet(KA, { week: 2, day, order: 1, set: 2, name: 'Barbell Shoulder Press', swap: 'Block Power Clean + Power Jerk → Barbell Shoulder Press | Inny powód', kg: 50, reps: '6', rpe: 7, done: true, date: dayRel(0) });
+  const row = () => plain(S.getData(KA)).plan.find(r => r.week === 2 && r.day === day && r.order === 1), p = x => Object.assign({ week: 2, day, order: 1 }, x);
+  S.editOwn(KA, p({ sets: '4', reps: '6', kg: '52,5', mode: '' }));
+  assert.deepEqual([row().sets, row().reps, row().kg, row().mode || ''], [4, '6', 52.5, '']);
+  const l = logRow(F, LH, 'anna|2|W1|1|2'); assert.deepEqual([l.cwiczenie, l.kg, l.wykonane], ['Barbell Shoulder Press', 50, 'TAK']);
+  assert.throws(() => S.editOwn(KA, p({ sets: '1' })), /zapisana jest seria 2/);
+  S.editOwn(KA, p({ rpe: '9', name: 'X', prio: 'B' })); assert.deepEqual([row().name, row().prio], ['Block Power Clean + Power Jerk', 'A'], 'inne pola pominięte');
+  assert.throws(() => S.editOwn(KA, { week: 2, day: 'A', order: 1, sets: '2' }), /własnym treningu/);
+  S.logSession(KA, { week: 2, day, date: dayRel(0), feel: 4, minutes: 30, start: new Date().toISOString(), end: new Date().toISOString() });
+  assert.throws(() => S.editOwn(KA, p({ sets: '5' })), /zakończony/);
+});
+
 test('arkusz: trener przestawił ćwiczenia, a telefon ma stary plan (25.12): seria i film trafiają do swojego ćwiczenia', () => {
   const { S, F, LH } = setup();
   const g = F.sheets.Plan.grid, H = g[0], nr = H.indexOf('nr'), nm = H.indexOf('cwiczenie'), t = H.indexOf('tydzien'), k = H.indexOf('klient');

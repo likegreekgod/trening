@@ -70,6 +70,7 @@ const API_FNS = {   // po jednej nazwie w linii, alfabetycznie: równoległe PR-
   deleteCialo,
   deleteSet,
   deleteStan,
+  editOwn,
   editPlan,
   editUnit,
   filmPart,
@@ -3106,6 +3107,36 @@ function setEmom(key, p) {
     trPlanSet_(res.set);
     if (res.ren) logRename_(client.id, Number(p.week), String(p.day).trim(), [{ order: Number(p.order), name: res.name }]);
     return { ok: true, name: res.name };
+  } finally { lock.releaseLock(); }
+}
+/* ---------- serie, powt., kg i tryb we własnym treningu (30.12.2026) ----------
+ * „⋯ → Zmień serie, powt., kg…” i okno po zamianie. Reguły pól i trybu jak w „Prowadź” (trPlanEdit_ z live: nie mniej serii niż zapisane),
+ * ale tylko własny trening klienta i tylko przed „Zakończ i zapisz”.
+ */
+const OWN_EX_F = ['sets', 'reps', 'kg', 'mode'];
+/** Czysta: p = {week, day, order, sets?, reps?, kg?, mode?} → {error} albo wynik trPlanEdit_. */
+function ownExEdit_(plan, ses, log, clientId, p) {
+  p = p || {};
+  const lc = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase(), week = Number(p.week), day = String(p.day === undefined || p.day === null ? '' : p.day).trim();
+  const unit = r => lc(r.klient) === clientId && Number(r.tydzien) === week && String(r.jednostka).trim() === day, cur = (plan || []).filter(unit);
+  if (!cur.length) return { error: 'Nie ma takiego treningu.' };
+  if (!cur.every(own_)) return { error: 'Serie, powtórzenia i kg zmienisz tylko we własnym treningu.' };
+  if ((ses || []).some(unit)) return { error: 'Ten trening jest już zakończony.' };
+  const ch = { order: Number(p.order) }; OWN_EX_F.forEach(f => { if (f in p) ch[f] = p[f]; });
+  return trPlanEdit_(plan, ses, log, clientId, { week: week, day: day, live: true, ex: [ch] });
+}
+/** API (klient): jedno ćwiczenie własnego treningu. */
+function editOwn(key, p) {
+  const client = mustClient_(key);
+  if (!client.own) throw new Error('Własne treningi są wyłączone – zapytaj trenera.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const res = ownExEdit_(tableOf_('Plan'), pgTable_('Sesje', ['klient', 'tydzien', 'jednostka']), pgTable_('Log', DONE_LOG_COLS), client.id, p);
+    if (res.error) throw new Error(res.error);
+    trPlanSet_(res.set);
+    if (res.ren.length) logRename_(client.id, Number(p.week), String(p.day).trim(), res.ren);
+    return { ok: true, n: res.n };
   } finally { lock.releaseLock(); }
 }
 /** API (klient): połącz ćwiczenie z poprzednim albo rozłącz je, we własnym niezakończonym treningu. p = {week, day, order, on}. */
