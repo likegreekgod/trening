@@ -368,6 +368,12 @@ Kontrast WCAG 2.2, 1.4.3 (tekst ≥ 4,5:1, duży ≥ 3:1), litery ≥ 12 px, cel
 - EMOM to cecha ćwiczenia, nie jego nazwa. Znacznik `.badge.emb` „EMOM” na początku recepty, w kreatorze przełącznik `[data-em]` (jak „na czas”), w „⋯” pozycja „Zrób z tego EMOM” / „Zwykłe serie”.
 - Przy EMOM mówimy „rundy”, nie „serie”. W obwodzie EMOM nie ma.
 
+## Ekran „Dziś”: kalendarz 4 tygodni (30.12)
+
+- Karta `.dz-cal`: etykieta „Ostatnie 4 tygodnie”, liczba treningów jak tytuł, po prawej passa `.dz-ps` (od 2 tygodni), siatka `.mo-g` z tymi samymi dniami co Postęp → Miesiąc (`dayCell`) i link „Cały kalendarz ›”. Nie rób drugiego wyglądu dnia.
+- Dotknięcie dnia z treningiem otwiera Postęp → Miesiąc z tym dniem. Zastępuje dawną kartę „Ten tydzień”.
+- Po ostatnim treningu z planu: „Brak kolejnych treningów w planie” (albo najstarszy zaległy), kalendarz, „Ostatni trening”.
+
 ## Superseria / obwód na pełnym ekranie (27.12)
 
 - W ramce `.grp`: `.gs` z przyciskiem „Prowadź superserię / obwód” i zegarem: przełącznik `.gs-sg` „Przerwa / Runda co” oraz czas z − / + (`.gs-t`). Znika, gdy wszystkie rundy są zrobione.
