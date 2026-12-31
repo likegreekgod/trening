@@ -254,15 +254,15 @@ test('Plan: dolne menu, pasek tygodnia (taśma dni), tydzień bloku, lżejszy ty
   // pasek na Treningu: dotknięcie dnia otwiera jednostkę
   await p.click('#main .wk-d[data-date="2026-10-05"]'); await p.waitForTimeout(100);
   assert.match(await p.textContent('#eyebrow'), /T1 · pn 05\.10 · zrobiona/);
-  // aplikacja zamknięta w tle i otwarta ponownie: ten sam dzień = ostatnio otwarta jednostka, nie dzisiejsza
-  await p.reload(); await p.waitForSelector('#main:not([hidden]) .set');
-  assert.match(await p.textContent('#eyebrow'), /T1 · pn 05\.10 · zrobiona/);
+  // aplikacja zamknięta w tle i otwarta ponownie: ten sam dzień = ostatnio otwarta niezrobiona jednostka (nadrabianie), nie dzisiejsza
+  const reopen = async () => { await p.reload(); await p.waitForSelector('#main:not([hidden]) .set'); return p.textContent('#eyebrow'); };
+  await p.click('#main .wk-d[data-date="2026-10-07"]'); await p.waitForFunction(() => / T2 /.test(document.querySelector('#eyebrow').textContent));
+  assert.match(await reopen(), /T2/);
   const cu = JSON.parse(await p.evaluate(() => localStorage.getItem('cu_kabc')));
-  assert.deepEqual([cu.w, cu.d], [7, 'T1']);
-  // następnego dnia (po 6 h) znów dzisiejsza
-  await p.evaluate(() => { const c = JSON.parse(localStorage.getItem('cu_kabc')); c.t = '2000-01-01'; c.at = 1; localStorage.setItem('cu_kabc', JSON.stringify(c)); });
-  await p.reload(); await p.waitForSelector('#main:not([hidden]) .set');
-  assert.doesNotMatch(await p.textContent('#eyebrow'), /T1 · pn 05\.10/);
+  assert.deepEqual([cu.w, cu.d], [7, 'T2']);
+  // obejrzany zrobiony trening nie wraca jako startowy (31.12)
+  await p.click('#main .wk-d[data-date="2026-10-05"]'); await p.waitForFunction(() => / T1 /.test(document.querySelector('#eyebrow').textContent));
+  assert.doesNotMatch(await reopen(), /zrobiona/);
   assert.deepEqual(p.errors, []);
   await ctx.close();
 });
@@ -1604,6 +1604,36 @@ test('Powrót z tła następnego dnia: ekran startowy od nowa; tego samego dnia 
   await setHidden(p, true); await p.clock.fastForward(60000); await setHidden(p, false);
   await p.waitForTimeout(200); assert.equal(await p.$('#main .dz'), null);                    // oglądany trening zostaje
   await setHidden(p, true); await p.clock.fastForward(36 * 3600e3); await setHidden(p, false);
+  await p.waitForSelector('#main .dz-cal'); assert.equal(await p.$('#main .set'), null);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+// 31.12.2026: telefon ma plan bez dzisiejszego treningu, ten dochodzi z serwera, gdy na ekranie jest „Dziś”
+test('Trening na dziś dopisany po ostatnim otwarciu: otwiera się on, a nie zrobiony spod ekranu „Dziś”; tak samo po ponownym otwarciu i z tła', async () => {
+  const today = Object.assign({}, DATA.plan[0], { day: 'T2', title: 'FBW B', date: '2026-10-08' }), data = ENDD(DATA.plan);
+  const { ctx, p } = await page([], false, { data, home: true, ar: true });
+  await p.clock.install({ time: new Date('2026-10-07T09:00:00') });
+  const title = () => p.waitForFunction(() => document.querySelector('#title').textContent === 'FBW B' && document.querySelector('#main .set') && document.querySelector('#sync').dataset.st === 'ok');
+  await p.goto(base + '?k=kabc'); await p.waitForSelector('#main .dz-cal');
+  assert.equal(await p.evaluate(() => localStorage.getItem('cu_kabc')), null);                // „Dziś” nie zapamiętuje jednostki spod spodu
+  await setHidden(p, true); await p.clock.fastForward(24 * 3600e3);
+  data.plan = DATA.plan.concat([today]);                                                      // trener dopisał trening na 8.10
+  await setHidden(p, false); await title();                                                   // z tła
+  await p.evaluate(d => { localStorage.setItem('d_kabc', JSON.stringify(d)); localStorage.removeItem('cu_kabc'); }, ENDD(DATA.plan));
+  await p.reload(); await title();                                                            // uruchomienie ze starym planem w telefonie
+  await p.evaluate(() => localStorage.setItem('cu_kabc', JSON.stringify({ w: 1, d: 'T1', t: '2026-10-08', at: Date.now() })));
+  await p.reload(); await title();                                                            // zrobiony zapamiętany przez starszą wersję
+  await p.click('#main .wk-d[data-date="2026-10-06"]'); await p.waitForFunction(() => document.querySelector('#title').textContent !== 'FBW B');
+  await p.click('#nav [data-tab="trening"]'); await title();                                  // „Trening” w menu: ze zrobionego do dzisiejszego
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+test('Powrót z tła następnego dnia bez sieci: ekran startowy też wybrany od nowa', async () => {
+  const { ctx, p } = await page([], false, { data: ENDD(DATA.plan), home: true, ar: true });
+  await p.clock.install({ time: new Date('2026-10-06T18:00:00') });
+  await p.goto(base + '?k=kabc'); await p.click('#dz-done'); await p.waitForSelector('#main .set');
+  await setHidden(p, true); await ctx.setOffline(true); await p.clock.fastForward(24 * 3600e3); await setHidden(p, false);
   await p.waitForSelector('#main .dz-cal'); assert.equal(await p.$('#main .set'), null);
   assert.deepEqual(p.errors, []);
   await ctx.close();
