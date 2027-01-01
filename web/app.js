@@ -1145,9 +1145,9 @@ const AR_LIVE = 20000, AR_CLIENT = 30000, AR_IDLE = 10000;
 let AR_TOUCH = 0, AR_AT = Date.now(), AR_RUN = false, AR_SESS = false;
 ['pointerdown', 'keydown', 'input'].forEach(t => document.addEventListener(t, e => {
   AR_TOUCH = Date.now(); if (e.target && e.target.closest && e.target.closest('.sess')) AR_SESS = true; }, true));
-/** powód, dla którego nie odświeżać teraz (pusty = można) */
-function arBusy(){
-  if (!DATA || AR_RUN || document.hidden || navigator.onLine === false) return 'stan';
+/** powód, dla którego nie odświeżać teraz (pusty = można); off = brak sieci nie przeszkadza (newDay) */
+function arBusy(off){
+  if (!DATA || AR_RUN || document.hidden || (!off && navigator.onLine === false)) return 'stan';
   if (Date.now() - AR_TOUCH < AR_IDLE) return 'dotyk';
   const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return 'pole';
   if (!$('#sheet').hidden || $('#emfs') || $('#stfs') || $('#wel:not([hidden])')) return 'okno';
@@ -1174,7 +1174,7 @@ if (!AR_OFF) setInterval(() => { if (PLAN_OLD || arOn() && Date.now() - AR_AT >=
 document.addEventListener('visibilitychange', () => { if (!AR_OFF && document.visibilityState === 'visible' && Date.now() - AR_AT > 5000) { AR_TOUCH = 0; newDay(); arGo(); } });
 /** aplikacja wraca z tła innego dnia (30.12): ekran startowy od nowa, jak po uruchomieniu; nie w „Prowadź” ani gdy coś jest niezapisane */
 function newDay(){
-  if (LIVE || PICK_DAY === localDate() || arBusy()) return;
+  if (LIVE || PICK_DAY === localDate() || arBusy(true)) return;   // bez sieci też: wybór z danych w telefonie, jak przy uruchomieniu
   pickDefault(); render();
 }
 /** brak klucza (np. iOS: aplikacja z ekranu głównego ma osobną pamięć i startuje bez ?k=) → wklejenie linku albo kodu */
@@ -1218,6 +1218,7 @@ function askKey(){
 const CUK = 'cu_' + KEY;
 function curKeep(){
   if (!cur.day) return;
+  if (HOME) { try { localStorage.removeItem(CUK); } catch (e) {} return; }   // „Dziś” to nie otwarty trening: inaczej wracałby jako „ostatnio otwarty” (31.12)
   try { localStorage.setItem(CUK, JSON.stringify({ w: cur.week, d: cur.day, t: localDate(), at: Date.now() })); } catch (e) {}
 }
 let PICK_DAY = '';                                               // dzień, w którym wybrano ekran startowy (newDay)
@@ -1225,7 +1226,7 @@ function pickDefault(){
   PICK_DAY = localDate();
   let kept = null; try { kept = JSON.parse(localStorage.getItem(CUK) || 'null'); } catch (e) {}
   const ul = unitList(), ulc = LIVE ? ul : ul.filter(u => !u.led);   // klient: trening z trenerem nie jest „dzisiejszym” do zrobienia
-  const k = TL.keepUnit(kept, ul, localDate(), Date.now());
+  const kp = TL.keepUnit(kept, ul, localDate(), Date.now()), k = kp && kp.done && !LIVE ? null : kp;   // klient: zrobiony trening nie wygrywa z dzisiejszym do zrobienia (31.12)
   HOME = null;
   // ekran „Dziś”: na dziś nic do zrobienia, a ostatnio otwarta jednostka jest zrobiona albo tylko oglądana (bez wpisów)
   if (!(k && !k.done && unitStarted(k)) && homeGo()) return;
@@ -1549,7 +1550,7 @@ function render(){
   document.querySelectorAll('#nav [data-tab]').forEach(b => {
     b.setAttribute('aria-current', b.dataset.tab === TAB ? 'page' : 'false');
     b.onclick = () => { if (b.dataset.tab === 'trener' && TAB !== 'trener') CNEW = new Set();
-      if (b.dataset.tab === 'trening' && TAB === 'trening' && !HOME) homeGo();   // drugie dotknięcie „Trening”: ekran „Dziś”, jeśli dziś nic do zrobienia
+      if (b.dataset.tab === 'trening' && TAB === 'trening' && !HOME && !homeGo() && !LIVE && sessDone(cur.week, cur.day)) pickDefault();   // drugie dotknięcie „Trening”: ekran „Dziś”, a ze zrobionego do dzisiejszego do zrobienia
       const go = () => { TAB = b.dataset.tab; WK = null; render(); window.scrollTo(0, 0); };
       // przełożenie kartki (5.12, web/zeszyt.css „Przełożenie kartki”): View Transitions, kierunek wg kolejności w menu; bez ruchu przy reduced-motion
       if (b.dataset.tab === TAB || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return go();
@@ -3693,7 +3694,7 @@ function addGo(){
 function renderTrening(){
   if (!PLAN.some(r => r.week === cur.week && r.day === cur.day)) pickDefault();
   if (HOME && (HOME.w !== cur.week || HOME.d !== cur.day)) HOME = null;   // otwarta inna jednostka (Plan, Postęp, pasek tygodnia)
-  if (HOME) { if (homeGo()) return renderHome(homeData()); HOME = null; }
+  if (HOME) { if (homeGo()) return renderHome(homeData()); pickDefault(); }   // świeże dane przyniosły trening na dziś: otwórz go, a nie jednostkę spod „Dziś”
   const exs = curExs();
   if (!exs.length) {
     head(NAME, 'Trening');
