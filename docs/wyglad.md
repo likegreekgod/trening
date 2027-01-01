@@ -332,6 +332,10 @@ Od 30.12.2026 (wariant 1 z trzech, `/mnt/project-files/nowa-jednostka-szkic/`): 
 - Kafle partii `.pk-t` są wypełnione (`--surface-2`), bez ramki: ramkę mają tylko pola do wpisania. Kafle i pigułki „Z planu” (`pkStart`, `pkTiles`) są wspólne z „+ Ćwiczenie” i zamianą.
 - Bez wersalików w etykietach (zasada 8 zeszytu).
 
+## Karta wybranego ćwiczenia
+
+Od 1.01.2027 (wariant 1 z dwóch, `/mnt/project-files/podglad-wyboru-szkic/`): w „Dodaj ćwiczenie” (`openAdd`) po wyborze karta `.sel` (ramka akcentu, `selCard`) zastępuje wyszukiwarkę i kafle: nazwa, partie, zwykły przycisk „Obejrzyj film” (link) albo zdjęcia i kroki, gdy filmu nie ma. „Zmień” wraca do listy, wpisane serie i kg zostają.
+
 ## Szerokości
 
 Dwa progi wspólne dla aplikacji, panelu i pary (od 1.12, PR 5 przeglądu): **768 px** i **1024 px**.

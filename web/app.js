@@ -2757,11 +2757,24 @@ function edSend(p){
   send('editPlan', p).then(() => { try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {} if (r.partial) refreshData(); }).catch(() => {});
   return r.n;
 }
-/** film „Jak wykonać” i partie nowego ćwiczenia: z planu albo z bazy (getExNames) */
+/** film „Jak wykonać” i partie ćwiczenia po nazwie: z wcześniejszego wiersza planu albo z bazy (getExNames) */
 function edDx(n){
-  const lc = s => String(s).toLowerCase(), p = PLAN.find(r => lc(r.name) === lc(n) && (r.infos || []).length), b = EXN.list.find(x => lc(x[0]) === lc(n));
+  const lc = v => String(v).toLowerCase(), p = PLAN.find(r => lc(r.name) === lc(n) && (r.infos || []).length), b = EXN.list.find(x => lc(x[0]) === lc(n));
+  if (!p && !b && isComplex(n)) {                                                // kompleks bez własnego wiersza w bazie: film każdej części, partie razem
+    const ps = String(n).split(/\s+\+\s+/).map(edDx);
+    return { infos: [].concat(...ps.map(x => x.infos)), parts: [...new Set([].concat(...ps.map(x => x.parts)))] };
+  }
   return { infos: p ? p.infos : b && /^https?:\/\//i.test(String(b[1])) ? [{ n: b[0], u: b[1] }] : [],
-    parts: p ? p.parts || [] : b && b[2] ? String(b[2]).split(';').map(s => s.trim()).filter(Boolean) : [] };
+    parts: p ? p.parts || [] : b && b[2] ? String(b[2]).split(';').map(v => v.trim()).filter(Boolean) : [] };
+}
+/** karta wybranego ćwiczenia w „Dodaj ćwiczenie”: nazwa, partie, film (YouTube) albo zdjęcia i opis, „Zmień” = powrót do listy */
+function selCard(n){
+  const dx = edDx(n), row = PLAN.find(r => r.name === n && (r.fx || []).length);
+  const fx = dx.infos.length || !FXD ? [] : (row ? row.fx : [n]).filter(x => FXD[x]);
+  const sub = dx.parts.map(p => EX_PART_SHORT[p] || p).join(' · ');
+  return `<section class="sel" aria-label="Wybrane ćwiczenie"><div class="sel-h"><div><small>Wybrane ćwiczenie</small><b>${esc(n)}</b>${sub ? `<i>${esc(sub)}</i>` : ''}</div><button type="button" class="btn sm" data-chg aria-label="Zmień ćwiczenie">Zmień</button></div>
+    ${dx.infos.map(i => `<a class="btn sel-f" href="${esc(i.u)}" target="_blank" rel="noopener">${ik('play')} Obejrzyj film${dx.infos.length > 1 ? ': ' + esc(i.n) : ''}</a>`).join('')}${fx.map(fxHtml).join('')}
+    ${dx.infos.length || fx.length ? '' : '<p class="sub">Bez filmu i opisu w bazie.</p>'}</section>`;
 }
 const lenSeg = txt => `<div class="lbl ed-q">Na jak długo?</div><div class="seg" role="group" aria-label="Na jak długo">
     <button type="button" data-len="0" aria-pressed="true">Tylko ten trening</button><button type="button" data-len="1" aria-pressed="false">Na stałe</button></div>
@@ -2824,9 +2837,9 @@ const addPrev = () => { const e = curExs().slice(-1)[0]; return e && !isEmom(e) 
 function openAdd(){
   let name = '';
   openSheet(`<h2 id="sheet-t">Dodaj ćwiczenie</h2><p class="sub">${esc((curExs()[0] || {}).title || cur.day)} · ${LIVE ? 'od razu w planie: ' + esc(NAME) : 'na koniec treningu'}</p>
-    <label class="fl">Szukaj ćwiczenia<input id="ed-q" autocomplete="off" placeholder="np. wykroki, curl, plank"></label>
-    <div id="ed-res" class="ow-res"></div>
-    <p class="sub" id="ed-sel" aria-live="polite"></p>
+    <div id="ed-find"><label class="fl">Szukaj ćwiczenia<input id="ed-q" autocomplete="off" placeholder="np. wykroki, curl, plank"></label>
+    <div id="ed-res" class="ow-res"></div></div>
+    <div id="ed-sel" aria-live="polite"></div>
     <div class="ed-3"><label class="fl">Serie<input id="ed-sets" inputmode="numeric" value="3"></label><label class="fl"><span id="ed-rl">Powt.</span><input id="ed-reps" value="10"></label><label class="fl"><span class="kl">Kg</span><input id="ed-kg" inputmode="decimal" placeholder="—"></label></div>
     ${kindSeg('kg', '')}
     ${LIVE ? prioSeg('A') + linkBtn(addPrev(), false) : ''}
@@ -2835,11 +2848,18 @@ function openAdd(){
     <button type="button" class="btn p" id="ed-ok" disabled>${LIVE ? 'Dodaj do treningu: ' + esc(NAME) : 'Dodaj do treningu'}</button>
     <button type="button" class="btn" data-close>Anuluj</button>`);
   const kind = bindKind($('#ed-kg'), $('#ed-reps'), $('#ed-rl')), pri = bindPrio('A', false);
+  /** wybrane ćwiczenie: karta zamiast wyszukiwarki i kafli; „Zmień” wraca do listy, serie i kg zostają */
+  const selDraw = () => {
+    const box = $('#ed-sel'); if (!box) return;
+    $('#ed-find').hidden = !!name; $('#ed-ok').disabled = !name; box.innerHTML = name ? selCard(name) : '';
+    if (!name) return;
+    fxImgs(box); box.querySelector('[data-chg]').onclick = () => { name = ''; selDraw(); $('#ed-q').focus(); };
+  };
   const q = $('#ed-q'), pick = n => {
     name = n; const last = PLAN.slice().reverse().find(r => r.name === n);
     if (last) { $('#ed-sets').value = last.sets; $('#ed-reps').value = secOf(last.reps); kind.set(loadKind(last.kg), tmOf(last.reps), last.kg); }
-    q.value = ''; Object.assign(PK, { reg: '', part: '', more: 0, pv: '' }); res(''); $('#ed-sel').textContent = 'Wybrane: ' + n; $('#ed-ok').disabled = false;
-    $('#ed-sel').scrollIntoView({ block: 'center' });
+    q.value = ''; Object.assign(PK, { reg: '', part: '', more: 0, pv: '' }); res(''); selDraw();
+    $('#sheet-in').scrollTop = 0; $('#ed-sel [data-chg]').focus({ preventScroll: true });
   };
   PK = pkNew({ who: LIVE ? NAME : '' });
   const res = v => {
@@ -2856,7 +2876,8 @@ function openAdd(){
     pkBind(PK, box, () => res(q.value));
   };
   q.oninput = () => res(q.value); res('');
-  exnLoad(() => { const qq = $('#ed-q'); if (qq) res(qq.value); });
+  exnLoad(() => { const qq = $('#ed-q'); if (qq) { res(qq.value); selDraw(); } });
+  const fl = fxLoad(); if (fl) fl.then(selDraw);                                // opisy ćwiczeń bez filmu przyszły po wyborze
   const len = bindLen();
   $('#ed-ok').onclick = () => {
     const p = Object.assign({ op: 'add', week: cur.week, day: cur.day, name, sets: $('#ed-sets').value, reps: kind.reps(), kg: kind.kg(), forever: len() }, LIVE ? { trainer: true, prio: pri.prio(), link: pri.link() } : {}, edDx(name));
@@ -3246,7 +3267,7 @@ function pkList(st, q){
       : fx ? `<button type="button" class="pk-v" data-pkv="${esc(x.name)}" aria-expanded="${!!open}" aria-label="Zdjęcia i opis: ${esc(x.name)}"><span aria-hidden="true">${ik('photo')}</span>opis</button>`
       : '<span class="pk-v off" aria-hidden="true"><span>–</span>brak</span>';
     const d = open ? FXD[x.name] : null;
-    return `<div class="pk-r${open ? ' open' : ''}"><button type="button" class="${cls}" ${sel}="${esc(x.name)}"><b>${esc(x.pl || x.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>${v}${d ? `<div class="pk-pv">${d.i ? `<div class="fxi">${[0, 1].map(k => `<img src="cw/${encodeURIComponent(d.i)}/${k}.jpg" alt="${k ? 'Koniec ruchu' : 'Początek ruchu'}: ${esc(x.name)}" width="400" height="267" loading="lazy" decoding="async">`).join('')}</div>` : ''}<ol class="fxk">${d.k.map(t => `<li>${esc(t)}</li>`).join('')}</ol><button type="button" class="btn p pk-ok${st.cls ? ' ' + st.cls : ''}" ${sel}="${esc(x.name)}">Wybierz to ćwiczenie</button></div>` : ''}</div>`;
+    return `<div class="pk-r${open ? ' open' : ''}"><button type="button" class="${cls}" ${sel}="${esc(x.name)}"><b>${esc(x.pl || x.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>${v}${d ? `<div class="pk-pv">${fxHtml(x.name)}<button type="button" class="btn p pk-ok${st.cls ? ' ' + st.cls : ''}" ${sel}="${esc(x.name)}">Wybierz to ćwiczenie</button></div>` : ''}</div>`;
   };
   return `<div class="pk-h"><button type="button" class="btn sm" data-pkb>‹ Partie</button><b>${esc(reg.name)}</b><small>${q.trim() || st.part || st.film ? n + ' z ' + b.total : b.total}</small></div>
     <div class="pk-ch" role="group" aria-label="Partia: ${esc(reg.name)}">${b.parts.length > 1 ? `<button type="button" data-pkp="" aria-pressed="${!st.part}">Wszystkie ${b.total}</button>` + b.parts.map(([p, c]) =>
@@ -3265,27 +3286,17 @@ function pkBind(st, box, redraw){
   box.querySelectorAll('[data-pkf]').forEach(b => b.onclick = go(() => Object.assign(st, { film: !st.film, more: 0, pv: '' })));
   box.querySelectorAll('[data-pkm]').forEach(b => b.onclick = go(() => { st.more++; }));
   box.querySelectorAll('[data-pkv]').forEach(b => b.onclick = go(() => { st.pv = st.pv === b.dataset.pkv ? '' : b.dataset.pkv; }));
-  box.querySelectorAll('.pk-pv img').forEach(im => im.onerror = () => { const w = im.parentNode; im.remove(); if (w && !w.querySelector('img')) w.remove(); });
+  fxImgs(box);
   if (st.reg && !FXD) { const l = fxLoad(); if (l) l.then(() => { if (PK === st && st.reg && box.isConnected) redraw(); }); }
 }
 /** wiersze planu własnej jednostki (lokalnie, zanim serwer odpowie); save = zapis w pamięci telefonu */
 function applyOwn(u, save){
   const same = PLAN.filter(r => r.week === u.week && !r.own), block = (same[0] || PLAN[PLAN.length - 1] || {}).block || '';
   const kgOf = v => String(v === undefined || v === null ? '' : v).trim() === '' ? '' : isNum(num(v)) ? num(v) : String(v);
-  // film „Jak wykonać” i partie od razu: z wcześniejszego wiersza planu o tej nazwie albo z bazy (getExNames)
-  const lc = s => String(s).toLowerCase(), dx = n => {
-    const p = PLAN.find(r => lc(r.name) === lc(n) && (r.infos || []).length), b = EXN.list.find(x => lc(x[0]) === lc(n));
-    if (!p && !b && isComplex(n)) {                                              // kompleks bez własnego wiersza w bazie: film każdej części, partie razem
-      const ps = String(n).split(/\s+\+\s+/).map(dx);
-      return { infos: [].concat(...ps.map(x => x.infos)), parts: [...new Set([].concat(...ps.map(x => x.parts)))] };
-    }
-    return { infos: p ? p.infos : b && /^https?:\/\//i.test(String(b[1])) ? [{ n: b[0], u: b[1] }] : [],
-      parts: p ? p.parts || [] : b && b[2] ? String(b[2]).split(';').map(s => s.trim()).filter(Boolean) : [] };
-  };
   const led = LIVE && TL.ledDay(u.day), coach = LIVE && /^T\d/.test(String(u.day));   // trener: trening prowadzony P (poza planem) albo dawna jednostka planu T
   const rows = u.exercises.map((e, i) => ({ week: u.week, day: u.day, title: led ? u.title || 'Trening z trenerem' : coach ? u.title || 'Trening' : 'Własny' + (u.title ? ' · ' + u.title : ''), date: u.date, order: i + 1,
     name: e.name, prio: 'A', sets: +e.sets, reps: String(e.reps), pct: null, kg: kgOf(e.kg), rpe: '', note: '', extra: null, drop: 0,
-    group: '', block: led ? '' : block, swaps: [], infos: dx(e.name).infos, parts: dx(e.name).parts, ...(led ? { led: true } : coach ? { coach: true } : { own: true }), circuit: e.circuit || '', tempo: e.tempo || '', mode: e.mode || '' }));
+    group: '', block: led ? '' : block, swaps: [], ...edDx(e.name), ...(led ? { led: true } : coach ? { coach: true } : { own: true }), circuit: e.circuit || '', tempo: e.tempo || '', mode: e.mode || '' }));
   DATA.plan = DATA.plan.filter(r => !(r.week === u.week && r.day === u.day)).concat(rows); PLAN = DATA.plan;
   if (save) try { localStorage.setItem(DK, JSON.stringify(DATA)); } catch (e) {}
 }
@@ -4631,16 +4642,24 @@ function fxUpgrade(){
   document.querySelectorAll('span.infb[data-fxo]').forEach(sp => { const ex = FXE.find(e => e.order === +sp.dataset.fxo); if (!ex || !fxOf(ex).length) return;
     sp.outerHTML = fxBtn(ex); const b = document.querySelector(`[data-fx="${ex.order}"]`); if (b) b.onclick = () => openFx(ex); });
 }
+/** zdjęcia i kroki ćwiczenia z cw/opisy.json: okno „Jak wykonać”, lista partii i karta wybranego ćwiczenia */
+function fxHtml(n){
+  const d = FXD[n];
+  return (d.i ? `<div class="fxi">${[0, 1].map(k => `<img src="cw/${encodeURIComponent(d.i)}/${k}.jpg" alt="${k ? 'Koniec ruchu' : 'Początek ruchu'}: ${esc(n)}" width="400" height="267" loading="lazy" decoding="async">`).join('')}</div>` : '') +
+    `<ol class="fxk">${d.k.map(t => `<li>${esc(t)}</li>`).join('')}</ol>`;
+}
+/** zdjęcie, którego nie da się wczytać (bez sieci), znika: zostaje sam opis */
+function fxImgs(root){
+  root.querySelectorAll('.fxi img').forEach(im => im.onerror = () => { const w = im.parentNode; im.remove(); if (w && !w.querySelector('img')) w.remove(); });
+}
 function openFx(ex){
   const ns = fxOf(ex);
   if (!ns.length) return;
-  const one = n => { const d = FXD[n];
-    return `<div class="fxe">${ns.length > 1 || n !== ex.name ? `<h3>${esc(n)}</h3>` : ''}${d.i ? `<div class="fxi">${[0, 1].map(k => `<img src="cw/${encodeURIComponent(d.i)}/${k}.jpg" alt="${k ? 'Koniec ruchu' : 'Początek ruchu'}: ${esc(n)}" width="400" height="267" loading="lazy" decoding="async">`).join('')}</div>` : ''}
-      <ol class="fxk">${d.k.map(t => `<li>${esc(t)}</li>`).join('')}</ol></div>`; };
+  const one = n => `<div class="fxe">${ns.length > 1 || n !== ex.name ? `<h3>${esc(n)}</h3>` : ''}${fxHtml(n)}</div>`;
   openSheet(`<h2 id="sheet-t">Jak wykonać</h2><p class="sub">${esc(ex.name)}</p>${ns.map(one).join('')}
     <p class="fxs">Zdjęcia i opis: free-exercise-db (domena publiczna). Film od trenera, gdy go doda, pojawi się zamiast nich.</p>
     <button type="button" class="btn" data-close>Zamknij</button>`);
-  document.querySelectorAll('.fxi img').forEach(im => im.onerror = () => { const w = im.parentNode; im.remove(); if (w && !w.querySelector('img')) w.remove(); });   // bez sieci sam opis
+  fxImgs($('#sheet-in'));
 }
 /** kompleks z kilkoma filmami: lista „Jak wykonać” */
 function openInf(ex){

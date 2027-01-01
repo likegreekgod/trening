@@ -1327,9 +1327,22 @@ for (const scheme of ['light', 'dark']) test(`Dodaj ćwiczenie ${scheme}: przegl
     await p.locator('#ed-res .pk-pv').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(SCREENS, `partie-opis-${scheme}.png`) });
   }
   await p.click('#ed-res .pk-pv .pk-ok');
-  assert.equal(await p.textContent('#ed-sel'), 'Wybrane: Alternating Kettlebell Row');
-  assert.equal(await p.$eval('#ed-ok', b => b.disabled), false);
-  assert.ok(await p.$('#ed-res [data-pkr]'));                                       // po wyborze z powrotem kafle
+  // karta wybranego ćwiczenia zamiast kafli: bez filmu zdjęcia i opis; „Zmień” wraca do kafli, wpisane serie zostają
+  assert.equal(await p.textContent('#ed-sel .sel-h b'), 'Alternating Kettlebell Row');
+  assert.equal(await p.textContent('#ed-sel .sel-h i'), 'plecy');
+  assert.equal((await p.$$('#ed-sel .fxi img')).length, 2); assert.ok(await p.$('#ed-sel .fxk li')); assert.equal(await p.$('#ed-sel .sel-f'), null);
+  assert.equal(await p.isVisible('#ed-find'), false); assert.equal(await p.$eval('#ed-ok', b => b.disabled), false);
+  assert.ok(await p.$eval('#ed-sel .sel', e => e.getBoundingClientRect().top >= document.querySelector('#sheet-in').getBoundingClientRect().top));
+  assert.deepEqual(await a11y(p), []);
+  if (process.env.SCREENS !== '0') await p.screenshot({ path: path.join(SCREENS, `wybrane-opis-${scheme}.png`) });
+  await p.fill('#ed-sets', '5'); await p.click('#ed-sel [data-chg]');
+  assert.ok(await p.isVisible('#ed-res [data-pkr="plecy"]')); assert.equal(await p.$('#ed-sel .sel'), null);
+  assert.equal(await p.$eval('#ed-ok', b => b.disabled), true); assert.equal(await p.inputValue('#ed-sets'), '5');
+  // kompleks własną nazwą: film części, która go ma; nazwa spoza bazy: dopisek
+  await p.fill('#ed-q', 'Hang Snatch + Bent Row'); await p.click('#ed-res .ow-new');
+  assert.deepEqual(await p.$$eval('#ed-sel .sel-f', a => a.map(x => [x.textContent.trim(), x.href])), [['Obejrzyj film: Hang Snatch', 'https://example.com/hs'], ['Obejrzyj film: Bent Row', 'https://example.com/br']]);
+  await p.click('#ed-sel [data-chg]'); await p.fill('#ed-q', 'Coś <b>własnego</b>'); await p.click('#ed-res .ow-new');
+  assert.equal(await p.textContent('#ed-sel .sel-h b'), 'Coś <b>własnego</b>'); assert.equal(await p.textContent('#ed-sel .sub'), 'Bez filmu i opisu w bazie.');
   await ctx.close();
 });
 
@@ -1355,7 +1368,8 @@ for (const scheme of ['light', 'dark']) test(`Zmiany w jednostce ${scheme}: doda
   await p.fill('#ed-q', 'wykr'); await p.dispatchEvent('#ed-q', 'input');
   assert.deepEqual(await p.$$eval('#ed-res .opt', b => b.map(x => x.textContent.trim())), ['Wykroki z hantlamifilm', 'Wykroki chodzone', '+ Własna nazwa: „wykr”']);
   await p.click('#ed-res [data-n="Wykroki z hantlami"]');
-  assert.equal(await p.textContent('#ed-sel'), 'Wybrane: Wykroki z hantlami');
+  assert.equal(await p.textContent('#ed-sel .sel-h b'), 'Wykroki z hantlami');
+  assert.equal(await p.getAttribute('#ed-sel .sel-f', 'href'), 'https://example.com/wykroki');
   await p.fill('#ed-sets', '2'); await p.fill('#ed-kg', '12,5');
   await p.click('#sheet [data-len="1"]');
   assert.equal(await p.getAttribute('#sheet [data-len="1"]', 'aria-pressed'), 'true');
